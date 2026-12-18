@@ -127,10 +127,15 @@ are one token. A backslash command ends at the end of its line.
   client program would cut it at the first `;`, which helps nobody.) This
   is the only counting left, and it is the scanner's present behavior
   carried over. A transaction's `BEGIN` is no compound statement;
-  MariaDB's `BEGIN NOT ATOMIC` is one. The routine ends at the `;` behind
-  the `END` that closes its body, as the server reads it, a blank line
-  below or not. A compound statement whose end is not found runs to the
-  end of the text; no part of it is sent alone.
+  MariaDB's `BEGIN NOT ATOMIC` is one. A routine's body is one
+  statement, compound (`BEGIN`, `IF`, `CASE`, `LOOP`, `WHILE`,
+  `REPEAT`) or plain; the routine ends at the `;` behind the `END` that
+  closes it (behind the plain statement's own `;`), as the server reads
+  it, a blank line below or not. A routine whose end is not found (an
+  `END` that closes something else, or none before the end of the text)
+  is refused, at the cursor and by Run Script: where the server would end
+  it is not known, and the driver runs whatever follows it in the same
+  text. Written between `DELIMITER` lines it runs as written.
 - The session's SQL modes: read at login and again after every statement
   that names `sql_mode`, as now, and in addition after every `CALL`,
   `EXECUTE` and `SOURCE`, which can change the mode without naming it.
@@ -600,7 +605,9 @@ schema, each read in the four modes.
 - **Backslash commands of psql in the middle of a line** (3 files, all
   tests of psql itself): `\;`, `\bind`, `\g`. The lexer reads such a
   command to the end of its line; the scanner cut at the semicolon of
-  `\;`. The server never sees either form.
+  `\;`. Neither runs the command: TOra sends the range as it stands,
+  the backslash command in it, and the server refuses it. Such a line
+  is to be run in psql.
 - No difference is left that is a fault of the lexer. Three were found by
   the comparison and corrected: a character no rule begins with took the
   character behind it along (a quote after a backslash in MySQL code, 23
@@ -951,14 +958,59 @@ line ends; the cursor on every line of the scripts with a `;` left out.
 Under `SET SQLBLANKLINES ON` a blank line ends nothing in either choice:
 two statements with only a blank line between them are one, a block
 below is refused as with "only ; and /". The second round found no wrong
-cut; each new shape was checked by breaking what reads it (`DELIMITER`
-not read: 862 of 9,000 MySQL scripts fail; `SQLBLANKLINES` not read: 475
-Oracle; a `/` line with a Windows line end not read: 434 Oracle). 32
-seeds of 3,000 scripts per dialect pass.
+cut. Three of its new shapes were checked by breaking what reads them
+(`DELIMITER` not read: 862 of 9,000 MySQL scripts fail; `SQLBLANKLINES`
+not read: 475 Oracle; a `/` line with a Windows line end not read: 434
+Oracle); the psql commands and executable comments were not, and the
+psql commands were in fact not checked (see the third round).
 
-Not in it yet: the mode of a MySQL session changed in the script, a
-`DELIMITER` inside a script with a `;` left out, psql's `\g` and `\;`
-in mid-line.
+The third round, after a review found what the second missed:
+
+- A routine's body in MySQL is one statement, and the generator made it
+  a `BEGIN` block only. A body that is one `IF`, `WHILE`, `REPEAT`,
+  labeled `LOOP` or `CASE` was read as ending at its first `;`, so a
+  statement inside it could be chosen and run alone. The cut now keeps
+  every compound statement open to its own `END IF`, `END WHILE` and so
+  on. Which `IF`, `REPEAT` and `CASE` begin one is read from where they
+  stand, as the grammar has it: no statement begins with a function, so
+  where a statement can begin (behind `;`, `BEGIN`, `THEN`, `ELSE`,
+  `DO`, `LOOP`, `REPEAT`, a label, or first in the body, outside
+  brackets) they are compound statements, and anywhere else functions
+  or a `CASE` expression, which a plain `END` closes. In a `CASE`
+  expression `THEN` and `ELSE` are followed by values. A comma does not
+  decide it (a first attempt took one for a function, and a row
+  comparison, `IF (1, 2) IN ((3, 4)) THEN`, then ended the routine at
+  its first semicolon). `IF` behind an object (`DROP TABLE IF EXISTS`)
+  is no statement. The routine ends at a `;` only right behind the `END`
+  of its body (and its kind and label); text behind that `END` with no
+  `;` between is part of the same statement, as the server would read
+  it. A body whose compound statements do not all close (an `END` that
+  closes something other than what is open, or none before the end of
+  the text) is refused: where the server ends it is not known. Written
+  between `DELIMITER` lines it runs. The generator makes bodies of every
+  kind with conditions chosen apart from them (row comparisons, functions
+  spelled as compound statements, `CASE` expressions, `EXISTS`), and
+  plain ones whose functions are spelled `IF(...)` and `REPEAT(...)`.
+- A `DELIMITER` line below a statement with no end written was read as
+  SQL under "only ; and /", so the routine below it was cut at its own
+  semicolons. It is the client's whatever stands above it (but in a
+  routine), and the statement above is refused as above a block; where
+  blank lines may end and one does, it stands alone. An executable
+  comment above it counts as code (it had been dropped unseen).
+- A statement's text is compared exactly as written, besides its code
+  (names and texts are masked there), and whether it is a command of the
+  client; the scripts with a `;` left out check Step, the refusal flags
+  and a `DELIMITER` block below.
+
+Each of these was checked by breaking it (generator failures of 9,000
+scripts per dialect, unit test failures): the old body reading 1,012
+and 23; `DELIMITER` not read under an open statement 276 and 15; a psql
+command not flagged as one 951 and 2; an executable comment not counted
+17 and 1; the first attempt's comma rule against the conditions 48 and
+6. 32 seeds of 3,000 scripts per dialect pass.
+
+Not in it yet: the mode of a MySQL session changed in the script (unit
+tests only), psql's `\g` and `\;` in mid-line (sent as they stand).
 
 ## Order of work
 

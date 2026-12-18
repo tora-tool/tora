@@ -275,19 +275,37 @@ QList<toScriptSplit::Statement> toScriptSplit::splitRest(const Statement &rest, 
 
 namespace
 {
-    bool unendedReading(const toScriptSplit::Statement &rest, toScriptSplit::Dialect dialect, int depth, int &budget, toScriptSplit::Unended &found)
+    thread_local qint64 readings = 0;
+    // seen: the rests already read every way, by where they begin, what
+    // ends statements there and their text; one rest is reached by many
+    // readings of what stands above it
+    bool unendedReading(const toScriptSplit::Statement &rest, toScriptSplit::Dialect dialect, int depth, int &budget, qsizetype &characters,
+                        toScriptSplit::Unended &found, QSet<QString> &seen)
     {
         using namespace toScriptSplit;
+        const QString key = QString("%1:%2:%3:%4").arg(rest.firstLine).arg(rest.firstColumn).arg(rest.delimiter).arg(qHash(rest.sql));
+        if (seen.contains(key))
+            return false;
+        seen.insert(key);
         for (const int modes : { 0, int(AnsiQuotes), int(NoBackslashEscapes), int(AnsiQuotes | NoBackslashEscapes) })
         {
-            if (--budget < 0)
+            // the work is bounded by what is read again: it runs before the
+            // script, on the window's thread
+            characters -= rest.sql.size();
+            if (--budget < 0 || characters < 0)
+            {
+                budget = -1;
                 return false;
+            }
+            ++readings;
             for (const Statement &each : splitRest(rest, dialect, modes))
             {
-                if (each.unitBelow)
+                if (each.unitBelow || each.bodyUnknown)
                 {
                     found.line = each.firstLine;
                     found.unit = each.unitBelow;
+                    found.delimiter = each.delimiterBelow;
+                    found.routine = each.bodyUnknown ? each.firstLine : 0;
                     return true;
                 }
                 if (each.undecided)
@@ -297,7 +315,7 @@ namespace
                         budget = -1;
                         return false;
                     }
-                    if (unendedReading(each, dialect, depth + 1, budget, found))
+                    if (unendedReading(each, dialect, depth + 1, budget, characters, found, seen))
                         return true;
                     if (budget < 0)
                         return false;
@@ -308,13 +326,20 @@ namespace
     }
 }
 
+qint64 toScriptSplit::readingsDone()
+{
+    return readings;
+}
+
 toScriptSplit::Unended toScriptSplit::unendedInAnyReading(const Statement &rest)
 {
     Unended found;
-    // a few changes of the mode read each way; past that, the statements
-    // are checked as they are cut while the script runs
+    // a few changes of the mode read each way; past that nothing is known,
+    // and the caller refuses the script
     int budget = 256;
-    if (!unendedReading(rest, MySql, 0, budget, found))
+    qsizetype characters = 400000;
+    QSet<QString> seen;
+    if (!unendedReading(rest, MySql, 0, budget, characters, found, seen))
         found.checked = budget >= 0;
     return found;
 }
@@ -598,42 +623,104 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     // nothing of the text above it again.
     struct Body
     {
-        // what is open, B a BEGIN and C a CASE, and how many were closed and opened
+        // What is open: B a BEGIN, C a CASE statement, E a CASE expression,
+        // I an IF, L a LOOP, W a WHILE, R a REPEAT; how many compound
+        // statements were opened and closed (not counting expressions)
         QByteArray kinds;
-        int closed = 0, opened = 0;
-        // an END that closed nothing; an END whose next word says what it
-        // ends, and whether it stood where a statement could begin
+        int opened = 0, closed = 0;
+        // an END that closed nothing, or not what was open; an END whose next
+        // word says what it ends, and whether it stood where a statement
+        // could begin
         bool broken = false, pendingEnd = false, pendingFirst = false;
+        int depth = 0;
+        // the body begun: before it, a statement begins anywhere outside
+        // brackets but behind what reads on as an expression
+        bool started = false;
+        // items read since the last compound statement closed (its kind and
+        // label, a semicolon)
+        int sinceClose = 0;
         // the last things read: words, names (Q), texts, signs
         QString last, before, earlier;
+        void open(char kind)
+        {
+            kinds.append(kind);
+            if (kind != 'E')
+                ++opened;
+            started = true;
+        }
+        void pop()
+        {
+            const char kind = kinds.back();
+            kinds.chop(1);
+            if (kind == 'E')
+                return;
+            ++closed;
+            sinceClose = -1;
+        }
         void end()
         {
-            // a CASE ends anywhere; a BEGIN only where a statement could
-            // begin: elsewhere END is a column or its label
-            if (kinds.endsWith('C') || pendingFirst)
+            // a CASE expression ends anywhere; a BEGIN only where a statement
+            // could begin: elsewhere END is a column or its label
+            if (kinds.endsWith('E'))
+                pop();
+            else if (pendingFirst)
             {
-                if (kinds.isEmpty())
-                    broken = true;
+                if (kinds.endsWith('B'))
+                    pop();
                 else
-                {
-                    kinds.chop(1);
-                    ++closed;
-                }
+                    broken = true;
             }
+        }
+        // A statement can begin here. No statement begins with a function,
+        // so IF and REPEAT here are compound statements, elsewhere functions;
+        // none stands in brackets, and in a CASE expression THEN and ELSE
+        // are followed by values
+        bool statementHere() const
+        {
+            static const QSet<QString> starts { ";", "BEGIN", "THEN", "ELSE", "DO", "LOOP", "REPEAT", ":", "ATOMIC" };
+            // what an object's IF [NOT] EXISTS follows
+            static const QSet<QString> objects { "PROCEDURE", "FUNCTION", "TRIGGER", "EVENT", "TABLE", "VIEW", "DATABASE", "SCHEMA", "INDEX",
+                                                 "USER", "ROLE", "TABLESPACE", "SERVER", "SEQUENCE", "COLUMN", "PARTITION", "CONSTRAINT",
+                                                 "KEY", "GROUP", "PACKAGE", "BODY", "SYNONYM" };
+            // what a value follows, in a plain body
+            static const QSet<QString> values { "RETURN", "SELECT", "SET", "WHERE", "HAVING", "ON", "AND", "OR", "NOT", "XOR", "WHEN", "BY",
+                                                "LIKE", "IS", "IN", "BETWEEN", "VALUES", "VALUE", "DISTINCT", "ALL", "ANY", "SOME", "EXISTS",
+                                                "DEFAULT", "INTERVAL", "DIV", "MOD", "UNTIL", "WHILE", "LIMIT", "OFFSET", ",", "=", "+", "-",
+                                                "*", "/", "%", "<", ">", "<=", ">=", "<>", "!=", "<=>", "||", "&&", "|", "&", "^", "~", "!", ":=" };
+            if (depth > 0 || kinds.endsWith('E'))
+                return false;
+            if (starts.contains(last))
+                return true;
+            return !started && !objects.contains(last) && !values.contains(last);
         }
         void word(const QString &now)
         {
             if (pendingEnd)
             {
                 pendingEnd = false;
-                if (now != QLatin1String("IF") && now != QLatin1String("LOOP") && now != QLatin1String("WHILE") && now != QLatin1String("REPEAT"))
+                static const QHash<QString, char> kindOf { { "IF", 'I' }, { "LOOP", 'L' }, { "WHILE", 'W' }, { "REPEAT", 'R' }, { "CASE", 'C' } };
+                if (const auto kind = kindOf.constFind(now); kind != kindOf.cend())
                 {
-                    const bool wasCase = kinds.endsWith('C');
-                    end();
-                    if (now == QLatin1String("CASE") && wasCase)
-                        return;
+                    if (kinds.endsWith(kind.value()))
+                        pop();
+                    else
+                        broken = true;
+                    return;
                 }
+                end();
             }
+            if (now == QLatin1String("("))
+            {
+                ++depth;
+                return;
+            }
+            if (now == QLatin1String(")"))
+            {
+                depth = std::max(0, depth - 1);
+                return;
+            }
+            if (now == QLatin1String(";") && depth == 0)
+                started = true;
             // behind "." or AS it is a name, whatever it is spelled
             if (last == QLatin1String(".") || last == QLatin1String("AS"))
                 return;
@@ -644,39 +731,59 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                 // first in an empty body (BEGIN END, BEGIN NOT ATOMIC END)
                 pendingFirst = last == QLatin1String(";") || last == QLatin1String("BEGIN")
                                || (last == QLatin1String("ATOMIC") && before == QLatin1String("NOT") && earlier == QLatin1String("BEGIN"));
+                return;
             }
-            else if (now == QLatin1String("CASE") || now == QLatin1String("BEGIN"))
-            {
-                kinds.append(now == QLatin1String("CASE") ? 'C' : 'B');
-                ++opened;
-            }
+            static const QHash<QString, char> openers { { "BEGIN", 'B' }, { "CASE", 'C' }, { "IF", 'I' }, { "LOOP", 'L' }, { "WHILE", 'W' }, { "REPEAT", 'R' } };
+            const auto opener = openers.constFind(now);
+            if (opener == openers.cend())
+                return;
+            if (statementHere())
+                open(opener.value());
+            // a CASE elsewhere is a value, which a plain END closes
+            else if (now == QLatin1String("CASE"))
+                open('E');
         }
         void item(const QString &now)
         {
+            ++sinceClose;
             earlier = before;
             before = last;
             last = now;
         }
+        // Every compound statement opened is closed, and the routine ends
+        // here: at a semicolon, or (at a blank line or the end of the text)
+        // right behind the END of its body and the label or kind behind it
         bool over() const
         {
             Body now = *this;
             if (now.pendingEnd)
+            {
                 now.end();
+                if (now.sinceClose < 0)
+                    now.sinceClose = 0;
+            }
             if (now.broken || !now.kinds.isEmpty())
                 return false;
-            if (now.closed == 0)
-                return now.opened == 0 && last.endsWith(';');
-            // END, or END and the name of what it ends, and a semicolon or none
+            // a plain body ends at its semicolon
+            if (now.opened == 0)
+                return last.endsWith(';');
+            // a compound one right behind its END [kind] [label], then a
+            // semicolon or (at a blank line or the end of the text) none
             static const QRegularExpression name("^[\\w$#\"`]+$");
-            static const QSet<QString> ends { "IF", "LOOP", "CASE", "WHILE", "REPEAT" };
-            const bool semicolon = last == QLatin1String(";");
-            const QString &tail = semicolon ? before : last, &above = semicolon ? earlier : before;
-            if (tail == QLatin1String("END"))
-                return true;
-            return above == QLatin1String("END") && name.match(tail).hasMatch() && !ends.contains(tail);
+            const bool semicolon = last.endsWith(';');
+            const int behind = now.sinceClose - (semicolon ? 1 : 0);
+            return now.closed > 0 && (behind <= 0 || (behind == 1 && name.match(semicolon ? before : last).hasMatch()));
+        }
+        // Every compound statement opened is closed, whatever follows
+        bool closedAll() const
+        {
+            Body now = *this;
+            if (now.pendingEnd)
+                now.end();
+            return !now.broken && now.kinds.isEmpty() && (now.closed > 0 || now.opened == 0);
         }
     } body;
-    static const QRegularExpression word("[A-Z_][\\w$#]*|[;()]");
+    static const QRegularExpression word("[A-Z_][\\w$#]*|[;(),:]");
     const auto toBody = [&](const QString &text, bool code)
     {
         if (dialect != MySql)
@@ -748,6 +855,9 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             statement.endColumn = int(content - lineStart.at(line));
         }
         closedLine = atLine;
+        // MySQL: a routine written without DELIMITER whose body was not seen
+        // to end: how far the server reads it is not known
+        statement.bodyUnknown = dialect == MySql && delimiter == ";" && isUnit() && !body.closedAll();
         statement.block = keepSemicolons && dialect == Oracle;
         statement.unit = startsUnit;
         statement.blankInside = startsUnit ? 0 : blankInside;
@@ -881,7 +991,8 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     {
         const QString line = lineText(at);
         // behind a blank line of a statement: that statement ends above it
-        const bool behindGap = hasCode;
+        // (MySQL: an executable comment is code to the server)
+        const bool behindGap = hasCode || (dialect == MySql && hasContent);
         const auto closeAbove = [&]()
         {
             if (behindGap)
@@ -915,7 +1026,15 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             const QRegularExpressionMatch match = delimiterLine.match(line);
             if (!match.hasMatch())
                 return false;
+            // a statement above with no end written is ended by nothing the
+            // user wrote; but where a blank line may end it and one does
+            const bool unended = behindGap && !(blankNow && !gaps.isEmpty() && !tailCode);
             closeAbove();
+            if (unended && !statements.isEmpty())
+            {
+                statements.last().unitBelow = int(at + 1);
+                statements.last().delimiterBelow = true;
+            }
             delimiter = match.captured(1);
             pastCommand(at);
             return true;
@@ -1133,7 +1252,9 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                 }
                 continue;
             }
-            if ((!hasCode || (!gaps.isEmpty() && !tailCode)) && commandLine(line))
+            // MySQL: DELIMITER is the client's whatever stands above it, but in a routine
+            if ((!hasCode || (!gaps.isEmpty() && !tailCode) || (dialect == MySql && !isUnit() && delimiterLine.match(lineText(line)).hasMatch()))
+                    && commandLine(line))
                 taken = true;
             break;
         }

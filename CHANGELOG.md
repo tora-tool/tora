@@ -112,8 +112,17 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 ## Not released yet
 
 - MySQL and MariaDB: a routine or `BEGIN NOT ATOMIC` block written without
-  `DELIMITER` ends at the `;` behind its `END`. Before, it took in the
-  statements below it, and Execute or Run Script sent them with it.
+  `DELIMITER` ends at the `;` behind the `END` that closes its body, also
+  when the body is an `IF`, `CASE`, `LOOP`, `WHILE` or `REPEAT`. Before, it
+  took in the statements below it, and Execute or Run Script sent them with
+  it. A routine whose end TOra cannot find is not run; written between
+  `DELIMITER` lines it runs.
+- MySQL and MariaDB: a `DELIMITER` line below a statement with no `;` is
+  read as the client's command; the statement above it is not run, as above
+  a block. Before, the routine below was cut at its own semicolons.
+- Run Script on MySQL or MariaDB refuses a script that changes `sql_mode` by
+  expressions too often, or too far above a large rest, to read ahead how
+  the rest is cut; run it in parts.
 - Oracle, with "blank lines can end a statement": an `UPDATE` whose `SET`
   stands on its own line behind a blank line is no longer cut there as an
   SQL*Plus `SET` command.

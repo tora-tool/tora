@@ -66,7 +66,16 @@ caught before anything runs: a block or a routine that begins behind a
 blank line stays whole, and the text above it, with nothing written to
 end it, is not run, neither at the cursor nor by **Execute all
 statements**, which then runs nothing at all. The status line names the
-line that needs its `;`. (SQL*Plus, too, leaves such text unrun.)
+line that needs its `;`. (SQL*Plus, too, leaves such text unrun.) On
+MySQL and MariaDB a `DELIMITER` line below such text is treated the same
+way.
+
+On MySQL and MariaDB a routine written without `DELIMITER` ends at the
+`;` behind the `END` that closes its body, whether the body is a `BEGIN`
+block, an `IF`, a `CASE`, a loop or one plain statement. When TOra cannot
+find that end, it does not run the routine, and says so: write the
+routine between `DELIMITER` lines (`DELIMITER //`, the routine ended with
+`//`, then `DELIMITER ;`).
 
 With **Blank lines can end a statement** you can write statements one
 after another with blank lines between them and no semicolons:

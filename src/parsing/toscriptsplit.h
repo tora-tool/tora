@@ -96,6 +96,13 @@ namespace toScriptSplit
          *  the grammar does not take that text for one unit: more than the
          *  unit may stand in it */
         bool noSlash = false;
+        /** MySQL: a routine written without DELIMITER whose body the cut did
+         *  not see end (an END that closes nothing open, or none): where the
+         *  server ends it is not known, so it is run neither alone nor with
+         *  what follows */
+        bool bodyUnknown = false;
+        /** MySQL: unitBelow is a DELIMITER line, no block */
+        bool delimiterBelow = false;
         /** Cut with no blank line as an end: the first blank line (from 1)
          *  that stands between its code, outside brackets and units; 0 for
          *  none. Where a written end may have been forgotten. */
@@ -124,9 +131,13 @@ namespace toScriptSplit
     struct Unended
     {
         int line = 0, unit = 0;  // 0: none in any reading
+        int routine = 0;         // a routine whose end was not seen, on this line; 0: none
+        bool delimiter = false;  // unit is a DELIMITER line
         bool checked = true;     // false: too many changes of the mode to read them all
     };
     Unended unendedInAnyReading(const Statement &rest);
+    /** How many cuts unendedInAnyReading made on this thread, for tests */
+    qint64 readingsDone();
 
     /** The statement a cursor at line (from 1) and column (UTF-16 units,
      *  from 0) is in: of those on its line, the last that begins at or

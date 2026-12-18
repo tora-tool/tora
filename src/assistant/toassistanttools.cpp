@@ -3591,9 +3591,16 @@ int toAssistantTools::undecidedFrom(const QString &script, toAssistantContext::D
 QString toAssistantTools::unendedIn(const QString &script, toAssistantContext::Dialect dialect, int textModes)
 {
     for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, scriptDialect(dialect), textModes))
+    {
         if (statement.unitBelow)
-            return QString("nothing ends the statement at line %1, and a block or routine begins at line %2 below it: "
-                           "end the statement with ; (or remove it)").arg(statement.firstLine).arg(statement.unitBelow);
+            return QString("nothing ends the statement at line %1, and %2 begins at line %3 below it: "
+                           "end the statement with ; (or remove it)")
+                .arg(statement.firstLine).arg(statement.delimiterBelow ? "a DELIMITER line" : "a block or routine").arg(statement.unitBelow);
+        // where the server ends it is not known, and it runs what follows in the same text
+        if (statement.bodyUnknown)
+            return QString("where the routine that begins at line %1 ends could not be read: write it between DELIMITER lines")
+                .arg(statement.firstLine);
+    }
     return QString();
 }
 

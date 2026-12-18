@@ -109,11 +109,19 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
         nothing.refused = true;
         return nothing;
     }
+    // A routine whose end was not seen: the server may run more with it
+    if (chosen->bodyUnknown)
+    {
+        nothing.refused = true;
+        nothing.why = routineUnended(chosen->firstLine);
+        return nothing;
+    }
     // Not ended by anything written: the blank line above a block is no end
     if (chosen->unitBelow)
     {
         nothing.refused = true;
-        nothing.why = unendedAbove(chosen->firstLine, chosen->unitBelow);
+        nothing.why = chosen->delimiterBelow ? unendedAboveDelimiter(chosen->firstLine, chosen->unitBelow)
+                                             : unendedAbove(chosen->firstLine, chosen->unitBelow);
         return nothing;
     }
     toSyntaxAnalyzer::statement found(chosen->firstLine - 1, chosen->lastLine - 1);

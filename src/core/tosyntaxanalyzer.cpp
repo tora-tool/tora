@@ -103,6 +103,19 @@ QString toSyntaxAnalyzer::unendedAbove(int line, int unitLine)
                                        "at line %2 below it. End the statement with ; (or remove it), then run this again.").arg(line).arg(unitLine);
 }
 
+QString toSyntaxAnalyzer::unendedAboveDelimiter(int line, int delimiterLine)
+{
+    return QCoreApplication::translate("toWorksheet", "Not run: nothing ends the statement at line %1, and a DELIMITER line follows "
+                                       "at line %2. End the statement with ; (or remove it), then run this again.").arg(line).arg(delimiterLine);
+}
+
+QString toSyntaxAnalyzer::routineUnended(int line)
+{
+    return QCoreApplication::translate("toWorksheet", "Not run: where the routine that begins at line %1 ends could not be read, so what "
+                                       "the server would run with it is not known. Write it between DELIMITER lines (DELIMITER //, "
+                                       "the routine ended with //, then DELIMITER ;), then run this again.").arg(line);
+}
+
 QString toSyntaxAnalyzer::modeUnread()
 {
     return QCoreApplication::translate("toWorksheet", "Not run: the session's sql_mode could not be read, and where a statement of this text "

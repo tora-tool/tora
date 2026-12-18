@@ -1580,7 +1580,15 @@ void toSmokeTest::runPart2()
                                 { { 6, "SELECT 42", "SELECT 42" }, { 10, "", "" } } }
                       << Text { "CREATE PROCEDURE tora_no_such_p()\nBEGIN\n DELETE FROM tora_no_such_table WHERE id=7;\nEND;\nSELECT 42;\n",
                                 { { 3, "CREATE PROCEDURE", "CREATE PROCEDURE" }, { 5, "SELECT 42", "SELECT 42" } },
-                                { { 3, "SELECT 42", "SELECT 42" } } };
+                                { { 3, "SELECT 42", "SELECT 42" } } }
+                      // a body that is one IF: nothing in it stands alone
+                      << Text { "CREATE PROCEDURE tora_no_such_p()\nIF 1=0 THEN\n  SELECT 1;\n  DELETE FROM tora_no_such_table WHERE id=7;\nEND IF;\nSELECT 42;\n",
+                                { { 4, "CREATE PROCEDURE", "CREATE PROCEDURE" }, { 6, "SELECT 42", "SELECT 42" } },
+                                { { 1, "SELECT 42", "SELECT 42" } } }
+                      // a DELIMITER line below a statement with no ; ends it, as a block would
+                      << Text { "SELECT 1\n\nDELIMITER //\nCREATE PROCEDURE tora_no_such_p()\nBEGIN\n IF 0 THEN SELECT 1;\n DELETE FROM tora_no_such_table WHERE id=7;\n END IF;\nEND//\nDELIMITER ;\nSELECT 42;\n",
+                                { { 1, "!", "SELECT 1" }, { 7, "CREATE PROCEDURE", "CREATE PROCEDURE" }, { 11, "SELECT 42", "SELECT 42" } },
+                                { { 1, "", "CREATE PROCEDURE" }, { 7, "SELECT 42", "SELECT 42" } } };
             QStringList alone;
             const auto read = [&](const toSyntaxAnalyzer::statement &at) {
                 return at.none ? (at.refused ? "!" + at.why : QString()) : at.sql.simplified().toUpper();

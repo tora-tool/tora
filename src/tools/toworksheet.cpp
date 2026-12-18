@@ -2397,12 +2397,24 @@ QString toWorksheet::unended(const QList<toScriptSplit::Statement> &statements, 
     for (const toScriptSplit::Statement &each : statements)
     {
         if (each.unitBelow)
-            return toSyntaxAnalyzer::unendedAbove(firstLine + each.firstLine, firstLine + each.unitBelow);
+            return each.delimiterBelow ? toSyntaxAnalyzer::unendedAboveDelimiter(firstLine + each.firstLine, firstLine + each.unitBelow)
+                                       : toSyntaxAnalyzer::unendedAbove(firstLine + each.firstLine, firstLine + each.unitBelow);
+        if (each.bodyUnknown)
+            return toSyntaxAnalyzer::routineUnended(firstLine + each.firstLine);
         // MySQL: where the rest ends depends on a mode set while the script
         // runs; any way it may be read counts, so that nothing of it runs
         if (each.undecided)
-            if (const toScriptSplit::Unended found = toScriptSplit::unendedInAnyReading(each); found.unit)
-                return toSyntaxAnalyzer::unendedAbove(firstLine + found.line, firstLine + found.unit);
+        {
+            const toScriptSplit::Unended found = toScriptSplit::unendedInAnyReading(each);
+            if (found.routine)
+                return toSyntaxAnalyzer::routineUnended(firstLine + found.routine);
+            if (found.unit)
+                return found.delimiter ? toSyntaxAnalyzer::unendedAboveDelimiter(firstLine + found.line, firstLine + found.unit)
+                                       : toSyntaxAnalyzer::unendedAbove(firstLine + found.line, firstLine + found.unit);
+            if (!found.checked)
+                return tr("Not run: the script changes sql_mode so often that where its statements end could not be read "
+                          "ahead for every way it may be set. Run it in parts.");
+        }
     }
     return QString();
 }

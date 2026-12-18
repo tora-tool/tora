@@ -521,6 +521,13 @@ int main(int argc, char **argv)
         check(call("run_query", { { "sql", "show tables" } }, oracle).contains("error"), "Oracle: SHOW is no query");
         using namespace toAssistantTools;
         const auto mysql = toAssistantContext::MySql;
+        // run_script refuses what the worksheet refuses: a DELIMITER line below
+        // a statement with no end, a routine whose end cannot be read
+        check(unendedIn("select 0\n\nDELIMITER //\ncreate procedure p()\nbegin\n select 1;\nend//\nDELIMITER ;\n", mysql, 0).contains("a DELIMITER line")
+              && unendedIn("create procedure p()\nif 1 then\n delete from t;\nend while;\nselect 42;\n", mysql, 0).contains("DELIMITER lines")
+              && unendedIn("create procedure p()\nif (1, 2) in ((3, 4)) then\n select 1;\n delete from t;\nend if;\nselect 42;\n", mysql, 0).isEmpty()
+              && splitScript("create procedure p()\nif (1, 2) in ((3, 4)) then\n select 1;\n delete from t;\nend if;\nselect 42;\n", mysql).size() == 2,
+              "MySQL: run_script refuses a DELIMITER line below an unended statement and a routine of unknown end; an IF body is whole");
         check(classify("replace into t values (1)", mysql) == Change && classify("load data infile 'x' into table t", mysql) == Change
               && classify("start transaction", mysql) == Transaction && classify("set autocommit = 1", mysql) == Transaction
               && classify("lock tables t write", mysql) == Transaction && classify("set session transaction read only", mysql) == Transaction

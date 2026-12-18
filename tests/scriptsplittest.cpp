@@ -855,6 +855,123 @@ int main(int argc, char **argv)
         check(shape(got) == "1-1 3-3p 4-4", "a whole statement, a blank line, SET SERVEROUTPUT ON: still a command: " + shape(got));
     }
 
+    // MySQL routines whose body is one compound statement other than BEGIN:
+    // IF, LOOP, WHILE, REPEAT, CASE end at their own END; nothing inside
+    // stands alone, and the statement below stays its own
+    {
+        const QString below = "SELECT 42;\n";
+        const QList<QPair<QString, QString>> bodies = {
+            { "IF 1=0 THEN\n  SELECT 1;\n  DELETE FROM demo WHERE id=7;\nEND IF;\n", "1-5 6-6" },
+            { "WHILE 0 DO\n  SELECT 1;\n  DELETE FROM demo WHERE id=7;\nEND WHILE;\n", "1-5 6-6" },
+            { "REPEAT\n  SELECT 1;\n  DELETE FROM demo WHERE id=7;\nUNTIL 1 END REPEAT;\n", "1-5 6-6" },
+            { "lbl: LOOP\n  DELETE FROM demo WHERE id=7;\n  LEAVE lbl;\nEND LOOP lbl;\n", "1-5 6-6" },
+            { "CASE 1\n  WHEN 0 THEN DELETE FROM demo WHERE id=7;\n  ELSE SELECT 1;\nEND CASE;\n", "1-5 6-6" },
+            { "IF 1=0 THEN\n  BEGIN\n    DELETE FROM demo WHERE id=7;\n  END;\nEND IF;\n", "1-6 7-7" },
+            { "IF (1=0) THEN\n  DELETE FROM demo WHERE id=7;\nEND IF;\n", "1-4 5-5" },
+            // a row comparison: a comma in the bracket behind IF, still no function
+            { "IF (1, 2) IN ((3, 4), (5, 6)) THEN\n  SELECT 1;\n  DELETE FROM demo WHERE id=7;\nEND IF;\n", "1-5 6-6" },
+            { "IF (1, 2) = (3, 4) THEN\n  SELECT 1;\n  DELETE FROM demo WHERE id=7;\nEND IF;\n", "1-5 6-6" },
+            { "WHILE IF(1, 0, 1) = 1 DO\n  SELECT 1;\n  DELETE FROM demo WHERE id=7;\nEND WHILE;\n", "1-5 6-6" },
+            { "IF CASE WHEN 1 THEN IF(1, 2, 3) END = 2 THEN\n  SELECT 1;\n  DELETE FROM demo WHERE id=7;\nEND IF;\n", "1-5 6-6" },
+            { "BEGIN\n  SET @x = CASE WHEN 1 THEN IF(1, 2, 3) ELSE REPEAT('a', 2) END;\n  DELETE FROM demo WHERE id=7;\nEND;\n", "1-5 6-6" },
+            // one statement, and functions spelled as compound statements
+            { "SELECT IF(1, 2, 3), REPEAT('a', 2);\n", "1-2 3-3" },
+            { "SET @x = CASE WHEN 1 THEN 2 END;\n", "1-2 3-3" },
+            { "DROP TABLE IF EXISTS demo;\n", "1-2 3-3" },
+        };
+        for (const auto &body : bodies)
+        {
+            const QString script = "CREATE PROCEDURE p()\n" + body.first + below;
+            QList<Statement> got = split(script, MySql);
+            check(shape(got) == body.second && !got.value(0).bodyUnknown, "a MySQL routine whose body is " + body.first.section('\n', 0, 0) + ": " + shape(got));
+            for (const bool blankEnds : { false, true })
+            {
+                got = splitUnrun(script, MySql, 0, blankEnds);
+                check(shape(got) == body.second && !got.value(0).bodyUnknown,
+                      QString("the same at the cursor (blank lines end: %1): ").arg(blankEnds) + shape(got));
+            }
+        }
+        // text behind the END of a body, with no ; between: under written
+        // ends one statement (the server refuses it), not refused here
+        QList<Statement> got = splitUnrun("CREATE PROCEDURE p()\nBEGIN\n  SELECT 1;\nEND\n\nSELECT 63;\n", MySql, 0, false);
+        check(shape(got) == "1-6" && !got.value(0).bodyUnknown, "a body's END, a blank line, a SELECT, written ends: " + shape(got));
+        // a plain body with a CASE expression ends at its semicolon
+        got = split("CREATE PROCEDURE p()\nSELECT CASE WHEN 1 THEN 2 END AS c FROM t;\nSELECT 42;\n", MySql);
+        check(shape(got) == "1-2 3-3" && !got.value(0).bodyUnknown, "a plain body with a CASE expression: " + shape(got));
+        // a function whose body is RETURN IF(...)
+        got = split("CREATE FUNCTION f() RETURNS INT DETERMINISTIC RETURN IF(1, 2, 3);\nSELECT 42;\n", MySql);
+        check(shape(got) == "1-1 2-2" && !got.value(0).bodyUnknown, "a function RETURN IF(1, 2, 3): " + shape(got));
+        // CREATE PROCEDURE IF NOT EXISTS, a parameter called begin
+        got = split("CREATE PROCEDURE IF NOT EXISTS p(begin INT)\nBEGIN\n  SELECT begin;\nEND;\nSELECT 42;\n", MySql);
+        check(shape(got) == "1-4 5-5" && !got.value(0).bodyUnknown, "IF NOT EXISTS and a parameter called begin: " + shape(got));
+        // an END that closes something else than is open: where the routine
+        // ends is not known, so it is refused, and nothing in it stands alone
+        got = split("CREATE PROCEDURE p()\nIF 1 THEN\n  DELETE FROM demo WHERE id=7;\nEND WHILE;\nSELECT 42;\n", MySql);
+        check(got.size() == 1 && got.value(0).bodyUnknown, "an END WHILE closing an IF: refused: " + shape(got));
+        // a routine not ended at the end of the text
+        got = split("CREATE PROCEDURE p()\nBEGIN\n  SELECT 1;\n", MySql);
+        check(got.size() == 1 && got.value(0).bodyUnknown, "a routine with no END: refused: " + shape(got));
+        // between DELIMITER lines the delimiter ends it, the body is not read
+        got = split("DELIMITER //\nCREATE PROCEDURE p()\nIF 1 THEN SELECT 1; END WHILE;\n//\nDELIMITER ;\n", MySql);
+        check(got.size() == 1 && !got.value(0).bodyUnknown, "between DELIMITER lines, the body is not read: " + shape(got));
+    }
+
+    // MySQL, sql_mode set by an expression several times: every rest is read
+    // every way once, so the work grows with the number of changes, not with
+    // the number of ways they combine; past the bound nothing is known
+    {
+        const QString change = "SET SESSION sql_mode = CONCAT('NO_BACKSLASH_', 'ESCAPES');\nSELECT 'C:\\' AS path;\n";
+        const auto readings = [&](int changes, int rows, bool &checked)
+        {
+            const QList<Statement> cut = split(change.repeated(changes) + QString("SELECT 1;\n").repeated(rows), MySql);
+            const qint64 before = readingsDone();
+            checked = true;
+            for (const Statement &each : cut)
+                if (each.undecided)
+                {
+                    checked = unendedInAnyReading(each).checked;
+                    break;
+                }
+            return readingsDone() - before;
+        };
+        bool checked3 = false, checked7 = false, checked12 = true, checkedLong = true;
+        const qint64 three = readings(3, 50, checked3), seven = readings(7, 50, checked7);
+        readings(12, 50, checked12);
+        readings(1, 50000, checkedLong);
+        check(three <= 12 && seven <= 28 && checked3 && checked7, QString("readings for 3 and 7 changes: %1, %2").arg(three).arg(seven));
+        check(!checked12, "12 changes of the mode: not all read, said so");
+        check(!checkedLong, "one change above 500 KB: more than the bound to read again, said so");
+    }
+
+    // MySQL: a DELIMITER line below a statement with no end written is the
+    // client's; the statement is ended by nothing written and refused, and
+    // the routine below is cut by the new delimiter
+    for (const QString &mark : { QString("//"), QString("$$"), QString(";;") })
+        for (const QString &gap : { QString("\n\n"), QString("\n") })
+        {
+            const QString script = "SELECT 0" + gap + "DELIMITER " + mark + "\nCREATE PROCEDURE p()\nBEGIN\n IF 0 THEN SELECT 1;\n DELETE FROM demo WHERE id=7;\n END IF;\nEND"
+                                   + mark + "\nDELIMITER ;\nSELECT 42;\n";
+            const int delimiterLine = gap == "\n" ? 2 : 3;
+            const QString wanted = QString("1-1 %1-%2 %3-%3").arg(delimiterLine + 1).arg(delimiterLine + 6).arg(delimiterLine + 8);
+            for (const int how : { 0, 1, 2 })
+            {
+                const QList<Statement> got = how == 0 ? split(script, MySql) : splitUnrun(script, MySql, 0, how == 2);
+                // where blank lines may end and one does, the SELECT is its own
+                const bool refused = !(how == 2 && gap == "\n\n");
+                check(shape(got) == wanted && got.value(0).delimiterBelow == refused && got.value(0).unitBelow == (refused ? delimiterLine : 0),
+                      QString("SELECT 0 with no ;, DELIMITER %1 (%2 line ends, cut %3): %4, refused %5")
+                          .arg(mark).arg(gap.size()).arg(how).arg(shape(got)).arg(got.value(0).delimiterBelow));
+            }
+        }
+
+    // MySQL: an executable comment with no end, a DELIMITER line below it:
+    // code to the server, so a statement ended by nothing written
+    {
+        const QList<Statement> got = split("/*!40101 SET @x = 1 */\n\nDELIMITER //\nCREATE PROCEDURE p()\nBEGIN\n SELECT 1;\nEND//\nDELIMITER ;\n", MySql);
+        check(shape(got) == "1-1 4-7" && got.value(0).delimiterBelow && got.value(0).unitBelow == 3,
+              "an executable comment with no end above DELIMITER: kept, refused: " + shape(got));
+    }
+
     // Blank lines each followed by a comment: whether a block begins behind
     // them is read once for the whole run, not again from each of them
     // (the work grew with the square of their number)

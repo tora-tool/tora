@@ -212,6 +212,8 @@ class toSyntaxAnalyzer : public QObject
         static QString modeUnread();
         /** ... and of one with no written end above a block or routine */
         static QString unendedAbove(int line, int unitLine);
+        static QString routineUnended(int line);
+        static QString unendedAboveDelimiter(int line, int delimiterLine);
     private:
         /** Colors allocated for the different @ref wordClass values.
          */

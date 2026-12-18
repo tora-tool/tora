@@ -1801,6 +1801,16 @@ void toSmokeTest::runPart5()
                         if (!twice.startsWith("Not run: nothing ends the statement at line") || !twice.contains("begins at line 7")
                             || !sent("95").isEmpty() || !logged("path96").isEmpty() || routine("tora_no_such_p95") != "0")
                             wrongHere << QString("two changes of the mode: output [%1], sent [%2], routine made %3").arg(twice.left(120), sent("95").left(120), routine("tora_no_such_p95"));
+                        // more changes of the mode than can be read ahead every way: refused, nothing sent
+                        {
+                            QString many;
+                            for (int i = 0; i < 12; ++i)
+                                many += "set session sql_mode = concat('NO_BACKSLASH_', 'ESCAPES');\nselect 'C:\\' as path98;\n";
+                            script(many + "select 98 as marker98;\n");
+                            const QString tooMany = output();
+                            if (!tooMany.startsWith("Not run: the script changes sql_mode so often") || !logged("path98").isEmpty() || !logged("marker98").isEmpty())
+                                wrongHere << QString("twelve changes of the mode: output [%1], sent [%2]").arg(tooMany.left(120), (logged("path98") + logged("marker98")).join(" / ").left(120));
+                        }
                         // its ; written, the same script runs, and the routine is made
                         ran("set session sql_mode = ''");
                         QString ended = unended;
@@ -1812,7 +1822,7 @@ void toSmokeTest::runPart5()
                         // the mode the steps below begin with
                         ran("set session sql_mode = 'NO_BACKSLASH_ESCAPES'");
                         step("SQL Editor: after a mode set by an expression, a statement with no written end above a routine stops the script before anything runs",
-                             wrongHere.isEmpty(), wrongHere.isEmpty() ? QString("Run Script, the lines selected, two changes of the mode; the ; written, it runs") : wrongHere.join("; "));
+                             wrongHere.isEmpty(), wrongHere.isEmpty() ? QString("Run Script, the lines selected, two changes of the mode, twelve refused; the ; written, it runs") : wrongHere.join("; "));
                     }
                     // the statement at the cursor, blank lines being no end: by the tab's mode, not the login's
                     {

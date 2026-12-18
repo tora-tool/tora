@@ -309,12 +309,54 @@ Piece mysqlUnit()
     Piece piece;
     piece.unit = true;
     piece.end = ";";
-    switch (pick(4))
+    // a routine's body is one statement: a compound one of any kind, or a
+    // plain one, whose functions are spelled as compound statements
+    // conditions of every shape, chosen apart from the body: brackets with
+    // commas (row comparisons), functions spelled as compound statements,
+    // CASE expressions
+    const auto condition = []()
     {
-    case 0: piece.text = QString("CREATE PROCEDURE p_%1()\nBEGIN\n").arg(pick(1000)) + mysqlBody(0) + "\nEND"; break;
-    case 1: piece.text = QString("CREATE FUNCTION f_%1() RETURNS INT DETERMINISTIC\nBEGIN\n").arg(pick(1000)) + mysqlBody(0) + "\n  RETURN 1;\nEND"; break;
-    case 2: piece.text = QString("CREATE TRIGGER tr_%1 BEFORE INSERT ON t FOR EACH ROW\nBEGIN\n").arg(pick(1000)) + mysqlBody(0) + "\nEND"; break;
-    default: piece.text = "BEGIN NOT ATOMIC\n" + mysqlBody(0) + "\nEND"; break;
+        return one(QStringList { "1 = 0", "(1 = 0)", "(1, 2) IN ((3, 4), (5, 6))", "(1, 2) = (3, 4)", "COALESCE(1, 2) = 0", "IF(1, 0, 1) = 1",
+                                 "CASE WHEN 1 THEN IF(0, 1, 2) END = 1", "NOT EXISTS (SELECT 1)", "REPEAT('a', 2) = 'aa'", "(SELECT IF(1, 2, 3)) > 9" });
+    };
+    const auto outer = [&condition](bool function)
+    {
+        // at least two statements, so that a body ended too soon leaves one alone
+        const QString body = mysqlBody(0) + "\n  SELECT 2;", more = mysqlBody(1);
+        const QString ret = function ? "\n  RETURN 1;" : "";
+        switch (pick(9))
+        {
+        case 0: return "IF " + condition() + " THEN\n" + body + ret + "\nELSEIF " + condition() + " THEN\n  SELECT 1;" + ret + "\nELSE\n" + more + ret + "\nEND IF";
+        case 1:
+        {
+            const bool labeled = chance(50);
+            return QString(labeled ? "w: " : "") + "WHILE " + condition() + " DO\n" + body + "\nEND WHILE" + (labeled ? " w" : "");
+        }
+        case 2: return chance(50) ? "REPEAT\n" + body + "\nUNTIL " + condition() + " END REPEAT" : "r: REPEAT\n" + body + "\nUNTIL 1 END REPEAT r";
+        case 3: return "lbl: LOOP\n" + body + "\n  LEAVE lbl;\nEND LOOP lbl";
+        case 4: return chance(50) ? "CASE 1\n  WHEN 0 THEN\n" + body + ret + "\n  ELSE SELECT 2;" + ret + "\nEND CASE"
+                                  : "CASE\n  WHEN " + condition() + " THEN\n" + body + ret + "\n  ELSE SELECT 2;" + ret + "\nEND CASE";
+        case 5: return function ? QString("RETURN IF(1, 2, 3)") : one(QStringList { "SELECT IF(1, 2, 3) AS `if`", "DELETE FROM t WHERE id = IF(1, 2, 3)",
+                                                                                      "SET @x = REPEAT('a', 2)", "DROP TABLE IF EXISTS t" });
+        default: return chance(70) ? "BEGIN\n" + body + ret + "\nEND" : "b: BEGIN\n" + body + ret + "\nEND b";
+        }
+    };
+    // what may stand between a routine's header and its body
+    const auto traits = []()
+    {
+        return one(QStringList { "", "", "COMMENT 'begin; end if;'\n", "LANGUAGE SQL\n", "READS SQL DATA\n", "SQL SECURITY INVOKER\n",
+                                 "NOT DETERMINISTIC MODIFIES SQL DATA\n" });
+    };
+    switch (pick(5))
+    {
+    case 0: piece.text = QString("CREATE PROCEDURE p_%1()\n").arg(pick(1000)) + traits() + outer(false); break;
+    case 1: piece.text = QString("CREATE FUNCTION f_%1() RETURNS INT DETERMINISTIC\n").arg(pick(1000)) + traits() + outer(true); break;
+    case 2: piece.text = QString("CREATE TRIGGER tr_%1 BEFORE INSERT ON t FOR EACH ROW\n").arg(pick(1000)) + outer(false); break;
+    case 3: piece.text = QString("CREATE EVENT ev_%1 ON SCHEDULE EVERY 1 DAY DO\n").arg(pick(1000)) + outer(false); break;
+    default:
+        piece.text = chance(50) ? "BEGIN NOT ATOMIC\n" + mysqlBody(0) + "\nEND"
+                                : "BEGIN NOT ATOMIC\n  IF 1 THEN\n" + mysqlBody(1) + "\n  END IF;\nEND";
+        break;
     }
     return piece;
 }
@@ -460,7 +502,11 @@ void written(Dialect dialect, quint32 seed, int scripts)
             for (int i = 0; ok && i < cut.size(); ++i)
             {
                 const Placed &want = script.placed.at(i);
-                ok = code(cut.at(i).sql, dialect) == want.wanted && !cut.at(i).unitBelow && !cut.at(i).undecided
+                // its code, its text exactly as written (names and texts are
+                // masked in the code), a command of the client as such, and
+                // nothing that would refuse it
+                ok = code(cut.at(i).sql, dialect) == want.wanted && QString(cut.at(i).sql).replace("\r\n", "\n").contains(want.piece.text)
+                     && cut.at(i).sqlplus == want.piece.command && !cut.at(i).unitBelow && !cut.at(i).undecided && !cut.at(i).bodyUnknown
                      && cut.at(i).firstLine <= want.firstLine && cut.at(i).lastLine >= want.lastLine;
             }
             if (!ok)
@@ -554,19 +600,27 @@ void unended(Dialect dialect, quint32 seed, int scripts)
         Placed second;
         second.piece = chance(50) ? plain(dialect, false) : dialect == Oracle ? oracleUnit() : dialect == Postgres ? postgresUnit() : mysqlUnit();
         second.wanted = code(second.piece.text, dialect);
+        // MySQL: the block between DELIMITER lines; the first of them ends
+        // the statement above as a block would
+        const bool delimited = dialect == MySql && second.piece.unit && chance(40);
+        const QString mark = one(QStringList { "//", "$$", ";;" });
         // Oracle: SET SQLBLANKLINES ON above, under which no blank line ends a
         // statement, also where blank lines may end one
         const bool sqlBlankLines = dialect == Oracle && chance(30);
         const int above = sqlBlankLines ? 1 : 0;
-        script.text = (sqlBlankLines ? "SET SQLBLANKLINES ON\n" : "") + first.piece.text + "\n\n" + second.piece.text + second.piece.end + "\n";
+        script.text = (sqlBlankLines ? "SET SQLBLANKLINES ON\n" : "") + first.piece.text + "\n\n"
+                      + (delimited ? "DELIMITER " + mark + "\n" + second.piece.text + mark + "\nDELIMITER ;\n"
+                                   : second.piece.text + second.piece.end + "\n");
         const bool crlf = chance(20);
         if (crlf)
             script.text.replace("\n", "\r\n");
         script.placed << first << second;
         const int firstLast = above + int(first.piece.text.count('\n')) + 1;
+        // the line of the block, or of the DELIMITER line above it
         const int unitLine = firstLast + 2;
+        const int secondFirst = unitLine + (delimited ? 1 : 0);
         // the last line of its code (a / on a line of its own is no code)
-        const int lastLine = unitLine + int(second.piece.text.count('\n'));
+        const int lastLine = secondFirst + int(second.piece.text.count('\n'));
         const QString joined = code(first.piece.text + "\n\n" + second.piece.text, dialect);
 
         for (const int how : { 0, 1, 2 })
@@ -590,7 +644,8 @@ void unended(Dialect dialect, quint32 seed, int scripts)
                 // the text above is never sent with the block, nor alone, but
                 // where blank lines may end and it is whole
                 ok = cut.size() == 2 && code(cut.at(0).sql, dialect) == first.wanted && code(cut.at(1).sql, dialect) == second.wanted
-                     && (blankMayEnd || cut.at(0).unitBelow == unitLine);
+                     && (blankMayEnd ? !cut.at(0).unitBelow : cut.at(0).unitBelow == unitLine && cut.at(0).delimiterBelow == delimited)
+                     && !cut.at(1).unitBelow && !cut.at(0).bodyUnknown && !cut.at(1).bodyUnknown;
             else if (!blankMayEnd)
                 ok = cut.size() == 1 && code(cut.at(0).sql, dialect) == joined;
             else
@@ -601,7 +656,7 @@ void unended(Dialect dialect, quint32 seed, int scripts)
             // blank line but one of the two
             for (int line = 1 + above; ok && how > 0 && line <= lastLine; ++line)
             {
-                if (line == firstLast + 1)
+                if (line == firstLast + 1 || (delimited && line == unitLine))
                     continue;
                 const Statement *chosen = at(cut, line, 0);
                 const int got = chosen ? int(chosen - cut.constData()) : -1;
@@ -610,6 +665,18 @@ void unended(Dialect dialect, quint32 seed, int scripts)
                 {
                     fail(QString("%1, the ; of the first left out, %2 below: %3, the cursor at line %4 chose %5, wanted %6; cut %7")
                          .arg(dialectName(dialect), second.piece.unit ? "a block" : "a statement", name).arg(line).arg(got).arg(wanted).arg(list(cut, dialect)),
+                         script, seed, index);
+                    ok = false;
+                }
+            }
+            // Step from each to the next, from the last to none
+            for (int i = 0; ok && how > 0 && i < cut.size(); ++i)
+            {
+                const Statement *next = after(cut, cut.at(i).firstLine, cut.at(i).firstColumn);
+                const int got = next ? int(next - cut.constData()) : -1;
+                if (got != (i + 1 < cut.size() ? i + 1 : -1))
+                {
+                    fail(QString("%1, the ; of the first left out: %2, Step from statement %3 went to %4").arg(dialectName(dialect), name).arg(i).arg(got),
                          script, seed, index);
                     ok = false;
                 }
