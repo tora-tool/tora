@@ -147,6 +147,7 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
     // TOra's own look, System leaves the look to the style chosen beside it
     Theme = new QComboBox(this);
     Theme->setObjectName("Theme");
+    Theme->setProperty(toSettingTab::OwnSetting, true);   // kept by toLook, not an option
     Theme->addItems({ tr("Modern"), tr("System") });
     Theme->setCurrentIndex(toLook::modern() ? 0 : 1);
     Theme->setToolTip(tr("Modern: flat toolbars with room around their buttons, thin lines between the panels, "

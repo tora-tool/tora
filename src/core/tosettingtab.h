@@ -53,6 +53,9 @@ class TORA_EXPORT toSettingTab : public toHelpContext
         toSettingTab(const QString &ctx)
             : toHelpContext(ctx)
         { }
+        /** Property of a control that its page loads and saves itself:
+         *  loadSettings and saveSettings pass over it. */
+        static constexpr const char *OwnSetting = "toSettingOwn";
         /**
          * This function is called to save the contents of the widget when
          * a user has pressed the ok button of the dialog. It should simply

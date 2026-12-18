@@ -113,6 +113,8 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 - Connection dialog: choosing a saved PostgreSQL connection and then one of
   another kind no longer closes TOra.
+- Preferences, Global Settings: the Theme list (Modern or System) can be
+  changed. It was always greyed out.
 
 - PostgreSQL: a query's result is read to its end in the background as soon
   as it runs, so the statement and its transaction end on the server while

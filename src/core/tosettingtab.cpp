@@ -51,6 +51,9 @@ void toSettingTab::loadSettings(QWidget *widget)
         qDebug() << w->objectName();
         if (w->objectName() == "qt_spinbox_lineedit") // internal widget inside QSpinBox
             continue;
+        // the page loads and saves it itself (no option of that name)
+        if (w->property(toSettingTab::OwnSetting).toBool())
+            continue;
         if (QComboBox *combo = qobject_cast<QComboBox*>(w))
         {
             try
@@ -151,6 +154,9 @@ void toSettingTab::saveSettings(QWidget *widget)
     {
         qDebug() << w->objectName();
         if (w->objectName() == "qt_spinbox_lineedit") // internal widget inside QSpinBox
+            continue;
+        // the page loads and saves it itself (no option of that name)
+        if (w->property(toSettingTab::OwnSetting).toBool())
             continue;
         if (QComboBox *combo = qobject_cast<QComboBox*>(w))
         {

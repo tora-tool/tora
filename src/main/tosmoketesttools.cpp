@@ -920,6 +920,29 @@ void toSmokeTest::lookTest()
         step("Theme: System is the system's look, Modern is TOra's",
              system.isEmpty() && qApp->styleSheet() == modern && modern == toLook::styleSheet(),
              QString("style sheet: Modern %1 characters, System %2").arg(modern.size()).arg(system.size()));
+
+        // the choice in Preferences, Global Settings: open to the user, and kept
+        QString chosen;
+        bool usable = false, toSystem = false, toModern = false;
+        {
+            toGlobalSetting page(nullptr);
+            QComboBox *theme = page.findChild<QComboBox*>("Theme");
+            usable = theme && theme->isEnabled() && theme->currentIndex() == 0;
+            if (theme)
+            {
+                theme->setCurrentIndex(1);
+                page.saveSetting();
+                toSystem = !toLook::modern() && qApp->styleSheet().isEmpty();
+                theme->setCurrentIndex(0);
+                page.saveSetting();
+                toModern = toLook::modern() && qApp->styleSheet() == modern;
+                chosen = theme->currentText();
+            }
+        }
+        step("Preferences, Global Settings: the Theme list can be changed, and the choice is the theme",
+             usable && toSystem && toModern,
+             QString("list enabled and on Modern: %1; System chosen and saved: %2; Modern again: %3 (%4)")
+             .arg(usable).arg(toSystem).arg(toModern).arg(chosen));
     }
 
     // ---- the assistant's panel: one line and the buttons, the rest behind a link
