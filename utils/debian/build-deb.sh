@@ -4,7 +4,8 @@
 # names.
 #
 #   build-deb.sh [-a ANTLR_DIR] [-o ORACLE_HOME [-x] [-c INSTANTCLIENT_ZIP]]
-#                [-d OUT_DIR] [-r RELEASE] [-s SOURCE_TREE]
+#                [-d OUT_DIR] [-r RELEASE] [-s SOURCE_TREE] [-C CACHE_DIR]
+#                [-j JOBS] [-m MEMORY]
 #
 #   -a  directory holding antlr4-cpp-runtime-4.13.2-source.zip and
 #       antlr-4.13.2-complete.jar from https://www.antlr.org/download/;
@@ -13,11 +14,17 @@
 #   -o  Oracle client home or Instant Client SDK to build the Oracle provider
 #       against, mounted read-only; without it there is no Oracle provider
 #   -d  where the .deb files go (default: ./deb-out)
-#   -r  trixie (Debian 13, the default), sid (Debian unstable) or noble
-#       (Ubuntu 24.04, which uses its own ANTLR runtime and has no Qt 6
-#       qtermwidget). Each system names its libraries its own way, so a
-#       package installs only on the system it was built on; the Debian ones
-#       carry it in their version (+deb13, +sid).
+#   -r  trixie (Debian 13, the default), sid (Debian unstable), noble
+#       (Ubuntu 24.04) or resolute (Ubuntu 26.04); the Ubuntu ones use their
+#       own ANTLR runtime and have no Qt 6 qtermwidget. Each system names its
+#       libraries its own way, so a package installs only on the system it
+#       was built on, and carries it in its version (+deb13, +sid,
+#       +ubuntu24.04, +ubuntu26.04).
+#   -C  a compiler cache folder (ccache) shared by builds; default
+#       ${XDG_CACHE_HOME:-~/.cache}/tora-packages/ccache, "none" for none
+#   -j  compiler jobs (default: the number of processors); the largest
+#       generated parser takes about 2.5 GB to compile
+#   -m  memory limit of the build container, such as 12g (default none)
 #   -s  the git tree to package (default: the one this script is in), for
 #       example a worktree of a release tag
 #
@@ -28,9 +35,11 @@
 #       x64) in the package; its version gets "+instantclient"
 set -euo pipefail
 
-usage() { sed -n '2,30p' "$0"; exit 2; }
+usage() { sed -n '2,38p' "$0"; exit 2; }
 antlr= oci= out=$PWD/deb-out release=trixie xdk= iczip= source=
-while getopts a:o:d:r:xc:s: opt; do
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/tora-packages/ccache
+jobs=$(nproc) memory=
+while getopts a:o:d:r:xc:s:C:j:m: opt; do
   case $opt in
     a) antlr=$(realpath "$OPTARG") ;;
     o) oci=$(realpath "$OPTARG") ;;
@@ -39,16 +48,21 @@ while getopts a:o:d:r:xc:s: opt; do
     x) xdk=1 ;;
     c) iczip=$(realpath "$OPTARG") ;;
     s) source=$(realpath "$OPTARG") ;;
+    C) cache=$OPTARG ;;
+    j) jobs=$OPTARG ;;
+    m) memory=$OPTARG ;;
     *) usage ;;
   esac
 done
 build=()
 suffix=
 case $release in
-  noble)
+  noble|resolute)
     # the tool of the runtime's version, 4.10; SHA-256 of the jar whose SHA-1
     # matched the one Maven Central publishes
-    build=(--build-arg BASE=docker.io/library/ubuntu:24.04 --build-arg ANTLR=distro
+    if [[ $release == noble ]]; then base=24.04; else base=26.04; fi
+    suffix=+ubuntu$base
+    build=(--build-arg BASE=docker.io/library/ubuntu:$base --build-arg ANTLR=distro
            --build-arg ANTLR_VERSION=4.10
            --build-arg ANTLR_TOOL_SHA256=fb5cf682be74aafb6cf355b118bb5b2fa4a10abd4bc0a59fb7883f597ecc7201
            --build-arg TERMINAL=)
@@ -90,7 +104,16 @@ git -C "$top" ls-files -z --cached --others --exclude-standard \
 # label=disable: no SELinux relabeling of the mounted directories (the
 # Oracle home must not be relabeled)
 args=(--rm --security-opt label=disable -v "$tmp/src:/src:ro" -v "$out:/out"
-      -e DEB_BUILD_PROFILES="$profiles" -e TORA_SUFFIX="$suffix")
+      -e DEB_BUILD_PROFILES="$profiles" -e TORA_SUFFIX="$suffix" -e TORA_JOBS="$jobs")
+# a build over its limit fails; without one it can take all memory
+[[ -n $memory ]] && args+=(--memory "$memory" --memory-swap "$memory")
+if [[ $cache != none ]]; then
+  # objects compiled before are taken from the cache: the path of the
+  # sources is the same in every build
+  mkdir -p "$cache"
+  args+=(-v "$(realpath "$cache"):/ccache" -e CCACHE_DIR=/ccache -e CCACHE_BASEDIR=/build
+         -e CMAKE_C_COMPILER_LAUNCHER=ccache -e CMAKE_CXX_COMPILER_LAUNCHER=ccache)
+fi
 [[ -n $oci ]] && args+=(-v "$oci:/oracle:ro" -e OCI_ROOT=/oracle)
 [[ -n $xdk ]] && args+=(-e TORA_WITH_XDK=1)
 if [[ -n $iczip ]]; then
@@ -108,5 +131,5 @@ podman run "${args[@]}" "$image" bash -ec '
   if [ -n "${TORA_INSTANTCLIENT:-}" ]; then
     sed -i "1s/^tora (\([^)]*\))/tora (\1+instantclient)/" debian/changelog
   fi
-  dpkg-buildpackage -b -us -uc -j"$(nproc)"
+  dpkg-buildpackage -b -us -uc -j"$TORA_JOBS"
   cp -v ../*.deb ../*.buildinfo ../*.changes /out/'

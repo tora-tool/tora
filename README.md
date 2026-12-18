@@ -232,13 +232,22 @@ Client](https://www.oracle.com/database/technologies/instant-client/macos-arm64-
 (Basic or Basic Light); TOra finds it in `~/oracle/instantclient*` and
 other usual places, or in the folder set under Preferences.
 
-On Linux there are packages for Ubuntu 24.04 (`.deb`) and Fedora 45
-(`.rpm`). They take Qt and the other libraries from the distribution, so
-the package manager installs what is missing:
+On Linux there is a package for each of these systems. Each takes Qt and
+the other libraries from its system, so it installs only there, and the
+package manager installs what is missing:
+
+| System | File |
+|---|---|
+| Ubuntu 24.04 LTS | `tora_<version>_ubuntu24.04_amd64.deb` |
+| Ubuntu 26.04 LTS | `tora_<version>_ubuntu26.04_amd64.deb` |
+| Debian 13 | `tora_<version>_debian13_amd64.deb` |
+| Debian sid | `tora_<version>_debian-sid_amd64.deb` (best effort: sid changes from day to day) |
+| Fedora 44 | `tora-<version>.fc44.x86_64.rpm` |
+| Fedora 45 | `tora-<version>.fc45.x86_64.rpm` |
 
 ```sh
-sudo apt install ./tora_*_amd64.deb             # Ubuntu 24.04
-sudo dnf install ./tora-*.fc45.x86_64.rpm       # Fedora 45
+sudo apt install ./tora_*_debian13_amd64.deb    # Ubuntu and Debian: the file for your system
+sudo dnf install ./tora-*.fc45.x86_64.rpm       # Fedora
 ```
 
 TOra then appears in the applications menu. It starts without an Oracle

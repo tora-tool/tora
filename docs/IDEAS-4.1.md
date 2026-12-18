@@ -52,3 +52,17 @@ What makes it more than a small fix: a new entry point and window (the
 statement, the format, the file, progress, Stop), a writer that streams
 for each format including the workbook's row limit, the transaction the
 statement runs in while it is written, and tests on four databases.
+
+## Linux packages: an AppImage, and the package builds in CI
+
+Each Linux package is built on and for one system (`utils/linux/packages.sh`).
+Two things left for later:
+
+- An AppImage, which runs on any recent distribution. Once it works,
+  decide whether the rolling systems (Debian sid, openSUSE Tumbleweed) keep
+  native packages or are pointed to the AppImage; the native sid package
+  can stop installing whenever sid renames a library. Debian testing gets
+  no package of its own: the sid package is checked to install there.
+- Running the package builds and their installed tests in CI, so that a
+  release does not depend on one maintainer's machine. The builds are
+  local today because they use an Oracle home for the OCI headers.

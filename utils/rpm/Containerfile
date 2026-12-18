@@ -1,0 +1,9 @@
+# A build environment for TOra's rpm on Fedora (see build-rpm.sh): the
+# build dependencies of the spec, installed once so that podman keeps them
+# for the next build.
+ARG BASE=registry.fedoraproject.org/fedora:45
+FROM ${BASE}
+COPY tora.spec /tmp/tora.spec
+RUN dnf -y -q install rpm-build dnf-plugins-core ccache \
+ && dnf -y -q builddep /tmp/tora.spec \
+ && dnf clean all && rm /tmp/tora.spec

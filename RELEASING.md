@@ -11,8 +11,8 @@ that tag with these files:
 | `TOra-<version>-windows-x64.msi`, `-user.msi`, `.zip` | GitHub Actions, from the tag | by SignPath, in the workflow |
 | `TOra-<version>-windows-x64-symbols.zip` (debug symbols, `.pdb`) | GitHub Actions, from the tag | no |
 | `TOra-<version>-macos-arm64.zip` | GitHub Actions, from the tag | on a maintainer's Mac, after the build |
-| `tora_<version>-1_amd64.deb` (Ubuntu 24.04) | a maintainer, locally | no |
-| `tora-<version>.fc45.x86_64.rpm` (Fedora 45) | a maintainer, locally | no |
+| `tora_<version>-1_<system>_amd64.deb` (Ubuntu 24.04 and 26.04, Debian 13 and sid) | a maintainer, locally | no |
+| `tora-<version>.fc44.x86_64.rpm`, `.fc45.` (Fedora 44 and 45) | a maintainer, locally | no |
 | `SHA256SUMS` | a maintainer, over the files above | no |
 
 ## 1. Before the tag
@@ -121,22 +121,31 @@ files are left as they are.
 
 ## 5. Linux packages: built locally
 
+From a worktree of the tag, every system at once, each in a podman
+container of its own system:
+
 ```sh
-utils/debian/build-deb.sh -r noble -o <oracle home>      # Ubuntu 24.04
+git worktree add --detach ../tora-release v<version>
+utils/linux/packages.sh -a <ANTLR downloads> -o <oracle home> -s ../tora-release -d <out>
 ```
 
-The rpm is built in a `fedora:45` container from a `git archive` of the
-tag with [rpm/tora.spec](rpm/tora.spec) (`dnf builddep`, then `rpmbuild
---define "oracle_home <oracle home>"`). The Oracle home is read for the
-OCI headers only; nothing of Oracle's goes into a package.
+`<out>/release` then holds the packages under the names of the table above.
+Debian's ANTLR is too old for TOra: the C++ runtime 4.13.2 is built from
+antlr.org's source zip and linked in, and the downloads are checked against
+pinned sums (see [utils/debian/build-deb.sh](utils/debian/build-deb.sh)).
+The Oracle home is read for the OCI headers only; nothing of Oracle's goes
+into a package. A shared compiler cache makes a rebuild after a small
+change quick.
 
 ## 6. Test the files that will be published
 
 No release goes out before the actual files have been installed and run on
 each platform: both installers and the zip on Windows, the notarized zip on
-a Mac, the `.deb` and the `.rpm` in fresh containers. From the installed
-copy, not from a build tree, run the smoke test against Oracle, MySQL and
-PostgreSQL:
+a Mac, each Linux package in a fresh container of its system
+([utils/linux/test-package.sh](utils/linux/test-package.sh) installs one
+and runs the smoke test from it; `-i` sets up Instant Client as a user
+would). From the installed copy, not from a build tree, run the smoke test
+against Oracle, MySQL and PostgreSQL:
 
 ```sh
 tora --smoke-test            # Oracle; logins are read from TORA_TEST_*

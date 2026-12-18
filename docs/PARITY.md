@@ -103,7 +103,7 @@ Status: tested, on all three platforms, from the installed packages.
 | Area | TOra today | Status |
 |---|---|---|
 | Saved passwords | In the system's keychain (Credential Manager, Keychain, KWallet or GNOME Keyring), moved there from the settings file at the first start; export and import of connections with an optional primary password; a policy file to switch saving off | works |
-| Packages | Windows installers per machine and per user and a Windows zip (not signed yet), a signed and notarized Mac app, deb and rpm | every release is installed from its package on each platform and smoke-tested from there before it is published |
+| Packages | Windows installers per machine and per user and a Windows zip (not signed yet), a signed and notarized Mac app, Linux packages for Ubuntu 24.04 and 26.04, Debian 13 and sid, Fedora 44 and 45 | every release is installed from its package on each platform and smoke-tested from there before it is published |
 | Updates | Help, Check for Updates, and a daily check at start, against the project's releases | works |
 | Help | Rewritten for 4.x page by page; the pictures still show older screens | partial |
 

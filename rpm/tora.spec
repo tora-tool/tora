@@ -50,6 +50,8 @@ BuildRequires:  desktop-file-utils
 
 Requires:       qt6-qtsvg
 Recommends:     graphviz
+# Oracle's client needs libaio
+Recommends:     libaio
 # Qt's drivers for MySQL, MariaDB and PostgreSQL connections
 Recommends:     qt6-qtbase-mysql
 Recommends:     qt6-qtbase-postgresql

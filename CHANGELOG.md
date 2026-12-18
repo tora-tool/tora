@@ -120,8 +120,9 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 - Debian and Ubuntu packages require Qt's SQLite driver, which the local
   index uses. Before, apt could leave it out, and the local index could not
   be opened.
-- Packages for Debian 13 and Debian sid (best effort: sid changes from day
-  to day).
+- Linux packages for Ubuntu 24.04 and 26.04, Debian 13, Debian sid (best
+  effort: sid changes from day to day), Fedora 44 and 45. Each file names
+  the system it is for and installs only there.
 
 - The PL/SQL debugger is on from the start and no longer called
   experimental. Its engine is DBMS_DEBUG unless you choose JDWP in
