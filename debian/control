@@ -37,7 +37,10 @@ Package: tora
 Architecture: any
 # the SVG icons: Qt 6.4 (Ubuntu 24.04) has the plugins in libqt6svg6, later
 # Qt has them in qt6-svg-plugins
+# Qt's SQLite driver: the local index. Qt's SQL library only recommends one
+# driver of several, and apt may choose another.
 Depends: ${shlibs:Depends}, ${misc:Depends}, ${oracle:Depends},
+         libqt6sql6-sqlite,
          qt6-svg-plugins | libqt6svg6 (<< 6.5)
 # libaio: Oracle's client asks for libaio.so.1 (see the README for the link
 # Ubuntu 24.04 needs)

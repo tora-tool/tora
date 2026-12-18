@@ -1,18 +1,25 @@
 #!/bin/bash
 # Builds TOra's .deb in a rootless podman container of Debian or Ubuntu,
-# from the working tree this script is in (committed or not).
+# from the working tree this script is in (committed or not), or the one -s
+# names.
 #
 #   build-deb.sh [-a ANTLR_DIR] [-o ORACLE_HOME [-x] [-c INSTANTCLIENT_ZIP]]
-#                [-d OUT_DIR] [-r RELEASE]
+#                [-d OUT_DIR] [-r RELEASE] [-s SOURCE_TREE]
 #
 #   -a  directory holding antlr4-cpp-runtime-4.13.2-source.zip and
 #       antlr-4.13.2-complete.jar from https://www.antlr.org/download/;
-#       needed for Debian, whose ANTLR (4.9) is too old for TOra
+#       needed for Debian, whose ANTLR (4.9) is too old for TOra; both are
+#       checked against the SHA-256 sums below
 #   -o  Oracle client home or Instant Client SDK to build the Oracle provider
 #       against, mounted read-only; without it there is no Oracle provider
 #   -d  where the .deb files go (default: ./deb-out)
-#   -r  trixie (Debian 13, the default) or noble (Ubuntu 24.04, which uses
-#       its own ANTLR runtime and has no Qt 6 qtermwidget)
+#   -r  trixie (Debian 13, the default), sid (Debian unstable) or noble
+#       (Ubuntu 24.04, which uses its own ANTLR runtime and has no Qt 6
+#       qtermwidget). Each system names its libraries its own way, so a
+#       package installs only on the system it was built on; the Debian ones
+#       carry it in their version (+deb13, +sid).
+#   -s  the git tree to package (default: the one this script is in), for
+#       example a worktree of a release tag
 #
 # For a build for testers only, never one given out publicly: Oracle's
 # license does not allow passing these on freely.
@@ -21,9 +28,9 @@
 #       x64) in the package; its version gets "+instantclient"
 set -euo pipefail
 
-usage() { sed -n '2,24p' "$0"; exit 2; }
-antlr= oci= out=$PWD/deb-out release=trixie xdk= iczip=
-while getopts a:o:d:r:xc: opt; do
+usage() { sed -n '2,30p' "$0"; exit 2; }
+antlr= oci= out=$PWD/deb-out release=trixie xdk= iczip= source=
+while getopts a:o:d:r:xc:s: opt; do
   case $opt in
     a) antlr=$(realpath "$OPTARG") ;;
     o) oci=$(realpath "$OPTARG") ;;
@@ -31,10 +38,12 @@ while getopts a:o:d:r:xc: opt; do
     r) release=$OPTARG ;;
     x) xdk=1 ;;
     c) iczip=$(realpath "$OPTARG") ;;
+    s) source=$(realpath "$OPTARG") ;;
     *) usage ;;
   esac
 done
 build=()
+suffix=
 case $release in
   noble)
     # the tool of the runtime's version, 4.10; SHA-256 of the jar whose SHA-1
@@ -44,15 +53,24 @@ case $release in
            --build-arg ANTLR_TOOL_SHA256=fb5cf682be74aafb6cf355b118bb5b2fa4a10abd4bc0a59fb7883f597ecc7201
            --build-arg TERMINAL=)
     profiles=pkg.tora.noterminal ;;
-  *)
+  trixie|sid)
     [[ -n $antlr ]] || usage
+    # antlr.org publishes no sums: these are of the files as downloaded,
+    # the jar's SHA-1 being the one Maven Central publishes
+    (cd "$antlr" && sha256sum -c --quiet - <<'SUMS'
+0ed13668906e86dbc0dcddf30fdee68c10203dea4e83852b4edb810821bee3c4  antlr4-cpp-runtime-4.13.2-source.zip
+eae2dfa119a64327444672aff63e9ec35a20180dc5b8090b7a6ab85125df4d76  antlr-4.13.2-complete.jar
+SUMS
+    )
     build=(--build-arg BASE=docker.io/library/debian:$release)
+    if [[ $release == trixie ]]; then suffix=+deb13; else suffix=+sid; fi
     profiles= ;;
+  *) usage ;;
 esac
 [[ -z $xdk && -z $iczip || -n $oci ]] || { echo "-x and -c need -o" >&2; exit 2; }
 
 here=$(cd "$(dirname "$0")" && pwd)
-top=$(git -C "$here" rev-parse --show-toplevel)
+top=$(git -C "${source:-$here}" rev-parse --show-toplevel)
 image=tora-deb-build:$release
 mkdir -p "$out"
 
@@ -72,7 +90,7 @@ git -C "$top" ls-files -z --cached --others --exclude-standard \
 # label=disable: no SELinux relabeling of the mounted directories (the
 # Oracle home must not be relabeled)
 args=(--rm --security-opt label=disable -v "$tmp/src:/src:ro" -v "$out:/out"
-      -e DEB_BUILD_PROFILES="$profiles")
+      -e DEB_BUILD_PROFILES="$profiles" -e TORA_SUFFIX="$suffix")
 [[ -n $oci ]] && args+=(-v "$oci:/oracle:ro" -e OCI_ROOT=/oracle)
 [[ -n $xdk ]] && args+=(-e TORA_WITH_XDK=1)
 if [[ -n $iczip ]]; then
@@ -84,6 +102,9 @@ if [[ -n $iczip ]]; then
 fi
 podman run "${args[@]}" "$image" bash -ec '
   mkdir -p /build/tora && cp -a /src/. /build/tora/ && cd /build/tora
+  if [ -n "$TORA_SUFFIX" ]; then
+    sed -i "1s/^tora (\([^)]*\))/tora (\1$TORA_SUFFIX)/" debian/changelog
+  fi
   if [ -n "${TORA_INSTANTCLIENT:-}" ]; then
     sed -i "1s/^tora (\([^)]*\))/tora (\1+instantclient)/" debian/changelog
   fi
