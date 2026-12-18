@@ -66,3 +66,23 @@ Two things left for later:
 - Running the package builds and their installed tests in CI, so that a
   release does not depend on one maintainer's machine. The builds are
   local today because they use an Oracle home for the OCI headers.
+
+## Light or dark chosen in TOra
+
+Today the whole window follows the desktop's color scheme; only the SQL
+editor's colors (Editor Settings, Syntax, Color scheme) and the Assistant's
+terminal can be dark on their own. An **Appearance** setting, *Follow the
+system*, *Light* or *Dark*, would set the window's colors whatever the
+desktop is, applied at once with no restart, with a quick switch in the View
+menu. The editor's *Follow the desktop* would then follow that choice.
+
+Most of it is there: the Modern look takes all its colors from the palette,
+and the smoke test already draws TOra with a forced dark palette on Linux,
+macOS and Windows. Qt 6.8 and newer switch light and dark themselves
+(`QStyleHints::setColorScheme`); with Qt 6.4 to 6.7 TOra would set the dark
+palette as the smoke test does. Parts drawn by a desktop theme (KDE's style)
+may keep the desktop's colors: to be looked at on each system. About one to
+two days.
+
+The Theme list (Modern or System) is a different thing, the look of the
+controls, and its name could say so better.
