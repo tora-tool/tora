@@ -75,6 +75,20 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
     protected:
         bool ErrorsToOwner = false;
     public:
+        /** A line under the rows tells how the background reading of a
+         * kept result stands (the SQL Editor's grid). */
+        void setFetchLine(bool shown);
+        /** The text of that line; empty while it is hidden. */
+        QString fetchLineText() const;
+    private:
+        class QLabel *FetchLine = nullptr;
+        bool FetchLineWanted = false;
+        bool PlacingFetchLine = false;
+        void showFetchLine();
+        void placeFetchLine();
+    protected:
+        void updateGeometries() override;
+    public:
 
         typedef toTableViewIterator iterator;
 

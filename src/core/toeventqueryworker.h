@@ -146,6 +146,9 @@ class toEventQueryWorker : public QObject
         void keeping(toResultStorePtr store);
         /** Rows readable in the store so far. */
         void stored(qint64 rows);
+        /** A kept result's reading ended: toEventQuery::Fetch as an int, and
+         * why when it did not complete. Told before the error and the end. */
+        void fetchEnded(int end, const QString &text);
 
     protected:
         class toQueryPriv : public toQueryAbstr {
@@ -175,7 +178,7 @@ class toEventQueryWorker : public QObject
         /** The end of a kept result: the driver's statement first, then the
          * store sealed, then the commit asked for. `stopped` says why the
          * rows end before the last one. */
-        void endFetch(const QString &stopped);
+        void endFetch(int end, toResultStore::Added why);
         toResultStorePtr Store;
         bool Keeping = false;
         QElapsedTimer SinceTold;

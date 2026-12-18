@@ -93,6 +93,16 @@ where department_id = 30</pre>
 <tr><td><b>Output</b></td><td><code>DBMS_OUTPUT</code> of PL/SQL; see <a href="output.html">SQL Output</a>.</td></tr>
 </table>
 <p>TOra fetches the first 50 rows of a query (<b>Initial rows to fetch in query</b> under Preferences, Database Settings) and more as you scroll down. <b>Read All Items</b> in the Edit menu, or <b>Read All</b> in the grid&#x27;s menu, fetches the rest. While a query runs, the toolbar shows the time it takes; the status bar and the Messages tab show its duration afterwards.</p>
+<p>On PostgreSQL TOra reads the whole result in the background as soon as the query runs, so the statement ends on the server even while the grid shows its first rows (see <a href="database.html#resultrows">Result rows</a>). A line under the rows says how that stands:</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">The line says</th><th align="left">Meaning</th></tr>
+<tr><td>50 rows shown; 41,800 received, still reading</td><td>Rows still come; scroll, or Read All, to see those received.</td></tr>
+<tr><td>1,250,000 rows; 50 shown</td><td>The whole result has come; the grid shows what you scrolled to.</td></tr>
+<tr><td>Stopped: 41,800 rows received; not complete</td><td>You pressed Stop: the statement was canceled, and what it had changed is undone.</td></tr>
+<tr><td>Stopped at 1,024 MiB of stored rows: ...</td><td>The result met <b>Disk space for one result</b>: a query that only reads is canceled there. The rows received can still be scrolled to and read; the line says how to read more.</td></tr>
+<tr><td>Failed after 41,800 rows: ...</td><td>The server or TOra could not go on; the error follows.</td></tr>
+</table>
+<p>A result that is not complete is not exported as &quot;all rows&quot;.</p>
 <p>A query brings the Result tab to the front. A statement that returns no rows brings the <b>Messages</b> tab to the front, which says what it did in the words of SQL*Plus, such as &quot;1320 rows deleted.&quot;, &quot;1 row updated.&quot; or &quot;PL/SQL procedure successfully completed.&quot; A PL/SQL block run with output on keeps the <b>Output</b> tab in front instead.</p>
 <h3><a name="log"></a>The log</h3>
 <p>The <b>Messages</b> tab (called Logging in earlier versions of TOra) is the history of what you ran. Click an entry to select that statement in the editor, or to insert it if it is no longer there. <b>Previous log entry</b> and <b>Next log entry</b> step through it; <b>Clear execution log</b> empties it.</p>

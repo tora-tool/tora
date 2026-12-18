@@ -11,6 +11,9 @@
 #include "main/tosmoketestparts.h"
 #include "core/toresultstore.h"
 #include "widgets/todatabasesetting.h"
+#include "widgets/toresultmodel.h"
+
+#include <QtCore/QLocale>
 
 void toSmokeTest::runPart5()
 {
@@ -129,6 +132,16 @@ void toSmokeTest::runPart5()
                                            + t + " where id <=%'"));
             if (shown <= 0 || shown >= rows)
                 wrong << QString("%1 rows: the grid holds %2 rows, not its first page").arg(rows).arg(shown);
+            // the line under the rows says the result is whole and how much is shown
+            const auto lineSays = [&](const QString &want)
+            {
+                waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText() == want; }, 10);
+                toResultTableView *v = grid();
+                const QString line = v ? v->fetchLineText() : QString();
+                if (line != want)
+                    wrong << QString("%1 rows: the line under the result says \"%2\", not \"%3\"").arg(rows).arg(line, want);
+            };
+            lineSays(QString("%1 rows; %2 shown").arg(QLocale().toString(rows), QLocale().toString(shown)));
             // another session changes the table, and does not wait
             QElapsedTimer altered;
             altered.start();
@@ -147,12 +160,99 @@ void toSmokeTest::runPart5()
             const QString last = all > 0 ? view->model()->index(all - 1, 1).data().toString() : QString();
             if (all != rows || last != QString::number(rows))
                 wrong << QString("%1 rows: the grid read to its end holds %2 rows, the last with id %3").arg(rows).arg(all).arg(last);
+            lineSays(QString("%1 rows").arg(QLocale().toString(rows)));
             if (sheet->hasTransaction())
                 wrong << QString("%1 rows: the worksheet says a transaction is open").arg(rows);
         }
-        otherSession("drop table if exists " + t);
         step("SQL Editor (PostgreSQL): a result's rows are read to the end in the background; no transaction waits for the grid",
              wrong.isEmpty(), wrong.join(" | "));
+
+        // Stop while the rows still come: the line says how many were
+        // received, and the session is left with nothing running
+        {
+            m_doing = "SQL Editor: Stop while a PostgreSQL result is read in the background";
+            wrong.clear();
+            // rows the server makes slowly, so that the reading is still on when Stop comes
+            sheet->editor()->setText("select g, md5(g::text) as m from generate_series(1, 100000) g, lateral (select pg_sleep(0.0002 + 0 * g)) s");
+            sheet->editor()->setCursorPosition(0, 3);
+            QCoreApplication::processEvents();
+            const QString slowBusy = "select count(*) from pg_stat_activity where pid <> pg_backend_pid() "
+                                     "and query like '%generate_series(1, 100000) g, lateral%' and state <> 'idle'";
+            // (pg_sleep refers to g so that it is run for each row, not once)
+            QString reading;
+            if (!trigger(sheet, "Execute current statement") || !waitForRows(sheet, 30))
+                wrong << "no rows shown";
+            else
+            {
+                waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText().contains("still reading"); }, 20);
+                reading = grid() ? grid()->fetchLineText() : QString();
+                if (!reading.contains("still reading"))
+                    wrong << QString("while the rows come the line says \"%1\"").arg(reading);
+                trigger(sheet, "Stop execution");
+                waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText().startsWith("Stopped: "); }, 20);
+                const QString stopped = grid() ? grid()->fetchLineText() : QString();
+                if (!stopped.startsWith("Stopped: ") || !stopped.contains("rows received; not complete"))
+                    wrong << QString("after Stop the line says \"%1\"").arg(stopped);
+                if (!waitUntil([&] { return otherSession(slowBusy) == "0"; }, 20))
+                    wrong << "after Stop the session still runs the statement";
+                if (sheet->hasTransaction())
+                    wrong << "after Stop the worksheet says a transaction is open";
+                reading += " | then: " + stopped;
+            }
+            step("SQL Editor (PostgreSQL): Stop while the rows are read in the background ends the statement and says how many rows came",
+                 wrong.isEmpty(), wrong.isEmpty() ? reading : wrong.join(" | "));
+        }
+
+        // At the limit for one result a query that only read is stopped;
+        // the rows it kept can still be read to the last
+        {
+            m_doing = "SQL Editor: a PostgreSQL result meets the limit for one result";
+            wrong.clear();
+            qputenv("TORA_TEST_RESULT_LIMIT_KB", "8192");
+            sheet->editor()->setText(QString("select id, txt from %1 order by id").arg(t));
+            sheet->editor()->setCursorPosition(0, 3);
+            QCoreApplication::processEvents();
+            QString line;
+            qint64 received = -1;
+            if (!trigger(sheet, "Execute current statement") || !waitForRows(sheet, 30))
+                wrong << "no rows shown";
+            else
+            {
+                waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText().startsWith("Stopped at "); }, 60);
+                toResultTableView *view = grid();
+                line = view ? view->fetchLineText() : QString();
+                if (!line.startsWith("Stopped at ") || !line.contains("Disk space for one result") || !line.contains("undone"))
+                    wrong << QString("the line says \"%1\"").arg(line);
+                if (auto *model = view ? qobject_cast<toResultModel*>(view->model()) : nullptr)
+                    received = model->fetchInfo().received;
+                if (received <= 0 || received >= 200000)
+                    wrong << QString("%1 rows received").arg(received);
+                else if (!line.contains(QLocale().toString(received) + " rows received"))
+                    wrong << QString("the line does not name the %1 rows kept").arg(received);
+                // the rows after those shown are kept, not lost
+                const QString status = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+                if (status.contains("could not be read"))
+                    wrong << QString("the status line says \"%1\"").arg(status.left(200));
+                if (!waitUntil([&] { return otherSession(busy.section(" where id <=", 0, 0) + " order by id%' and state <> 'idle'") == "0"; }, 20))
+                    wrong << "the session still runs the statement";
+                if (sheet->hasTransaction())
+                    wrong << "the worksheet says a transaction is open";
+                if (view && view->model() && received > 0)
+                {
+                    view->model()->readAll();
+                    waitUntil([&] { toResultTableView *v = grid(); return v && v->model() && v->model()->rowCount() >= received; }, 60);
+                    view = grid();
+                    const int all = view && view->model() ? view->model()->rowCount() : -1;
+                    const QString last = all > 0 ? view->model()->index(all - 1, 1).data().toString() : QString();
+                    if (all != received || last != QString::number(received))
+                        wrong << QString("of %1 rows received the grid reads %2, the last with id %3").arg(received).arg(all).arg(last);
+                }
+            }
+            qunsetenv("TORA_TEST_RESULT_LIMIT_KB");
+            step("SQL Editor (PostgreSQL): a query that meets the limit for one result is stopped, and the rows it kept can be read",
+                 wrong.isEmpty(), wrong.isEmpty() ? QString("%L1 rows kept; %2").arg(received).arg(line) : wrong.join(" | "));
+        }
+        otherSession("drop table if exists " + t);
     }
 
     // Stop on MySQL, MariaDB and PostgreSQL: KILL QUERY or a cancel request,

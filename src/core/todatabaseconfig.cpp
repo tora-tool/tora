@@ -37,6 +37,7 @@
 #include "core/toconfiguration.h"
 #include "core/toresultstore.h"
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QString>
 #include <QtCore/QDebug>
 
@@ -108,5 +109,14 @@ toResultStore::Limits toResultStore::fromSettings()
     limits.result = mib(D::ResultDiskInt, D::ResultDiskMin, D::ResultDiskMax);
     limits.total = std::max(limits.result, mib(D::AllResultsDiskInt, D::ResultDiskMin, D::ResultDiskMax));
     limits.reserve = mib(D::ResultReserveInt, 0, D::ResultReserveMax);
+    // tests: a limit for one result small enough for a small table to meet
+    static const bool testing = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test"));
+    bool given = false;
+    const qint64 kib = testing ? qEnvironmentVariable("TORA_TEST_RESULT_LIMIT_KB").toLongLong(&given) : 0;
+    if (given && kib > 0)
+    {
+        limits.result = kib << 10;
+        limits.memory = std::min(limits.memory, limits.result / 2);
+    }
     return limits;
 }

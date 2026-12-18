@@ -558,6 +558,8 @@ void toWorksheet::setup(bool autoLoad)
     // a failed statement is shown here, in the Logging tab and the status
     // bar, as a console would: not in a window of warnings (it came twice)
     Result->setErrorsToOwner(true);
+    // how a PostgreSQL result read in the background stands, under its rows
+    Result->setFetchLine(true);
     ResultTab->addTab(Result, tr("&Result"));
     connect(Result, &toResultTableView::done, this, &toWorksheet::slotQueryDone);
     connect(Result, &toResultTableView::stoppedByUser, this, &toWorksheet::slotStoppedByUser);

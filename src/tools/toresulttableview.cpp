@@ -398,6 +398,94 @@ void toResultTableView::freeModel()
         Model = NULL;
         emit modelChanged(NULL);
     }
+    showFetchLine();
+}
+
+void toResultTableView::setFetchLine(bool shown)
+{
+    FetchLineWanted = shown;
+    showFetchLine();
+}
+
+namespace
+{
+    QString fetchLineOf(const toResultModel::FetchInfo &fetch, qint64 shown)
+    {
+        switch (fetch.state)
+        {
+            case toEventQuery::Fetch::Reading:
+                return QObject::tr("%L1 rows shown; %L2 received, still reading").arg(shown).arg(fetch.received);
+            case toEventQuery::Fetch::Complete:
+                return shown < fetch.received
+                       ? QObject::tr("%L1 rows; %L2 shown").arg(fetch.received).arg(shown)
+                       : QObject::tr("%L1 rows").arg(fetch.received);
+            case toEventQuery::Fetch::Stopped:
+                // at a limit the text says what was kept and what to do
+                return fetch.text.isEmpty()
+                       ? QObject::tr("Stopped: %L1 rows received; not complete. The statement was canceled; anything it had "
+                                     "changed is undone.").arg(fetch.received)
+                       : fetch.text;
+            case toEventQuery::Fetch::Failed:
+                return QObject::tr("Failed after %L1 rows: %2").arg(fetch.received).arg(fetch.text.section('\n', 0, 0));
+            case toEventQuery::Fetch::None:
+                break;
+        }
+        return QString();
+    }
+}
+
+QString toResultTableView::fetchLineText() const
+{
+    return FetchLine && !FetchLine->isHidden() ? FetchLine->text() : QString();
+}
+
+void toResultTableView::showFetchLine()
+{
+    const QString text = FetchLineWanted && Model ? fetchLineOf(Model->fetchInfo(), Model->rowCount()) : QString();
+    if (text.isEmpty() && !FetchLine)
+        return;
+    if (!FetchLine)
+    {
+        FetchLine = new QLabel(this);
+        FetchLine->setObjectName("resultFetchLine");
+        FetchLine->setTextFormat(Qt::PlainText);
+        FetchLine->setContentsMargins(4, 1, 4, 1);
+        FetchLine->setAutoFillBackground(true);
+        FetchLine->setBackgroundRole(QPalette::Window);
+    }
+    const bool change = FetchLine->isHidden() != text.isEmpty();
+    FetchLine->setText(text);
+    FetchLine->setToolTip(text);
+    FetchLine->setVisible(!text.isEmpty());
+    if (change)
+        updateGeometries();
+    else
+        placeFetchLine();
+}
+
+// QTableView sets the viewport's margins for its headers; the line takes
+// room under the rows on top of that
+void toResultTableView::updateGeometries()
+{
+    super::updateGeometries();
+    if (PlacingFetchLine)
+        return;
+    PlacingFetchLine = true;
+    const QMargins margins = viewportMargins();
+    const int bottom = FetchLine && !FetchLine->isHidden() ? FetchLine->sizeHint().height() : 0;
+    if (margins.bottom() != bottom)
+        setViewportMargins(margins.left(), margins.top(), margins.right(), bottom);
+    placeFetchLine();
+    PlacingFetchLine = false;
+}
+
+void toResultTableView::placeFetchLine()
+{
+    if (!FetchLine || FetchLine->isHidden())
+        return;
+    const QRect port = viewport()->geometry();
+    FetchLine->setGeometry(frameWidth(), port.bottom() + 1, port.right() + 1 - frameWidth(), FetchLine->sizeHint().height());
+    FetchLine->raise();
 }
 
 int toResultTableView::visibleRows() const
@@ -524,6 +612,7 @@ void toResultTableView::resizeEvent(QResizeEvent *event)
     if (ReadableColumns && VisibleColumns == 1)
         setColumnWidth(1, viewport()->width());
     QTableView::resizeEvent(event);
+    placeFetchLine();
 
     if (!Ready)
     {
@@ -1143,6 +1232,12 @@ void toResultTableView::setModel(toResultModel *model)
 //         throw tr("Cannot change model while query is running.");
     Model = QPointer<toResultModel>(model);
     QTableView::setModel(model);
+    if (model)
+    {
+        connect(model, &toResultModel::fetchChanged, this, &toResultTableView::showFetchLine);
+        connect(model, &QAbstractItemModel::rowsInserted, this, &toResultTableView::showFetchLine);
+    }
+    showFetchLine();
     // After data model is set we need to connect to it's signal dataChanged. This signal
     // will be emitted after sorting on column and we need to resize Row's again then
     // because height of rows do not "move" together with their rows when sorting.

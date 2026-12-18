@@ -190,6 +190,21 @@ class toEventQuery : public QObject
             Kept = true;
         }
 
+        /** Where the background reading of a kept result stands: None for a
+         * result read as the grid asks (Oracle, MySQL). */
+        enum class Fetch { None, Reading, Complete, Stopped, Failed };
+        Fetch fetch() const
+        {
+            return FetchState;
+        }
+        /** Rows held by the store: those received before a stop or failure. */
+        qint64 received() const;
+        /** Why a fetch ended Stopped or Failed, when TOra knows; empty for Stop. */
+        const QString &fetchText() const
+        {
+            return FetchText;
+        }
+
         /** The connection the statement runs on */
         const toConnection &connection() const;
 
@@ -282,6 +297,8 @@ class toEventQuery : public QObject
         void consumed(void);
         void dataRequested(void);
         void stopRequested(void);
+        /** The fetch's state or its count of received rows changed. */
+        void fetchChanged(toEventQuery*);
 
     private slots:
         /**
@@ -308,6 +325,7 @@ class toEventQuery : public QObject
         void slotThreadEnd();
         void slotKeeping(toResultStorePtr store);
         void slotStored(qint64 rows);
+        void slotFetchEnded(int end, const QString &text);
 
     private:
         /** Undefined copy contructor.Don't clone me. */
@@ -341,6 +359,9 @@ class toEventQuery : public QObject
         toResultStorePtr Store;
         std::unique_ptr<toResultStore::Reader> Reader;
         qint64 NextRow = 0;
+        Fetch FetchState = Fetch::None;
+        QString FetchText;
+        void fetchEnds(Fetch end, const QString &text);
         ValuesList Row;
         bool Delivering = false;
         void deliverLater();

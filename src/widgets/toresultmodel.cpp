@@ -69,6 +69,7 @@ toResultModel::toResultModel(toEventQuery *query,
     auto c1 = connect(query, &toEventQuery::descriptionAvailable, this, &toResultModel::receiveHeaders);
     auto c2 = connect(query, &toEventQuery::dataAvailable, this, &toResultModel::receiveData);
     auto c3 = connect(query, &toEventQuery::error, this, &toResultModel::queryError);
+    connect(query, &toEventQuery::fetchChanged, this, &toResultModel::receiveFetch);
     connect(query,
             &toEventQuery::done,
             this,
@@ -154,6 +155,8 @@ void toResultModel::cleanup()
         disconnect(Query, 0, this, 0);
 
         Query->stop();
+        // how the reading ended, which the stop may have just decided
+        receiveFetch(Query);
         delete Query;
         Query = NULL;
         emit done();
@@ -178,11 +181,27 @@ void toResultModel::queryError(toEventQuery*, const toConnection::exception &err
         // result and no more will come. That was passed over in silence,
         // and the grid ended as if the result were whole.
         Failure = err;
-        Utils::toStatusMessage(tr("The rows after row %1 could not be read: %2").arg(Rows.size()).arg(QString(err).simplified()),
-                               false, ReportErrors);
+        // a kept result's rows received before the end can still be read
+        // from its store; a stop at a limit says itself what was kept
+        if (Fetch.state == toEventQuery::Fetch::Stopped)
+            Utils::toStatusMessage(QString(err).simplified(), false, ReportErrors);
+        else
+            Utils::toStatusMessage(tr("The rows after row %L1 could not be read: %2")
+                                   .arg(Fetch.state == toEventQuery::Fetch::None ? qint64(Rows.size()) : Fetch.received)
+                                   .arg(QString(err).simplified()), false, ReportErrors);
     }
 }
 
+
+void toResultModel::receiveFetch(toEventQuery *query)
+{
+    if (query->fetch() == toEventQuery::Fetch::None)
+        return;
+    Fetch.state = query->fetch();
+    Fetch.received = query->received();
+    Fetch.text = query->fetchText();
+    emit fetchChanged();
+}
 
 void toResultModel::readAll()
 {

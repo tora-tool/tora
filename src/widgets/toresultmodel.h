@@ -39,6 +39,7 @@
 #include "core/toresult.h"
 #include "core/toconnection.h"
 #include "core/toqvalue.h"
+#include "core/toeventquery.h"
 
 #include <QtCore/QObject>
 #include <QtCore/QAbstractTableModel>
@@ -73,8 +74,21 @@ class toResultModel : public QAbstractTableModel
         {
             return Failure;
         }
+        /** The background reading of a kept result (PostgreSQL), as it was
+         * last told; kept after the query is gone. */
+        struct FetchInfo
+        {
+            toEventQuery::Fetch state = toEventQuery::Fetch::None;
+            qint64 received = 0;
+            QString text;
+        };
+        const FetchInfo &fetchInfo() const
+        {
+            return Fetch;
+        }
     private:
         QString Failure;
+        FetchInfo Fetch;
     public:
         struct HeaderDesc
         {
@@ -267,6 +281,8 @@ class toResultModel : public QAbstractTableModel
          * Emitted when query is finished.
          */
         void done(void);
+        /** fetchInfo() or the rows shown changed. */
+        void fetchChanged(void);
 
         /**
          * Emitted when the first result piece is available.
@@ -294,6 +310,7 @@ class toResultModel : public QAbstractTableModel
          * Called when query has data available.
          */
         void receiveData(toEventQuery*);
+        void receiveFetch(toEventQuery*);
 
         void queryError(toEventQuery*, const toConnection::exception &);
 

@@ -344,13 +344,15 @@ void toEventQueryWorker::slotFetch()
                 const toResultStore::Added added = Store->append(row);
                 if (added != toResultStore::Added::Stored)
                 {
-                    endFetch(stoppedAt(added, *Store));
+                    // a limit stops the reading; a file that could not be written fails it
+                    endFetch(int(added == toResultStore::Added::WriteFailed || added == toResultStore::Added::UnknownKind
+                                 ? toEventQuery::Fetch::Failed : toEventQuery::Fetch::Stopped), added);
                     return;
                 }
             }
             if (!Store->publish())
             {
-                endFetch(stoppedAt(toResultStore::Added::WriteFailed, *Store));
+                endFetch(int(toEventQuery::Fetch::Failed), toResultStore::Added::WriteFailed);
                 return;
             }
             const bool over = Query.eof();
@@ -361,7 +363,7 @@ void toEventQueryWorker::slotFetch()
             }
             if (over)
             {
-                endFetch(QString());
+                endFetch(int(toEventQuery::Fetch::Complete), toResultStore::Added::Stored);
                 return;
             }
         }
@@ -377,17 +379,22 @@ void toEventQueryWorker::slotFetch()
     CATCH_ALL
 }
 
-void toEventQueryWorker::endFetch(const QString &stopped)
+void toEventQueryWorker::endFetch(int end, toResultStore::Added why)
 {
     // the statement is ended on the session first: canceled and undone
     // alone when rows were left
     Query.release();
     const bool sealed = Store->seal();
+    if (!sealed)
+        end = int(toEventQuery::Fetch::Failed);
+    // after the seal, which counts the last rows written
+    const QString said = !sealed ? Store->failure() : why == toResultStore::Added::Stored ? QString() : stoppedAt(why, *Store);
     emit stored(Store->rows());
+    emit fetchEnded(end, said);
     Stopped = true;
-    if (!stopped.isEmpty() || !sealed)
+    if (end != int(toEventQuery::Fetch::Complete))
     {
-        emit error(toConnection::exception(stopped.isEmpty() ? Store->failure() : stopped));
+        emit error(toConnection::exception(said));
         close();
         return;
     }

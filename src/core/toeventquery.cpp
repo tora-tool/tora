@@ -179,6 +179,7 @@ void toEventQuery::start()
             this, &toEventQuery::slotRowsProcessed);
     connect(Worker, &toEventQueryWorker::keeping, this, &toEventQuery::slotKeeping);  // BG -> main
     connect(Worker, &toEventQueryWorker::stored, this, &toEventQuery::slotStored);    // BG -> main
+    connect(Worker, &toEventQueryWorker::fetchEnded, this, &toEventQuery::slotFetchEnded); // BG -> main
 
     connect(this,   &toEventQuery::dataRequested,  Worker, &toEventQueryWorker::slotRead);   // main -> BG
 
@@ -325,6 +326,7 @@ void toEventQuery::stop(void)
     if (WorkDone)
         return;
     Stopped = true;
+    fetchEnds(Fetch::Stopped, QString());
 
     // a statement that failed is over: its worker has closed and its thread
     // is leaving, so nobody would answer, and the whole second was waited,
@@ -436,6 +438,7 @@ void toEventQuery::slotError(const toConnection::exception &msg)
     // has nothing to cancel
     Failed = true;
     setRunning(this, false);
+    fetchEnds(Fetch::Failed, msg);
     // a statement given up on (a new one in the same editor while this one
     // still fetched, a closed result) reported its cancel in TOra's window
     // of warnings: seen on the Mac against a database over the network
@@ -480,13 +483,37 @@ void toEventQuery::slotKeeping(toResultStorePtr store)
 {
     Store = std::move(store);
     Reader = Store->reader();
+    FetchState = Fetch::Reading;
+    emit fetchChanged(this);
 }
 
 void toEventQuery::slotStored(qint64 rows)
 {
     Q_UNUSED(rows);
+    emit fetchChanged(this);
     if (Store && hasMore())
         emit dataAvailable(this);
+}
+
+void toEventQuery::slotFetchEnded(int end, const QString &text)
+{
+    fetchEnds(Fetch(end), text);
+}
+
+// The first end told is the end: an error the worker sends after a stop at
+// a limit, or a stop pressed while the end is on its way, changes nothing.
+void toEventQuery::fetchEnds(Fetch end, const QString &text)
+{
+    if (FetchState != Fetch::Reading)
+        return;
+    FetchState = end;
+    FetchText = text;
+    emit fetchChanged(this);
+}
+
+qint64 toEventQuery::received() const
+{
+    return Store ? Store->rows() : 0;
 }
 
 void toEventQuery::deliverLater()
