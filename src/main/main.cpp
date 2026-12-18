@@ -57,6 +57,7 @@
 #include "debugger/todebuglog.h"
 #include "core/toglobalconfiguration.h"
 #include "core/todatabaseconfig.h"
+#include "core/toresultstore.h"
 #include "core/toupdater.h"
 
 #ifndef Q_OS_WIN32
@@ -73,6 +74,7 @@
 
 #include <QtGui/QPalette>
 #include <QtCore/QTemporaryDir>
+#include <QtCore/QThread>
 #include <QtCore/QTimer>
 #include <QtCore/QString>
 #include <QtCore/QTranslator>
@@ -145,6 +147,10 @@ int main(int argc, char **argv)
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, smokeSettings.path());
         QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, smokeSettings.path());
+        // the rows of its result grids too; a test that needs two TOras
+        // sharing one folder names it
+        const QString results = qEnvironmentVariable("TORA_TEST_RESULT_ROOT");
+        toResultStore::setRoot(results.isEmpty() ? smokeSettings.path() + QStringLiteral("/results") : results);
     }
 
     // The debugger's log goes where the Logging docklet reads; it is off
@@ -531,6 +537,17 @@ int main(int argc, char **argv)
         qRegisterMetaType<ValuesList>("ValuesList&");
         qRegisterMetaType<toConnection::exception>("toConnection::exception");
         qRegisterMetaType<toDictionary>("toDictionary");
+
+        // Rows left on disk by TOras that ended without closing their
+        // results; off the UI thread, as it may wait for another TOra
+        QThread *sweep = QThread::create([]
+        {
+            const QStringList left = toResultStore::cleanUp();
+            for (const QString &line : left)
+                toLog::instance().append(QStringLiteral("Result files: %1").arg(line));
+        });
+        QObject::connect(sweep, &QThread::finished, sweep, &QObject::deleteLater);
+        sweep->start();
 
         toMain *mainWindow = new toMain;
         if (!movedPasswords.isEmpty())

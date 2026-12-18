@@ -63,8 +63,18 @@ namespace ToConfiguration
                 , IncludeHeaderBool        // #define CONF_EXT_INC_HEADER
                 , IncludePromptBool        // #define CONF_EXT_INC_PROMPT
                 , IncludeParallelBool      // #define CONF_EXT_INC_PARALLEL
+                // where the rows of a result grid are kept, in MiB
+                , ResultMemoryInt      // in memory before they go to disk
+                , ResultDiskInt        // on disk for one result
+                , AllResultsDiskInt    // on disk for all results of this TOra
+                , ResultReserveInt     // free space left on the volume
             };
             Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int) const;
+
+            // ranges of the result options, in MiB; the page and the store agree
+            static constexpr int ResultMemoryMin = 4, ResultMemoryMax = 256;
+            static constexpr int ResultDiskMin = 64, ResultDiskMax = 1 << 22;
+            static constexpr int ResultReserveMax = 1 << 22;
     };
 };

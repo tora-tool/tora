@@ -224,6 +224,16 @@ void toEventQueryWorker::init()
             commitAtEnd();
             close();
         }
+        else if (Query.streams() && ColumnCount > 0)
+        {
+            // read to the end in the background, so that the statement's
+            // transaction does not wait for the grid to be scrolled
+            Store = toResultStore::make(int(ColumnCount), toResultStore::fromSettings());
+            Keeping = true;
+            emit keeping(Store);
+            SinceTold.start();
+            QMetaObject::invokeMethod(this, &toEventQueryWorker::slotFetch, Qt::QueuedConnection);
+        }
     }
     CATCH_ALL;
     TLOG(7, toDecorator, __HERE__) << "toEventQueryWorker init b" << std::endl;
@@ -292,8 +302,104 @@ void toEventQueryWorker::close()
     TLOG(7, toDecorator, __HERE__) << "toEventQueryWorker close b" << std::endl;
 }
 
+namespace
+{
+    QString stoppedAt(toResultStore::Added added, const toResultStore &store)
+    {
+        const QString rows = QObject::tr("%L1 rows received; the result is not complete. The statement was canceled; "
+                                         "anything it had changed is undone.").arg(store.rows());
+        switch (added)
+        {
+            case toResultStore::Added::ResultLimit:
+                return QObject::tr("Stopped at %L1 MiB of stored rows: %2 To read more, raise \"Disk space for one result\" in "
+                                   "Preferences, Database, and run the statement again.").arg(store.diskBytes() >> 20).arg(rows);
+            case toResultStore::Added::TotalLimit:
+                return QObject::tr("Stopped at the disk space for all results: %1 Close other results, or raise \"Disk space for "
+                                   "all results\" in Preferences, Database, and run the statement again.").arg(rows);
+            case toResultStore::Added::Reserve:
+                return QObject::tr("Stopped: the disk holding the results has less free space than \"Free disk space to leave\" "
+                                   "allows. %1").arg(rows);
+            default:
+                return store.failure() + QLatin1Char(' ') + rows;
+        }
+    }
+}
+
+void toEventQueryWorker::slotFetch()
+{
+    if (Stopped || Closed)
+        return;
+    try
+    {
+        try
+        {
+            QElapsedTimer slice;
+            slice.start();
+            QVector<QVariant> row;
+            row.resize(qsizetype(ColumnCount));
+            while (!Query.eof() && slice.elapsed() < 50)
+            {
+                for (unsigned i = 0; i < ColumnCount; i++)
+                    row[int(i)] = Query.readValue().toQVariant();
+                const toResultStore::Added added = Store->append(row);
+                if (added != toResultStore::Added::Stored)
+                {
+                    endFetch(stoppedAt(added, *Store));
+                    return;
+                }
+            }
+            if (!Store->publish())
+            {
+                endFetch(stoppedAt(toResultStore::Added::WriteFailed, *Store));
+                return;
+            }
+            const bool over = Query.eof();
+            if (over || SinceTold.elapsed() >= 500)
+            {
+                SinceTold.restart();
+                emit stored(Store->rows());
+            }
+            if (over)
+            {
+                endFetch(QString());
+                return;
+            }
+        }
+        catch (...)
+        {
+            // a late error: the rows before it stay readable
+            Store->publish();
+            emit stored(Store->rows());
+            throw;
+        }
+        QMetaObject::invokeMethod(this, &toEventQueryWorker::slotFetch, Qt::QueuedConnection);
+    }
+    CATCH_ALL
+}
+
+void toEventQueryWorker::endFetch(const QString &stopped)
+{
+    // the statement is ended on the session first: canceled and undone
+    // alone when rows were left
+    Query.release();
+    const bool sealed = Store->seal();
+    emit stored(Store->rows());
+    Stopped = true;
+    if (!stopped.isEmpty() || !sealed)
+    {
+        emit error(toConnection::exception(stopped.isEmpty() ? Store->failure() : stopped));
+        close();
+        return;
+    }
+    commitAtEnd();
+    close();
+}
+
 void toEventQueryWorker::slotRead()
 {
+    // a kept result is read from its store
+    if (Keeping)
+        return;
     try
     {
         //TLOG(7, toDecorator, __HERE__) << "toEventQueryWorker slot read" << std::endl;

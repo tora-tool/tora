@@ -35,9 +35,12 @@
 #include "core/todatabaseconfig.h"
 #include "core/toconfenum.h"
 #include "core/toconfiguration.h"
+#include "core/toresultstore.h"
 
 #include <QtCore/QString>
 #include <QtCore/QDebug>
+
+#include <algorithm>
 
 QVariant ToConfiguration::Database::defaultValue(int option) const
 {
@@ -78,9 +81,32 @@ QVariant ToConfiguration::Database::defaultValue(int option) const
             return QVariant((bool)true);
         case IncludeParallelBool:
             return QVariant((bool)true);
+        case ResultMemoryInt:
+            return QVariant((int)16);
+        case ResultDiskInt:
+            return QVariant((int)1024);
+        case AllResultsDiskInt:
+            return QVariant((int)4096);
+        case ResultReserveInt:
+            return QVariant((int)2048);
         default:
             Q_ASSERT_X( false, qPrintable(__QHERE__), qPrintable(QString("Context Database un-registered enum value: %1").arg(option)));
             return QVariant();
     }
 }
 
+
+toResultStore::Limits toResultStore::fromSettings()
+{
+    using D = ToConfiguration::Database;
+    auto mib = [](D::OptionTypeEnum option, int low, int high)
+    {
+        return qint64(std::clamp(toConfigurationNewSingle::Instance().option(option).toInt(), low, high)) << 20;
+    };
+    Limits limits;
+    limits.memory = mib(D::ResultMemoryInt, D::ResultMemoryMin, D::ResultMemoryMax);
+    limits.result = mib(D::ResultDiskInt, D::ResultDiskMin, D::ResultDiskMax);
+    limits.total = std::max(limits.result, mib(D::AllResultsDiskInt, D::ResultDiskMin, D::ResultDiskMax));
+    limits.reserve = mib(D::ResultReserveInt, 0, D::ResultReserveMax);
+    return limits;
+}

@@ -27,6 +27,27 @@ first), only when it must, or never (some features then don't work).
 **Extractor options** set what the DDL TOra writes includes: a header,
 prompts, code specifications and parallel settings.
 
+### Result rows {#resultrows}
+<!-- index: result rows; temporary files; disk space for results; memory for one result -->
+
+On PostgreSQL, TOra reads the whole result of a query in the background as
+soon as it runs, so that the statement ends on the server even while the
+grid shows only its first rows. A small result stays in memory; a larger
+one goes to a temporary file on disk that only your user can read. TOra
+deletes the file when the result closes, and at the next start for a TOra
+that ended without closing its results.
+
+| Setting | At first | Does |
+|---|---|---|
+| **Memory for one result** | 16 MiB | What one result holds in memory before its rows go to disk (4 to 256). |
+| **Disk space for one result** | 1024 MiB | A query that only reads is stopped there and keeps the rows it has. |
+| **Disk space for all results** | 4096 MiB | For all results of this TOra together; never less than the space for one result. Lowering it also stops results still being read, at their next step to disk. |
+| **Free disk space to leave** | 2048 MiB | No result writes into the last of the disk; 0 for none. |
+
+A change holds for results started afterwards, apart from the lowered total
+above. The grid itself still holds the rows it has shown, beside these
+limits.
+
 ### Idle sessions {#keepalive}
 <!-- index: Firewall Mode; keep-alive; idle sessions; wait_timeout -->
 

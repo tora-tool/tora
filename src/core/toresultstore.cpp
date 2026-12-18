@@ -69,6 +69,7 @@ namespace
         QString folder;
         std::unique_ptr<QLockFile> life;
         qint64 reserved = 0;
+        qint64 total = -1;      // set from Preferences; -1 = each store's own
     };
 
     Process &process()
@@ -431,9 +432,11 @@ toResultStore::Added toResultStore::reserve(qint64 bytes)
 
     Process &p = process();
     QMutexLocker lock(&p.lock);
-    if (p.reserved + need > Limit.total)
+    // a total lowered in Preferences holds for results still being fetched
+    const qint64 total = p.total >= 0 ? std::min(p.total, Limit.total) : Limit.total;
+    if (p.reserved + need > total)
         return Added::TotalLimit;
-    step = std::min(step, Limit.total - p.reserved);
+    step = std::min(step, total - p.reserved);
     const QString on = p.folder.isEmpty() ? rootLocked(p) : p.folder;
     QStorageInfo volume(on);
     volume.refresh();
@@ -841,6 +844,13 @@ qint64 toResultStore::reservedInProcess()
     Process &p = process();
     QMutexLocker lock(&p.lock);
     return p.reserved;
+}
+
+void toResultStore::setTotal(qint64 bytes)
+{
+    Process &p = process();
+    QMutexLocker lock(&p.lock);
+    p.total = bytes;
 }
 
 QStringList toResultStore::cleanUp()

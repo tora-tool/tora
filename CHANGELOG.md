@@ -111,6 +111,17 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ## Not released yet
 
+- PostgreSQL: a query's result is read to its end in the background as soon
+  as it runs, so the statement and its transaction end on the server while
+  the grid still shows its first rows. Before, a result left part read held
+  a transaction open until it was scrolled to the end or closed, which kept
+  other sessions from changing the table and the server from cleaning up.
+  A small result stays in memory; a larger one goes to a temporary file
+  only your user can read, deleted when the result closes (or at the next
+  start, after a crash). Four new settings in Preferences, Database
+  Settings, **Result rows**, set how much memory and disk space results may
+  use.
+
 - MySQL and MariaDB: a routine or `BEGIN NOT ATOMIC` block written without
   `DELIMITER` ends at the `;` behind the `END` that closes its body, also
   when the body is an `IF`, `CASE`, `LOOP`, `WHILE` or `REPEAT`. Before, it

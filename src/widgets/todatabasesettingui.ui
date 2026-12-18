@@ -266,6 +266,131 @@
     </widget>
    </item>
    <item row="6" column="0">
+    <widget class="QGroupBox" name="ResultRowsGroup">
+     <property name="title">
+      <string>Result rows (PostgreSQL)</string>
+     </property>
+     <layout class="QGridLayout" name="ResultRowsLayout">
+      <item row="0" column="0">
+       <widget class="QLabel" name="ResultMemoryLabel">
+        <property name="toolTip">
+         <string>What one result holds in memory before its rows go to a temporary file on disk.</string>
+        </property>
+        <property name="text">
+         <string>&amp;Memory for one result</string>
+        </property>
+        <property name="buddy">
+         <cstring>ResultMemoryInt</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QSpinBox" name="ResultMemoryInt">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+          <horstretch>1</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <property name="toolTip">
+         <string>What one result holds in memory before its rows go to a temporary file on disk.</string>
+        </property>
+        <property name="suffix">
+         <string> MiB</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="0">
+       <widget class="QLabel" name="ResultDiskLabel">
+        <property name="toolTip">
+         <string>A query that only reads is stopped there and keeps the rows it has.</string>
+        </property>
+        <property name="text">
+         <string>Disk space for &amp;one result</string>
+        </property>
+        <property name="buddy">
+         <cstring>ResultDiskInt</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="QSpinBox" name="ResultDiskInt">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+          <horstretch>1</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <property name="toolTip">
+         <string>A query that only reads is stopped there and keeps the rows it has.</string>
+        </property>
+        <property name="suffix">
+         <string> MiB</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="0">
+       <widget class="QLabel" name="AllResultsDiskLabel">
+        <property name="toolTip">
+         <string>For all results of this TOra together; never less than the space for one result.</string>
+        </property>
+        <property name="text">
+         <string>Disk space for a&amp;ll results</string>
+        </property>
+        <property name="buddy">
+         <cstring>AllResultsDiskInt</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="QSpinBox" name="AllResultsDiskInt">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+          <horstretch>1</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <property name="toolTip">
+         <string>For all results of this TOra together; never less than the space for one result.</string>
+        </property>
+        <property name="suffix">
+         <string> MiB</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="0">
+       <widget class="QLabel" name="ResultReserveLabel">
+        <property name="toolTip">
+         <string>No result writes into the last of the disk; 0 for none.</string>
+        </property>
+        <property name="text">
+         <string>&amp;Free disk space to leave</string>
+        </property>
+        <property name="buddy">
+         <cstring>ResultReserveInt</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="1">
+       <widget class="QSpinBox" name="ResultReserveInt">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
+          <horstretch>1</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <property name="toolTip">
+         <string>No result writes into the last of the disk; 0 for none.</string>
+        </property>
+        <property name="suffix">
+         <string> MiB</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item row="7" column="0">
     <spacer>
      <property name="orientation">
       <enum>Qt::Vertical</enum>

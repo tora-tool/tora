@@ -153,6 +153,8 @@ toEventQuery::~toEventQuery()
 
 void toEventQuery::start()
 {
+    static const int registered = qRegisterMetaType<toResultStorePtr>();
+    Q_UNUSED(registered);
     if ( Worker || Started || WorkDone )
         throw tr("toEventQuery::start - can not restart already stared query");
 
@@ -175,6 +177,8 @@ void toEventQuery::start()
 
     connect(Worker, &toEventQueryWorker::rowsProcessed,                  //  BG -> main
             this, &toEventQuery::slotRowsProcessed);
+    connect(Worker, &toEventQueryWorker::keeping, this, &toEventQuery::slotKeeping);  // BG -> main
+    connect(Worker, &toEventQueryWorker::stored, this, &toEventQuery::slotStored);    // BG -> main
 
     connect(this,   &toEventQuery::dataRequested,  Worker, &toEventQueryWorker::slotRead);   // main -> BG
 
@@ -201,6 +205,12 @@ void toEventQuery::start()
 
 void toEventQuery::setFetchMode(FETCH_MODE m)
 {
+    if (Store)
+    {
+        Mode = m;
+        deliverLater();
+        return;
+    }
     if (Mode == READ_FIRST && m == READ_ALL)
     {
         Requested = true;
@@ -213,6 +223,12 @@ void toEventQuery::setFetchMode(FETCH_MODE m)
 
 void toEventQuery::requestMore()
 {
+    // a kept result: the rows are in the store or on their way to it
+    if (Store)
+    {
+        deliverLater();
+        return;
+    }
     if (Requested == false && Mode == READ_FIRST) // READ_ALL already should have a way how to request more data
     {
         Requested = true;
@@ -240,7 +256,8 @@ unsigned int toEventQuery::rowsAvaiable() const
 {
     if (ColumnCount == 0)
         return 0;
-
+    if (Store)
+        return unsigned(Store->rows() - NextRow);
     return Values.size() / ColumnCount;
 }
 
@@ -254,6 +271,22 @@ unsigned int toEventQuery::rowsAvaiable() const
  */
 toQValue toEventQuery::readValue()
 {
+    if (Store)
+    {
+        if (Row.isEmpty())
+        {
+            if (NextRow >= Store->rows())
+                throw tr("Read past end of query");
+            QVector<QVariant> values;
+            QString problem;
+            if (!Reader->read(NextRow, values, &problem))
+                throw problem;
+            ++NextRow;
+            for (const QVariant &value : std::as_const(values))
+                Row << toQValue::fromVariant(value);
+        }
+        return Row.takeFirst();
+    }
     if (Values.isEmpty())
         throw tr("Read past end of query");
 
@@ -280,6 +313,8 @@ QString const& toEventQuery::sql(void) const
 
 bool toEventQuery::hasMore(void) const
 {
+    if (Store)
+        return !Row.isEmpty() || NextRow < Store->rows();
     return !Values.isEmpty();
 }
 
@@ -439,6 +474,33 @@ void toEventQuery::slotRowsProcessed(unsigned long rows)
 {
     TLOG(7, toDecorator, __HERE__) << "toEventQuery slot rows" << std::endl;
     Processed = rows;
+}
+
+void toEventQuery::slotKeeping(toResultStorePtr store)
+{
+    Store = std::move(store);
+    Reader = Store->reader();
+}
+
+void toEventQuery::slotStored(qint64 rows)
+{
+    Q_UNUSED(rows);
+    if (Store && hasMore())
+        emit dataAvailable(this);
+}
+
+void toEventQuery::deliverLater()
+{
+    // asked for from inside the reader's own reading: told after it
+    if (Delivering)
+        return;
+    Delivering = true;
+    QMetaObject::invokeMethod(this, [this]
+    {
+        Delivering = false;
+        if (Store && hasMore())
+            emit dataAvailable(this);
+    }, Qt::QueuedConnection);
 }
 
 void toEventQuery::slotThreadEnd()

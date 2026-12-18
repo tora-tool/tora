@@ -36,6 +36,7 @@
 #include "core/todatabaseconfig.h"
 #include "core/toconfiguration.h"
 #include "core/toqvalue.h"
+#include "core/toresultstore.h"
 
 #include <QColorDialog>
 #include <QtCore/QString>
@@ -76,6 +77,15 @@ toDatabaseSetting::toDatabaseSetting(QWidget *parent, const char *name, toWFlags
     connect(IndicateEmptyBool, &QAbstractButton::clicked,
             IndicateEmptyColor, &QWidget::setEnabled);
 
+    // before the values are read, so that a value out of range is pulled in
+    using D = ToConfiguration::Database;
+    ResultMemoryInt->setRange(D::ResultMemoryMin, D::ResultMemoryMax);
+    ResultDiskInt->setRange(D::ResultDiskMin, D::ResultDiskMax);
+    AllResultsDiskInt->setRange(D::ResultDiskMin, D::ResultDiskMax);
+    ResultReserveInt->setRange(0, D::ResultReserveMax);
+    for (QSpinBox *box : {ResultDiskInt, AllResultsDiskInt, ResultReserveInt})
+        box->setSingleStep(256);
+
     toSettingTab::loadSettings(this);
 
     int mxNumber = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::InitialFetchInt).toInt();
@@ -105,7 +115,16 @@ toDatabaseSetting::toDatabaseSetting(QWidget *parent, const char *name, toWFlags
 
 void toDatabaseSetting::saveSetting(void)
 {
+    if (AllResultsDiskInt->value() < ResultDiskInt->value())
+    {
+        AllResultsDiskInt->setValue(ResultDiskInt->value());
+        Utils::toAskUser(this, QMessageBox::Information, tr("Disk space for all results"),
+                         tr("Disk space for all results cannot be less than the space for one result. "
+                            "It is set to %1 MiB.").arg(ResultDiskInt->value()),
+                         QStringList() << tr("&Ok"));
+    }
     toSettingTab::saveSettings(this);
+    toResultStore::setTotal(toResultStore::fromSettings().total);
 
     // Only a color the user picked is stored; without one NULLs follow the desktop
     if (m_nullColor.isValid())

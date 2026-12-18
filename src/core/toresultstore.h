@@ -21,6 +21,9 @@
 #include <atomic>
 #include <memory>
 
+class toResultStore;
+using toResultStorePtr = std::shared_ptr<toResultStore>;
+
 /** Every row of one result, kept until the last holder lets go.
  *
  * Rows are appended by one thread (the fetch) and read by number by any
@@ -160,8 +163,15 @@ class TORA_EXPORT toResultStore : public std::enable_shared_from_this<toResultSt
         static QStringList cleanUp();
         /** Bytes reserved by all stores of the process. */
         static qint64 reservedInProcess();
+        /** The disk limit for all results, as last set in Preferences; it
+         * also stops results still being fetched at their next step. */
+        static void setTotal(qint64 bytes);
 
         static quint32 crc32c(const char *data, qint64 length, quint32 crc = 0);
+
+        /** The limits as the user set them in Preferences (defined with
+         * the Database options, so that the store builds without them). */
+        static Limits fromSettings();
 
     private:
         toResultStore(int columns, const Limits &limits);
@@ -217,3 +227,5 @@ class TORA_EXPORT toResultStore : public std::enable_shared_from_this<toResultSt
         QHash<quint64, Page> Cache;
         quint64 CacheClock = 0;
 };
+
+Q_DECLARE_METATYPE(toResultStorePtr)

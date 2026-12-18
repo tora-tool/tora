@@ -408,6 +408,34 @@ static void limits()
         check(store->rows() == n && !store->onDisk(), "and the rows in memory are kept");
         readAll(*store, "at the reserve");
     }
+    {
+        // the total lowered in Preferences under what two results hold:
+        // the complete one stays readable, the one still being written
+        // ends at its next step, a new one is refused at its first
+        auto complete = Store::make(5, small());
+        fill(*complete, 0, 20000);
+        check(complete->seal() && complete->onDisk(), "a complete result on disk");
+        auto fetching = Store::make(5, small());
+        fill(*fetching, 0, 20000);
+        check(fetching->publish() && fetching->onDisk(), "and one still being written");
+        Store::setTotal(Store::reservedInProcess() / 2);
+        qint64 n = 20000;
+        Added added = Added::Stored;
+        while (n < 200000 && (added = fetching->append(rowOf(n))) == Added::Stored)
+            ++n;
+        check(added == Added::TotalLimit, QStringLiteral("the one being written meets the lowered total: %1 rows").arg(n));
+        check(fetching->publish() && fetching->rows() == n, "and keeps the rows it has");
+        readAll(*fetching, "the one stopped by the lowered total");
+        readAll(*complete, "the complete one under the lowered total");
+        auto later = Store::make(5, small());
+        n = 0;
+        while (n < 200000 && (added = later->append(rowOf(n))) == Added::Stored)
+            ++n;
+        check(added == Added::TotalLimit && !later->onDisk(), "a new one is refused at its first step to disk");
+        Store::setTotal(-1);
+        check(later->append(rowOf(n)) == Added::Stored, "and goes on when the total is raised again");
+    }
+    check(Store::reservedInProcess() == 0, QStringLiteral("all space given back: %1").arg(Store::reservedInProcess()));
 }
 
 static void filesAndLifetime()

@@ -179,16 +179,16 @@ written as something else.
 ### Limits
 
 - for one result: 1 GiB on disk, rows and index together
-  (`Results/LimitMB`);
-- for all results of one running TOra: 4 GiB (`Results/TotalLimitMB`);
-- free space left on the volume: 2 GiB (`Results/ReserveMB`), a fixed
+  (`Database/ResultDiskInt`);
+- for all results of one running TOra: 4 GiB (`Database/AllResultsDiskInt`);
+- free space left on the volume: 2 GiB (`Database/ResultReserveInt`), a fixed
   amount and not a share of the volume. A small volume can be given a
   smaller reserve by the setting.
 
 All of these are the user's to choose, in Preferences, Database, in
 megabytes, with these defaults:
 
-- "Memory for one result" (16; from 4 to 256; `Results/MemoryMB`): what a
+- "Memory for one result" (16; from 4 to 256; `Database/ResultMemoryInt`): what a
   result holds in memory before its rows go to disk;
 - "Disk space for one result" (1024);
 - "Disk space for all results" (4096; never less than the one above);

@@ -9,6 +9,8 @@
 // The smoke test: steps of run(). See tosmoketest.cpp.
 
 #include "main/tosmoketestparts.h"
+#include "core/toresultstore.h"
+#include "widgets/todatabasesetting.h"
 
 void toSmokeTest::runPart5()
 {
@@ -17,6 +19,141 @@ void toSmokeTest::runPart5()
     toBrowser *&browser = m_browser;
     const QString &editTable = m_editTable;
     Q_UNUSED(alive); Q_UNUSED(sheet); Q_UNUSED(browser); Q_UNUSED(editTable);
+
+    // Preferences, Database: the limits for result rows are saved as the
+    // store reads them; a total below the space for one result is raised to
+    // it and said, a value out of range is pulled into it
+    if (m_pg)
+    {
+        m_doing = "Preferences: result rows";
+        auto &conf = toConfigurationNewSingle::Instance();
+        using D = ToConfiguration::Database;
+        const D::OptionTypeEnum keys[] = {D::ResultMemoryInt, D::ResultDiskInt, D::AllResultsDiskInt, D::ResultReserveInt};
+        QVariant before[4];
+        for (int i = 0; i < 4; ++i)
+            before[i] = conf.option(keys[i]);
+        conf.setOption(D::ResultMemoryInt, 100000);     // as a hand-edited file might hold
+        QString said, values;
+        bool limitsRight = false;
+        {
+            toDatabaseSetting page;
+            QSpinBox *memory = page.findChild<QSpinBox*>("ResultMemoryInt");
+            QSpinBox *one = page.findChild<QSpinBox*>("ResultDiskInt");
+            QSpinBox *all = page.findChild<QSpinBox*>("AllResultsDiskInt");
+            QSpinBox *reserve = page.findChild<QSpinBox*>("ResultReserveInt");
+            if (memory && one && all && reserve)
+            {
+                const int memoryShown = memory->value();
+                one->setValue(2048);
+                all->setValue(1024);
+                reserve->setValue(0);
+                m_answersOwn = true;
+                QTimer answer;
+                connect(&answer, &QTimer::timeout, this, [&]()
+                {
+                    QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                    if (!box || !said.isEmpty() || !box->text().contains("all results"))
+                        return;
+                    said = box->text();
+                    if (!box->buttons().isEmpty())
+                        box->buttons().first()->click();
+                });
+                answer.start(100);
+                page.saveSetting();
+                answer.stop();
+                m_answersOwn = false;
+                const toResultStore::Limits limits = toResultStore::fromSettings();
+                limitsRight = memoryShown == D::ResultMemoryMax && all->value() == 2048
+                              && limits.memory == qint64(D::ResultMemoryMax) << 20 && limits.result == 2048LL << 20
+                              && limits.total == 2048LL << 20 && limits.reserve == 0;
+                values = QString("memory shown %1 MiB; read as memory %2, one %3, all %4, reserve %5 MiB; all on the page %6")
+                         .arg(memoryShown).arg(limits.memory >> 20).arg(limits.result >> 20).arg(limits.total >> 20)
+                         .arg(limits.reserve >> 20).arg(all->value());
+            }
+            else
+                values = "the four fields are not on the page";
+        }
+        for (int i = 0; i < 4; ++i)
+            conf.setOption(keys[i], before[i]);
+        toResultStore::setTotal(toResultStore::fromSettings().total);
+        step("Preferences: the limits for result rows are saved and kept in range",
+             limitsRight && said.contains("2048 MiB"),
+             values + "; " + (said.isEmpty() ? QString("NOTHING SAID about the total") : said));
+    }
+
+    // PostgreSQL: a grid left on its first page holds no transaction. Its
+    // rows are read to the end in the background and kept by TOra, in
+    // memory for a small result and on disk past 16 MiB, so another
+    // session can change the table at once, and the grid still scrolls to
+    // its last row unchanged.
+    if (alive && sheet && m_pg)
+    {
+        m_doing = "SQL Editor: a PostgreSQL result is read to its end in the background";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        const QString t = "public.tora_smoke_kept";
+        QStringList wrong;
+        otherSession("drop table if exists " + t);
+        otherSession("create table " + t + " (id int, txt text)");
+        // 256 characters a row: 200,000 rows are some 50 MiB
+        otherSession("insert into " + t + " select g, repeat(md5(g::text), 8) from generate_series(1, 200000) g");
+        const auto grid = [&]() -> toResultTableView *
+        {
+            for (toResultTableView *view : sheet->findChildren<toResultTableView*>())
+                if (view->isVisible() && view->model() && !qobject_cast<toResultTableViewEdit*>(view))
+                    return view;
+            return nullptr;
+        };
+        // what the server says the sessions reading the table do
+        const QString busy = "select count(*) from pg_stat_activity where pid <> pg_backend_pid() and query like '%from " + t
+                             + " where id <=%' and state <> 'idle'";
+        for (const int rows : {2000, 200000})
+        {
+            const QString sql = QString("select id, txt from %1 where id <= %2 order by id").arg(t).arg(rows);
+            sheet->editor()->setText(sql);
+            sheet->editor()->setCursorPosition(0, 3);
+            sheet->editor()->setFocus();
+            QCoreApplication::processEvents();
+            QStringList first;
+            if (!trigger(sheet, "Execute current statement") || !waitForRows(sheet, 30, &first))
+            {
+                wrong << QString("%1 rows: no rows shown").arg(rows);
+                continue;
+            }
+            // the fetch ends on its own, with the grid on its first page
+            const bool ended = waitUntil([&] { return otherSession(busy) == "0"; }, 60);
+            toResultTableView *view = grid();
+            const int shown = view && view->model() ? view->model()->rowCount() : -1;
+            if (!ended)
+                wrong << QString("%1 rows: the session reading them is still %2").arg(rows)
+                         .arg(otherSession("select string_agg(state, ',') from pg_stat_activity where pid <> pg_backend_pid() and query like '%from "
+                                           + t + " where id <=%'"));
+            if (shown <= 0 || shown >= rows)
+                wrong << QString("%1 rows: the grid holds %2 rows, not its first page").arg(rows).arg(shown);
+            // another session changes the table, and does not wait
+            QElapsedTimer altered;
+            altered.start();
+            const QString alter = otherSession("do $$ begin perform set_config('lock_timeout', '5s', true); "
+                                               "execute 'alter table " + t + " add column extra int'; end $$");
+            if (alter.startsWith("error") || altered.elapsed() > 4000)
+                wrong << QString("%1 rows: ALTER TABLE from another session took %2 ms: %3").arg(rows).arg(altered.elapsed()).arg(alter.left(150));
+            otherSession("alter table " + t + " drop column if exists extra");
+            // Read All takes the rest from what TOra kept
+            view = grid();
+            if (view && view->model())
+                view->model()->readAll();
+            waitUntil([&] { toResultTableView *v = grid(); return v && v->model() && v->model()->rowCount() >= rows; }, 60);
+            view = grid();
+            const int all = view && view->model() ? view->model()->rowCount() : -1;
+            const QString last = all > 0 ? view->model()->index(all - 1, 1).data().toString() : QString();
+            if (all != rows || last != QString::number(rows))
+                wrong << QString("%1 rows: the grid read to its end holds %2 rows, the last with id %3").arg(rows).arg(all).arg(last);
+            if (sheet->hasTransaction())
+                wrong << QString("%1 rows: the worksheet says a transaction is open").arg(rows);
+        }
+        otherSession("drop table if exists " + t);
+        step("SQL Editor (PostgreSQL): a result's rows are read to the end in the background; no transaction waits for the grid",
+             wrong.isEmpty(), wrong.join(" | "));
+    }
 
     // Stop on MySQL, MariaDB and PostgreSQL: KILL QUERY or a cancel request,
     // from a session of its own. The stopped statement alone is undone; a

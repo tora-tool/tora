@@ -41,6 +41,7 @@
 #include "core/toconnectionsubloan.h"
 //#include "widgets/toresultstats.h"
 #include "core/toqvalue.h"
+#include "core/toresultstore.h"
 
 #include <functional>
 #include <QtCore/QObject>
@@ -305,6 +306,8 @@ class toEventQuery : public QObject
 
         // emitted immediately before the Thread is destroyed
         void slotThreadEnd();
+        void slotKeeping(toResultStorePtr store);
+        void slotStored(qint64 rows);
 
     private:
         /** Undefined copy contructor.Don't clone me. */
@@ -334,6 +337,13 @@ class toEventQuery : public QObject
         bool Started;
         bool CommitWhenDone = false;
         bool Kept = false;
+        // a kept result: rows read from the store, the next one by number
+        toResultStorePtr Store;
+        std::unique_ptr<toResultStore::Reader> Reader;
+        qint64 NextRow = 0;
+        ValuesList Row;
+        bool Delivering = false;
+        void deliverLater();
         bool WorkDone;
         bool DoneSaid = false;   // done() was emitted for an error that was taken care of
         // the statement failed (slotError): stop() has nothing to cancel

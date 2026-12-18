@@ -41,7 +41,10 @@
 #include "core/toqvalue.h"
 #include "core/tocache.h"
 #include "core/toeventquery.h"
+#include "core/toresultstore.h"
 #include "core/utils.h"
+
+#include <QtCore/QElapsedTimer>
 
 #include <QtCore/QObject>
 #include <QtCore/QThread>
@@ -138,6 +141,11 @@ class toEventQueryWorker : public QObject
         * Emitted if query.rowsProcessed() > 0. Number of affected rows.
         */
         void rowsProcessed(unsigned long rows);
+        /** The result is kept whole: its rows go to this store, read from
+         * there, and no data() follows. */
+        void keeping(toResultStorePtr store);
+        /** Rows readable in the store so far. */
+        void stored(qint64 rows);
 
     protected:
         class toQueryPriv : public toQueryAbstr {
@@ -155,6 +163,8 @@ class toEventQueryWorker : public QObject
         };
     private slots:
         void slotRead();
+        /** One slice of a kept result's rows into the store. */
+        void slotFetch();
 
     private:
         /** Ends the driver's statement; the worker itself goes on to close() */
@@ -162,6 +172,13 @@ class toEventQueryWorker : public QObject
         void close(void);
         /** toEventQuery::setCommitWhenDone: after the last row */
         void commitAtEnd();
+        /** The end of a kept result: the driver's statement first, then the
+         * store sealed, then the commit asked for. `stopped` says why the
+         * rows end before the last one. */
+        void endFetch(const QString &stopped);
+        toResultStorePtr Store;
+        bool Keeping = false;
+        QElapsedTimer SinceTold;
 
         toEventQuery *Consumer;
 

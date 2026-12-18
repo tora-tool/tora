@@ -31,6 +31,16 @@ code, pre { font-family: monospace; }
 <tr><td><b>Number format</b>, <b>Decimals</b></td><td>Default, 2</td><td>How numbers are shown.</td></tr>
 </table>
 <p><b>Extractor options</b> set what the DDL TOra writes includes: a header, prompts, code specifications and parallel settings.</p>
+<h3><a name="resultrows"></a>Result rows</h3>
+<p>On PostgreSQL, TOra reads the whole result of a query in the background as soon as it runs, so that the statement ends on the server even while the grid shows only its first rows. A small result stays in memory; a larger one goes to a temporary file on disk that only your user can read. TOra deletes the file when the result closes, and at the next start for a TOra that ended without closing its results.</p>
+<table cellpadding="4" cellspacing="0" border="1">
+<tr><th align="left">Setting</th><th align="left">At first</th><th align="left">Does</th></tr>
+<tr><td><b>Memory for one result</b></td><td>16 MiB</td><td>What one result holds in memory before its rows go to disk (4 to 256).</td></tr>
+<tr><td><b>Disk space for one result</b></td><td>1024 MiB</td><td>A query that only reads is stopped there and keeps the rows it has.</td></tr>
+<tr><td><b>Disk space for all results</b></td><td>4096 MiB</td><td>For all results of this TOra together; never less than the space for one result. Lowering it also stops results still being read, at their next step to disk.</td></tr>
+<tr><td><b>Free disk space to leave</b></td><td>2048 MiB</td><td>No result writes into the last of the disk; 0 for none.</td></tr>
+</table>
+<p>A change holds for results started afterwards, apart from the lowered total above. The grid itself still holds the rows it has shown, beside these limits.</p>
 <h3><a name="keepalive"></a>Idle sessions</h3>
 <p>Servers and firewalls close sessions that stay idle: MySQL after <code>wait_timeout</code> (eight hours unless changed), PostgreSQL after its idle timeouts, Oracle when a profile sets <code>IDLE_TIME</code>. With <b>Keep idle sessions open</b> TOra sends a request that changes nothing and opens no transaction on each idle session, at the interval set. It works with Oracle, MySQL, MariaDB and PostgreSQL. It is off at first because it overrides what the database&#x27;s administrator set.</p>
 <p>When a session was closed anyway, the next statement says so (&quot;The server closed this session...&quot;) and asks you to run it again: TOra opens a new session for it.</p>
