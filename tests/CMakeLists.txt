@@ -826,3 +826,10 @@ add_executable(scriptsplitcompare scriptsplitcompare.cpp reference/toscriptsplit
 target_include_directories(scriptsplitcompare PRIVATE ${PROJECT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/reference)
 target_link_libraries(scriptsplitcompare PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
 set_target_properties(scriptsplitcompare PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+
+# The store of a result's rows: memory, files, values, damage, limits, cleanup.
+add_executable(resultstoretest resultstoretest.cpp ${PROJECT_SOURCE_DIR}/src/core/toresultstore.cpp)
+target_include_directories(resultstoretest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(resultstoretest PRIVATE Qt6::Core)
+set_target_properties(resultstoretest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME resultstore COMMAND resultstoretest)

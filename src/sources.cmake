@@ -150,6 +150,7 @@ set(TORA_HEADERS
   core/toquery.h
   core/toqueryimpl.h
   core/toresult.h
+  core/toresultstore.h
   core/tosettingtab.h
   core/tostyle.h
   core/tosyntaxanalyzer.h
@@ -457,6 +458,7 @@ set(TORA_SOURCES
   core/toquery.cpp
   core/toqvalue.cpp
   core/toresult.cpp
+  core/toresultstore.cpp
   core/tosettingtab.cpp
   core/tosql.cpp
   core/todbaviews.cpp
