@@ -292,6 +292,10 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
          */
         void stoppedByUser(bool waiting);
 
+        /** The background reading of a kept result ended: its statement is
+         * over, though the grid may not have read all its rows. */
+        void fetchEnded(void);
+
         /**
          * Emitted when table's selection changes
          */

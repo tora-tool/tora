@@ -263,7 +263,7 @@ the rows says how that stands:
 |---|---|
 | 50 rows shown; 41,800 received, still reading | Rows still come; scroll, or Read All, to see those received. |
 | 1,250,000 rows; 50 shown | The whole result has come; the grid shows what you scrolled to. |
-| Stopped: 41,800 rows received; not complete | You pressed Stop: the statement was canceled, and what it had changed is undone. |
+| Stopped: 41,800 rows received; not complete | You pressed Stop: the statement was canceled, and what it had changed is undone. The rows received can still be scrolled to and read. |
 | Stopped at 1,024 MiB of stored rows: ... | The result met **Disk space for one result**: a query that only reads is canceled there. The rows received can still be scrolled to and read; the line says how to read more. |
 | Failed after 41,800 rows: ... | The server or TOra could not go on; the error follows. |
 

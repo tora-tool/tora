@@ -563,6 +563,13 @@ void toWorksheet::setup(bool autoLoad)
     ResultTab->addTab(Result, tr("&Result"));
     connect(Result, &toResultTableView::done, this, &toWorksheet::slotQueryDone);
     connect(Result, &toResultTableView::stoppedByUser, this, &toWorksheet::slotStoppedByUser);
+    // a result read in the background whose reading has ended has nothing
+    // left to stop
+    connect(Result, &toResultTableView::fetchEnded, this, [this]()
+    {
+        m_stopBeforeWait = false;
+        stopAct->setEnabled(Editor->waitsForStatements());
+    });
     connect(Result,
             &toResultTableView::firstResult,
             this,

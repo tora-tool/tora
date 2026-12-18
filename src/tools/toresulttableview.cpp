@@ -1138,7 +1138,8 @@ void toResultTableView::sendToAssistant()
 
 void toResultTableView::slotHandleDone(void)
 {
-    readAllAct->setEnabled(false);
+    // a stopped kept result still has rows in its store to read
+    readAllAct->setEnabled(Model && Model->canFetchMore(QModelIndex()));
 
     applyFilter();
     Ready = true;
@@ -1215,6 +1216,11 @@ bool toResultTableView::running(void)
 {
     if (!Model)
         return false;
+    // a kept result whose reading has ended has rows left only in its
+    // store: nothing runs on the session
+    const toEventQuery::Fetch fetch = Model->fetchInfo().state;
+    if (fetch != toEventQuery::Fetch::None && fetch != toEventQuery::Fetch::Reading)
+        return false;
     QModelIndex index = currentIndex();
     return Model->canFetchMore(index);
 }
@@ -1235,6 +1241,12 @@ void toResultTableView::setModel(toResultModel *model)
     if (model)
     {
         connect(model, &toResultModel::fetchChanged, this, &toResultTableView::showFetchLine);
+        connect(model, &toResultModel::fetchChanged, this, [this, model]()
+        {
+            const toEventQuery::Fetch state = model->fetchInfo().state;
+            if (state != toEventQuery::Fetch::None && state != toEventQuery::Fetch::Reading)
+                emit fetchEnded();
+        });
         connect(model, &QAbstractItemModel::rowsInserted, this, &toResultTableView::showFetchLine);
     }
     showFetchLine();

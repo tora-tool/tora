@@ -122,8 +122,9 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   Settings, **Result rows**, set how much memory and disk space results may
   use. A line under the result in the SQL Editor says how the reading
   stands: still reading, all rows, stopped, or failed. A query that only
-  reads and meets **Disk space for one result** is canceled there; the rows
-  received can still be scrolled to and read.
+  reads and meets **Disk space for one result** is canceled there, and one
+  you stop is canceled at once; in both cases the rows received can still
+  be scrolled to and read, and Read All reads them all.
 
 - MySQL and MariaDB: a routine or `BEGIN NOT ATOMIC` block written without
   `DELIMITER` ends at the `;` behind the `END` that closes its body, also

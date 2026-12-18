@@ -89,6 +89,10 @@ class toResultModel : public QAbstractTableModel
     private:
         QString Failure;
         FetchInfo Fetch;
+        bool DoneSaid = false;
+        /** done(), once: a kept result says it when stopped and again
+         * would when its last stored row is read. */
+        void sayDone();
     public:
         struct HeaderDesc
         {
@@ -228,6 +232,20 @@ class toResultModel : public QAbstractTableModel
          */
         void stop(void)
         {
+            // a kept result: the rows received are in its store, which
+            // stays readable; only a reading still on is stopped
+            if (Query && Query->fetch() != toEventQuery::Fetch::None)
+            {
+                if (Query->fetch() == toEventQuery::Fetch::Reading)
+                {
+                    Query->stop();
+                    receiveFetch(Query);
+                    if (Failure.isEmpty())
+                        Failure = tr("the reading was stopped before the last row");
+                    sayDone();
+                }
+                return;
+            }
             // rows were still to come: what is shown is not the whole result
             if (Query && Failure.isEmpty())
                 Failure = tr("the reading was stopped before the last row");

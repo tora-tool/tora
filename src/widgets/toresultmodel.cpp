@@ -159,7 +159,7 @@ void toResultModel::cleanup()
         receiveFetch(Query);
         delete Query;
         Query = NULL;
-        emit done();
+        sayDone();
     }
 }
 
@@ -192,6 +192,14 @@ void toResultModel::queryError(toEventQuery*, const toConnection::exception &err
     }
 }
 
+
+void toResultModel::sayDone()
+{
+    if (DoneSaid)
+        return;
+    DoneSaid = true;
+    emit done();
+}
 
 void toResultModel::receiveFetch(toEventQuery *query)
 {

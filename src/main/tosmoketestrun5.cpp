@@ -142,6 +142,11 @@ void toSmokeTest::runPart5()
                     wrong << QString("%1 rows: the line under the result says \"%2\", not \"%3\"").arg(rows).arg(line, want);
             };
             lineSays(QString("%1 rows; %2 shown").arg(QLocale().toString(rows), QLocale().toString(shown)));
+            // the statement is over though the grid has not read every row:
+            // nothing is left to stop
+            for (QAction *action : sheet->findChildren<QAction*>())
+                if (action->text() == "Stop execution" && action->isEnabled())
+                    wrong << QString("%1 rows: Stop is still enabled with the reading over").arg(rows);
             // another session changes the table, and does not wait
             QElapsedTimer altered;
             altered.start();
@@ -198,6 +203,22 @@ void toSmokeTest::runPart5()
                 if (sheet->hasTransaction())
                     wrong << "after Stop the worksheet says a transaction is open";
                 reading += " | then: " + stopped;
+                // the rows received before the Stop can be read to the last
+                toResultTableView *view = grid();
+                auto *model = view ? qobject_cast<toResultModel*>(view->model()) : nullptr;
+                const qint64 received = model ? model->fetchInfo().received : -1;
+                if (model && received > model->rowCount())
+                {
+                    model->readAll();
+                    waitUntil([&] { toResultTableView *v = grid(); return v && v->model() && v->model()->rowCount() >= received; }, 30);
+                }
+                view = grid();
+                const int all = view && view->model() ? view->model()->rowCount() : -1;
+                const QString last = all > 0 ? view->model()->index(all - 1, 1).data().toString() : QString();
+                if (received <= 0 || all != received || last != QString::number(received))
+                    wrong << QString("of %1 rows received before Stop the grid reads %2, the last %3").arg(received).arg(all).arg(last);
+                else
+                    reading += QString(" | all %1 read after Stop").arg(received);
             }
             step("SQL Editor (PostgreSQL): Stop while the rows are read in the background ends the statement and says how many rows came",
                  wrong.isEmpty(), wrong.isEmpty() ? reading : wrong.join(" | "));
