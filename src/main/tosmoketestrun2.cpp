@@ -1071,6 +1071,32 @@ void toSmokeTest::runPart2()
                 step("SQL Editor: no statement inside a routine's body or a rule's actions is the statement at the cursor, whatever is typed below or still missing",
                      alone.isEmpty(), alone.isEmpty() ? QString("eight texts, the cursor on the DELETE inside, and the step from the first line") : alone.join("; "));
             }
+            if (m_pg || m_mysql)
+            {
+                // END as a column's label or a column of a table closes no body
+                const QString head = m_pg ? "CREATE PROCEDURE p() LANGUAGE SQL\nBEGIN ATOMIC\n" : "CREATE PROCEDURE p()\nBEGIN\n";
+                QStringList alone;
+                for (const QString &line : { QString("SELECT 1 AS end;"), QString("SELECT 1 FROM tora_no_such_table t WHERE 1 = t.end;"),
+                                             QString("SELECT CASE WHEN 1 = 1 THEN 2 END AS end;") })
+                {
+                    const QString text = head + " " + line + "\n\n DELETE FROM tora_no_such_table WHERE id=7;\nEND;\n";
+                    sheet->editor()->setText(text);
+                    sheet->editor()->setCursorPosition(4, 3);
+                    const toSyntaxAnalyzer::statement at = sheet->editor()->currentStatementWaited();
+                    if (at.none || !at.sql.startsWith("CREATE") || !at.sql.contains("DELETE"))
+                        alone << QString("[%1] gives [%2]").arg(line, at.sql.simplified());
+                    sheet->editor()->setCursorPosition(0, 3);
+                    const toSyntaxAnalyzer::statement first = sheet->editor()->currentStatementWaited();
+                    int nextLine = -1, nextColumn = -1;
+                    if (first.none || (sheet->editor()->analyzer()->statementAfter(first, nextLine, nextColumn) && nextLine <= 5))
+                        alone << QString("[%1]: the step from the first line goes to line %2").arg(line).arg(nextLine + 1);
+                }
+                sheet->editor()->setText(QString());
+                sheet->editor()->setModified(false);
+                step("SQL Editor: a column or a label spelled END inside a routine's body does not end the body for the statement at the cursor",
+                     alone.isEmpty(), alone.isEmpty() ? QString("AS end, t.end and a CASE's END with such a label; the cursor on the DELETE below, and the step from the first line")
+                     : alone.join("; "));
+            }
             step("SQL Editor: the statement at the cursor is the same with Native highlighting, the SQL lexer and none",
                  wrong.isEmpty(), wrong.isEmpty() ? QString("the second of two on a line, an empty line between two, a query under a comment; both choices for blank lines")
                  : wrong.join("; "));

@@ -855,6 +855,35 @@ test `psql.sql` with blank lines: it holds `(bogus` inside a `\if` branch
 that psql does not read, and the text below it is one range now, as it is
 with explicit ends.
 
+**END as a name** (third review; in every build since the bodies were
+counted). A token spelled END closed a body wherever it stood, so `SELECT
+1 AS end;` or `t.end` in a routine's body ended the body, and the
+statements below were cut at their semicolons (PostgreSQL, in every mode)
+or at the next blank line (MySQL). Now:
+
+- END, CASE and BEGIN directly behind `.` or `AS`, comments passed over,
+  are names.
+- What is open is kept by kind. An END closes a CASE wherever it stands. It
+  closes a body only where a statement could begin: behind a semicolon, or
+  behind BEGIN or ATOMIC for an empty body. Anywhere else it is a label
+  without AS (`select 1 end`), which both databases accept.
+- PostgreSQL: a body holds statements and no bodies of its own, so BEGIN
+  inside one opens nothing.
+
+Stated limit: a column named `end` written bare inside a CASE (`case when
+end = 1 ...`, MySQL, where the word is not reserved) is taken for that
+CASE's END. The body then seems to close early or late; quoting the name
+avoids it.
+
+**Giving up between groups.** With many short groups (`select 1`, blank
+line, `select 2;`, 100,000 times, 2 MB) the flag was seen inside each
+group's rule but the joining went on to prepare every group left: about
+310 ms more. The joining looks at the flag before each group, and a cut
+that was given up answers with no statements at all, so no caller can
+take a part for the whole. The unit test gives up three long texts under
+way and asks for the answer within 100 ms; the fourth, with semicolons, is
+over before it can be given up and is checked as whole.
+
 ## Order of work
 
 1. The token reader and the hard ends for the three dialects behind the

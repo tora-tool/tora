@@ -141,6 +141,11 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   blank line below it is taken for an end, so nothing of a routine's body
   or a rule's actions can be run alone while something further down is
   half typed.
+- PostgreSQL, MySQL, MariaDB: a column or a column's label spelled `end`
+  inside a routine's body (`select 1 as end`, `t.end`) no longer ends
+  the body there, which left the statements below it in the body to be
+  run alone: on PostgreSQL by Execute and by Run Script, on MySQL and
+  MariaDB by Execute where a blank line followed.
 - A long text whose statements are being found no longer holds up the
   editor: closing the window, or changing the text, gives the work up at
   once (closing could take half a minute on a text of a megabyte with

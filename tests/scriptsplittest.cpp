@@ -576,6 +576,31 @@ int main(int argc, char **argv)
             check(shape(at) == "1-1 3-3", "PostgreSQL, a bracket left open at the end of the text: " + shape(at));
             at = splitUnrun("SELECT 0\n\nSELECT count(1\n\nSELECT 2;\n", Postgres, 0, true);
             check(shape(at) == "1-5", "PostgreSQL, what stands above an open bracket and its semicolons is not parted from it: " + shape(at));
+            // END, CASE and BEGIN as names inside a body close and open nothing
+            for (const Dialect dialect : { MySql, Postgres })
+            {
+                const QString head = dialect == MySql ? "CREATE PROCEDURE p()\nBEGIN\n" : "CREATE PROCEDURE p() LANGUAGE SQL\nBEGIN ATOMIC\n";
+                const QString name = dialect == MySql ? "MySQL" : "PostgreSQL";
+                for (const QString &line : { QString("SELECT 1 AS end;"), QString("SELECT t.end FROM (SELECT 1 AS end) t WHERE 1 = t.end;"),
+                                             QString("SELECT 1 FROM demo t WHERE 1 = t.end;"), QString("SELECT 1 AS /* a */ end;"), QString("SELECT t . -- x\n end FROM demo t;"),
+                                             QString("SELECT 1 AS ending;"), QString("SELECT 1 AS end_date;"), QString("SELECT 1 AS \"end\";"),
+                                             QString("SELECT 1 AS begin, 2 AS case;"), QString("SELECT t.case, t.begin FROM demo t;"),
+                                             QString("SELECT CASE WHEN 1 = 1 THEN 2 END;"), QString("SELECT CASE WHEN 1 = 1 THEN 2 END AS end;"),
+                                             QString("SELECT CASE WHEN t.end = 1 THEN CASE WHEN 2 = 2 THEN 3 END END FROM demo t;") })
+                {
+                    const QString text = head + " " + line + "\n\n DELETE FROM demo WHERE id=7;\nEND;\n\nSELECT 3;\n";
+                    const int lines = int(line.count('\n'));
+                    const QString wanted = QString("1-%1 %2-%2").arg(6 + lines).arg(8 + lines);
+                    check(shape(splitUnrun(text, dialect, 0, true)) == wanted, name + ", blank lines can end, a body with [" + line + "]: " + shape(splitUnrun(text, dialect, 0, true)));
+                    if (dialect == Postgres)
+                    {
+                        check(shape(splitUnrun(text, dialect, 0, false)) == wanted, name + ", written ends, a body with [" + line + "]: " + shape(splitUnrun(text, dialect, 0, false)));
+                        check(shape(split(text, dialect)) == wanted, name + ", as a script, a body with [" + line + "]: " + shape(split(text, dialect)));
+                    }
+                }
+            }
+            at = splitUnrun("DELIMITER //\nCREATE PROCEDURE p()\nBEGIN\n SELECT 1 AS end;\n\n DELETE FROM demo WHERE id=7;\nEND//\nDELIMITER ;\n", MySql, 0, true);
+            check(shape(at) == "2-7", "MySQL, the same under a delimiter: " + shape(at));
             // No statement of a routine's body or of a rule's actions stands
             // alone, wherever the typing has got to
             {
@@ -635,25 +660,36 @@ int main(int argc, char **argv)
         // Given up on the way, the cutting of a long text returns at once:
         // with many blank lines to judge, with comments between, and with
         // semicolons, which need no judging
-        for (const QString &line : { QString("select 1\n\n"), QString("select 1 /*" + QString(85, 'x') + "*/\n\n"), QString("select 1;\n") })
+        struct Long { Dialect dialect; QString line; int characters; bool fast; };
+        for (const Long &each : { Long { Postgres, "select 1\n\n", 1000000, false }, Long { Postgres, "select 1 /*" + QString(85, 'x') + "*/\n\n", 1000000, false },
+                                  Long { MySql, "select 1\n\nselect 2;\n", 2000000, false }, Long { Postgres, "select 1;\n", 1000000, true } })
         {
-            const QString big = line.repeated(1000000 / line.size());
-            std::atomic<bool> stop(false);
+            const QString big = each.line.repeated(each.characters / each.line.size());
+            std::atomic<bool> stop(false), over(false);
             Judging under;
             under.canceled = &stop;
             QElapsedTimer timer;
             timer.start();
             qint64 raised = 0;
+            bool underWay = false;
             std::thread signal([&]()
             {
-                std::this_thread::sleep_for(std::chrono::milliseconds(300));
+                std::this_thread::sleep_for(std::chrono::milliseconds(each.fast ? 2 : 300));
+                underWay = !over;
                 raised = timer.elapsed();
                 stop = true;
             });
-            splitUnrun(big, Postgres, 0, true, &under);
+            const QList<Statement> answer = splitUnrun(big, each.dialect, 0, true, &under);
             const qint64 done = timer.elapsed();
+            over = true;
             signal.join();
-            check(done < raised + 250, QString("given up after %1 ms, a text of %2 blank lines returned after %3 ms").arg(raised).arg(big.count("\n\n")).arg(done));
+            const QString what = QString("a text of %1 characters, [%2] over and over").arg(big.size()).arg(each.line.simplified().left(20));
+            // the short one may be over before it is given up: then it is whole
+            if (!underWay)
+                check(each.fast && answer.size() == big.count(';'), what + QString(": it was over after %1 ms, before it was given up").arg(done));
+            else
+                check(done < raised + 100 && answer.isEmpty(),
+                      what + QString(": given up after %1 ms, it returned after %2 ms with %3 statements").arg(raised).arg(done).arg(answer.size()));
         }
         // and a long routine with blank lines is read once, not again at each of them
         for (const Dialect dialect : { MySql, Oracle, Postgres })

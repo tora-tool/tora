@@ -197,6 +197,8 @@ QList<Statement> splitBy(const QString &script, Dialect dialect, int textModes, 
     if (!fromStart)
     {
         cut(script, dialect, textModes, -1, first, fixed, blankEnds, judging);
+        if (first.canceled)
+            return QList<Statement>();
         if (!first.unsure)
             return first.statements;
     }
@@ -206,7 +208,11 @@ QList<Statement> splitBy(const QString &script, Dialect dialect, int textModes, 
     // agreeing, the rest is handed on whole, to be cut when the mode is known.
     Cut each[4];
     for (int modes = 0; modes < 4; ++modes)
+    {
         cut(script, dialect, fromStart ? modes : textModes, modes, each[modes], fixed, blankEnds, judging);
+        if (each[modes].canceled)
+            return QList<Statement>();
+    }
     qsizetype agreed = 0;
     for (;; ++agreed)
     {
@@ -280,6 +286,12 @@ void join(const QString &script, Dialect dialect, int textModes, Cut &result, Ju
     QList<Mark> marks;
     for (qsizetype i = 0; i < all.size();)
     {
+        // given up: the groups left are not judged
+        if (judging && judging->canceled && judging->canceled->load(std::memory_order_relaxed))
+        {
+            result.canceled = true;
+            return;
+        }
         qsizetype last = i;
         while (all.at(last).blankEnd && last + 1 < all.size() && !all.at(last + 1).sqlplus && !all.at(last + 1).rewritten
                && !all.at(last + 1).undecided)
@@ -414,6 +426,10 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     // FUNCTION or PROCEDURE the BEGIN and CASE of a body written
     // BEGIN ATOMIC that no END has closed. A semicolon inside either ends nothing.
     int brackets = 0, bodies = 0;
+    // what each open one is, B a body and C a CASE, and the last thing read
+    // that is no comment: END, CASE and BEGIN behind "." or AS are names
+    QByteArray kinds;
+    QString above;
     // Blank lines in the statement being read that may be its end. The
     // statement is read on through them, so that what it is and what is
     // open in it are known where a written end comes; the grammar judges
@@ -496,19 +512,27 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     // nothing of the text above it again.
     struct Body
     {
-        int open = 0, closed = 0, opened = 0;
-        // an END that closed nothing; an END whose next word says what it ends
-        bool broken = false, pendingEnd = false;
+        // what is open, B a BEGIN and C a CASE, and how many were closed and opened
+        QByteArray kinds;
+        int closed = 0, opened = 0;
+        // an END that closed nothing; an END whose next word says what it
+        // ends, and whether it stood where a statement could begin
+        bool broken = false, pendingEnd = false, pendingFirst = false;
         // the last things read: words, names (Q), texts, signs
         QString last, before, earlier;
         void end()
         {
-            if (open == 0)
-                broken = true;
-            else
+            // a CASE ends anywhere; a BEGIN only where a statement could
+            // begin: elsewhere END is a column or its label
+            if (kinds.endsWith('C') || pendingFirst)
             {
-                --open;
-                ++closed;
+                if (kinds.isEmpty())
+                    broken = true;
+                else
+                {
+                    kinds.chop(1);
+                    ++closed;
+                }
             }
         }
         void word(const QString &now)
@@ -518,16 +542,23 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                 pendingEnd = false;
                 if (now != QLatin1String("IF") && now != QLatin1String("LOOP") && now != QLatin1String("WHILE") && now != QLatin1String("REPEAT"))
                 {
+                    const bool wasCase = kinds.endsWith('C');
                     end();
-                    if (now == QLatin1String("CASE"))
+                    if (now == QLatin1String("CASE") && wasCase)
                         return;
                 }
             }
+            // behind "." or AS it is a name, whatever it is spelled
+            if (last == QLatin1String(".") || last == QLatin1String("AS"))
+                return;
             if (now == QLatin1String("END"))
+            {
                 pendingEnd = true;
+                pendingFirst = last == QLatin1String(";") || last == QLatin1String("BEGIN");
+            }
             else if (now == QLatin1String("CASE") || now == QLatin1String("BEGIN"))
             {
-                ++open;
+                kinds.append(now == QLatin1String("CASE") ? 'C' : 'B');
                 ++opened;
             }
         }
@@ -542,18 +573,18 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             Body now = *this;
             if (now.pendingEnd)
                 now.end();
-            if (now.broken || now.open != 0)
+            if (now.broken || !now.kinds.isEmpty())
                 return false;
             if (now.closed == 0)
                 return now.opened == 0 && last.endsWith(';');
             // END, or END and the name of what it ends, and a semicolon or none
             static const QRegularExpression name("^[\\w$#\"`]+$");
-            static const QSet<QString> kinds { "IF", "LOOP", "CASE", "WHILE", "REPEAT" };
+            static const QSet<QString> ends { "IF", "LOOP", "CASE", "WHILE", "REPEAT" };
             const bool semicolon = last == QLatin1String(";");
             const QString &tail = semicolon ? before : last, &above = semicolon ? earlier : before;
             if (tail == QLatin1String("END"))
                 return true;
-            return above == QLatin1String("END") && name.match(tail).hasMatch() && !kinds.contains(tail);
+            return above == QLatin1String("END") && name.match(tail).hasMatch() && !ends.contains(tail);
         }
     } body;
     static const QRegularExpression word("[A-Z_][\\w$#]*|[;()]");
@@ -664,6 +695,8 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         head.clear();
         headTokens = 0;
         brackets = bodies = 0;
+        kinds.clear();
+        above.clear();
         body = Body();
     };
     // A line that is a command of the client and no statement: nothing of
@@ -676,6 +709,8 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
         head.clear();
         headTokens = 0;
         brackets = bodies = 0;
+        kinds.clear();
+        above.clear();
         body = Body();
         gaps.clear();
         liveGap = unitFrom = 0;
@@ -1037,23 +1072,36 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                         ++brackets;
                     else if (text == QLatin1String(")"))
                         brackets = std::max(0, brackets - 1);
+                    // behind "." or AS it is a name, whatever it is spelled
+                    else if ((above == QLatin1String(".") || above == QLatin1String("AS"))
+                             && (text.compare(QLatin1String("BEGIN"), Qt::CaseInsensitive) == 0 || text.compare(QLatin1String("CASE"), Qt::CaseInsensitive) == 0
+                                 || text.compare(QLatin1String("END"), Qt::CaseInsensitive) == 0))
+                        ;
                     else if (text.compare(QLatin1String("BEGIN"), Qt::CaseInsensitive) == 0)
                     {
-                        if (bodies > 0 || routine.match(begins()).hasMatch())
+                        // the routine's body: no blank line above it was its
+                        // end. It holds statements, no bodies of its own.
+                        if (bodies == 0 && routine.match(begins()).hasMatch())
                         {
-                            // the routine's body: no blank line above it was its end
-                            if (bodies == 0)
-                            {
-                                gaps.clear();
-                                liveGap = unitFrom = 0;
-                            }
+                            gaps.clear();
+                            liveGap = unitFrom = 0;
                             ++bodies;
+                            kinds.append('B');
                         }
                     }
                     else if (bodies > 0 && text.compare(QLatin1String("CASE"), Qt::CaseInsensitive) == 0)
+                    {
                         ++bodies;
-                    else if (bodies > 0 && text.compare(QLatin1String("END"), Qt::CaseInsensitive) == 0)
+                        kinds.append('C');
+                    }
+                    // END closes a CASE; the body only where a statement
+                    // could begin: anywhere else it is a column's label
+                    else if (bodies > 0 && text.compare(QLatin1String("END"), Qt::CaseInsensitive) == 0
+                             && (kinds.endsWith('C') || above == QLatin1String(";") || above == QLatin1String("ATOMIC") || above == QLatin1String("BEGIN")))
+                    {
                         --bodies;
+                        kinds.chop(1);
+                    }
                     else if (text == QLatin1String(";") && (brackets > 0 || bodies > 0))
                     {
                         hasContent = tailContent = true;
@@ -1072,6 +1120,8 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             default:
                 break;
         }
+        if (!comment)
+            above = token.kind == toSqlTokens::Code ? text.toString().toUpper() : QStringLiteral("''");
     }
     nowLine = lineCount - 1;
     nowColumn = lineEnd(nowLine) - lineStart.at(nowLine);
