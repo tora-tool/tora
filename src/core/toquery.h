@@ -153,6 +153,11 @@ class toQueryAbstr : public QObject
         {
             return m_Query && m_Query->streams();
         }
+        /** See queryImpl::mayHaveWritten(). */
+        QString mayHaveWritten()
+        {
+            return m_Query ? m_Query->mayHaveWritten() : QString();
+        }
 
         /** Read a value from the query.
          * @return Value read.

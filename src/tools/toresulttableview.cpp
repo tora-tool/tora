@@ -427,6 +427,8 @@ namespace
                        : fetch.text;
             case toEventQuery::Fetch::Failed:
                 return QObject::tr("Failed after %L1 rows: %2").arg(fetch.received).arg(fetch.text.section('\n', 0, 0));
+            case toEventQuery::Fetch::Paused:
+                return fetch.text;
             case toEventQuery::Fetch::None:
                 break;
         }
@@ -434,9 +436,14 @@ namespace
     }
 }
 
+toEventQuery::Fetch toResultTableView::fetchState() const
+{
+    return Model ? Model->fetchInfo().state : toEventQuery::Fetch::None;
+}
+
 QString toResultTableView::fetchLineText() const
 {
-    return FetchLine && !FetchLine->isHidden() ? FetchLine->text() : QString();
+    return FetchLine && !FetchLine->isHidden() ? FetchText->text() : QString();
 }
 
 void toResultTableView::showFetchLine()
@@ -446,16 +453,42 @@ void toResultTableView::showFetchLine()
         return;
     if (!FetchLine)
     {
-        FetchLine = new QLabel(this);
+        FetchLine = new QWidget(this);
         FetchLine->setObjectName("resultFetchLine");
-        FetchLine->setTextFormat(Qt::PlainText);
-        FetchLine->setContentsMargins(4, 1, 4, 1);
         FetchLine->setAutoFillBackground(true);
         FetchLine->setBackgroundRole(QPalette::Window);
+        auto *layout = new QHBoxLayout(FetchLine);
+        layout->setContentsMargins(4, 1, 4, 1);
+        FetchText = new QLabel(FetchLine);
+        FetchText->setObjectName("resultFetchText");
+        FetchText->setTextFormat(Qt::PlainText);
+        FetchText->setWordWrap(true);
+        layout->addWidget(FetchText, 1);
+        FetchRead = new QPushButton(tr("Read Remaining Rows"), FetchLine);
+        FetchRead->setObjectName("resultFetchRead");
+        FetchRead->setToolTip(tr("Go on reading the rows into the result, past the disk space for one result"));
+        FetchUndo = new QPushButton(tr("Cancel and Undo"), FetchLine);
+        FetchUndo->setObjectName("resultFetchUndo");
+        FetchUndo->setToolTip(tr("Cancel the statement and undo what it changed; earlier work in the transaction is kept"));
+        layout->addWidget(FetchRead);
+        layout->addWidget(FetchUndo);
+        connect(FetchRead, &QPushButton::clicked, this, [this]()
+        {
+            if (Model)
+                Model->choose(toEventQuery::Choice::ReadRemaining);
+        });
+        connect(FetchUndo, &QPushButton::clicked, this, [this]()
+        {
+            if (Model)
+                Model->choose(toEventQuery::Choice::CancelAndUndo);
+        });
     }
-    const bool change = FetchLine->isHidden() != text.isEmpty();
-    FetchLine->setText(text);
-    FetchLine->setToolTip(text);
+    const bool paused = !text.isEmpty() && Model->fetchInfo().state == toEventQuery::Fetch::Paused;
+    FetchRead->setVisible(paused && Model->fetchInfo().offersRead);
+    FetchUndo->setVisible(paused);
+    const bool change = FetchLine->isHidden() != text.isEmpty() || FetchText->text() != text;
+    FetchText->setText(text);
+    FetchText->setToolTip(text);
     FetchLine->setVisible(!text.isEmpty());
     if (change)
         updateGeometries();
@@ -472,7 +505,7 @@ void toResultTableView::updateGeometries()
         return;
     PlacingFetchLine = true;
     const QMargins margins = viewportMargins();
-    const int bottom = FetchLine && !FetchLine->isHidden() ? FetchLine->sizeHint().height() : 0;
+    const int bottom = FetchLine && !FetchLine->isHidden() ? fetchLineHeight() : 0;
     if (margins.bottom() != bottom)
         setViewportMargins(margins.left(), margins.top(), margins.right(), bottom);
     placeFetchLine();
@@ -484,8 +517,17 @@ void toResultTableView::placeFetchLine()
     if (!FetchLine || FetchLine->isHidden())
         return;
     const QRect port = viewport()->geometry();
-    FetchLine->setGeometry(frameWidth(), port.bottom() + 1, port.right() + 1 - frameWidth(), FetchLine->sizeHint().height());
+    FetchLine->setGeometry(frameWidth(), port.bottom() + 1, port.right() + 1 - frameWidth(), fetchLineHeight());
     FetchLine->raise();
+}
+
+// a long text wraps: as high as it needs at the grid's width
+int toResultTableView::fetchLineHeight() const
+{
+    const int width = viewport()->geometry().right() + 1 - frameWidth();
+    if (width > 0 && FetchLine->hasHeightForWidth())
+        return FetchLine->heightForWidth(width);
+    return FetchLine->sizeHint().height();
 }
 
 int toResultTableView::visibleRows() const
@@ -1244,7 +1286,9 @@ void toResultTableView::setModel(toResultModel *model)
         connect(model, &toResultModel::fetchChanged, this, [this, model]()
         {
             const toEventQuery::Fetch state = model->fetchInfo().state;
-            if (state != toEventQuery::Fetch::None && state != toEventQuery::Fetch::Reading)
+            if (state == toEventQuery::Fetch::Paused)
+                emit fetchPaused();
+            else if (state != toEventQuery::Fetch::None && state != toEventQuery::Fetch::Reading)
                 emit fetchEnded();
         });
         connect(model, &QAbstractItemModel::rowsInserted, this, &toResultTableView::showFetchLine);

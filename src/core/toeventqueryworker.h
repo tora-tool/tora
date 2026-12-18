@@ -149,6 +149,9 @@ class toEventQueryWorker : public QObject
         /** A kept result's reading ended: toEventQuery::Fetch as an int, and
          * why when it did not complete. Told before the error and the end. */
         void fetchEnded(int end, const QString &text);
+        /** The fetch stopped at a limit and waits for the user's choice: the
+         * statement may have written, and a cancel would undo it. */
+        void fetchPaused(const QString &text, bool offerRead);
 
     protected:
         class toQueryPriv : public toQueryAbstr {
@@ -168,6 +171,10 @@ class toEventQueryWorker : public QObject
         void slotRead();
         /** One slice of a kept result's rows into the store. */
         void slotFetch();
+    public slots:
+        /** The user's choice for a fetch paused at a limit
+         * (toEventQuery::Choice as an int). */
+        void slotChoose(int choice);
 
     private:
         /** Ends the driver's statement; the worker itself goes on to close() */
@@ -176,12 +183,17 @@ class toEventQueryWorker : public QObject
         /** toEventQuery::setCommitWhenDone: after the last row */
         void commitAtEnd();
         /** The end of a kept result: the driver's statement first, then the
-         * store sealed, then the commit asked for. `stopped` says why the
-         * rows end before the last one. */
-        void endFetch(int end, toResultStore::Added why);
+         * store sealed, then the commit asked for. `why` says why the rows
+         * end before the last one; `own` is said in its place. */
+        void endFetch(int end, toResultStore::Added why, const QString &own = QString());
+        /** A row could not be stored: a statement that may have written
+         * pauses, one that only read is canceled. */
+        void stopAt(toResultStore::Added added, const QVector<QVariant> &row);
         toResultStorePtr Store;
         bool Keeping = false;
         QElapsedTimer SinceTold;
+        bool Paused = false;
+        QVector<QVariant> Held;   // the row that met the limit, not stored
 
         toEventQuery *Consumer;
 

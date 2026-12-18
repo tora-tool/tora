@@ -127,7 +127,16 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   stands: still reading, all rows, stopped, or failed. A query that only
   reads and meets **Disk space for one result** is canceled there, and one
   you stop is canceled at once; in both cases the rows received can still
-  be scrolled to and read, and Read All reads them all.
+  be scrolled to and read, and Read All reads them all. A statement that may
+  have changed data (`INSERT ... RETURNING`, a query calling a function that
+  writes, or one run after earlier changes in its transaction) is never
+  canceled silently at a limit: it pauses, and the line offers **Read
+  Remaining Rows** or **Cancel and Undo**. With Auto commit on, the commit
+  waits until the rows are all read.
+
+- SQL Editor: a statement that returns rows, such as `INSERT ... RETURNING`
+  on PostgreSQL, shows them in the Result tab. Before, the Messages tab
+  came to the front and the rows were out of sight. *(long-standing)*
 
 - MySQL and MariaDB: a routine or `BEGIN NOT ATOMIC` block written without
   `DELIMITER` ends at the `;` behind the `END` that closes its body, also

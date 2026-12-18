@@ -344,9 +344,7 @@ void toEventQueryWorker::slotFetch()
                 const toResultStore::Added added = Store->append(row);
                 if (added != toResultStore::Added::Stored)
                 {
-                    // a limit stops the reading; a file that could not be written fails it
-                    endFetch(int(added == toResultStore::Added::WriteFailed || added == toResultStore::Added::UnknownKind
-                                 ? toEventQuery::Fetch::Failed : toEventQuery::Fetch::Stopped), added);
+                    stopAt(added, row);
                     return;
                 }
             }
@@ -379,7 +377,71 @@ void toEventQueryWorker::slotFetch()
     CATCH_ALL
 }
 
-void toEventQueryWorker::endFetch(int end, toResultStore::Added why)
+void toEventQueryWorker::stopAt(toResultStore::Added added, const QVector<QVariant> &row)
+{
+    // asked twice: when the limit is met and again just before a cancel
+    QString why = Query.mayHaveWritten();
+    if (why.isEmpty())
+        why = Query.mayHaveWritten();
+    if (why.isEmpty())
+    {
+        // a limit stops the reading; a file that could not be written fails it
+        endFetch(int(added == toResultStore::Added::WriteFailed || added == toResultStore::Added::UnknownKind
+                     ? toEventQuery::Fetch::Failed : toEventQuery::Fetch::Stopped), added);
+        return;
+    }
+    // never canceled without the user: the rest stays on the server
+    Store->publish();
+    Held = row;
+    Paused = true;
+    emit stored(Store->rows());
+    const QString where = added == toResultStore::Added::ResultLimit
+                          ? tr("Paused at %L1 MiB of stored rows").arg(Store->diskBytes() >> 20)
+                          : added == toResultStore::Added::TotalLimit
+                          ? tr("Paused at the disk space for all results")
+                          : added == toResultStore::Added::Reserve
+                          ? tr("Paused: the disk holding the results is nearly full")
+                          : tr("Paused: %1").arg(Store->failure());
+    emit fetchPaused(tr("%1: %L2 rows received. The statement may have changed data (%3), so TOra does not cancel it "
+                        "without you. Rows still being read; this keeps a transaction open on the server.")
+                     .arg(where).arg(Store->rows()).arg(why),
+                     added == toResultStore::Added::ResultLimit);
+}
+
+void toEventQueryWorker::slotChoose(int choice)
+{
+    if (!Paused || Stopped || Closed)
+        return;
+    Paused = false;
+    try
+    {
+        if (choice == int(toEventQuery::Choice::ReadRemaining))
+        {
+            // on past the limit for one result, up to the total and the reserve
+            Store->liftResultLimit();
+            const QVector<QVariant> row = std::exchange(Held, {});
+            const toResultStore::Added added = Store->append(row);
+            if (added != toResultStore::Added::Stored)
+            {
+                stopAt(added, row);
+                return;
+            }
+            SinceTold.restart();
+            QMetaObject::invokeMethod(this, &toEventQueryWorker::slotFetch, Qt::QueuedConnection);
+        }
+        else
+        {
+            Held.clear();
+            Store->publish();
+            endFetch(int(toEventQuery::Fetch::Stopped), toResultStore::Added::Stored,
+                     tr("Canceled and undone at your choice: %L1 rows received; the result is not complete. Anything the "
+                        "statement had changed is undone; earlier work in the transaction is kept.").arg(Store->rows()));
+        }
+    }
+    CATCH_ALL
+}
+
+void toEventQueryWorker::endFetch(int end, toResultStore::Added why, const QString &own)
 {
     // the statement is ended on the session first: canceled and undone
     // alone when rows were left
@@ -388,7 +450,8 @@ void toEventQueryWorker::endFetch(int end, toResultStore::Added why)
     if (!sealed)
         end = int(toEventQuery::Fetch::Failed);
     // after the seal, which counts the last rows written
-    const QString said = !sealed ? Store->failure() : why == toResultStore::Added::Stored ? QString() : stoppedAt(why, *Store);
+    const QString said = !sealed ? Store->failure() : !own.isEmpty() ? own
+                         : why == toResultStore::Added::Stored ? QString() : stoppedAt(why, *Store);
     emit stored(Store->rows());
     emit fetchEnded(end, said);
     Stopped = true;

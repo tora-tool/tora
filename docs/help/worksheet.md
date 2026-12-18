@@ -265,11 +265,31 @@ the rows says how that stands:
 | 1,250,000 rows; 50 shown | The whole result has come; the grid shows what you scrolled to. |
 | Stopped: 41,800 rows received; not complete | You pressed Stop: the statement was canceled, and what it had changed is undone. The rows received can still be scrolled to and read. |
 | Stopped at 1,024 MiB of stored rows: ... | The result met **Disk space for one result**: a query that only reads is canceled there. The rows received can still be scrolled to and read; the line says how to read more. |
+| Paused at 1,024 MiB of stored rows: ... | The statement may have changed data, so TOra does not cancel it without you. The line says why it thinks so and offers the choices below. While it waits, the statement's transaction stays open on the server. |
+| Canceled and undone at your choice: ... | You chose **Cancel and Undo**: the statement was canceled and what it had changed is undone; changes made before it in the transaction are kept. |
 | Failed after 41,800 rows: ... | The server or TOra could not go on; the error follows. |
+
+A statement *may have changed data* when it is an `INSERT`, `UPDATE`,
+`DELETE` or `MERGE` with `RETURNING`, a `WITH` holding one of those, a
+query that calls a function which writes (the server says its transaction
+holds a change), or any statement run after earlier changes in the same
+transaction. When TOra cannot ask the server, it assumes the statement
+may have written. Such a statement that meets a limit pauses with:
+
+- **Read Remaining Rows**: reads on past **Disk space for one result**, up
+  to **Disk space for all results** (offered only at the limit for one
+  result).
+- **Cancel and Undo**: cancels the statement and undoes what it changed;
+  changes made before it in the transaction are kept.
+
+With **Auto commit** on, the commit of such a statement runs when its rows
+have all been read. If the reading does not complete, the commit does not
+run, and the status line says so.
 
 A result that is not complete is not exported as "all rows".
 
-A query brings the Result tab to the front. A statement that returns no
+A query, or a statement that returns rows such as `INSERT ... RETURNING`,
+brings the Result tab to the front. A statement that returns no
 rows brings the **Messages** tab to the front, which says what it did in
 the words of SQL*Plus, such as "1320 rows deleted.", "1 row updated." or
 "PL/SQL procedure successfully completed." A PL/SQL block run with output

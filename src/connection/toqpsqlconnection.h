@@ -136,11 +136,11 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
 
         /** The rows of a statement ended in an error, or were given up
          *  with a cancel: the statement is undone alone, as one that failed
-         *  when it started. Under the session lock.
+         *  when it started, also when the cancel came after it ended on the
+         *  server. Under the session lock.
          * @param statement statement() as it was when the statement started;
          *        nothing is done when another has started since
-         * @param failed an error ended the rows; else the server is asked
-         *        whether the transaction has failed */
+         * @param failed an error ended the rows */
         void afterRows(QSqlDatabase &db, quint64 statement, bool failed);
 #ifdef TORA_HAVE_LIBPQ
         /** libpq's connection under Qt's, or null */
@@ -157,6 +157,14 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
          *  in it, whatever the statement called. Else it stays open, to
          *  commit or roll back. Under the session lock. */
         void afterRead(QSqlDatabase &db, quint64 statement);
+
+        /** The rows of the statement running met a limit: why it may have
+         *  written, so that a cancel could undo something, or empty when
+         *  canceling it undoes nothing. Called on the thread running the
+         *  statement, without the session's lock (the session is busy);
+         *  whether its transaction has an id is asked from a session of
+         *  its own, and a question that fails counts as a write. */
+        QString mayHaveWritten(const QString &sql);
 
         /** Whether the server closed the session (the connection is bad,
          *  terminated, idle_session_timeout, idle_in_transaction_session_timeout).

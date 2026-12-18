@@ -537,8 +537,11 @@ void toQPSqlConnectionSub::pathAfterRollbackTo(QSqlDatabase &db, const QString &
 
 void toQPSqlConnectionSub::afterRows(QSqlDatabase &db, quint64 statement, bool failed)
 {
-    if (statement != Statement || Broken || (!failed && status() != Failed))
+    if (statement != Statement || Broken)
         return;
+    // A cancel may come after the statement ended on the server (an INSERT
+    // ... RETURNING runs whole before its first row): rows given up undo it
+    // all the same.
     QSqlQuery query(db);
     if (Began)
     {
@@ -548,7 +551,7 @@ void toQPSqlConnectionSub::afterRows(QSqlDatabase &db, quint64 statement, bool f
     }
     else if (Guarded && query.exec(QString::fromLatin1("ROLLBACK TO SAVEPOINT tora_statement")))
         Aborted = false;
-    else
+    else if (failed || status() == Failed)
         Aborted = true;
 }
 
@@ -736,6 +739,37 @@ void toQPSqlConnectionSub::rollback()
         ptr.unlock();
         throw QObject::tr("Rolled back, but the session could not be put back on its schema: it is closed.");
     }
+}
+
+QString toQPSqlConnectionSub::mayHaveWritten(const QString &sql)
+{
+    if (Earlier)
+        return QObject::tr("earlier changes wait in this transaction");
+    // a transaction TOra opened for something that reads as a query,
+    // and no WITH that writes
+    if (!Began || !Unsettled || toSqlWrites::with(sql, toSqlWrites::Postgres))
+        return QObject::tr("the statement changes data");
+    bool number = false;
+    const int pid = ConnectionID.toInt(&number);
+    if (!number)
+        return QObject::tr("whether it wrote cannot be asked: the id of its session is not known");
+    static QAtomicInt counter(0);
+    const QString name = QString::fromLatin1("tora-pg-look-%1").arg(counter.fetchAndAddRelaxed(1));
+    QString said;
+    {
+        QSqlDatabase db = openSession(ParentConnection, name);
+        QSqlQuery look(db);
+        if (!look.exec(QString::fromLatin1("SELECT backend_xid IS NOT NULL FROM pg_stat_activity WHERE pid = %1").arg(pid)))
+            said = QObject::tr("whether it wrote could not be asked: %1").arg(ErrorString(look.lastError()).simplified());
+        else if (!look.next())
+            said = QObject::tr("whether it wrote could not be asked: the server does not list its session");
+        else if (look.value(0).toBool())
+            said = QObject::tr("its transaction holds a change");
+        look.finish();
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(name);
+    return said;
 }
 
 void toQPSqlConnectionSub::cancel()

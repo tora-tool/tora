@@ -273,6 +273,168 @@ void toSmokeTest::runPart5()
             step("SQL Editor (PostgreSQL): a query that meets the limit for one result is stopped, and the rows it kept can be read",
                  wrong.isEmpty(), wrong.isEmpty() ? QString("%L1 rows kept; %2").arg(received).arg(line) : wrong.join(" | "));
         }
+
+        // A statement that may have written is never canceled at a limit
+        // without the user: the reading pauses, and the line offers Read
+        // Remaining Rows and Cancel and Undo. Its text (INSERT ... RETURNING),
+        // its transaction id (a SELECT that calls a function that inserts)
+        // and earlier work in the transaction each count as a write; what is
+        // undone or kept is read in the worksheet's own session.
+        {
+            m_doing = "SQL Editor: a PostgreSQL statement that may have written meets a limit";
+            wrong.clear();
+            QStringList said;
+            const QString copy = "public.tora_smoke_kept_copy";
+            otherSession("drop table if exists " + copy);
+            otherSession("create table " + copy + " (id int, txt text)");
+            otherSession("create or replace function public.tora_smoke_note() returns int language sql volatile as $$ insert into "
+                         + copy + " values (0, 'noted') returning 1 $$");
+            qputenv("TORA_TEST_RESULT_LIMIT_KB", "8192");
+            const auto runSql = [&](const QString &sql)
+            {
+                sheet->editor()->setText(sql);
+                sheet->editor()->setCursorPosition(0, 3);
+                QCoreApplication::processEvents();
+                return trigger(sheet, "Execute current statement");
+            };
+            // what the worksheet's own session reads
+            const auto own = [&](const QString &sql)
+            {
+                QStringList row;
+                return runSql(sql) && waitForRows(sheet, 20, &row) ? row.value(0) : QString("(nothing read)");
+            };
+            const auto button = [&](const char *name) -> QPushButton *
+            {
+                toResultTableView *v = grid();
+                QPushButton *b = v ? v->findChild<QPushButton*>(name) : nullptr;
+                return b && b->isVisible() ? b : nullptr;
+            };
+            // runs it, waits for the pause, checks its reason and its choices
+            const auto paused = [&](const QString &what, const QString &sql, const QString &reason) -> bool
+            {
+                if (!runSql(sql) || !waitForRows(sheet, 30))
+                {
+                    wrong << what + ": no rows shown";
+                    return false;
+                }
+                waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText().startsWith("Paused at "); }, 60);
+                const QString line = grid() ? grid()->fetchLineText() : QString();
+                if (!line.startsWith("Paused at ") || !line.contains("(" + reason + ")"))
+                {
+                    wrong << QString("%1: the line says \"%2\"").arg(what, line.left(250));
+                    return false;
+                }
+                if (!button("resultFetchRead") || !button("resultFetchUndo"))
+                    wrong << what + ": the line does not offer Read Remaining Rows and Cancel and Undo";
+                said << what + ": " + reason;
+                return true;
+            };
+            const auto undo = [&](const QString &what)
+            {
+                if (QPushButton *b = button("resultFetchUndo"))
+                    b->click();
+                waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText().startsWith("Canceled and undone"); }, 30);
+                const QString line = grid() ? grid()->fetchLineText() : QString();
+                if (!line.startsWith("Canceled and undone at your choice: "))
+                    wrong << QString("%1: after Cancel and Undo the line says \"%2\"").arg(what, line.left(200));
+            };
+
+            // its text: INSERT ... RETURNING, undone
+            if (paused("INSERT ... RETURNING", QString("insert into %1 select id, txt from %2 order by id returning id, txt").arg(copy, t),
+                       "the statement changes data"))
+            {
+                undo("INSERT ... RETURNING");
+                const QString count = own("select count(*) from " + copy);
+                if (count != "0")
+                    wrong << "INSERT ... RETURNING: after Cancel and Undo the worksheet counts " + count + " rows inserted";
+                if (sheet->hasTransaction())
+                    wrong << "INSERT ... RETURNING: after Cancel and Undo a transaction is open";
+            }
+            // the same, read on past the limit to the last row
+            if (paused("Read Remaining Rows", QString("insert into %1 select id, txt from %2 order by id returning id, txt").arg(copy, t),
+                       "the statement changes data"))
+            {
+                if (QPushButton *b = button("resultFetchRead"))
+                    b->click();
+                const QString whole = QString("200,000 rows").replace(",", QLocale().groupSeparator());
+                waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText().startsWith(whole); }, 60);
+                const QString line = grid() ? grid()->fetchLineText() : QString();
+                if (!line.startsWith(whole))
+                    wrong << QString("Read Remaining Rows: the line says \"%1\"").arg(line.left(200));
+                const QString count = own("select count(*) from " + copy);
+                if (count != "200000")
+                    wrong << "Read Remaining Rows: the worksheet counts " + count + " rows inserted, not 200000";
+                if (!sheet->hasTransaction())
+                    wrong << "Read Remaining Rows: the insert waits for no commit";
+                rollBack(sheet);
+            }
+            // a query that writes through a function: its transaction has an id
+            if (paused("SELECT calling a function that inserts", QString("select id, txt, public.tora_smoke_note() from %1 order by id").arg(t),
+                       "its transaction holds a change"))
+            {
+                undo("SELECT calling a function that inserts");
+                const QString count = own("select count(*) from " + copy);
+                if (count != "0")
+                    wrong << "SELECT calling a function that inserts: after Cancel and Undo the worksheet counts " + count + " rows";
+            }
+            // earlier work in the transaction: the query alone is undone
+            if (runSql(QString("insert into %1 values (-1, 'earlier')").arg(copy)) && waitRan(sheet, 30)
+                    && paused("a query after an insert", QString("select id, txt from %1 order by id").arg(t), "earlier changes wait in this transaction"))
+            {
+                undo("a query after an insert");
+                const QString count = own("select count(*) from " + copy);
+                if (count != "1")
+                    wrong << "a query after an insert: after Cancel and Undo the worksheet counts " + count + " rows, not the 1 inserted before";
+                if (!sheet->hasTransaction())
+                    wrong << "a query after an insert: the earlier insert waits for no commit";
+                rollBack(sheet);
+            }
+            // with "auto commit": the commit waits for the end of the
+            // reading; after Cancel and Undo it does not run, and says so
+            {
+                auto &conf = toConfigurationNewSingle::Instance();
+                const QVariant autoBefore = conf.option(ToConfiguration::Database::AutoCommitBool);
+                conf.setOption(ToConfiguration::Database::AutoCommitBool, true);
+                const QString insert = QString("insert into %1 select id, txt from %2 order by id returning id, txt").arg(copy, t);
+                const QString counted = "select count(*) from " + copy;
+                if (paused("auto commit, Read Remaining Rows", insert, "the statement changes data"))
+                {
+                    const QString early = otherSession(counted);
+                    if (QPushButton *b = button("resultFetchRead"))
+                        b->click();
+                    const QString whole = QString("200,000 rows").replace(",", QLocale().groupSeparator());
+                    waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText().startsWith(whole); }, 60);
+                    waitUntil([&] { return otherSession(counted) == "200000"; }, 15);
+                    const QString after = otherSession(counted);
+                    if (early != "0" || after != "200000" || sheet->hasTransaction())
+                        wrong << QString("auto commit, Read Remaining Rows: another session counts %1 while paused, %2 after the last row; "
+                                         "a transaction is open after it: %3").arg(early, after).arg(sheet->hasTransaction());
+                    otherSession("delete from " + copy);
+                }
+                if (paused("auto commit, Cancel and Undo", insert, "the statement changes data"))
+                {
+                    undo("auto commit, Cancel and Undo");
+                    // Messages names the commit that did not run
+                    bool noted = false;
+                    for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                        for (int i = 0; i < tabs->count(); ++i)
+                            if (tabs->tabText(i).remove('&') == "Messages")
+                                if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                                    for (int j = 0; j < list->topLevelItemCount(); ++j)
+                                        noted = noted || list->topLevelItem(j)->text(1).startsWith("Auto commit did not run");
+                    const QString after = otherSession(counted);
+                    if (after != "0" || !noted)
+                        wrong << QString("auto commit, Cancel and Undo: another session counts %1; Messages says the commit did not run: %2").arg(after).arg(noted);
+                }
+                conf.setOption(ToConfiguration::Database::AutoCommitBool, autoBefore);
+                rollBack(sheet);
+            }
+            qunsetenv("TORA_TEST_RESULT_LIMIT_KB");
+            otherSession("drop function if exists public.tora_smoke_note()");
+            otherSession("drop table if exists " + copy);
+            step("SQL Editor (PostgreSQL): a statement that may have written pauses at a limit; Cancel and Undo undoes it alone, Read Remaining Rows reads on",
+                 wrong.isEmpty(), wrong.isEmpty() ? said.join("; ") : wrong.join(" | "));
+        }
         otherSession("drop table if exists " + t);
     }
 
@@ -440,7 +602,8 @@ void toSmokeTest::runPart5()
             const QString digits = "(select 0 as n union all select 1 union all select 2 union all select 3 union all select 4 "
                                    "union all select 5 union all select 6 union all select 7 union all select 8 union all select 9)";
             const QString many = m_oracle ? QString("select level as n from dual connect by level <= 3000000")
-                                 : m_pg ? QString("select n from generate_series(1, 3000000) as n")
+                                 // (read in the background: slowed, so that it is still on when Stop comes)
+                                 : m_pg ? QString("select n from generate_series(1, 3000000) as n, lateral (select pg_sleep(0.00001 + 0 * n)) s")
                                  : QString("select a.n from %1 a, %1 b, %1 c, %1 d, %1 e, %1 f, %1 g limit 3000000").arg(digits);
             QStringList row;
             const bool shown = run(many) && waitForRows(sheet, 30, &row);
@@ -487,6 +650,7 @@ void toSmokeTest::runPart5()
                    .arg(stops).arg(read).arg(bookSays.isEmpty() ? QString("no message") : bookSays).arg(QFile::exists(book)).arg(textWhole).arg(textGot.size()));
             // the rest of the rows is not wanted: Stop, and then the rows
             // shown are still not the result
+            const QString atStop = grid ? QString("fetch %1, %2").arg(int(grid->fetchState())).arg(grid->fetchLineText().left(60)) : QString();
             trigger(sheet, "Stop execution");
             waitRan(sheet, 30);
             if (grid)
@@ -517,9 +681,9 @@ void toSmokeTest::runPart5()
                 step("Export of all rows after Stop: the rows shown are not the result, nothing is written and the file there stays; the rows shown can still be exported",
                      stops == stopsBefore && !whole && allText.isEmpty() && why.contains("stopped") && holds == "the workbook that was there"
                      && (!toXlsxWriter::available() || allSays.contains("stopped")) && shownWhole && shownText.count('\n') >= rows,
-                     QString("%1 rows shown; workbook: %2; the file holds %3 bytes; text whole: %4 (%5), %6 characters; the rows shown: whole %7, %8 lines")
+                     QString("at Stop: %9; %1 rows shown; workbook: %2; the file holds %3 bytes; text whole: %4 (%5), %6 characters; the rows shown: whole %7, %8 lines")
                      .arg(rows).arg(allSays.isEmpty() ? QString("no message") : allSays).arg(holds.size()).arg(whole).arg(why).arg(allText.size())
-                     .arg(shownWhole).arg(shownText.count('\n')));
+                     .arg(shownWhole).arg(shownText.count('\n')).arg(atStop));
                 QFile::remove(book);
                 // the assistant's export writes the rows the grid holds, and says that they are not the result
                 {

@@ -109,6 +109,13 @@ class TORA_EXPORT queryImpl : public QObject
         {
             return false;
         }
+        /** At a limit for the rows of a kept result: why the statement may
+         * have written, so that a cancel could undo something, or empty
+         * when canceling it undoes nothing. */
+        virtual QString mayHaveWritten()
+        {
+            return QObject::tr("the database cannot say whether it wrote");
+        }
     private:
         toQueryAbstr *Parent;
     protected:

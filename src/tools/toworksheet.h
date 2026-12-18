@@ -439,6 +439,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         bool DiscardedAtClose = false;
         bool m_resultOfScript = false;  // slotFirstResult() is told of a script's statement or a local command
         QString autoCommit();
+        bool m_autoCommitWaits = false; // "auto commit" runs when the result being read is complete
         bool m_autoCommitted = false;   // the statement run for the assistant was committed by "auto commit"
         bool Closing = false;
         // waits for the outcome of a statement run for the assistant

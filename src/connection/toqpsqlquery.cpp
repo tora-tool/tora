@@ -175,6 +175,11 @@ bool psqlQuery::streams()
     return Pg != nullptr;
 }
 
+QString psqlQuery::mayHaveWritten()
+{
+    return Connection->mayHaveWritten(query()->sql());
+}
+
 void psqlQuery::keptExecute(const QString &sql)
 {
 #ifdef TORA_HAVE_LIBPQ

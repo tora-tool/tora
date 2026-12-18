@@ -208,6 +208,7 @@ void toResultModel::receiveFetch(toEventQuery *query)
     Fetch.state = query->fetch();
     Fetch.received = query->received();
     Fetch.text = query->fetchText();
+    Fetch.offersRead = query->offersRead();
     emit fetchChanged();
 }
 

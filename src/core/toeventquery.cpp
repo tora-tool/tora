@@ -180,6 +180,8 @@ void toEventQuery::start()
     connect(Worker, &toEventQueryWorker::keeping, this, &toEventQuery::slotKeeping);  // BG -> main
     connect(Worker, &toEventQueryWorker::stored, this, &toEventQuery::slotStored);    // BG -> main
     connect(Worker, &toEventQueryWorker::fetchEnded, this, &toEventQuery::slotFetchEnded); // BG -> main
+    connect(Worker, &toEventQueryWorker::fetchPaused, this, &toEventQuery::slotFetchPaused); // BG -> main
+    connect(this, &toEventQuery::fetchChoice, Worker, &toEventQueryWorker::slotChoose);     // main -> BG
 
     connect(this,   &toEventQuery::dataRequested,  Worker, &toEventQueryWorker::slotRead);   // main -> BG
 
@@ -502,9 +504,29 @@ void toEventQuery::slotFetchEnded(int end, const QString &text)
 
 // The first end told is the end: an error the worker sends after a stop at
 // a limit, or a stop pressed while the end is on its way, changes nothing.
-void toEventQuery::fetchEnds(Fetch end, const QString &text)
+void toEventQuery::slotFetchPaused(const QString &text, bool offerRead)
 {
     if (FetchState != Fetch::Reading)
+        return;
+    FetchState = Fetch::Paused;
+    FetchText = text;
+    OffersRead = offerRead;
+    emit fetchChanged(this);
+}
+
+void toEventQuery::choose(Choice choice)
+{
+    if (FetchState != Fetch::Paused || (choice == Choice::ReadRemaining && !OffersRead))
+        return;
+    FetchState = Fetch::Reading;
+    FetchText.clear();
+    emit fetchChoice(int(choice));
+    emit fetchChanged(this);
+}
+
+void toEventQuery::fetchEnds(Fetch end, const QString &text)
+{
+    if (FetchState != Fetch::Reading && FetchState != Fetch::Paused)
         return;
     FetchState = end;
     FetchText = text;

@@ -569,6 +569,30 @@ void toWorksheet::setup(bool autoLoad)
     {
         m_stopBeforeWait = false;
         stopAct->setEnabled(Editor->waitsForStatements());
+        if (!m_autoCommitWaits)
+            return;
+        m_autoCommitWaits = false;
+        QString said;
+        if (Result->fetchState() != toEventQuery::Fetch::Complete)
+            said = tr("Auto commit did not run: the statement did not complete. Earlier changes in the transaction still wait for Commit or Rollback.");
+        else
+            said = autoCommit();
+        if (!said.isEmpty())
+        {
+            addLog(said, m_lastQuery.sql);
+            Utils::toStatusMessage(said.section('\n', 0, 0), false, false);
+        }
+        try
+        {
+            setNeedCommit(hasTransaction());
+        }
+        TOCATCH
+    });
+    // the choice waits on the line under the rows: it must be in sight
+    connect(Result, &toResultTableView::fetchPaused, this, [this]()
+    {
+        ResultTab->setCurrentWidget(Result);
+        slotUnhideResults();
     });
     connect(Result,
             &toResultTableView::firstResult,
@@ -1356,6 +1380,7 @@ void toWorksheet::runForAssistant(const QString &sql, toSyntaxAnalyzer::statemen
     }
     m_assistantDone = std::move(done);
     m_autoCommitted = false;
+    m_autoCommitWaits = false;
     try
     {
         // DontSelectQueryEnum: the selection in the editor stays as it is
@@ -2125,7 +2150,13 @@ void toWorksheet::slotFirstResult(const QString &sql,
     // commit that fails is the statement's result.
     // (m_lastQuery is the statement run by Execute; a statement of a script
     // or a local command reports here too, and has seen to its own commit)
-    if (!error && !m_resultOfScript && changesRows(m_lastQuery, connection(), textModes()))
+    // (a statement whose rows are still being read holds its session: the
+    // commit waits for the end of the reading)
+    const toEventQuery::Fetch fetch = Result->fetchState();
+    if (!error && !m_resultOfScript && changesRows(m_lastQuery, connection(), textModes())
+            && (fetch == toEventQuery::Fetch::Reading || fetch == toEventQuery::Fetch::Paused))
+        m_autoCommitWaits = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool();
+    else if (!error && !m_resultOfScript && changesRows(m_lastQuery, connection(), textModes()))
     {
         const QString refused = autoCommit();
         if (!refused.isEmpty())
@@ -2222,8 +2253,15 @@ void toWorksheet::slotFirstResult(const QString &sql,
 
         // A statement without rows to show says what it did, in front;
         // a block run with output on shows the output instead
-        if (m_lastQuery.statementType != toSyntaxAnalyzer::SELECT
-                && !(m_lastQuery.statementType == toSyntaxAnalyzer::PLSQL && outputAct->isChecked()))
+        // (a statement that returns rows, as INSERT ... RETURNING, shows them)
+        const bool rows = Result->model() && Result->model()->columnCount() > 1;
+        if (rows && !m_resultOfScript && !endedScript && sql == m_lastQuery.sql)
+        {
+            ResultTab->setCurrentWidget(Result);
+            slotUnhideResults();
+        }
+        else if (m_lastQuery.statementType != toSyntaxAnalyzer::SELECT
+                 && !(m_lastQuery.statementType == toSyntaxAnalyzer::PLSQL && outputAct->isChecked()))
             showMessages();
 
         try

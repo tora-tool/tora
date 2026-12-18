@@ -109,6 +109,7 @@ class psqlQuery : public queryImpl
         virtual unsigned columns(void);
         virtual toQColumnDescriptionList describe(void);
         bool streams() override;
+        QString mayHaveWritten() override;
     private:
         toQColumnDescriptionList describe(QSqlRecord record, const QVector<int> *types = nullptr);
         // a result TOra keeps (toQueryAbstr::kept()): read through libpq,

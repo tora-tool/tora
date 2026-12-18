@@ -81,7 +81,14 @@ class toResultModel : public QAbstractTableModel
             toEventQuery::Fetch state = toEventQuery::Fetch::None;
             qint64 received = 0;
             QString text;
+            bool offersRead = false;
         };
+        /** The user's choice for a fetch Paused at a limit. */
+        void choose(toEventQuery::Choice choice)
+        {
+            if (Query)
+                Query->choose(choice);
+        }
         const FetchInfo &fetchInfo() const
         {
             return Fetch;
@@ -236,7 +243,7 @@ class toResultModel : public QAbstractTableModel
             // stays readable; only a reading still on is stopped
             if (Query && Query->fetch() != toEventQuery::Fetch::None)
             {
-                if (Query->fetch() == toEventQuery::Fetch::Reading)
+                if (Query->fetch() == toEventQuery::Fetch::Reading || Query->fetch() == toEventQuery::Fetch::Paused)
                 {
                     Query->stop();
                     receiveFetch(Query);

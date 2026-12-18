@@ -80,12 +80,18 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         void setFetchLine(bool shown);
         /** The text of that line; empty while it is hidden. */
         QString fetchLineText() const;
+        // how a result read in the background stands (None for any other)
+        toEventQuery::Fetch fetchState() const;
     private:
-        class QLabel *FetchLine = nullptr;
+        class QWidget *FetchLine = nullptr;
+        class QLabel *FetchText = nullptr;
+        class QPushButton *FetchRead = nullptr;    // the choices of a paused fetch
+        class QPushButton *FetchUndo = nullptr;
         bool FetchLineWanted = false;
         bool PlacingFetchLine = false;
         void showFetchLine();
         void placeFetchLine();
+        int fetchLineHeight() const;
     protected:
         void updateGeometries() override;
     public:
@@ -295,6 +301,8 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         /** The background reading of a kept result ended: its statement is
          * over, though the grid may not have read all its rows. */
         void fetchEnded(void);
+        // the reading waits for the user's choice on the line under the rows
+        void fetchPaused(void);
 
         /**
          * Emitted when table's selection changes
