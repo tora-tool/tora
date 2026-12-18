@@ -100,6 +100,9 @@ bool toPgRows::send(const QString &sql, const QVector<QByteArray> &values, QStri
     *refused = false;
     Names.clear();
     Types.clear();
+    Lengths.clear();
+    Precisions.clear();
+    Read = 0;
     Described = false;
     Affected = 0;
     Message.clear();
@@ -145,7 +148,39 @@ void toPgRows::take(PGresult *result)
     for (int i = 0; i < fields; ++i)
     {
         Names.append(QString::fromUtf8(PQfname(result, i)));
-        Types.append(unsigned(PQftype(result, i)));
+        const unsigned type = unsigned(PQftype(result, i));
+        Types.append(type);
+        // as QPSQLResult::record() works them out
+        int length = PQfsize(result, i);
+        int precision = PQfmod(result, i);
+        constexpr int header = 4;
+        switch (type)
+        {
+            case 1114:  // timestamp
+            case 1184:  // timestamptz
+                precision = 3;
+                break;
+            case NumericOid:
+                if (precision != -1)
+                {
+                    length = precision >> 16;
+                    precision = (precision - header) & 0xffff;
+                }
+                break;
+            case 1560:  // bit
+            case 1562:  // varbit
+                length = precision;
+                precision = -1;
+                break;
+            default:
+                if (length == -1 && precision >= header)
+                {
+                    length = precision - header;
+                    precision = -1;
+                }
+        }
+        Lengths.append(length);
+        Precisions.append(precision);
     }
 }
 
@@ -169,9 +204,11 @@ toPgRows::Next toPgRows::next()
         case PGRES_SINGLE_TUPLE:
             take(result);
             Current = result;
+            ++Read;
             return Row;
         case PGRES_TUPLES_OK:
             take(result);
+            Affected = std::atoll(PQcmdTuples(result));
             PQclear(result);
             finish();
             return End;

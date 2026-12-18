@@ -103,6 +103,12 @@ class TORA_EXPORT queryImpl : public QObject
          * thread than is executing the query.
          */
         virtual void cancel(void) = 0;
+        /** The rows are read one at a time and the whole result can be
+         * kept by TOra (see toQueryAbstr::kept()). */
+        virtual bool streams()
+        {
+            return false;
+        }
     private:
         toQueryAbstr *Parent;
     protected:

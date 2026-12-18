@@ -71,6 +71,21 @@ class toPgRows
         {
             return Types.value(column);
         }
+        /** A column's length and precision as Qt's driver gives them in a
+         * QSqlField (-1 where unknown). */
+        int lengthOf(int column) const
+        {
+            return Lengths.value(column, -1);
+        }
+        int precisionOf(int column) const
+        {
+            return Precisions.value(column, -1);
+        }
+        /** Rows given so far. */
+        qint64 rowsRead() const
+        {
+            return Read;
+        }
         /** The current row's value, as Qt's driver gives it and the
          * provider then keeps it. */
         QVariant value(int column) const;
@@ -90,6 +105,17 @@ class toPgRows
         /** Reads what is left up to the result's end and the null after it,
          * so that the connection is free. True when nothing was left. */
         bool finish();
+        /** Gives the result up without reading what is left: only for a
+         * session that is closed next. */
+        void abandon()
+        {
+            Over = true;
+        }
+        /** The result has been read to its end. */
+        bool over() const
+        {
+            return Over;
+        }
 
         /** The conversion, for a value of type `oid` as the server sent it. */
         static QVariant convert(unsigned oid, const char *text, int length, bool null);
@@ -100,6 +126,9 @@ class toPgRows
         PGresult *Current = nullptr;
         QStringList Names;
         QVector<unsigned> Types;
+        QVector<int> Lengths;
+        QVector<int> Precisions;
+        qint64 Read = 0;
         bool Described = false;
         bool Over = true;
         qint64 Affected = 0;

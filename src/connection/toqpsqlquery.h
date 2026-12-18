@@ -41,8 +41,11 @@
 #include <QtSql/QSqlRecord>
 #include <QtCore/QList>
 
+#include <memory>
+
 class QSqlQuery;
 class toQPSqlConnectionSub;
+class toPgRows;
 
 class psqlQuery : public queryImpl
 {
@@ -105,8 +108,14 @@ class psqlQuery : public queryImpl
         virtual unsigned long rowsProcessed(void);
         virtual unsigned columns(void);
         virtual toQColumnDescriptionList describe(void);
+        bool streams() override;
     private:
-        toQColumnDescriptionList describe(QSqlRecord record);
+        toQColumnDescriptionList describe(QSqlRecord record, const QVector<int> *types = nullptr);
+        // a result TOra keeps (toQueryAbstr::kept()): read through libpq,
+        // one row at a time, with bind values or without
+        std::unique_ptr<toPgRows> Pg;
+        void keptExecute(const QString &sql);
+        QString saidKept();
         QString stripBinds(const QString &in);
         /** The value of the current column as the server sent it, where Qt
          *  would change it */

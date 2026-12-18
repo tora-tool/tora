@@ -267,6 +267,7 @@ void toResultTableView::query(const QString &sql, toQueryParams const& param)
                                                //, Statistics
                                               );
 
+        query->setKept();
         toResultModel *model = allocModel(query);
         setModel(model);
 
@@ -338,6 +339,7 @@ void toResultTableView::querySub(QSharedPointer<toConnectionSubLoan> &con, const
                                                //, Statistics
                                               );
 
+        query->setKept();
         toResultModel *model = allocModel(query);
         setModel(model);
 

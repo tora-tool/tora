@@ -181,6 +181,13 @@ class toEventQuery : public QObject
         {
             CommitWhenDone = true;
         }
+        /** The result is kept whole by TOra: a provider that can reads it
+         * one row at a time (PostgreSQL). Only result grids ask for it; set
+         * before start(). */
+        void setKept()
+        {
+            Kept = true;
+        }
 
         /** The connection the statement runs on */
         const toConnection &connection() const;
@@ -326,6 +333,7 @@ class toEventQuery : public QObject
 
         bool Started;
         bool CommitWhenDone = false;
+        bool Kept = false;
         bool WorkDone;
         bool DoneSaid = false;   // done() was emitted for an error that was taken care of
         // the statement failed (slotError): stop() has nothing to cancel

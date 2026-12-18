@@ -115,6 +115,12 @@ static void compare(QSqlDatabase &db, const QString &what, const QString &sql, c
     while (ran && query.next())
         expected.append(qtRow(query));
     const QStringList headings = [&] { QStringList h; for (int i = 0; i < query.record().count(); ++i) h << query.record().fieldName(i); return h; }();
+    QVector<int> lengths, precisions;
+    for (int i = 0; i < query.record().count(); ++i)
+    {
+        lengths << query.record().field(i).length();
+        precisions << query.record().field(i).precision();
+    }
     // Qt's statement ended, as the provider ends it
     query = QSqlQuery();
 
@@ -151,6 +157,10 @@ static void compare(QSqlDatabase &db, const QString &what, const QString &sql, c
     check(next == toPgRows::End, what + ": ended without an error: " + rows.message());
     check(row == expected.size(), QStringLiteral("%1: %2 rows, Qt gives %3").arg(what).arg(row).arg(expected.size()));
     check(rows.names() == headings, what + ": the same column names");
+    for (int c = 0; c < rows.columns() && c < lengths.size(); ++c)
+        check(rows.lengthOf(c) == lengths.at(c) && rows.precisionOf(c) == precisions.at(c),
+              QStringLiteral("%1: column %2 (%3) is %4,%5 long, Qt says %6,%7").arg(what).arg(c).arg(rows.names().value(c))
+              .arg(rows.lengthOf(c)).arg(rows.precisionOf(c)).arg(lengths.at(c)).arg(precisions.at(c)));
     check(PQtransactionStatus(conn) != PQTRANS_ACTIVE, what + ": the session is free after the end");
 }
 
@@ -204,6 +214,8 @@ int main(int argc, char **argv)
     compare(db, "a name bound twice",
             QStringLiteral("select :a::text, :a::text || 'x', ':a' as quoted, 1::int as cast"), {":a", ":a"}, {"one", "two"});
     compare(db, "no rows", QStringLiteral("select 1 as one where false"), {}, {});
+    compare(db, "sized types", QStringLiteral("select 1.5::numeric(10,3) as n, 'ab'::varchar(40) as v, 'x'::char(7) as c, B'101'::bit(3) as b,"
+                                              " B'1'::varbit(9) as vb, now()::timestamp(2) as ts, 1::numeric as nfree"), {}, {});
 
     {
         // statements without rows, and errors, leave the session free

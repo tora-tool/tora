@@ -142,6 +142,10 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
          * @param failed an error ended the rows; else the server is asked
          *        whether the transaction has failed */
         void afterRows(QSqlDatabase &db, quint64 statement, bool failed);
+#ifdef TORA_HAVE_LIBPQ
+        /** libpq's connection under Qt's, or null */
+        pg_conn *handle();
+#endif
         quint64 statement() const
         {
             return Statement;
@@ -205,7 +209,6 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         QString SaidAfter;
         bool UserBegan = false;   // the user opened the transaction (BEGIN, START TRANSACTION)
 #ifdef TORA_HAVE_LIBPQ
-        pg_conn *handle();
         pg_cancel *Cancel = nullptr;
         // libpq's notice processor: called in the thread running the statement
         static void noticed(void *session, const char *message);

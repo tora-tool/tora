@@ -48,6 +48,7 @@
 #include <QtSql/QSqlResult>
 
 #ifdef TORA_HAVE_LIBPQ
+#include "connection/topgrows.h"
 #include <libpq-fe.h>
 #endif
 
@@ -108,6 +109,30 @@ psqlQuery::psqlQuery(toQueryAbstr *query, toQPSqlConnectionSub *conn)
 
 psqlQuery::~psqlQuery()
 {
+#ifdef TORA_HAVE_LIBPQ
+    if (Pg)
+    {
+        if (!EOQ && Failed.isEmpty())
+        {
+            try
+            {
+                Connection->cancel();
+            }
+            catch (...)
+            {
+            }
+        }
+        LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
+        const bool unread = !EOQ && Failed.isEmpty();
+        // after the cancel the server ends the rows at once
+        Pg->finish();
+        Pg.reset();
+        if (unread)
+            Connection->afterRows(*ptr, Statement, false);
+        Connection->afterRead(*ptr, Statement);
+        return;
+    }
+#endif
     if (!Query)
         return;
     // Rows come as the server sends them: with some unread the driver reads
@@ -134,8 +159,98 @@ psqlQuery::~psqlQuery()
 
 void psqlQuery::execute(void)
 {
+#ifdef TORA_HAVE_LIBPQ
+    if (query()->kept() && Connection->handle())
+    {
+        keptExecute(query()->sql());
+        return;
+    }
+#endif
     Query = createQuery(query()->sql());
     checkQuery();
+}
+
+bool psqlQuery::streams()
+{
+    return Pg != nullptr;
+}
+
+void psqlQuery::keptExecute(const QString &sql)
+{
+#ifdef TORA_HAVE_LIBPQ
+    LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
+    Connection->beforeStatement(*ptr, sql);
+    Statement = Connection->statement();
+    QString text = sql;
+    QVector<QByteArray> values;
+    if (!query()->params().empty())
+    {
+        // bound by name as bindParam() binds them: a name given twice takes
+        // the later value
+        QStringList names;
+        text = toPgRows::positional(stripBinds(sql), &names);
+        for (const QString &name : std::as_const(names))
+        {
+            const qsizetype at = BindParams.lastIndexOf(name);
+            if (at < 0 || at >= qsizetype(query()->params().size()))
+            {
+                Connection->afterStatement(*ptr, true, sql);
+                throw toConnection::exception(QString::fromLatin1("No value is given for the bind variable %1.").arg(name));
+            }
+            values.append(query()->params().at(int(at)).displayData().toUtf8());
+        }
+    }
+    Pg = std::make_unique<toPgRows>(Connection->handle());
+    QString problem;
+    bool refused = false;
+    if (!Pg->send(text, values, &problem, &refused))
+    {
+        if (refused)
+        {
+            // reading on would bring the whole result into memory: the
+            // session is given up unread
+            Pg->abandon();
+            Pg.reset();
+            Connection->setBroken();
+            throw toConnection::exception(QObject::tr(
+                "The session was lost: its rows could not be read within the memory limit. The uncommitted work of its transaction "
+                "is rolled back by the server. Whether the statement ran to its end is not known, and what a rollback does not undo "
+                "(a sequence's values, a notification already delivered, changes outside the database) may have happened."));
+        }
+        Pg.reset();
+        Connection->afterStatement(*ptr, true, sql);
+        throw toConnection::exception(problem);
+    }
+    const toPgRows::Next first = Pg->next();
+    const bool failed = first == toPgRows::Error;
+    const QString said = Connection->afterStatement(*ptr, failed, sql);
+    if (failed)
+    {
+        const QString message = saidKept();
+        Pg.reset();
+        throw toConnection::exception(message);
+    }
+    if (!said.isEmpty())
+    {
+        Pg.reset();
+        throw toConnection::exception(said);
+    }
+    CurrentColumn = 0;
+    EOQ = first != toPgRows::Row;
+    if (EOQ)
+        Connection->afterRead(*ptr, Statement);
+#else
+    Q_UNUSED(sql);
+#endif
+}
+
+QString psqlQuery::saidKept()
+{
+#ifdef TORA_HAVE_LIBPQ
+    return said(QSqlError(QString(), Pg->message(), QSqlError::StatementError, Pg->sqlState()));
+#else
+    return QString();
+#endif
 }
 
 void psqlQuery::execute(QString const& sql)
@@ -181,12 +296,35 @@ toQValue psqlQuery::readValue(void)
         EOQ = true;
         throw toConnection::exception(failed);
     }
-    if (!Query)
+    if (!Query && !Pg)
         throw toConnection::exception(QString::fromLatin1("Fetching from not executed query"));
     if (EOQ)
         throw toConnection::exception(QString::fromLatin1("Tried to read past end of query"));
 
     LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
+#ifdef TORA_HAVE_LIBPQ
+    if (Pg)
+    {
+        const QVariant value = Pg->value(int(CurrentColumn));
+        if (++CurrentColumn == unsigned(Pg->columns()))
+        {
+            CurrentColumn = 0;
+            const toPgRows::Next next = Pg->next();
+            if (next == toPgRows::Error)
+            {
+                // the row just read is given, the error when the next is asked for
+                Failed = saidKept();
+                Connection->afterRows(*ptr, Statement, true);
+            }
+            else if (next == toPgRows::End)
+            {
+                EOQ = true;
+                Connection->afterRead(*ptr, Statement);
+            }
+        }
+        return toQValue::fromVariant(value);
+    }
+#endif
     QVariant retval;
     {
         retval = Query->value(CurrentColumn);
@@ -265,7 +403,11 @@ unsigned long psqlQuery::rowsProcessed(void)
     try
     {
         LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock, true);
-
+#ifdef TORA_HAVE_LIBPQ
+        // as Qt's driver: the rows a change touched, nothing for a query
+        if (Pg)
+            return Pg->columns() ? 0L : (unsigned long)Pg->affected();
+#endif
         if (!Query)
             return 0L;
         return Query->numRowsAffected();
@@ -279,6 +421,10 @@ unsigned long psqlQuery::rowsProcessed(void)
 unsigned psqlQuery::columns(void)
 {
     LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
+#ifdef TORA_HAVE_LIBPQ
+    if (Pg)
+        return unsigned(Pg->columns());
+#endif
     return Record.count();
 }
 
@@ -286,6 +432,25 @@ toQColumnDescriptionList psqlQuery::describe(void)
 {
     LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
     toQColumnDescriptionList ret;
+#ifdef TORA_HAVE_LIBPQ
+    if (Pg)
+    {
+        if (Pg->columns() == 0)
+            return ret;
+        // the fields as Qt's driver would describe them
+        QSqlRecord record;
+        QVector<int> types;
+        for (int i = 0; i < Pg->columns(); ++i)
+        {
+            QSqlField field(Pg->names().at(i));
+            field.setLength(Pg->lengthOf(i));
+            field.setPrecision(Pg->precisionOf(i));
+            record.append(field);
+            types.append(int(Pg->typeOf(i)));
+        }
+        return describe(record, &types);
+    }
+#endif
     if (Query && Query->isSelect())
     {
         ret = describe(Query->record());
@@ -333,7 +498,7 @@ void psqlQuery::checkQuery(void) // Must *not* call while locked
         Connection->afterRead(*ptr, Statement);
 }
 
-toQColumnDescriptionList psqlQuery::describe(QSqlRecord record)
+toQColumnDescriptionList psqlQuery::describe(QSqlRecord record, const QVector<int> *types)
 {
     ColumnDescriptions.clear();
     // The number of each column's type is asked of libpq: Qt gave it as
@@ -359,9 +524,12 @@ toQColumnDescriptionList psqlQuery::describe(QSqlRecord record)
         desc.Datatype = QString::fromLatin1("TBD(DATATYPE)");
         int type = -1;
 #ifdef TORA_HAVE_LIBPQ
-        if (result && int(i) < PQnfields(result))
+        if (types)
+            type = types->value(int(i), -1);
+        else if (result && int(i) < PQnfields(result))
             type = int(PQftype(result, int(i)));
 #else
+        Q_UNUSED(types);
         QT_WARNING_PUSH
         QT_WARNING_DISABLE_DEPRECATED
         type = info.typeID();   // what a Qt before 6.8 knows

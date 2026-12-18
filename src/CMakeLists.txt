@@ -153,6 +153,7 @@ if(XLSXWRITER_FOUND)
 endif()
 
 if(PostgreSQL_FOUND)
+  target_sources(tora PRIVATE connection/topgrows.cpp connection/topgrows.h)
   target_link_libraries(tora PRIVATE PostgreSQL::PostgreSQL)
   target_compile_definitions(tora PRIVATE TORA_HAVE_LIBPQ)
 endif()

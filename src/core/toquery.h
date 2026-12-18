@@ -137,6 +137,23 @@ class toQueryAbstr : public QObject
             return m_SQL;
         }
 
+        /** The result is to be kept whole by TOra (toEventQuery::setKept):
+         * a provider that can reads it one row at a time, and says so by
+         * queryImpl::streams(). */
+        void setKept(bool on)
+        {
+            m_Kept = on;
+        }
+        bool kept() const
+        {
+            return m_Kept;
+        }
+        /** Whether the statement is read one row at a time for keeping. */
+        bool streams()
+        {
+            return m_Query && m_Query->streams();
+        }
+
         /** Read a value from the query.
          * @return Value read.
          */
@@ -185,6 +202,7 @@ class toQueryAbstr : public QObject
         QString m_SQLName;
         quint64 m_Statement;   // toConnectionSub::started() of this one
         bool m_eof;
+        bool m_Kept = false;
         unsigned long m_rowsProcessed;
 
         queryImpl *m_Query;
