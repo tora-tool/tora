@@ -635,6 +635,9 @@ namespace toAssistantTools
      *  by the mode); 0 when the whole script is cut. splitScript gives the
      *  statements before that line. */
     int undecidedFrom(const QString &script, toAssistantContext::Dialect dialect, int textModes);
+    /** Why a script is not to run: a statement with no written end above a
+     *  block or routine (toScriptSplit::Statement::unitBelow); empty for none */
+    QString unendedIn(const QString &script, toAssistantContext::Dialect dialect, int textModes);
     /** MySQL: the statement's code is the same whatever the session's
      *  sql_mode: no text in it ends differently by the mode. */
     bool readsOneWay(const QString &sql, toAssistantContext::Dialect dialect);

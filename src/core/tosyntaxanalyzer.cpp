@@ -70,6 +70,7 @@ toSyntaxAnalyzer::statement& toSyntaxAnalyzer::statement::operator=(toSyntaxAnal
     statementType = other.statementType;
     none = other.none;
     refused = other.refused;
+    why = other.why;
     pending = other.pending;
     columnFrom = other.columnFrom;
     columnTo = other.columnTo;
@@ -94,6 +95,12 @@ QColor toSyntaxAnalyzer::getColor(toSyntaxAnalyzer::WordClassEnum type) const
 
 toSyntaxAnalyzer::~toSyntaxAnalyzer()
 {
+}
+
+QString toSyntaxAnalyzer::unendedAbove(int line, int unitLine)
+{
+    return QCoreApplication::translate("toWorksheet", "Not run: nothing ends the statement at line %1, and a block or routine begins "
+                                       "at line %2 below it. End the statement with ; (or remove it), then run this again.").arg(line).arg(unitLine);
 }
 
 QString toSyntaxAnalyzer::modeUnread()

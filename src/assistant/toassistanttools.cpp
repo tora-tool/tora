@@ -3103,6 +3103,11 @@ QList<toAssistantTool> makeTools()
             done(error(QString("not run: from line %1 on the statements of the script cannot be told apart: %2").arg(line).arg(modeNotReadAhead)));
             return;
         }
+        if (const QString unended = toAssistantTools::unendedIn(script, context.dialect(), context.textModes()); !unended.isEmpty())
+        {
+            done(error("not run: " + unended));
+            return;
+        }
         const QStringList statements = toAssistantTools::splitScript(script, context.dialect(), context.textModes());
         if (statements.isEmpty())
         {
@@ -3583,6 +3588,15 @@ int toAssistantTools::undecidedFrom(const QString &script, toAssistantContext::D
     return 0;
 }
 
+QString toAssistantTools::unendedIn(const QString &script, toAssistantContext::Dialect dialect, int textModes)
+{
+    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, scriptDialect(dialect), textModes))
+        if (statement.unitBelow)
+            return QString("nothing ends the statement at line %1, and a block or routine begins at line %2 below it: "
+                           "end the statement with ; (or remove it)").arg(statement.firstLine).arg(statement.unitBelow);
+    return QString();
+}
+
 bool toAssistantTools::readsOneWay(const QString &sql, toAssistantContext::Dialect dialect)
 {
     if (dialect != toAssistantContext::MySql)
@@ -3828,6 +3842,8 @@ QString toAssistantTools::executionRefused(const QString &editorText, QStringLis
             return "the editor has nothing to execute";
         if (const int line = undecidedFrom(editorText, dialect, reading); line && refused.isEmpty())
             refused = QString("from line %1 on the statements in the editor cannot be told apart: %2").arg(line).arg(modeNotReadAhead);
+        if (refused.isEmpty())
+            refused = unendedIn(editorText, dialect, reading);
         if (refused.isEmpty())
             refused = statementsRefused(cut, dialect, reading);
     }

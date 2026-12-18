@@ -66,6 +66,7 @@ class QSplitter;
 class QMdiSubWindow;
 
 class QProgressDialog;
+namespace toScriptSplit { struct Statement; }
 class QPlainTextEdit;
 class toWorksheetText;
 class toWorksheetEditor;
@@ -344,6 +345,10 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void addLog(const QString &result, const QString &statement = QString());
         /** A piece of a script's output, into the Script Output tab. */
         void scriptSay(const QString &text);
+        /** The refusal of a cut where a statement has no written end above a
+         *  block or routine (Statement::unitBelow); empty for none. firstLine:
+         *  the editor line (from 0) the text began on */
+        QString unended(const QList<toScriptSplit::Statement> &statements, int firstLine);
         /** The rows the grid holds of the query that ended a script, as text. */
         void scriptSayGrid();
 

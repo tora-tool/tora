@@ -136,11 +136,12 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   complete statement stands above it and another begins below; when TOra
   cannot tell, the text stays together.
 - A PL/SQL block, or a routine, behind a blank line whose statement above
-  it lacks its `;` is now a statement of its own. Before, the text above
-  ran on into the block to its first `;`, and the statements inside the
-  block were sent one by one: by Run Script, and by Execute where blank
-  lines did not end statements, a `DELETE` or `COMMIT` inside an `IF`
-  that was never true among them.
+  it lacks its `;` now stays whole, and the text above it is not run:
+  Execute says which line needs its `;`, and Run Script runs nothing.
+  Before, the text above ran on into the block to its first `;`, and the
+  statements inside the block were sent one by one: by Run Script, and by
+  Execute where blank lines did not end statements, a `DELETE` or
+  `COMMIT` inside an `IF` that was never true among them.
 - Oracle: `SET SQLBLANKLINES ON` in the text keeps blank lines inside the
   statements below it for Execute, Step, Explain and Format;
   `SET SQLBLANKLINES OFF` returns to the preference.

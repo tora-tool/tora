@@ -1440,6 +1440,11 @@ void toWorksheet::query(QString const& text, execTypeEnum execType)
         Utils::toStatusMessage(modeUnread(), false, false);
         return;
     }
+    if (const QString why = unended(statements, 0); !why.isEmpty())
+    {
+        Utils::toStatusMessage(why, false, false);
+        return;
+    }
     toSyntaxAnalyzer::statement stat;
     classifyStatement(stat, statements.first(), dialect);
     query(stat, execType, DontSelectQueryEnum);
@@ -1449,7 +1454,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
 {
     if (given.none)
     {
-        Utils::toStatusMessage(given.refused ? modeUnread() : tr("Nothing to run at the cursor: only comments or blank lines"), false, false);
+        Utils::toStatusMessage(given.refused ? (given.why.isEmpty() ? modeUnread() : given.why) : tr("Nothing to run at the cursor: only comments or blank lines"), false, false);
         return;
     }
     // an action waits for the statements of the text: one at a time (a
@@ -1986,6 +1991,11 @@ void toWorksheet::querySelection(execTypeEnum execType)
         Utils::toStatusMessage(modeUnread(), false, false);
         return;
     }
+    if (const QString why = unended(statements, lineFrom); !why.isEmpty())
+    {
+        Utils::toStatusMessage(why, false, false);
+        return;
+    }
     // several statements: each in its order, as a script, up to the first that fails
     if (statements.size() > 1 && execType == Normal)
     {
@@ -2382,6 +2392,14 @@ void toWorksheet::slotToggleStatistic(void)
 
 // Release the worksheet session for the script by ending an idle fetch. Keep
 // displayed rows and leave active statements alone.
+QString toWorksheet::unended(const QList<toScriptSplit::Statement> &statements, int firstLine)
+{
+    for (const toScriptSplit::Statement &each : statements)
+        if (each.unitBelow)
+            return toSyntaxAnalyzer::unendedAbove(firstLine + each.firstLine, firstLine + each.unitBelow);
+    return QString();
+}
+
 QString toWorksheet::modeUnread()
 {
     return toSyntaxAnalyzer::modeUnread();
@@ -2444,6 +2462,14 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
 {
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
     QList<toScriptSplit::Statement> statements = toScriptSplit::split(text, dialect, textModes());
+    // nothing of a script runs where the user has not said where a statement ends
+    if (const QString why = unended(statements, firstLine); !why.isEmpty())
+    {
+        ScriptOutput->clear();
+        scriptSay(why);
+        Utils::toStatusMessage(why, false, false);
+        return 0;
+    }
 
     // all of them, from the top, as the action says and Toad's F5 does
     int cline = 0, lastLinePos = 0, ran = 0;
@@ -2593,7 +2619,7 @@ void toWorksheet::parseAtCursor()
     toSyntaxAnalyzer::statement stat = Editor->currentStatement();
     if (stat.none)
     {
-        Utils::toStatusMessage(stat.refused ? modeUnread() : tr("Nothing to check at the cursor: only comments or blank lines"), false, false);
+        Utils::toStatusMessage(stat.refused ? (stat.why.isEmpty() ? modeUnread() : stat.why) : tr("Nothing to check at the cursor: only comments or blank lines"), false, false);
         return;
     }
     toSyntaxAnalyzer *analyzer = Editor->analyzer();
@@ -2778,7 +2804,7 @@ void toWorksheet::describeNew()
     toSyntaxAnalyzer::statement stat = Editor->currentStatement();
     if (stat.none)
     {
-        Utils::toStatusMessage(stat.refused ? modeUnread() : tr("No statement at the cursor: only comments or blank lines"), false, false);
+        Utils::toStatusMessage(stat.refused ? (stat.why.isEmpty() ? modeUnread() : stat.why) : tr("No statement at the cursor: only comments or blank lines"), false, false);
         return;
     }
     TOMessageBox::information(this, Utils::toSQLToSql_Id(stat.sql), stat.sql);

@@ -749,16 +749,32 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
     };
     // Whether a unit (a block, a routine) begins at `at`: its first words
     // are read ahead, and the reading goes on behind `resume` after
+    qsizetype unitLookedAt = -1;
+    bool unitThere = false;
     const auto unitAt = [&](qsizetype at, qsizetype resume)
     {
+        // once for each place, however many blank lines stand before it
+        if (at == unitLookedAt)
+            return unitThere;
+        unitLookedAt = at;
+        unitThere = false;
         const QRegularExpression &starts = dialect == Postgres ? routine : dialect == MySql ? mysqlUnit : oracleUnit;
         QString words;
         reader.seek(at);
         for (int counted = 0; counted < 12;)
         {
+            if (judging && judging->canceled && judging->canceled->load(std::memory_order_relaxed))
+                break;
             const Token ahead = reader.next();
             if (ahead.kind == toSqlTokens::End)
                 break;
+            // the first word tells whether a unit may begin here at all
+            if (counted == 1)
+            {
+                static const QRegularExpression first("^(?:(?:BEGIN|DECLARE|WITH|CREATE)\\b|<)");
+                if (!first.match(words.simplified().toUpper()).hasMatch())
+                    break;
+            }
             if (ahead.kind == toSqlTokens::Blank || ahead.kind == toSqlTokens::Comment)
                 words += ' ';
             else
@@ -769,7 +785,8 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
             }
         }
         reader.seek(resume);
-        return starts.match(words.simplified().toUpper()).hasMatch();
+        unitThere = starts.match(words.simplified().toUpper()).hasMatch();
+        return unitThere;
     };
     const auto commandLine = [&](qsizetype at)
     {
@@ -955,6 +972,7 @@ void cut(const QString &script, Dialect dialect, int textModes, int whenUnsure, 
                     atBlank = true;
                     close(false, lineStart.at(line), -1);
                     atBlank = false;
+                    statements.last().unitBelow = int(lineOf(token.start) + 1);
                 }
                 if (!blankEnds && !blankInside && first >= 0 && hasContent && delimiter == ";" && token.kind != toSqlTokens::End
                         && depth == 0 && bodies == 0 && !isUnit())

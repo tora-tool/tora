@@ -155,6 +155,8 @@ class toSyntaxAnalyzer : public QObject
                  * and the rest say nothing then. refused: and the user was
                  * told why. */
                 bool none = false, refused = false;
+                /** refused: what the user is told; the sql_mode one when empty */
+                QString why;
                 /** none, because the statements of the text as it stands
                  * now are still being found: to be asked again */
                 bool pending = false;
@@ -208,6 +210,8 @@ class toSyntaxAnalyzer : public QObject
 
         /** What is said of a statement that is refused */
         static QString modeUnread();
+        /** ... and of one with no written end above a block or routine */
+        static QString unendedAbove(int line, int unitLine);
     private:
         /** Colors allocated for the different @ref wordClass values.
          */

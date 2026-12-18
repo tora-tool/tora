@@ -1552,46 +1552,93 @@ void toSmokeTest::runPart2()
                      .arg(status.left(200)).arg(byDefault).arg(fine.left(60), other.left(80), forgot.left(200)));
 
             // A block or routine behind a blank line, the ; above it
-            // forgotten: at no line is a statement of its inside alone the
-            // statement at the cursor, nor where Step goes, in either mode
-            QStringList texts;
+            // forgotten: the block is whole, the text above is refused (no
+            // written end), Step goes from the block to what follows it, and
+            // nothing follows the last. In both modes; where blank lines may
+            // end statements the text above is its own.
+            struct Where { int line; const char *written; const char *blank; };   // "!" refused, "" none, else the start
+            struct Text { QString text; QList<Where> at; QList<Where> step; };
+            QList<Text> texts;
             if (m_oracle)
-                texts << "SELECT 1 FROM dual\n\nBEGIN\n IF 1 = 0 THEN\n  NULL;\n  DELETE FROM tora_no_such_table WHERE id=7;\n END IF;\nEND;\n/\nSELECT 42 FROM dual;\n"
-                      << "SELECT 1 FROM dual\r\n\r\nDECLARE\r\n n NUMBER;\r\nBEGIN\r\n IF 1 = 0 THEN\r\n  COMMIT;\r\n END IF;\r\nEND;\r\n/\r\nSELECT 42 FROM dual;\r\n";
+                texts << Text { "SELECT 1 FROM dual\n\nBEGIN\n IF 1 = 0 THEN\n  NULL;\n  DELETE FROM tora_no_such_table WHERE id=7;\n END IF;\nEND;\n/\nSELECT 42 FROM dual;\n",
+                                { { 1, "!", "SELECT 1 FROM DUAL" }, { 3, "BEGIN", "BEGIN" }, { 6, "BEGIN", "BEGIN" }, { 8, "BEGIN", "BEGIN" }, { 10, "SELECT 42 FROM DUAL", "SELECT 42 FROM DUAL" } },
+                                { { 1, "", "BEGIN" }, { 6, "SELECT 42 FROM DUAL", "SELECT 42 FROM DUAL" }, { 10, "", "" } } }
+                      << Text { "SELECT 1 FROM dual\r\n\r\nDECLARE\r\n n NUMBER;\r\nBEGIN\r\n IF 1 = 0 THEN\r\n  COMMIT;\r\n END IF;\r\nEND;\r\n/\r\nSELECT 42 FROM dual;\r\n",
+                                { { 1, "!", "SELECT 1 FROM DUAL" }, { 7, "DECLARE", "DECLARE" }, { 11, "SELECT 42 FROM DUAL", "SELECT 42 FROM DUAL" } },
+                                { { 7, "SELECT 42 FROM DUAL", "SELECT 42 FROM DUAL" } } };
             else if (m_pg)
-                texts << "SELECT 1\n\nCREATE PROCEDURE tora_no_such_p() LANGUAGE SQL\nBEGIN ATOMIC\n DELETE FROM tora_no_such_table WHERE id=7;\nEND;\nSELECT 42;\n"
-                      << "CREATE FUNCTION tora_no_such_f(begin atomic) RETURNS integer LANGUAGE SQL\nBEGIN ATOMIC\n SELECT 1;\n DELETE FROM tora_no_such_table WHERE id=7;\nEND;\nSELECT 42;\n";
+                texts << Text { "SELECT 1\n\nCREATE PROCEDURE tora_no_such_p() LANGUAGE SQL\nBEGIN ATOMIC\n DELETE FROM tora_no_such_table WHERE id=7;\nEND;\nSELECT 42;\n",
+                                { { 1, "!", "SELECT 1" }, { 5, "CREATE PROCEDURE", "CREATE PROCEDURE" }, { 7, "SELECT 42", "SELECT 42" } },
+                                { { 5, "SELECT 42", "SELECT 42" }, { 7, "", "" } } }
+                      << Text { "CREATE FUNCTION tora_no_such_f(begin atomic) RETURNS integer LANGUAGE SQL\nBEGIN ATOMIC\n SELECT 1;\n DELETE FROM tora_no_such_table WHERE id=7;\nEND;\nSELECT 42;\n",
+                                { { 4, "CREATE FUNCTION", "CREATE FUNCTION" }, { 6, "SELECT 42", "SELECT 42" } },
+                                { { 4, "SELECT 42", "SELECT 42" } } };
             else
-                texts << "SELECT 1\n\nCREATE PROCEDURE tora_no_such_p()\nBEGIN\n IF 1 = 0 THEN\n  DELETE FROM tora_no_such_table WHERE id=7;\n END IF;\nEND;\n\nSELECT 42;\n";
+                // with no DELIMITER a routine runs on to what follows it unless blank lines may end it
+                texts << Text { "SELECT 1\n\nCREATE PROCEDURE tora_no_such_p()\nBEGIN\n IF 1 = 0 THEN\n  DELETE FROM tora_no_such_table WHERE id=7;\n END IF;\nEND;\n\nSELECT 42;\n",
+                                { { 1, "!", "SELECT 1" }, { 6, "CREATE PROCEDURE", "CREATE PROCEDURE" }, { 10, "CREATE PROCEDURE", "SELECT 42" } },
+                                { { 6, "", "SELECT 42" } } };
             QStringList alone;
+            const auto read = [&](const toSyntaxAnalyzer::statement &at) {
+                return at.none ? (at.refused ? "!" + at.why : QString()) : at.sql.simplified().toUpper();
+            };
+            const auto matches = [](const QString &found, const char *wanted) {
+                const QString want = QString::fromLatin1(wanted);
+                return want == "!" ? found.startsWith("!NOT RUN: NOTHING ENDS THE STATEMENT AT LINE 1", Qt::CaseInsensitive)
+                                   : want.isEmpty() ? found.isEmpty() : found.startsWith(want);
+            };
             for (const bool ends : { false, true })
             {
+                const QString mode = ends ? "blank lines end" : "only written ends";
                 configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, QVariant(ends));
-                for (const QString &text : texts)
+                for (const Text &one : std::as_const(texts))
                 {
-                    sheet->editor()->setText(text);
-                    for (int line = 0; line < sheet->editor()->lines(); ++line)
+                    sheet->editor()->setText(one.text);
+                    for (const Where &where : one.at)
                     {
-                        sheet->editor()->setCursorPosition(line, 1);
-                        const toSyntaxAnalyzer::statement at = sheet->editor()->currentStatementWaited();
-                        const QString sql = at.sql.trimmed().toUpper();
-                        if (sql.startsWith("DELETE") || sql.startsWith("COMMIT") || sql.startsWith("IF") || sql.startsWith("END"))
-                            alone << QString("%1, line %2: [%3]").arg(ends ? "blank lines end" : "only written ends").arg(line + 1).arg(at.sql.simplified().left(60));
+                        sheet->editor()->setCursorPosition(where.line - 1, 1);
+                        const QString found = read(sheet->editor()->currentStatementWaited());
+                        if (!matches(found, ends ? where.blank : where.written))
+                            alone << QString("%1, line %2: [%3], wanted [%4]").arg(mode).arg(where.line).arg(found.left(70), ends ? where.blank : where.written);
+                    }
+                    for (const Where &where : one.step)
+                    {
+                        sheet->editor()->setCursorPosition(where.line - 1, 1);
+                        const toSyntaxAnalyzer::statement from = sheet->editor()->currentStatementWaited();
                         int nextLine = 0, nextColumn = 0;
-                        if (!at.none && sheet->editor()->analyzer()->statementAfter(at, nextLine, nextColumn))
+                        QString next;
+                        // Step stays on a statement it refuses
+                        if (!from.none && sheet->editor()->analyzer()->statementAfter(from, nextLine, nextColumn))
                         {
                             sheet->editor()->setCursorPosition(nextLine, nextColumn);
-                            const QString next = sheet->editor()->currentStatementWaited().sql.trimmed().toUpper();
-                            if (next.startsWith("DELETE") || next.startsWith("COMMIT") || next.startsWith("IF") || next.startsWith("END"))
-                                alone << QString("%1, Step from line %2: [%3]").arg(ends ? "blank lines end" : "only written ends").arg(line + 1).arg(next.left(60));
+                            next = read(sheet->editor()->currentStatementWaited());
                         }
+                        if (!matches(next, ends ? where.blank : where.written))
+                            alone << QString("%1, Step from line %2: [%3], wanted [%4]").arg(mode).arg(where.line).arg(next.left(70), ends ? where.blank : where.written);
                     }
                 }
             }
             configuration.setOption(ToConfiguration::Editor::BlankLineEndsStatementBool, before);
+            // Run Script refuses the whole text before sending anything
+            // (what follows the unended text is harmless should it run)
+            const QString script = m_oracle ? QString("DELETE FROM tora_no_such_table WHERE id=7\n\nBEGIN\n NULL;\nEND;\n/\n")
+                                 : m_pg ? QString("DELETE FROM tora_no_such_table WHERE id=7\n\nCREATE FUNCTION pg_temp.tora_no_such_f() RETURNS int LANGUAGE SQL\nBEGIN ATOMIC\n SELECT 1;\nEND;\n")
+                                 : QString("DELETE FROM tora_no_such_table WHERE id=7\n\nBEGIN NOT ATOMIC\n SELECT 1;\nEND;\n");
+            sheet->editor()->setText(script);
+            const QStringList sentBefore = said("tora_no_such_table").isEmpty() ? QStringList() : QStringList { said("tora_no_such_table") };
+            QString output;
+            if (trigger(sheet, "Execute all statements"))
+            {
+                waitRan(sheet, 30);
+                if (QPlainTextEdit *box = sheet->findChild<QPlainTextEdit*>("scriptOutput"))
+                    output = box->toPlainText().simplified();
+            }
+            const bool sentNothing = said("tora_no_such_table") == sentBefore.value(0);
+            if (!output.startsWith("Not run: nothing ends the statement at line 1, and a block or routine begins at line 3") || !sentNothing)
+                alone << QString("Run Script: output [%1], sent nothing: %2").arg(output.left(120)).arg(sentNothing);
             sheet->editor()->setModified(false);
-            step("SQL Editor: a block or routine behind a blank line whose ; above is forgotten has nothing of its inside alone at the cursor or where Step goes",
-                 alone.isEmpty(), alone.isEmpty() ? QString("%1 texts, every line, both choices").arg(texts.size()) : alone.join("; "));
+            step("SQL Editor: a block or routine behind a blank line whose ; above is forgotten stays whole; the text above is refused, also by Run Script, and Step goes past the block",
+                 alone.isEmpty(), alone.isEmpty() ? QString("%1 texts, both choices; Run Script refused before sending").arg(texts.size()) : alone.join("; "));
         }
         if (alive)
         {

@@ -75,6 +75,11 @@ namespace toScriptSplit
          *  read ahead, and where the next statements end depends on it. To
          *  be cut by splitRest() when that statement has run. */
         bool undecided = false;
+        /** It has no written end, and a block or routine begins behind a
+         *  blank line below it, on this line (from 1): ended by nothing the
+         *  user wrote, so to be run neither alone nor in a script (in
+         *  SQL*Plus the blank line keeps it unrun). 0 for any other. */
+        int unitBelow = 0;
         /** undecided: what DELIMITER had made the end of a statement there */
         QString delimiter;
         /** Where sql stands in the script, in UTF-16 units: from its first

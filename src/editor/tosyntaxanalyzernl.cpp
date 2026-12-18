@@ -118,6 +118,13 @@ toSyntaxAnalyzer::statement toSyntaxAnalyzerNL::getStatementAt(unsigned line, un
         nothing.refused = true;
         return nothing;
     }
+    // Not ended by anything written: the blank line above a block is no end
+    if (chosen->unitBelow)
+    {
+        nothing.refused = true;
+        nothing.why = unendedAbove(chosen->firstLine, chosen->unitBelow);
+        return nothing;
+    }
     toSyntaxAnalyzer::statement found(chosen->firstLine - 1, chosen->lastLine - 1);
     found.columnFrom = toCharacters(editor->text(found.lineFrom), chosen->firstColumn);
     found.columnTo = toCharacters(editor->text(found.lineTo), chosen->endColumn);

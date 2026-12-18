@@ -11,6 +11,7 @@
 #include <chrono>
 #include <thread>
 #include <QElapsedTimer>
+#include <QRegularExpression>
 #include "parsing/toscriptsplit.h"
 
 #include <QtCore/QCoreApplication>
@@ -445,12 +446,54 @@ int main(int argc, char **argv)
                     check(shape(cut) == one.shape, QString("a unit behind a blank line, its ; missing above (%1): %2, wanted %3 in\n%4")
                                                        .arg(ends ? "blank lines end" : "only written ends", shape(cut), one.shape, one.text));
                 }
-            for (const Case &one : cases)
+            // The text above a unit, with no written end, is marked, and is
+            // run neither alone nor in a script; its ; written, it is not
+            struct Marked { const char *text; Dialect dialect; const char *shape; int unitLine; const char *blankShape = nullptr; bool blankMarked = false; };
+            const Marked marked[] = {
+                { "DELETE FROM demo WHERE id=7\n\nBEGIN\n COMMIT;\nEND;\n/\n", Oracle, "1-1 3-5b", 3 },
+                { "SET SQLBLANKLINES ON\nDELETE FROM demo WHERE id=7\n\nBEGIN\n COMMIT;\nEND;\n/\n", Oracle, "1-1p 2-2 4-6b", 4, nullptr, true },
+                { "SELECT 1 FROM dual\n\nBEGIN\n IF 1 = 0 THEN\n  DELETE FROM demo WHERE id=7;\n END IF;\nEND;\n/\nSELECT 42 FROM dual;\n", Oracle, "1-1 3-7b 9-9", 3 },
+                { "UPDATE demo SET a = 1\n\n<<outer>>\nBEGIN\n COMMIT;\nEND;\n/\n", Oracle, "1-1 3-6b", 3 },
+                { "DELETE FROM demo WHERE id=7\n\nCREATE PROCEDURE p()\nBEGIN\n COMMIT;\nEND;\n\nSELECT 42;\n", MySql, "1-1 3-8", 3, "1-1 3-6 8-8" },
+                { "DELETE FROM demo WHERE id=7\n\nCREATE PROCEDURE p() LANGUAGE SQL\nBEGIN ATOMIC\n COMMIT;\nEND;\nSELECT 42;\n", Postgres, "1-1 3-6 7-7", 3 },
+            };
+            for (const Marked &one : marked)
             {
-                const QList<Statement> cut = split(one.text, one.dialect, 0);
-                for (const Statement &each : cut)
-                    check(!each.sql.trimmed().startsWith("DELETE") && !each.sql.trimmed().startsWith("COMMIT"),
-                          QString("Run Script sends nothing of a unit alone: [%1] in\n%2").arg(each.sql, one.text));
+                for (const int mode : { 0, 1, 2 }) // the script; the cursor with only written ends; with blank lines ending
+                {
+                    const QList<Statement> cut = mode == 0 ? split(one.text, one.dialect, 0) : splitUnrun(one.text, one.dialect, 0, mode == 2);
+                    const Statement *above = nullptr;
+                    for (const Statement &each : cut)
+                        if (!each.sqlplus && !above)
+                            above = &each;
+                    // where blank lines end statements the text above ends there by the user's choice
+                    // (and SET SQLBLANKLINES ON says they do not)
+                    const int wanted = mode == 2 && !one.blankMarked ? 0 : one.unitLine;
+                    // MySQL: with no DELIMITER a routine ends at a blank line behind its END only where blank lines may end
+                    const QString want = mode == 2 && one.blankShape ? one.blankShape : one.shape;
+                    check(shape(cut) == want && above && above->unitBelow == wanted,
+                          QString("cut %1: %2 (wanted %3), the text above marked %4 (wanted %5) in\n%6").arg(mode).arg(shape(cut), want)
+                              .arg(above ? above->unitBelow : -1).arg(wanted).arg(one.text));
+                    for (const Statement &each : cut)
+                        check(&each == above || each.unitBelow == 0, "only the text above is marked");
+                }
+                // its end written: nothing is marked, and the same pieces stand
+                QString ended = one.text;
+                ended.replace(QRegularExpression("^((?:SET SQLBLANKLINES ON\n)?[^\n]+)\n"), "\\1;\n");
+                for (const Statement &each : split(ended, one.dialect, 0))
+                    check(each.unitBelow == 0, "with its ; written nothing is marked: " + ended);
+            }
+        }
+        // Many blank lines and a long comment before the next word: looked
+        // at once, not once for each blank line
+        {
+            const QString text = "SELECT 1\n" + QString("\n").repeated(400) + "/*" + QString(256000, 'x') + "*/ FROM demo;\n";
+            for (const Dialect dialect : { Oracle, MySql, Postgres })
+            {
+                QElapsedTimer timer;
+                timer.start();
+                const QList<Statement> cut = splitUnrun(text, dialect, 0);
+                check(cut.size() == 1 && timer.elapsed() < 150, QString("400 blank lines and a long comment: %1 statements in %2 ms").arg(cut.size()).arg(timer.elapsed()));
             }
         }
         at = splitUnrun("-- alone\n\nselect 2;\n", Oracle, 0, true);
