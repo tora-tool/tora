@@ -33,14 +33,15 @@ further), the second stage of the assisted import, and everything under
 
 ## Agreed work before the beta
 
-Two pieces of work were agreed after the freeze (Mark, 2026-12-16 and
-2026-12-17), each to a design note reviewed before code:
+Three pieces of work were agreed after the freeze (Mark, 2026-12-16,
+2026-12-17 and 2026-12-19), each to a design note reviewed before code:
 
 | Work | Status | What is left |
 |---|---|---|
 | Statement splitting on the grammars' lexers (F9, Step, Format, the margin; `docs/STATEMENT-SPLITTING.md`) | done, frozen 2026-12-18 after two clean reviews | nothing; a new case is a defect like any other |
 | Result store, stage 1: PostgreSQL results read to their end in the background, kept in memory or a temporary file (`docs/RESULT-STORE.md`) | in progress; built: the store, rows read through libpq, the background reading and its four limits in Preferences, the line under the result, rows kept after Stop, the pause of a statement that may have written (Read Remaining Rows, Keep Changes / Skip Remaining Rows, Cancel and Undo; Stop pauses a skip), Commit and Rollback while rows are read (one waiting request with Cancel, a waiting Rollback before auto commit), new statements refused while a choice waits, rows are skipped or a changing statement's rows are read, a commit refused at the end said as the outcome, Close Result, the `pg_notify` limit in the help; sanitizer runs clean on PostgreSQL, MySQL and Oracle | the reviewer's reading |
-| Result store, stage 2: exports read from the store | not started | about a week after stage 1 |
+| PL/SQL Debugger from the SQL Editor: debug the PL/SQL block or CALL at the cursor (toolbar, right-click, one key), handed to the debugger window halted at its first line; plus easier ways in (a Debug entry on a routine's right-click menu in the Schema Browser, hints in the SQL Editor and the empty debugger window). Asked for after a tester's report (#172, B20) | not started; after result store stage 1 is accepted, before stage 2 | design note, then about 2-3 days |
+| Result store, stage 2: exports read from the store | not started | about a week, after the debugger work |
 
 ## The baseline
 
