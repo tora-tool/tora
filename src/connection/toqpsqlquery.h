@@ -136,7 +136,9 @@ class psqlQuery : public queryImpl
         QString Failed;
         QString said(const class QSqlError &error);
         void checkQuery(void);
-        QSqlQuery *createQuery(const QString &sql);
+        // bound: the query's own binds apply. A statement given as text
+        // (schema switch, reset, init strings) has none of them.
+        QSqlQuery *createQuery(const QString &sql, bool bound = true);
 };
 
 #endif

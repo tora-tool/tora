@@ -66,6 +66,11 @@ using namespace ToConfiguration;
 
 QSqlQuery* mysqlQuery::createQuery(const QString &sql)
 {
+    return createQuery(sql, true);
+}
+
+QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
+{
     const toQMySqlConnectionSub::Noted before = Connection->noted();
     Connection->noteStatement(sql);
     QSqlQuery *ret = new QSqlQuery(Connection->Connection);
@@ -73,7 +78,7 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql)
     // DECIMAL as written, not rounded through a double
     ret->setNumericalPrecisionPolicy(QSql::HighPrecision);
     bool executed;
-    if (!query()->params().empty())
+    if (bound && !query()->params().empty())
     {
         QString s = stripBinds(sql);
         bool prepared = ret->prepare(s);
@@ -128,7 +133,7 @@ void mysqlQuery::execute(void)
 void mysqlQuery::execute(QString const& sql)
 {
     LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
-    Query = createQuery(sql);
+    Query = createQuery(sql, false);
     checkQuery();
 }
 void mysqlQuery::cancel(void)

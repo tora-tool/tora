@@ -110,6 +110,16 @@ Behavior TOra had before 4.0, corrected in 4.0:
 
 Fixes marked *(long-standing)* correct behavior older than 4.0.
 
+## Not released yet
+
+### Fixed
+
+- PostgreSQL, MySQL, MariaDB: a statement with a bind variable runs on a
+  session set to another schema. Before, with a Qt of 6.8 or older (the
+  Windows files, Ubuntu 24.04, Debian 13), PostgreSQL refused it with
+  "syntax error at or near SET" or "RESET": the statement that sets or
+  restores the schema was sent with the binds of the statement it ran for.
+
 ## 4.0.0-alpha.13 (2026-12-19)
 
 Where a statement ends is now decided as psql and the mysql client decide

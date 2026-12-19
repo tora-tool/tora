@@ -64,7 +64,7 @@ static toSQL SQLCancelPg("toQSqlConnection:Cancel",
                          "0800",
                          "QPSQL");
 
-QSqlQuery* psqlQuery::createQuery(const QString &sql)
+QSqlQuery* psqlQuery::createQuery(const QString &sql, bool bound)
 {
     LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
 
@@ -75,7 +75,7 @@ QSqlQuery* psqlQuery::createQuery(const QString &sql)
     // numeric as the text of its digits: as a double it lost them
     ret->setNumericalPrecisionPolicy(QSql::HighPrecision);
     bool executed;
-    if (!query()->params().empty())
+    if (bound && !query()->params().empty())
     {
         QString s = stripBinds(sql);
         executed = ret->prepare(s);
@@ -290,7 +290,7 @@ QString psqlQuery::saidKept()
 
 void psqlQuery::execute(QString const& sql)
 {
-    Query = createQuery(sql);
+    Query = createQuery(sql, false);
     checkQuery();
 }
 

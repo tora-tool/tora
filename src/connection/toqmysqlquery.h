@@ -87,4 +87,7 @@ class mysqlQuery : public qsqlQuery
         void checkQuery(void);
 
         QSqlQuery *createQuery(const QString &query) override;
+        // bound: the query's own binds apply. A statement given as text
+        // (schema switch, reset, init strings) has none of them.
+        QSqlQuery *createQuery(const QString &query, bool bound);
 };

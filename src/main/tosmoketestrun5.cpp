@@ -1770,6 +1770,41 @@ void toSmokeTest::runPart5()
                      .arg(own, other, switched, found.join(" "), said));
         }
 
+        // The statement that switches a session's schema, or puts it back,
+        // runs alone: the binds belong to the query it is run for.
+        {
+            const QString other = m_oracle ? "SYSTEM" : "information_schema";
+            const QString bound = QString("select cast(:v<char[20]> as %1)").arg(m_pg ? "varchar(20)" : "char(20)")
+                                  + (m_oracle ? " from dual" : "");
+            QString said;
+            QStringList read;
+            try
+            {
+                std::vector<std::unique_ptr<toConnectionSubLoan>> held;
+                for (int i = 0; i < 8; i++)
+                    held.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                held.clear();
+                {
+                    toConnectionSubLoan lent(*m_connection, other);
+                    toQuery ask(lent, bound, toQueryParams() << QString("switched"));
+                    read << ((QString) ask.readValue()).trimmed();
+                }
+                for (int i = 0; i < 6; i++)
+                {
+                    toConnectionSubLoan lent(*m_connection);
+                    toQuery ask(lent, bound, toQueryParams() << QString("reset %1").arg(i));
+                    read << ((QString) ask.readValue()).trimmed();
+                }
+            }
+            catch (const QString &error)
+            {
+                said = error;
+            }
+            step("Session pool: a query with a bind runs on a session switched to a schema, and on one put back from it",
+                 said.isEmpty() && read.size() == 7 && read.first() == "switched" && read.last() == "reset 5",
+                 QString("read: %1 %2").arg(read.join(", "), said.left(200)));
+        }
+
         if (m_pg)
             pgTransactionTest();
 
