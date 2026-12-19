@@ -23,15 +23,30 @@ Not allowed: new tools, new screens, new assistant tools, new options,
 redesigns. A new idea goes to "After the beta" at the end of this file.
 A defect found on the way is added to list A, B or C before it is fixed.
 
+Interruptions (Mark, 2026-12-18): a crash, data loss or a wrong result
+found while other work is under way is fixed at once. Anything else gets
+one line in list B or in `docs/IDEAS-4.1.md`, and the work in hand goes on.
+
 Out of the beta altogether: Top Activity (local branch, for Ivan to take
 further), the second stage of the assisted import, and everything under
 "After the beta".
+
+## Agreed work before the beta
+
+Two pieces of work were agreed after the freeze (Mark, 2026-12-16 and
+2026-12-17), each to a design note reviewed before code:
+
+| Work | Status | What is left |
+|---|---|---|
+| Statement splitting on the grammars' lexers (F9, Step, Format, the margin; `docs/STATEMENT-SPLITTING.md`) | done, frozen 2026-12-18 after two clean reviews | nothing; a new case is a defect like any other |
+| Result store, stage 1: PostgreSQL results read to their end in the background, kept in memory or a temporary file (`docs/RESULT-STORE.md`) | in progress; built so far: the store, rows read through libpq, the background reading and its four limits in Preferences, the line under the result, rows kept after Stop, the pause of a statement that may have written (Read Remaining Rows, Cancel and Undo) | Keep Changes / Skip Remaining Rows at a pause; Commit and Rollback while rows are read (one remembered request, a waiting Rollback before auto commit); the session refusing other statements while it reads; a commit that fails after the reading as the outcome; Close Result on the line; the `pg_notify` limit in the help; sanitizer runs; the reviewer's reading |
+| Result store, stage 2: exports read from the store | not started | about a week after stage 1 |
 
 ## The baseline
 
 - Branch `tora4`, and one release that is the baseline: everything built
   up to the freeze, tested on Linux, Windows and macOS and published as
-  an alpha (alpha.12).
+  an alpha (alpha.12, published 2026-12-17).
 - After it, only lists A to D change the code. The beta is tagged when
   list A is empty, list D is done, and each line of list B is either
   fixed or written into the release notes as a known limit.
@@ -99,6 +114,16 @@ a test); the assistant's export of a grid that does not hold the whole
 result, now named with its count; in scripts, PostgreSQL nested comments
 alone or before a statement, a comment after an Oracle EXEC, and MySQL's
 "5--2".
+
+Fixed on 2026-12-18 (local, each with its test): the connection dialog
+ending TOra when it went from a PostgreSQL connection to one of another
+kind (in alpha.12; fixed in the next alpha, as decided); PostgreSQL rows
+given up after the statement had ended on the server (an INSERT ...
+RETURNING) left in place though the line said they were undone; auto commit
+running at the first rows of a statement still being read; a statement
+that returns rows shown behind the Messages tab; the Theme list in
+Preferences always greyed out; Claude Code's questions in the chat window
+shown as a tool to allow, and answered as not answered.
 
 Fixed on 2026-12-16 from the reviewer's pass 22 (each with its test): Close
 All taking a tab that only had the same file name as another for its other
