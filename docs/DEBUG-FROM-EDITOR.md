@@ -2,8 +2,9 @@
 
 Design note, to be reviewed before code. It adds one way to start the
 PL/SQL Debugger: the PL/SQL block or CALL at the cursor in the SQL Editor
-is run in the debugger window, halted on its first line. The debugger
-itself does not change; see `docs/DEBUGGER-PLAN.md`.
+is run in the debugger window, which halts where the block enters the
+stored code it calls. The debugger changes only to take temporary
+breakpoints with the call; see `docs/DEBUGGER-PLAN.md`.
 
 ## Why
 
@@ -77,29 +78,42 @@ as F9 takes it.
   in the bind form, with its own line numbers. The window looks up
   source only for named units today; a block's source is given with the
   call instead of being looked up.
-- **The first halt:** on the block's first executable line, which may
-  come after comments and declarations, so that F7 steps straight into
-  the procedure it calls. This is measured on both engines **before** the
-  action is wired:
-  - DBMS_DEBUG: what `SYNCHRONIZE` reports for a block, and whether
-    stepping is needed to reach the first executable line. The engine
-    takes the interpreter's start as "go on" today (`todebugdbms.cpp`).
-  - JDWP: the block's class is `$Oracle.Block.<OWNER>.<hash>`, method
-    `BLOCK`. The engine asks for `ClassPrepare` today but keeps only
-    units it was asked for, passes over stops with no unit name, and
-    resumes even when `PLSQL_DEBUG` could not be set. For this run it
-    keeps the block's class, sets a breakpoint on the first line of its
-    line table, and treats a failed `PLSQL_DEBUG` as a failed start.
-  - If the halt cannot be armed on an engine, the run does not start, or
-    is stopped before the block's first effect, and the message says so.
-    The block is never run silently to its end, and never run a second
-    time to retry.
-  - A `CALL` is measured separately from `EXEC`'s `BEGIN ... END;`
-    wrapper.
+- **Where it halts: in the stored code, not in the block.** The block is
+  only the entry point. Oracle does not step through an anonymous
+  block's own lines reliably, so the design does not depend on it. The
+  run halts where the block enters a stored unit it calls:
+  - Before the run, TOra sets a temporary breakpoint on the first
+    executable line of each routine the block calls that was identified
+    without doubt and has debug information (the same list as the
+    compile-for-debug question below). For a package routine the line is
+    found in the package body's source (`toDebugScope`).
+  - The user's own breakpoints in any unit work as usual.
+  - The temporary breakpoints are removed when the run ends; they are not
+    shown as the user's.
+  - When the block calls nothing that can halt (no stored unit found, or
+    every one lacks debug information and the user said No), TOra says so
+    before the run, with "Run Anyway" and Cancel: the block then runs to
+    its end and the Output tab shows its output and binds.
+  - Halting on the block's own lines is not promised. If an engine gives a
+    usable halt there (DBMS_DEBUG stepped a block line by line in the
+    spike), Step Into from the first unit's halt may come back to the
+    block; that is a bonus, said as such in the help.
+- **To measure before code**, on both engines (DBMS_DEBUG, JDWP), for a
+  block, a `CALL` and an `EXEC`:
+  - the temporary breakpoint on a procedure's and on a package routine's
+    first executable line halts there, before the routine's first effect;
+  - the same block run twice halts the same way (the block's class or
+    unit differs per text and per run);
+  - a halt in the stored unit and Step Out: where it comes back to, and
+    whether a second call in the block halts again;
+  - a failed `PLSQL_DEBUG` in the target session: the run must not start
+    as if armed. If the breakpoints cannot be set, the run does not start
+    and the message says so. The block is never run silently to its end
+    when the user asked to debug it, and never run a second time to retry.
 
   Runs started from the PL/SQL Editor and the Schema Browser keep their
-  behavior: they run to the first breakpoint. A new field
-  `toDebugCall::haltAtStart` (false by default) tells the engine which.
+  behavior: they run to the first breakpoint. The temporary breakpoints
+  are a list in the call (`toDebugCall::entries`), empty for those runs.
 
 ## How it behaves
 
@@ -149,17 +163,20 @@ skipped with the reason), on the test's own `TORA_DBG_SMOKE*` units:
 1. The action's state: enabled on an Oracle block and CALL; disabled on
    an Oracle query or DML; hidden on MySQL, MariaDB and PostgreSQL, and
    with the debugger switched off.
-2. A block calling `TORA_DBG_SMOKE`, with comments and declarations
-   before its first statement: the run halts on that first executable
-   line before anything ran (its first statement sets
-   `DBMS_APPLICATION_INFO` client info, which another session reads as
-   unchanged at the halt); F7 enters the procedure, and stepping comes
-   back to the block's second statement; Variables show the parameters;
-   at the end the Output tab has the block's `DBMS_OUTPUT` lines and the
-   value of an in/out bind. The same block run twice halts the same way.
-   A `CALL` and an `EXEC` are run as well.
-2a. The first halt not armed (a test switch): nothing of the block runs,
-   and the message says so.
+2. A block calling `TORA_DBG_SMOKE` and a routine of
+   `TORA_DBG_SMOKE_PKG`, with comments and declarations before its first
+   statement: the run halts on the procedure's first executable line,
+   before that procedure's first effect (it sets `DBMS_APPLICATION_INFO`
+   client info first, which another session reads as unchanged at the
+   halt); Variables show its parameters; Resume halts again in the package
+   routine; at the end the Output tab has the block's `DBMS_OUTPUT` lines
+   and the value of an in/out bind, and no temporary breakpoint is left in
+   the list. The same block run twice halts the same way. A `CALL` and an
+   `EXEC` are run as well.
+2a. The breakpoints cannot be set (a test switch): nothing of the block
+   runs, and the message says so.
+2b. A block that calls no stored unit: TOra says so before the run; Run
+   Anyway runs it to the end with its output; Cancel runs nothing.
 3. The selection rule: with part of the editor selected, that part runs.
 4. A `&name` and a `:name` are asked for, and the values reach the run;
    a bind read before it is written comes back as in/out; a bind after
@@ -183,7 +200,7 @@ run before the next release, as usual.
 
 ## Size
 
-About 3 to 4 days: measuring the first halt on both engines a day; the
+About 3 to 4 days: measuring the halt on entry on both engines a day; the
 action, its enabling and the text snapshot half a day; binds on the
 token ranges (with the call dialog's helper) and substitution half a
 day; the run's schema and the block as the source tab half a day; the
@@ -191,7 +208,8 @@ list of called units half a day; tests and help the rest.
 
 ## Order
 
-1. Measure the first halt on both engines (DBMS_DEBUG, JDWP), for a
-   block, a `CALL` and an `EXEC`, and write down what each gives.
+1. Measure the halt on entry to the called units on both engines
+   (DBMS_DEBUG, JDWP), for a block, a `CALL` and an `EXEC`, as listed
+   under "To measure before code", and write down what each gives.
 2. Settle this note with the results, before the action is wired.
 3. Build, test, help.
