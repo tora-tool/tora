@@ -189,9 +189,15 @@ void toSmokeTest::storeExportTest()
         return went;
     };
     // a CSV of id and txt: every row in order, as the server has it
+    // lines of a text written with the system's line ends (CR LF on Windows)
+    const auto linesOf = [](QByteArray bytes)
+    {
+        bytes.replace("\r\n", "\n");
+        return bytes.split('\n');
+    };
     const auto csvRight = [&](const QByteArray &bytes, int from, int to, bool numbered, QString *why)
     {
-        const QList<QByteArray> lines = bytes.split('\n');
+        const QList<QByteArray> lines = linesOf(bytes);
         // a heading, the rows, and the empty piece after the last line end
         if (lines.size() != to - from + 3)
         {
@@ -302,7 +308,7 @@ void toSmokeTest::storeExportTest()
             QFile::remove(file);
             view->hideColumn(2);
             exportAll(view, Choice(), file);
-            QList<QByteArray> lines = bytesOf(file).split('\n');
+            QList<QByteArray> lines = linesOf(bytesOf(file));
             if (lines.size() != rows + 2 || lines.value(rows) != QString("\"%1\"").arg(rows).toLatin1())
                 wrong << QString("with txt hidden: %1 lines, the last [%2]").arg(lines.size() - 2).arg(QString::fromLatin1(lines.value(rows).left(40)));
             view->showColumn(2);
@@ -313,7 +319,7 @@ void toSmokeTest::storeExportTest()
             choice = Choice();
             choice.selectedColumns = true;
             exportAll(view, choice, file);
-            lines = bytesOf(file).split('\n');
+            lines = linesOf(bytesOf(file));
             if (lines.size() != rows + 2 || lines.value(rows) != QString("\"%1\"").arg(txtOf(rows)).toLatin1())
                 wrong << QString("txt chosen: %1 lines, the last [%2]").arg(lines.size() - 2).arg(QString::fromLatin1(lines.value(rows).left(40)));
             QFile::remove(file);
@@ -424,7 +430,7 @@ void toSmokeTest::storeExportTest()
             quiet();
             exportAll(view, Choice(), file);
             const QString status = said();
-            const QList<QByteArray> lines = bytesOf(file).split('\n');
+            const QList<QByteArray> lines = linesOf(bytesOf(file));
             toResultTableView *now = grid();
             const int held = now && now->model() ? now->model()->rowCount() : -1;
             // the order the grid shows, which the kept rows do not have
@@ -459,7 +465,7 @@ void toSmokeTest::storeExportTest()
             quiet();
             const bool went = exportAll(view, Choice(), file);
             const QString status = said();
-            const QList<QByteArray> lines = bytesOf(file).split('\n');
+            const QList<QByteArray> lines = linesOf(bytesOf(file));
             toResultTableView *now = grid();
             const int held = now && now->model() ? now->model()->rowCount() : -1;
             if (!went || lines.size() != 4002 || lines.value(4000) != QString("\"4000\",\"%1\"").arg(QString::fromLatin1(QCryptographicHash::hash("4000", QCryptographicHash::Md5).toHex())).toLatin1()
