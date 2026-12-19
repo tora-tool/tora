@@ -359,8 +359,15 @@ void toQPSqlConnectionSub::settle(QSqlDatabase &db)
     if (Broken || UserBegan || now != InTransaction)
         return;
     QSqlQuery query(db);
-    // no transaction id: nothing was inserted, updated, deleted or locked row by row
-    if (!query.exec(QString::fromLatin1("SELECT txid_current_if_assigned() IS NULL")) || !query.next())
+    // no transaction id: nothing was inserted, updated, deleted or locked row
+    // by row. From 13 on under its new name; the old one is kept by the
+    // server for compatibility only. (TORA_TEST_PG_OLD_XACT: a smoke test
+    // takes the old name on a new server.)
+    const bool oldName = nativeVersion() < 130000
+                         || (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_PG_OLD_XACT"));
+    const QString probe = oldName ? QStringLiteral("SELECT txid_current_if_assigned() IS NULL")
+                                  : QStringLiteral("SELECT pg_catalog.pg_current_xact_id_if_assigned() IS NULL");
+    if (!query.exec(probe) || !query.next())
     {
         gone(query.lastError());
         return;
