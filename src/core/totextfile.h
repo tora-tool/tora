@@ -10,6 +10,7 @@
 
 #include <QtCore/QByteArray>
 #include <QtCore/QString>
+#include <QtCore/QStringEncoder>
 
 /** The bytes of a text file TOra writes and reads: a script, an export.
  *
@@ -27,4 +28,11 @@ namespace toTextFile
     QByteArray encode(const QString &text, const QString &encoding, bool *asUtf8 = nullptr);
 
     QString decode(const QByteArray &bytes, const QString &encoding);
+
+    /** The encoder encode() uses for the encoding of the settings, for a
+     *  text written in pieces (one encoder for the whole text). */
+    QStringEncoder encoder(const QString &encoding);
+
+    /** The UTF-8 byte order mark encode() writes. */
+    QByteArray byteOrderMark();
 }

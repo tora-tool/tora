@@ -3324,4 +3324,7 @@ void toSmokeTest::runPart5()
         sheet->editor()->setModified(false);
     }
 
+    // PostgreSQL: exports of all rows read the rows TOra kept
+    if (alive && m_pg)
+        storeExportTest();
 }

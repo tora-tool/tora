@@ -62,6 +62,22 @@ toListViewFormatter::~toListViewFormatter()
 {
 }
 
+QString toListViewFormatter::getFormattedString(toExportSettings &settings, const QAbstractItemModel * model)
+{
+    toExportText text;
+    write(settings, model, text);
+    return text.take();
+}
+
+bool toListViewFormatter::flush(toExportSink &sink, QString &output)
+{
+    if (output.isEmpty())
+        return true;
+    const bool taken = sink.add(output);
+    output.clear();
+    return taken;
+}
+
 void toListViewFormatter::endLine(QString &output)
 {
 #ifdef Q_OS_WIN32

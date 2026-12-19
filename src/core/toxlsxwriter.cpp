@@ -83,7 +83,7 @@ QString toXlsxWriter::cellText(const QString &text, bool *stripped, bool *cut)
 }
 
 QString toXlsxWriter::write(const QString &file, const toExportSettings &settings, const QAbstractItemModel *model, const QString &sheetName,
-                            QString *notes)
+                            QString *notes, const std::function<QString(bool last)> &check, bool exact)
 {
     if (notes)
         notes->clear();
@@ -93,6 +93,8 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
     Q_UNUSED(model);
     Q_UNUSED(sheetName);
     Q_UNUSED(notes);
+    Q_UNUSED(check);
+    Q_UNUSED(exact);
     return QCoreApplication::translate("toXlsxWriter", "This TOra was built without libxlsxwriter and cannot write Excel workbooks");
 #else
     if (!model)
@@ -112,9 +114,8 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
     if (!chosenColumns)
         for (int column = 1; column < model->columnCount(); ++column)
             columns << column;
-    if (!chosenRows)
-        for (int row = 0; row < model->rowCount(); ++row)
-            rows << row;
+    // all rows are taken as a range: the list of them is not made
+    const int rowsAll = chosenRows ? 0 : model->rowCount();
     // nor what the grid hides (the keys of the Data tab), as the other formats
     columns.removeIf([&settings](int column) { return settings.hiddenColumns.contains(column); });
     // "Include Row Numbers": the grid's first column, as the other formats write it
@@ -122,10 +123,12 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         columns << 0;
     std::sort(columns.begin(), columns.end());
     std::sort(rows.begin(), rows.end());
+    const qsizetype rowsWritten = chosenRows ? rows.size() : rowsAll;
+    const auto rowAt = [&](qsizetype n) { return chosenRows ? rows.at(n) : int(n); };
     if (columns.isEmpty())
         return QCoreApplication::translate("toXlsxWriter", "There is no column to export");
     // the limits of a sheet
-    if (rows.size() > 1048575 || columns.size() > 16384)
+    if (rowsWritten > 1048575 || columns.size() > 16384)
         return QCoreApplication::translate("toXlsxWriter", "A sheet holds 1,048,575 rows and 16,384 columns; this result is larger");
 
     lxw_workbook_options options = {};
@@ -171,23 +174,28 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
     for (int i = 0; i < columns.size(); ++i)
     {
         int width = settings.columnsHeader ? int(model->headerData(columns.at(i), Qt::Horizontal, Qt::DisplayRole).toString().size()) + 2 : 6;
-        for (int n = 0; n < rows.size() && n < 500; ++n)
-            width = qMax(width, int(model->data(model->index(rows.at(n), columns.at(i)), Qt::DisplayRole).toString().section('\n', 0, 0).size()) + 2);
+        for (qsizetype n = 0; n < rowsWritten && n < 500; ++n)
+            width = qMax(width, int(model->data(model->index(rowAt(n), columns.at(i)), Qt::DisplayRole).toString().section('\n', 0, 0).size()) + 2);
         worksheet_set_column(sheet, lxw_col_t(i), lxw_col_t(i), qBound(6, width, 60), nullptr);
     }
 
     // what had to change to fit a sheet: how many cells, and the first of them
-    int strippedCells = 0, cutCells = 0;
-    QString firstStripped, firstCut;
+    int strippedCells = 0, cutCells = 0, cutBinary = 0;
+    QString firstStripped, firstCut, firstBinary;
     const auto place = [&](lxw_row_t line, int i)
     {
         return QCoreApplication::translate("toXlsxWriter", "row %1, column %2").arg(line + 1)
                .arg(model->headerData(columns.at(i), Qt::Horizontal, Qt::DisplayRole).toString());
     };
+    QString inexact;
     const auto text = [&](const QString &value, lxw_row_t line, int i)
     {
         bool stripped = false, cut = false;
         const QString fitted = cellText(value, &stripped, &cut);
+        if (exact && inexact.isEmpty() && (stripped || cut))
+            inexact = QCoreApplication::translate("toXlsxWriter", "The value in %1 %2: no workbook was written. A CSV file keeps every value whole.")
+                      .arg(place(line, i), stripped ? QCoreApplication::translate("toXlsxWriter", "holds control characters, which a sheet cannot hold")
+                           : QCoreApplication::translate("toXlsxWriter", "holds more than the 32,767 characters a cell holds"));
         if (stripped && !strippedCells++)
             firstStripped = place(line, i);
         if (cut && !cutCells++)
@@ -210,6 +218,8 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
             if (error != LXW_NO_ERROR)
                 return dropped(refused(error, i));
         }
+        if (!inexact.isEmpty())
+            return dropped(inexact);
         worksheet_freeze_panes(sheet, 1, 0);
         ++line;
     }
@@ -218,12 +228,17 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
     // A LOB that cannot be read ends the export: its cell would hold the
     // error's text as if that were the data.
     QString unread;
+    bool binaryCut = false;
     const auto valueOf = [&](const QModelIndex &index, bool &plain) -> QString
     {
         plain = false;
+        binaryCut = false;
         const QVariant raw = model->data(index, Qt::UserRole);
         if (raw.typeId() == QMetaType::QByteArray)
-            return QString::fromLatin1(raw.toByteArray().left(16384).toHex().toUpper());
+        {
+            binaryCut = raw.toByteArray().size() > 16383;
+            return QString::fromLatin1(raw.toByteArray().left(16383).toHex().toUpper());
+        }
         if (raw.canConvert<toQValue::complexType *>() && raw.value<toQValue::complexType *>())
         {
             const toQValue::complexType *lob = raw.value<toQValue::complexType *>();
@@ -256,7 +271,8 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
             {
                 unread = QStringLiteral("?");
             }
-            return QString::fromLatin1(bytes.left(16384).toHex().toUpper());
+            binaryCut = bytes.size() > 16383;
+            return QString::fromLatin1(bytes.left(16383).toHex().toUpper());
         }
         plain = true;
         // the number of a row is what the grid shows in its first column
@@ -264,12 +280,18 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         return model->data(index, index.column() == 0 ? Qt::DisplayRole : Qt::EditRole).toString();
     };
 
-    for (int row : std::as_const(rows))
+    for (qsizetype n = 0; n < rowsWritten; ++n)
     {
+        const int row = rowAt(n);
         for (int i = 0; i < columns.size(); ++i)
         {
             bool plain = false;
             const QString value = valueOf(model->index(row, columns.at(i)), plain);
+            if (binaryCut && !cutBinary++)
+                firstBinary = place(line, i);
+            if (exact && binaryCut)
+                return dropped(QCoreApplication::translate("toXlsxWriter", "The value in %1 is binary of more than the 16,383 bytes a cell holds: no workbook was written. A CSV file keeps every value whole.")
+                               .arg(place(line, i)));
             if (!unread.isEmpty())
                 return dropped(QCoreApplication::translate("toXlsxWriter", "The value in %1 could not be read: %2. No workbook was written.")
                                .arg(place(line, i), unread == QLatin1String("?")
@@ -281,8 +303,16 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
                                     : worksheet_write_string(sheet, line, lxw_col_t(i), text(value, line, i).constData(), nullptr);
             if (error != LXW_NO_ERROR)
                 return dropped(refused(error, i));
+            if (!inexact.isEmpty())
+                return dropped(inexact);
         }
         ++line;
+        if (check)
+        {
+            const QString stop = check(false);
+            if (!stop.isEmpty())
+                return dropped(stop);
+        }
     }
     const lxw_error problem = workbook_close(book);     // frees the workbook either way
     book = nullptr;
@@ -322,6 +352,13 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         if (!lacks.isEmpty())
             return dropped(QCoreApplication::translate("toXlsxWriter", "The workbook was not written whole (%1): is the disk full? No workbook was written.").arg(lacks));
     }
+    // the last word before the workbook takes the file's place
+    if (check)
+    {
+        const QString stop = check(true);
+        if (!stop.isEmpty())
+            return dropped(stop);
+    }
     {
         std::error_code failed;
         std::filesystem::rename(std::filesystem::path(staged.toStdU16String()), std::filesystem::path(file.toStdU16String()), failed);
@@ -341,6 +378,11 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         else if (cutCells)
             said << QCoreApplication::translate("toXlsxWriter", "%1 cells held more than the 32,767 characters a cell holds and were cut (the first: %2).")
                     .arg(cutCells).arg(firstCut);
+        if (cutBinary == 1)
+            said << QCoreApplication::translate("toXlsxWriter", "One binary value was longer than the 16,383 bytes a cell holds as hexadecimal and was cut (%1).").arg(firstBinary);
+        else if (cutBinary)
+            said << QCoreApplication::translate("toXlsxWriter", "%1 binary values were longer than the 16,383 bytes a cell holds as hexadecimal and were cut (the first: %2).")
+                    .arg(cutBinary).arg(firstBinary);
         *notes = said.join(' ');
     }
     return QString();

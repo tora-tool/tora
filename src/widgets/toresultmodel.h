@@ -101,6 +101,19 @@ class toResultModel : public QAbstractTableModel
         {
             return Fetch;
         }
+        /** Every row of a kept result, held after the query is gone; null
+         * for a result read whole into the model. */
+        toResultStorePtr keptStore() const
+        {
+            return KeptStore;
+        }
+        /** The rows were put in another order once (a sort): the model no
+         * longer shows the store's rows in the store's order, even after a
+         * later append. Never cleared. */
+        bool reordered() const
+        {
+            return Reordered;
+        }
     private:
         QString Failure;
         FetchInfo Fetch;
@@ -119,6 +132,11 @@ class toResultModel : public QAbstractTableModel
         };
 
         typedef QList<HeaderDesc> HeaderList;
+
+        /** The value of a row's column as the grid presents it for a role.
+         * Shared with toResultStoreModel, so that an export from the store
+         * writes what the grid shows. */
+        static QVariant present(const toQueryAbstr::Row &row, int column, int role, const HeaderList &headers);
 
         toResultModel(toEventQuery *query,
                       QObject *parent = 0,
@@ -395,6 +413,8 @@ class toResultModel : public QAbstractTableModel
         // This is used by sort() function in order not to waste CPU on resorting.
         int SortedOnColumn;
         Qt::SortOrder SortedOrder;
+        bool Reordered = false;
+        toResultStorePtr KeptStore;
 
         // max rows to read until
         int MaxRows;

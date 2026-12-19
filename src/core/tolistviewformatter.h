@@ -37,6 +37,8 @@
 #include "core/toconfenum.h"
 #include "core/toexportsettings.h"
 
+#include "core/toexportsink.h"
+
 #include <QtCore/QString>
 #include <QtCore/QModelIndexList>
 #include <QtCore/QVector>
@@ -66,9 +68,15 @@ class toListViewFormatter
 public:
 	toListViewFormatter();
 	virtual ~toListViewFormatter();
-	virtual QString getFormattedString(toExportSettings &settings, const QAbstractItemModel * model) = 0;
+	/** The whole text in one string (the clipboard, small exports). */
+	QString getFormattedString(toExportSettings &settings, const QAbstractItemModel * model);
+	/** The text given to the sink piece by piece: the headings, then each
+	 *  row. False when the sink refused a piece (Cancel, a failure). */
+	virtual bool write(toExportSettings &settings, const QAbstractItemModel * model, toExportSink &sink) = 0;
 
 protected:
+	/** What output holds goes to the sink, and output is emptied. */
+	static bool flush(toExportSink &sink, QString &output);
 	virtual void endLine(QString &output);
 	// build a vector of selected rows for easy searching
 	virtual QVector<int> selectedRows(const QModelIndexList &selected);

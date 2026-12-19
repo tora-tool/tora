@@ -518,6 +518,14 @@ target_link_libraries(textfiletest PRIVATE Qt6::Core)
 set_target_properties(textfiletest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME textfile COMMAND textfiletest)
 
+# An export written in pieces: the bytes of the text written whole; the old
+# file kept on a failure or Cancel; the clipboard's limit.
+add_executable(exportsinktest exportsinktest.cpp ${PROJECT_SOURCE_DIR}/src/core/toexportsink.cpp ${PROJECT_SOURCE_DIR}/src/core/totextfile.cpp)
+target_include_directories(exportsinktest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(exportsinktest PRIVATE Qt6::Core)
+set_target_properties(exportsinktest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME exportsink COMMAND exportsinktest)
+
 add_executable(valueordertest valueordertest.cpp)
 target_include_directories(valueordertest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(valueordertest PRIVATE Qt6::Core)

@@ -1667,6 +1667,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=storeexport: exports of all rows from the kept rows, alone
+    if (m_pg && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("storeexport"))
+    {
+        storeExportTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=loblife: Oracle LOB values that outlive their session, alone
     if (alive && m_oracle)
         lobLifeTest();

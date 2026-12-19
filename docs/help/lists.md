@@ -69,6 +69,20 @@ a copy with those selected.
 Columns the grid keeps out of sight are left out of every format: the Data
 tab of the Schema Browser, for one, holds each row's key in hidden columns.
 
+**All rows of a PostgreSQL result** are not read into the grid first: TOra
+keeps every row of such a result while it runs (see
+[how a result is read](worksheet.html#results)), and the export writes from what it
+kept, so the grid holds only the rows you looked at. While rows are still
+coming, the export waits for them, with **Cancel**. A result that was
+stopped, or failed, or whose reading is paused for your choice, is not
+complete and is not exported as all rows; export **Displayed Only** for the
+part you have. The file takes the place of one of that name only when
+every row was written; **Cancel**, a full disk or a row that cannot be read
+leave the old file as it was. A copy of all rows to the clipboard stops at
+256 MiB of text and leaves the clipboard as it was: export to a file
+instead. A grid you sorted is exported in its own order, by reading every
+row into it first, as for the other databases.
+
 The **SQL** format writes `INSERT` statements with every value as a
 literal the database reads back. From the Data tab they name the table,
 with its schema; from any other grid they say `INSERT INTO tablename`,
@@ -91,8 +105,12 @@ A sheet cannot hold everything a database can:
 - A sheet holds 1,048,575 rows and 16,384 columns; a larger result is
   refused.
 
+- A binary value is written as at most its first 16,383 bytes.
+
 When a value was changed to fit, the status bar says how many cells and
-names the first of them.
+names the first of them. An export of all rows of a PostgreSQL result is
+not written at all when a value would have to change: export it as CSV,
+which keeps every value whole.
 
 To read an Excel or CSV file into a table, see
 [Import Table Data](importdata.html).

@@ -582,6 +582,93 @@ Written after stage 1 was accepted, for review before the code.
   hold (begun again as UTF-8, the whole file checked); a write that fails
   half way (old file kept).
 
+### Stage 2 as built
+
+- **The choice.** `toResultTableView::exportStore()`: "all rows", a model
+  that is a kept result (`fetch()` not `None`) and not a
+  `toResultModelEdit`, no view filter, and never sorted. A sort sets
+  `toResultModel::reordered()`, which nothing clears: `unsorted()` only
+  forgets the last sort, and is called after every append, so a page that
+  was sorted and then read on would have passed. A kept result held in
+  memory takes the store path too (it has a store); "results that never
+  left memory" above means results that are not kept at all.
+- **The store held.** `toResultModel::keptStore()` takes the store from
+  the query at its first fetch state, so the export reads it after the
+  query is gone. The grid's columns are copied when the export starts.
+- **Waiting.** `toResultTableView::exportFromStore()`: `Reading` waits
+  behind a window-modal progress window parented to the main window, with
+  Cancel; the grid or its result going meanwhile ends the export without
+  touching either. Then `Complete` only, and `toResultStoreModel::usable()`
+  (sealed, no failure, no gaps, at most `INT_MAX` rows, the grid's
+  columns). `Stopped` with the stage 1 text adds: "A result larger than
+  the limits can be written by the server itself: COPY (your query) TO
+  STDOUT, with psql's \copy".
+- **The model.** `widgets/toresultstoremodel`: read only, a reader of its
+  own, one row cached, values made `toQValue::fromVariant` and presented by
+  `toResultModel::present()` (moved out of `toResultModel::data`, which
+  now calls it). Column 0 is the row's place from 1. A row that does not
+  read or check makes the model failed for good; `verified()` counts the
+  rows read and checked from the first on, so a format that reads rows
+  twice (fixed-width text, the workbook's column widths) counts each once.
+- **Writing.** `toListViewFormatter::write(settings, model, sink)` in all
+  six formats; `getFormattedString()` is that with `toExportText`. Each
+  format gives the sink its headings, then each row. `core/toexportsink`:
+  `toExportText` (a limit in bytes of UTF-16, checked before each piece
+  without overflow) and `toExportFile` (a `QSaveFile` without direct-write
+  fallback, pieces of 1 MiB of characters, a long value cut into pieces
+  too, line ends with a `\r` held over, one stateful encoder, the leading
+  U+FEFF rule). `tools/toresultstoreexport` runs a job: on an encoding
+  failure the staged file is given up and everything begins again with a
+  new model, reader, formatter and settings, as UTF-8 with one mark. The
+  file is committed only when the formatter took every row, the model
+  never failed, `verified()` is the store's count, and the format wrote
+  every value (`notWritten`).
+- **Workbook.** `toXlsxWriter::write()` takes all rows as a range (the
+  sheet's row limit checked before anything is listed), a check called
+  after each row and once more before the rename, and `exact`: for "all
+  rows" a value a cell cannot hold (control characters, more than 32,767
+  characters, binary of more than 16,383 bytes) stops the workbook, as the
+  section above says. On the present path a binary value cut to fit is now
+  among the notes; before, it was cut without a word, and a value of
+  exactly 16,384 bytes became 32,768 hexadecimal characters, which the
+  cell limit then cut to an odd number.
+- **Clipboard.** 256 MiB of UTF-16, checked exactly before each piece; the
+  clipboard is given the text only when every row was read and checked.
+  No refusal from the store's size before reading: the size kept does not
+  bound the text either way (a number kept in eight bytes may be one
+  character; binary is written as twice its bytes), and the exact check
+  stops at the limit with no more than the limit held.
+- **Found on the way.** A result whose rows were not all shown, replaced by
+  the next statement, ended its reading as it went, and the worksheet took
+  that for the end of the new statement: Stop was greyed while the new
+  rows were read. The grid now passes on the reading state of its current
+  result only.
+- **Found on the way, too.** A read of the grid's next rows that threw (a
+  kept row that does not check) was said and ended the reading, but the
+  model did not count it a failure: an export of all rows from a sorted
+  grid read on to that row and wrote the rows before it as the whole
+  result. Such a read now sets the model's failure, as an error from the
+  server already did.
+- **Tests.** `tests/exportsinktest.cpp` (ctest `exportsink`): 420 cases of
+  text written in pieces against `toWriteFile`'s bytes (four line-end
+  rules, UTF-8, Latin-1, the system's; pieces cut inside `\r\n` and
+  between surrogates; a lone `\r` at the end; a character Latin-1 lacks at
+  the end; a leading mark), one mark after a restart, Cancel and a dropped
+  sink keep the old file, the clipboard's limit at and one character over
+  it. Smoke, PostgreSQL (`TORA_SMOKE_ONLY=storeexport`): an 80,000-row
+  result on disk exported in all seven formats with every row checked
+  while the grid holds 50; row numbers, a hidden column, a chosen column;
+  the clipboard at its limit and over it; a full disk half way and Cancel
+  while writing a text and a workbook; a grid sorted and read on (present
+  path, its own order); waiting while `Reading`, Cancel while waiting,
+  refused after Stop (file and clipboard as they were); a damaged record
+  in the middle (text and workbook refused); a character Latin-1 lacks in
+  the last row with Windows line ends; a workbook with 32,768 characters,
+  a control character, 16,384 bytes (refused) and the largest that fit
+  (written); Stop on for a statement after a partly shown result. Test
+  switches, read only with `--smoke-test`: `TORA_TEST_CLIPBOARD_LIMIT`,
+  `TORA_TEST_EXPORT_FAIL_AT_BYTE`, `TORA_TEST_EXPORT_ROW_MS`.
+
 ### The model reads from the store (stage 3)
 
 - A kept result's model knows the store's row count and keeps a window of

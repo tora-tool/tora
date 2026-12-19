@@ -205,6 +205,8 @@ void toResultModel::receiveFetch(toEventQuery *query)
 {
     if (query->fetch() == toEventQuery::Fetch::None)
         return;
+    if (!KeptStore)
+        KeptStore = query->store();
     Fetch.state = query->fetch();
     Fetch.received = query->received();
     Fetch.text = query->fetchText();
@@ -314,6 +316,9 @@ void toResultModel::slotReadData()
     }
     catch (const toConnection::exception &str)
     {
+        // the rows read so far are not the result: "all rows" refuses them
+        if (Failure.isEmpty())
+            Failure = str;
         bool told = false;
         if (First)
         {
@@ -328,6 +333,9 @@ void toResultModel::slotReadData()
     }
     catch (const QString &str)
     {
+        // the rows read so far are not the result: "all rows" refuses them
+        if (Failure.isEmpty())
+            Failure = str;
         bool told = false;
         if (First)
         {
@@ -551,75 +559,79 @@ QVariant toResultModel::data(const QModelIndex &index, int role) const
     if (index.row() > Rows.size() - 1 || index.column() > Headers.size() - 1)
         return QVariant();
 
-    toQueryAbstr::Row const& row = Rows.at(index.row());
-    if (index.column() >= row.size())
+    try
+    {
+        return present(Rows.at(index.row()), index.column(), role, Headers);
+    }
+    TOCATCH
+
+    return QVariant();
+}
+
+QVariant toResultModel::present(const toQueryAbstr::Row &row, int column, int role, const HeaderList &headers)
+{
+    if (column >= row.size() || column >= headers.size())
         return QVariant();
-    toQValue const &data = row.at(index.column());
+    toQValue const &data = row.at(column);
 
     toRowDesc rowDesc = row[0].getRowDesc();
     QFont fontRet;
 
-	try
-	{
-		switch (role)
-		{
-		case Qt::ToolTipRole:
-			if (data.isNull())
-				return data.toQVariant();
-			if (data.isComplexType())
-			{
-				toQValue::complexType *i = data.toQVariant().value<toQValue::complexType*>();
-				return QVariant(i->tooltipData());
-			}
-			return data.toQVariant();
-		case Qt::EditRole:
-			if (data.isComplexType())
-			{
-				toQValue::complexType *i = data.toQVariant().value<toQValue::complexType*>();
-				return QVariant(i->editData());
-			}
-			return QVariant(data.editData());
-		case Qt::DisplayRole:
-			if (data.isComplexType())
-			{
-				toQValue::complexType *i = data.toQVariant().value<toQValue::complexType*>();
-				return QVariant(i->displayData());
-			}
-			if (index.column() == 0)
-				return QVariant(rowDesc.key);
-			return QVariant(data.displayData());
-		// NULL values are dimmed and in italics, on the normal background
-		case Qt::ForegroundRole:
-			if (data.isNull() && index.column() != 0)
-				return QVariant(Utils::toNullColor());
-			return QVariant();
-		case Qt::BackgroundRole:
-			if (index.column() == 0)
-			{
-				return QPalette().color(QPalette::Window);
-			}
-			return QVariant();
-		case Qt::TextAlignmentRole:
-			return (int)Headers.at(index.column()).align;
-		case Qt::UserRole:
-			return data.toQVariant();
-		case Qt::FontRole:
-			if (rowDesc.status == REMOVED)
-				fontRet.setStrikeOut(true);
-			else if (rowDesc.status == ADDED)
-				fontRet.setBold(true);
-			else if (rowDesc.status == MODIFIED)
-				fontRet.setItalic(true);
-			if (data.isNull() && index.column() != 0)
-				fontRet.setItalic(true);
-			return fontRet;
-		default:
-			return QVariant();
-		}
-	}
-	TOCATCH
-
-    return QVariant();
+    switch (role)
+    {
+        case Qt::ToolTipRole:
+            if (data.isNull())
+                return data.toQVariant();
+            if (data.isComplexType())
+            {
+                toQValue::complexType *i = data.toQVariant().value<toQValue::complexType*>();
+                return QVariant(i->tooltipData());
+            }
+            return data.toQVariant();
+        case Qt::EditRole:
+            if (data.isComplexType())
+            {
+                toQValue::complexType *i = data.toQVariant().value<toQValue::complexType*>();
+                return QVariant(i->editData());
+            }
+            return QVariant(data.editData());
+        case Qt::DisplayRole:
+            if (data.isComplexType())
+            {
+                toQValue::complexType *i = data.toQVariant().value<toQValue::complexType*>();
+                return QVariant(i->displayData());
+            }
+            if (column == 0)
+                return QVariant(rowDesc.key);
+            return QVariant(data.displayData());
+        // NULL values are dimmed and in italics, on the normal background
+        case Qt::ForegroundRole:
+            if (data.isNull() && column != 0)
+                return QVariant(Utils::toNullColor());
+            return QVariant();
+        case Qt::BackgroundRole:
+            if (column == 0)
+            {
+                return QPalette().color(QPalette::Window);
+            }
+            return QVariant();
+        case Qt::TextAlignmentRole:
+            return (int)headers.at(column).align;
+        case Qt::UserRole:
+            return data.toQVariant();
+        case Qt::FontRole:
+            if (rowDesc.status == REMOVED)
+                fontRet.setStrikeOut(true);
+            else if (rowDesc.status == ADDED)
+                fontRet.setBold(true);
+            else if (rowDesc.status == MODIFIED)
+                fontRet.setItalic(true);
+            if (data.isNull() && column != 0)
+                fontRet.setItalic(true);
+            return fontRet;
+        default:
+            return QVariant();
+    }
 }
 
 QVariant toResultModel::data(int row, int column, int role) const
@@ -895,6 +907,7 @@ void toResultModel::sort(int column, Qt::SortOrder order)
     for (const QModelIndex &index : before)
         after << (index.row() < to.size() ? createIndex(to.at(index.row()), index.column()) : QModelIndex());
     Rows = sorted;
+    Reordered = true;
     changePersistentIndexList(before, after);
     SortedOnColumn = column;
     SortedOrder = order;

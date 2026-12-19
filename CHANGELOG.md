@@ -158,6 +158,19 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   statement that changes data are read, a new statement in that SQL Editor
   is refused instead of canceling and undoing it. **Close Result** on the
   line empties the grid and gives back the disk space its rows took.
+- PostgreSQL: Export and Copy As of **All rows** read the rows TOra kept for
+  the result instead of first reading them all into the grid, so the grid
+  keeps only what it showed. The file is written as the rows are read and
+  replaces a file of that name only when every row was read and checked;
+  Cancel, a full disk or a row that cannot be read leaves the old file as
+  it was. An Excel workbook of all rows is not written when a value would
+  have to be cut or changed to fit a cell (a CSV file keeps every value).
+  A copy to the clipboard stops at 256 MiB of text and leaves the
+  clipboard as it was. A sorted or filtered grid and the Data tab are
+  exported from the grid, as before.
+- Excel workbook export: a binary value longer than a cell can hold is
+  named among the values changed to fit. Before, it was cut without a
+  word.
 
 - SQL Editor: a statement that returns rows, such as `INSERT ... RETURNING`
   on PostgreSQL, shows them in the Result tab. Before, the Messages tab

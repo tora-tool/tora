@@ -54,7 +54,7 @@ toListViewFormatterText::toListViewFormatterText() : toListViewFormatter()
 {
 }
 
-QString toListViewFormatterText::getFormattedString(toExportSettings &settings, const QAbstractItemModel * model)
+bool toListViewFormatterText::write(toExportSettings &settings, const QAbstractItemModel * model, toExportSink &sink)
 {
     int     columns   = model->columnCount();
     int     rows      = model->rowCount();
@@ -138,6 +138,8 @@ QString toListViewFormatterText::getFormattedString(toExportSettings &settings, 
 
         endLine(output);
     }
+    if (!flush(sink, output))
+        return false;
 
     // write data
     for (int row = 0; row < rows; row++)
@@ -164,7 +166,9 @@ QString toListViewFormatterText::getFormattedString(toExportSettings &settings, 
         }
 
         endLine(output);
+        if (!flush(sink, output))
+            return false;
     }
 
-    return output;
+    return true;
 }

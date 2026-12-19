@@ -485,6 +485,15 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         /** @return false when the user stopped it before the last row was read */
         bool fetchAllForExport();
 
+        /** All rows of a kept result the grid shows unchanged (in the order
+         * received, none filtered, not editable): the store an export of
+         * all rows reads instead of the grid's model. Null otherwise. */
+        toResultStorePtr exportStore(const toExportSettings &settings) const;
+        /** An export of all rows from the store: waits for the reading to
+         * end (pulling nothing into the grid), then writes. False when
+         * nothing was written; the status line says why. */
+        bool exportFromStore(toExportSettings settings, int destination, const QString &file);
+
         /**
          * context menu items. may be null
          */

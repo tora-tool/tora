@@ -50,8 +50,7 @@ class toListViewFormatterSQL : public toListViewFormatter
     public:
         toListViewFormatterSQL();
         virtual ~toListViewFormatterSQL();
-        virtual QString getFormattedString(toExportSettings &settings,
-                                           const QAbstractItemModel * model);
+        bool write(toExportSettings &settings, const QAbstractItemModel * model, toExportSink &sink) override;
 };
 
 

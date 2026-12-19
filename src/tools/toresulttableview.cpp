@@ -33,6 +33,9 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toxlsxwriter.h"
+#include "tools/toresultstoreexport.h"
+#include "widgets/toresultstoremodel.h"
+#include "widgets/toresultmodeledit.h"
 #include "core/toglobalevent.h"
 #include "core/toicons.h"
 #include "tools/toresulttableview.h"
@@ -1362,6 +1365,10 @@ void toResultTableView::setModel(toResultModel *model)
         connect(model, &toResultModel::fetchChanged, this, &toResultTableView::showFetchLine);
         connect(model, &toResultModel::fetchChanged, this, [this, model]()
         {
+            // a result being replaced ends its reading as it goes: that is
+            // not the end of the statement that replaced it
+            if (model != Model.data())
+                return;
             const toEventQuery::Fetch state = model->fetchInfo().state;
             if (state == toEventQuery::Fetch::Paused)
                 emit fetchPaused();
@@ -1502,6 +1509,121 @@ QString toResultTableView::exportWorkbook(const QString &file, toExportSettings 
     return toXlsxWriter::write(file, settings, model(), QString(), notes);
 }
 
+toResultStorePtr toResultTableView::exportStore(const toExportSettings &settings) const
+{
+    if (settings.rowsExport != toExportSettings::RowsAll || !Model || Filter)
+        return nullptr;
+    // the Data tab's model, with its pending changes, is what is written
+    if (dynamic_cast<const toResultModelEdit *>(Model.data()))
+        return nullptr;
+    // a sort once: the grid's order is no longer the store's, even after
+    // more rows came
+    if (Model->reordered() || Model->fetchInfo().state == toEventQuery::Fetch::None)
+        return nullptr;
+    return Model->keptStore();
+}
+
+bool toResultTableView::exportFromStore(toExportSettings settings, int destination, const QString &file)
+{
+    using toResultStoreExport::Kind;
+    const Kind kind = destination != toResultListFormat::TypeExport ? Kind::Clipboard
+                      : settings.type == toListViewFormatterIdentifier::XLSX_BOOK ? Kind::Workbook : Kind::File;
+    const QString nothing = kind == Kind::Clipboard ? tr("nothing was copied") : tr("no file was written");
+
+    // the grid as it is now: its columns, the columns chosen and hidden
+    if (settings.requireSelection())
+        settings.selected = selectedIndexes();
+    exportObject(settings.owner, settings.objectName);
+    for (int column = 1; column < model()->columnCount(); column++)
+        if (isColumnHidden(column))
+            settings.hiddenColumns.append(column);
+    const toResultModel::HeaderList headers = Model->headers();
+
+    // Still being read: wait for the end, with Cancel. The grid or its
+    // result may go meanwhile: nothing of either is touched after that.
+    QPointer<toResultTableView> self(this);
+    QPointer<toResultModel> model(Model);
+    if (model->fetchInfo().state == toEventQuery::Fetch::Reading)
+    {
+        QProgressDialog progress(tr("Waiting for the rest of the rows..."), tr("Cancel"), 0, 0, Utils::toQMainWindow());
+        progress.setWindowTitle(tr("Export"));
+        progress.setObjectName(QStringLiteral("storeExportWait"));
+        progress.setWindowModality(Qt::WindowModal);
+        progress.setMinimumDuration(0);
+        progress.show();
+        while (self && model && self->Model == model && model->fetchInfo().state == toEventQuery::Fetch::Reading)
+        {
+            if (progress.wasCanceled())
+            {
+                Utils::toStatusMessage(tr("Export canceled while the rows were being read: %1.").arg(nothing), false, false);
+                return false;
+            }
+            progress.setLabelText(tr("Waiting for the rest of the rows: %L1 read").arg(model->fetchInfo().received));
+            qApp->processEvents(QEventLoop::AllEvents, 50);
+        }
+        if (!self)
+            return false;
+        if (!model || Model != model)
+        {
+            Utils::toStatusMessage(tr("The result was closed before all its rows were read: %1.").arg(nothing), false, false);
+            return false;
+        }
+    }
+
+    const toResultModel::FetchInfo info = model->fetchInfo();
+    QString refused;
+    switch (info.state)
+    {
+        case toEventQuery::Fetch::Complete:
+            break;
+        case toEventQuery::Fetch::Paused:
+            refused = tr("The reading of this result is paused: answer its question first");
+            break;
+        case toEventQuery::Fetch::Skipping:
+            refused = tr("This result is not complete: its remaining rows are being skipped");
+            break;
+        case toEventQuery::Fetch::Stopped:
+            refused = info.text.isEmpty()
+                      ? tr("This result is not complete: reading was stopped after %L1 rows. Run the statement again to export all rows").arg(info.received)
+                      : tr("This result is not complete. %1 A result larger than the limits can be written by the server itself: "
+                           "COPY (your query) TO STDOUT, with psql's \\copy").arg(info.text.trimmed());
+            break;
+        default:
+            refused = tr("This result is not complete (%1)").arg(model->failure().isEmpty() ? info.text.simplified() : model->failure().simplified());
+            break;
+    }
+    if (refused.isEmpty())
+        refused = toResultStoreModel::usable(model->keptStore(), int(headers.size()) - 1);
+    if (!refused.isEmpty())
+    {
+        Utils::toStatusMessage(tr("%1: %2.").arg(refused, nothing));
+        return false;
+    }
+
+    toResultStoreExport::Job job(settings);
+    job.store = model->keptStore();
+    job.headers = headers;
+    job.kind = kind;
+    job.file = file;
+    const toResultStoreExport::Result result = toResultStoreExport::run(job);
+    if (!result.done)
+    {
+        Utils::toStatusMessage(result.problem.endsWith(QLatin1Char('.')) ? result.problem : tr("%1: %2.").arg(result.problem, nothing));
+        return false;
+    }
+    if (kind == Kind::Clipboard)
+    {
+        qApp->clipboard()->setText(result.text);
+        Utils::toStatusMessage(tr("%L1 rows copied").arg(job.store->rows()), false, false);
+        return true;
+    }
+    if (!result.notes.isEmpty())
+        Utils::toStatusMessage(tr("Exported %L1 rows to %2. %3").arg(job.store->rows()).arg(file, result.notes));
+    else
+        Utils::toStatusMessage(tr("Exported %L1 rows to %2").arg(job.store->rows()).arg(file), false, false);
+    return true;
+}
+
 // ---------------------------------------- overrides toEditWidget
 
 bool toResultTableView::editSave(bool askfile)
@@ -1520,9 +1642,12 @@ bool toResultTableView::copyOrExport(bool toFile)
             return false;
 
         toExportSettings settings = exp.exportSettings();
+        const bool fromStore = bool(exportStore(settings));
 
         if (exp.destination() != toResultListFormat::TypeExport)
         {
+            if (fromStore)
+                return exportFromStore(settings, exp.destination(), QString());
             bool whole = true;
             QString why;
             const QString text = exportAsText(settings, &whole, &why);
@@ -1546,6 +1671,8 @@ bool toResultTableView::copyOrExport(bool toFile)
             filename = Utils::toExportFilename(filename, QStringLiteral(".xlsx"), this);
             if (filename.isEmpty())
                 return false;
+            if (fromStore)
+                return exportFromStore(settings, exp.destination(), filename);
             QString notes;
             const QString problem = exportWorkbook(filename, settings, &notes);
             if (!problem.isEmpty())
@@ -1557,6 +1684,8 @@ bool toResultTableView::copyOrExport(bool toFile)
                 Utils::toStatusMessage(tr("Exported to %1").arg(filename), false, false);
             return problem.isEmpty();
         }
+        if (fromStore)
+            return exportFromStore(settings, exp.destination(), filename);
         bool whole = true;
         QString why;
         const QString text = exportAsText(settings, &whole, &why);

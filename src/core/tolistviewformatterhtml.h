@@ -43,7 +43,7 @@ class toListViewFormatterHTML : public toListViewFormatter
 public:
 	toListViewFormatterHTML();
 	virtual ~toListViewFormatterHTML();
-	QString getFormattedString(toExportSettings &settings, const QAbstractItemModel * model) override;
+	bool write(toExportSettings &settings, const QAbstractItemModel * model, toExportSink &sink) override;
 };
 
 #endif

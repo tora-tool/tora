@@ -46,8 +46,7 @@ class toListViewFormatterCSV : public toListViewFormatter
     public:
         toListViewFormatterCSV();
         virtual ~toListViewFormatterCSV();
-        virtual QString getFormattedString(toExportSettings &settings,
-                                           const QAbstractItemModel * model);
+        bool write(toExportSettings &settings, const QAbstractItemModel * model, toExportSink &sink) override;
 };
 
 #endif

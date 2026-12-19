@@ -230,6 +230,11 @@ class toEventQuery : public QObject
         {
             return FetchState;
         }
+        /** Every row of a kept result; null when the rows are not kept. */
+        toResultStorePtr store() const
+        {
+            return Store;
+        }
         /** Rows held by the store: those received before a stop or failure. */
         qint64 received() const;
         /** Why a fetch ended Stopped or Failed, when TOra knows; empty for Stop. */

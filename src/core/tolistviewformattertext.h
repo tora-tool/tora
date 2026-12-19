@@ -41,5 +41,5 @@ class toListViewFormatterText : public toListViewFormatter
     public:
         toListViewFormatterText();
 
-        QString getFormattedString(toExportSettings &settings, const QAbstractItemModel * model) override;
+        bool write(toExportSettings &settings, const QAbstractItemModel * model, toExportSink &sink) override;
 };

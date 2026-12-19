@@ -44,8 +44,7 @@ class toListViewFormatterTabDel : public toListViewFormatter
         toListViewFormatterTabDel();
         virtual ~toListViewFormatterTabDel();
         //virtual QString getFormattedString(toListView& tListView);
-        virtual QString getFormattedString(toExportSettings &settings,
-                                           const QAbstractItemModel * model);
+        bool write(toExportSettings &settings, const QAbstractItemModel * model, toExportSink &sink) override;
 };
 
 #endif

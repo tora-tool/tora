@@ -61,7 +61,7 @@ toListViewFormatterHTML::~toListViewFormatterHTML()
 {
 }
 
-QString toListViewFormatterHTML::getFormattedString(toExportSettings &settings, const QAbstractItemModel * model)
+bool toListViewFormatterHTML::write(toExportSettings &settings, const QAbstractItemModel * model, toExportSink &sink)
 {
     int     columns   = model->columnCount();
     int     rows      = model->rowCount();
@@ -102,6 +102,8 @@ QString toListViewFormatterHTML::getFormattedString(toExportSettings &settings, 
         output += "</TR>";
         endLine(output);
     }
+    if (!flush(sink, output))
+        return false;
 
     QModelIndex mi;
     for (int row = 0; row < rows; row++)
@@ -133,8 +135,10 @@ QString toListViewFormatterHTML::getFormattedString(toExportSettings &settings, 
 
         output += "</TR>";
         endLine(output);
+        if (!flush(sink, output))
+            return false;
     }
 
     output += "</TABLE></BODY></HTML>";
-    return output;
+    return flush(sink, output);
 }

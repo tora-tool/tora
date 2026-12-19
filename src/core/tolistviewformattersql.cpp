@@ -48,6 +48,7 @@
 #include "core/tosqlliteral.h"
 #include "core/toqvalue.h"
 #include "widgets/toresultmodel.h"
+#include "widgets/toresultstoremodel.h"
 
 namespace
 {
@@ -66,9 +67,7 @@ toListViewFormatterSQL::~toListViewFormatterSQL()
 {}
 
 
-QString toListViewFormatterSQL::getFormattedString(toExportSettings &settings,
-        //const toResultModel *model);
-        const QAbstractItemModel * model)
+bool toListViewFormatterSQL::write(toExportSettings &settings, const QAbstractItemModel * model, toExportSink &sink)
 {
     using namespace ToConfiguration;
 
@@ -87,10 +86,16 @@ QString toListViewFormatterSQL::getFormattedString(toExportSettings &settings,
 
     // the model of a result grid says what type each column is: without it
     // a value cannot be written as SQL
-    const toResultModel *resultModel = qobject_cast<const toResultModel*>(model);
-    if (!resultModel)
-        return "-- cannot access data result. Maybe it's not a SQL export";
-    toResultModel::HeaderList hdr = resultModel->headers();
+    toResultModel::HeaderList hdr;
+    if (const toResultModel *resultModel = qobject_cast<const toResultModel*>(model))
+        hdr = resultModel->headers();
+    else if (const toResultStoreModel *storeModel = qobject_cast<const toResultStoreModel*>(model))
+        hdr = storeModel->headers();
+    else
+    {
+        output = "-- cannot access data result. Maybe it's not a SQL export";
+        return flush(sink, output);
+    }
 
     const toConnectionTraits &traits = conn.getTraits();
     toSqlLiteral::Dialect dialect = toSqlLiteral::Other;
@@ -152,6 +157,8 @@ QString toListViewFormatterSQL::getFormattedString(toExportSettings &settings,
         output += "SET SQLBLANKLINES ON;";
         endLine(output);
     }
+    if (!flush(sink, output))
+        return false;
 
     QModelIndex mi;
     for (int row = 0; row < rows; row++)
@@ -248,7 +255,9 @@ QString toListViewFormatterSQL::getFormattedString(toExportSettings &settings,
         QString line(sql.arg(objectName, columnNames, values));
         endLine(line);
         output += line;
+        if (!flush(sink, output))
+            return false;
     }
 
-    return output;
+    return true;
 }

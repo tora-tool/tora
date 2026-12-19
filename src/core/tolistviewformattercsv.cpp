@@ -71,9 +71,7 @@ QString toListViewFormatterCSV::QuoteString(const QString &str, const QString &d
     return t;
 }
 
-QString toListViewFormatterCSV::getFormattedString(toExportSettings &settings,
-        //const toResultModel *model);
-        const QAbstractItemModel * model)
+bool toListViewFormatterCSV::write(toExportSettings &settings, const QAbstractItemModel * model, toExportSink &sink)
 {
     int     columns   = model->columnCount();
     int     rows      = model->rowCount();
@@ -86,22 +84,30 @@ QString toListViewFormatterCSV::getFormattedString(toExportSettings &settings,
     QVector<int> rlist = selectedRows(settings.selected);
     QVector<int> clist = selectedColumns(settings.selected);
 
+    // to a file, for Excel: the mark makes the file UTF-8 (toTextFile::encode)
+    if (settings.byteOrderMark)
+        output += QChar(0xFEFF);
+
     if (settings.columnsHeader)
     {
+        QString heading;
         for (int j = (settings.rowsHeader ? 0 : 1); j < columns; j++)
         {
             if (settings.skips(j, clist))
                 continue;
             // put together, not formatted: a heading may hold "%1"
-            output += delimiter
-                      + QuoteString(model->headerData(j, Qt::Horizontal, Qt::DisplayRole).toString(), delimiter)
-                      + delimiter + separator;
+            heading += delimiter
+                       + QuoteString(model->headerData(j, Qt::Horizontal, Qt::DisplayRole).toString(), delimiter)
+                       + delimiter + separator;
         }
-        if (output.length() > 0)
-            output = output.left(output.length() - separator.length());
+        if (heading.length() > 0)
+            heading = heading.left(heading.length() - separator.length());
+        output += heading;
 
         endLine(output);
     }
+    if (!flush(sink, output))
+        return false;
 
     QModelIndex mi;
     for (int row = 0; row < rows; row++)
@@ -127,10 +133,8 @@ QString toListViewFormatterCSV::getFormattedString(toExportSettings &settings,
         line = line.left(line.length() - separator.length());
         output += line;
         endLine(output);
+        if (!flush(sink, output))
+            return false;
     }
-
-    // to a file, for Excel: the mark makes the file UTF-8 (toTextFile::encode)
-    if (settings.byteOrderMark)
-        output.prepend(QChar(0xFEFF));
-    return output;
+    return true;
 }

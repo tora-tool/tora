@@ -96,6 +96,7 @@ class toSmokeTest : public QObject
         void lookPictures();
         void catalogRoleTest();
         void pgTransactionTest();
+        void storeExportTest();
         void ownershipTest();
         void lobLifeTest();
         void exitTest();

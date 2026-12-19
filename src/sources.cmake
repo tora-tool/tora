@@ -101,6 +101,7 @@ set(TORA_HEADERS
   core/toxlsxreader.h
   core/toxlsxwriter.h
   core/totextfile.h
+  core/toexportsink.h
   core/tozipreader.h
   core/tosqlid.h
   core/tonamefilter.h
@@ -262,6 +263,7 @@ set(TORA_HEADERS
   tools/toresultstats.h
   tools/toresultstorage.h
   tools/toresulttableview.h
+  tools/toresultstoreexport.h
   tools/toresulttableindexes.h
   tools/toresulttableviewedit.h
   tools/toresultview.h
@@ -317,6 +319,7 @@ set(TORA_HEADERS
   widgets/toresultlistformat.h
   widgets/toresultmodel.h
   widgets/toresultmodeledit.h
+  widgets/toresultstoremodel.h
   widgets/toresultschema.h
   widgets/toscintilla.h
   widgets/tosearch.h
@@ -398,6 +401,7 @@ set(TORA_SOURCES
   core/toxlsxreader.cpp
   core/toxlsxwriter.cpp
   core/totextfile.cpp
+  core/toexportsink.cpp
   core/toownlibrary.cpp
   core/tozipreader.cpp
   core/tonamefilter.cpp
@@ -509,6 +513,7 @@ set(TORA_SOURCES
   main/tosmoketestdata.cpp
   main/tosmoketestlife.cpp
   main/tosmoketestimport.cpp
+  main/tosmoketeststore.cpp
   main/tometadataindexdialog.cpp
   main/tonewconnection.cpp
   main/topreferences.cpp
@@ -596,6 +601,7 @@ set(TORA_SOURCES
   tools/toresultstats.cpp
   tools/toresultstorage.cpp
   tools/toresulttableview.cpp
+  tools/toresultstoreexport.cpp
   tools/toresulttableindexes.cpp
   tools/toresulttableviewedit.cpp
   tools/toresultview.cpp
@@ -649,6 +655,7 @@ set(TORA_SOURCES
   widgets/toresultlistformat.cpp
   widgets/toresultmodel.cpp
   widgets/toresultmodeledit.cpp
+  widgets/toresultstoremodel.cpp
   widgets/toresultschema.cpp
   widgets/toscintilla.cpp
   widgets/tosearch.cpp

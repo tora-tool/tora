@@ -10,6 +10,8 @@
 
 #include <QtCore/QString>
 
+#include <functional>
+
 class QAbstractItemModel;
 class toExportSettings;
 
@@ -37,7 +39,15 @@ namespace toXlsxWriter
     /** Write the rows and columns the settings ask for. @return empty, or why not
      *  @param notes set to what was changed to fit a sheet (control
      *  characters left out, long texts cut), with the first cell of each;
-     *  empty when nothing was */
+     *  empty when nothing was
+     *  @param check asked after each row (last false) and once more before
+     *  the workbook takes the file's place (last true): a reason stops the
+     *  writing (Cancel, a row that could not be read), and no workbook is
+     *  written
+     *  @param exact a value that does not fit a cell (control characters,
+     *  more than 32,767 characters, binary of more than 16,383 bytes)
+     *  stops the writing instead of being changed to fit: "all rows" of a
+     *  result is written whole or not at all */
     QString write(const QString &file, const toExportSettings &settings, const QAbstractItemModel *model, const QString &sheetName = QString(),
-                  QString *notes = nullptr);
+                  QString *notes = nullptr, const std::function<QString(bool last)> &check = {}, bool exact = false);
 }

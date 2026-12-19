@@ -89,7 +89,7 @@ static QString xmlText(const QString &text, const QString &where, QString &refus
     return kept.toHtmlEscaped();
 }
 
-QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, const QAbstractItemModel * model)
+bool toListViewFormatterXLSX::write(toExportSettings &settings, const QAbstractItemModel * model, toExportSink &sink)
 {
     // Thx to ClipView tool
     static QString const DOC_START(
@@ -148,6 +148,8 @@ QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, 
         }
         output += ROW_END;
     }
+    if (!flush(sink, output))
+        return false;
 
     // write data
     for (int row = 0; row < rows; row++)
@@ -173,8 +175,10 @@ QString toListViewFormatterXLSX::getFormattedString(toExportSettings &settings, 
                                                settings.notWritten));
         }
         output += ROW_END;
+        if (!flush(sink, output))
+            return false;
     }
     output += DOC_END;
 
-    return output;
+    return flush(sink, output);
 }

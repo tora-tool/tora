@@ -58,7 +58,7 @@ toListViewFormatterTabDel::~toListViewFormatterTabDel()
 {
 }
 
-QString toListViewFormatterTabDel::getFormattedString(toExportSettings &settings, const QAbstractItemModel * model)
+bool toListViewFormatterTabDel::write(toExportSettings &settings, const QAbstractItemModel * model, toExportSink &sink)
 {
     int     columns   = model->columnCount();
     int     rows      = model->rowCount();
@@ -89,6 +89,8 @@ QString toListViewFormatterTabDel::getFormattedString(toExportSettings &settings
 
         endLine(output);
     }
+    if (!flush(sink, output))
+        return false;
 
     QModelIndex mi;
     for (int row = 0; row < rows; row++)
@@ -112,7 +114,9 @@ QString toListViewFormatterTabDel::getFormattedString(toExportSettings &settings
         line = line.left(line.length() - separator.length());
         output += line;
         endLine(output);
+        if (!flush(sink, output))
+            return false;
     }
 
-    return output;
+    return true;
 }

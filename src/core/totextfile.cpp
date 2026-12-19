@@ -69,3 +69,13 @@ QString toTextFile::decode(const QByteArray &bytes, const QString &encoding)
     QStringDecoder decoder = converter<QStringDecoder>(encoding);
     return decoder(bytes);
 }
+
+QStringEncoder toTextFile::encoder(const QString &encoding)
+{
+    return converter<QStringEncoder>(encoding);
+}
+
+QByteArray toTextFile::byteOrderMark()
+{
+    return QByteArray(Mark);
+}
