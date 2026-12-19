@@ -3708,7 +3708,7 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
           "or write up what they should report" },
         // the PL/SQL debugger runs the user's code in a session of its own,
         // where the code may commit; driving it is the user's for now
-        { "debugger(run|runtocursor|resume|stepinto|stepover|stepout)\\b",
+        { "debugger(run|runtocursor|resume|stepinto|stepover|stepout)\\b|worksheetdebug",
           "running and stepping code in the PL/SQL Debugger is the user's to do; tell them where to set breakpoints and what to "
           "watch, or test the code with run_script" },
         { "browsercompilecode",

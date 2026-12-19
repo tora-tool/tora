@@ -168,6 +168,38 @@ toQueryParams toParamGet::getParam(toConnection &conn, QWidget *parent, QString 
     return ret;
 }
 
+bool toParamGet::getValues(QWidget *parent, const QStringList &names, QMap<QString, QString> *values)
+{
+    if (names.isEmpty())
+        return true;
+    toParamGet *widget = new toParamGet(parent);
+    int num = 0;
+    for (const QString &name : names)
+        widget->createWidgetRow(QLatin1Char(':') + name, num++);
+    widget->Container->setColumnStretch(1, 1);
+    widget->Container->addWidget(new QLabel(widget), num, 0);
+    widget->Container->setRowStretch(num, 1);
+    (*widget->Values.begin())->setFocus();
+    const bool given = toQuestion::exec(widget);
+    if (given)
+    {
+        int ix = 0;
+        for (const auto edits = widget->Values; QComboBox *current : edits)
+        {
+            const QString val = current->isEnabled() ? current->currentText() : QString();
+            const QString key = QLatin1Char(':') + names.at(ix).toLower();
+            values->insert(names.at(ix), val);
+            ++ix;
+            QStringList lst = Cache[key];
+            lst.removeAll(val);
+            lst.prepend(val);
+            Cache[key] = lst;
+        }
+    }
+    delete widget;
+    return given;
+}
+
 void toParamGet::createWidgetRow(const QString &fname, int rownum)
 {
     //int rownum = Container->rowCount();

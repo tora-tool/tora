@@ -13,6 +13,9 @@
 #include "debugger/todebugscope.h"
 
 #include <QtCore/QRegularExpression>
+#include <QtCore/QSet>
+
+#include <functional>
 
 namespace
 {
@@ -286,4 +289,185 @@ toDebugScope toDebugScopeAt(const QString &source, int line)
     walk.visit(tree, false);
     walk.scope.complete = result.complete;
     return walk.scope;
+}
+
+namespace
+{
+/** The source parsed as one statement, given to use: the tree lives only
+ * as long as the call */
+template <typename Use>
+bool parsed(const QString &source, Use use)
+{
+    QString text = source;
+    text.replace(QLatin1String("\r\n"), QLatin1String("\n"));
+    static const QRegularExpression unit(QStringLiteral("^\\s*(PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE)\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (unit.match(text).hasMatch())
+        text.prepend(QLatin1String("CREATE OR REPLACE "));
+    if (!text.trimmed().endsWith(QLatin1Char(';')))
+        text.append(QLatin1Char(';'));
+    const QByteArray utf8 = text.toUtf8();
+    antlr4::ANTLRInputStream input(std::string_view(utf8.constData(), size_t(utf8.size())));
+    Errors errors;
+    PlSqlLexer lexer(&input);
+    lexer.removeErrorListeners();
+    lexer.addErrorListener(&errors);
+    antlr4::CommonTokenStream tokens(&lexer);
+    tokens.fill();
+    PlSqlParser parser(&tokens);
+    parser.removeErrorListeners();
+    parser.addErrorListener(&errors);
+    use(parser.sql_script());
+    return errors.count == 0;
+}
+
+QString named(antlr4::tree::ParseTree *node)
+{
+    return node ? toDebugNormalName(QString::fromStdString(node->getText())) : QString();
+}
+
+class Calls
+{
+public:
+    QSet<QString> declared;
+    QList<QStringList> called;
+
+    void visit(antlr4::tree::ParseTree *node)
+    {
+        auto *rule = dynamic_cast<Rule *>(node);
+        if (!rule)
+            return;
+        if (auto *d = dynamic_cast<PlSqlParser::Variable_declarationContext *>(rule))
+            declared.insert(named(d->identifier()));
+        else if (auto *d = dynamic_cast<PlSqlParser::Procedure_bodyContext *>(rule))
+            declared.insert(named(d->identifier()));
+        else if (auto *d = dynamic_cast<PlSqlParser::Function_bodyContext *>(rule))
+            declared.insert(named(d->identifier()));
+        else if (auto *d = dynamic_cast<PlSqlParser::Procedure_specContext *>(rule))
+            declared.insert(named(d->identifier()));
+        else if (auto *d = dynamic_cast<PlSqlParser::Function_specContext *>(rule))
+            declared.insert(named(d->identifier()));
+        else if (auto *d = dynamic_cast<PlSqlParser::Cursor_declarationContext *>(rule))
+            declared.insert(named(d->identifier()));
+        else if (auto *d = dynamic_cast<PlSqlParser::Exception_declarationContext *>(rule))
+            declared.insert(named(d->identifier()));
+        else if (auto *d = dynamic_cast<PlSqlParser::Type_declarationContext *>(rule))
+            declared.insert(named(d->identifier()));
+        else if (auto *d = dynamic_cast<PlSqlParser::Subtype_declarationContext *>(rule))
+            declared.insert(named(d->identifier()));
+        else if (auto *d = dynamic_cast<PlSqlParser::Parameter_nameContext *>(rule))
+            declared.insert(named(d));
+        else if (auto *d = dynamic_cast<PlSqlParser::Cursor_loop_paramContext *>(rule))
+        {
+            if (d->index_name())
+                declared.insert(named(d->index_name()));
+            if (d->record_name())
+                declared.insert(named(d->record_name()));
+        }
+        else if (auto *call = dynamic_cast<PlSqlParser::Call_statementContext *>(rule))
+        {
+            if (!call->routine_name().empty())
+            {
+                PlSqlParser::Routine_nameContext *name = call->routine_name(0);
+                if (!name->link_name())
+                {
+                    QStringList parts{named(name->identifier())};
+                    for (auto *part : name->id_expression())
+                        parts.append(named(part));
+                    add(parts);
+                }
+            }
+        }
+        else if (auto *element = dynamic_cast<PlSqlParser::General_elementContext *>(rule))
+        {
+            // The outermost element of a.b.c(...): its parts up to the first called one
+            QList<PlSqlParser::General_element_partContext *> parts;
+            flatten(element, parts);
+            QStringList names;
+            bool usable = !parts.isEmpty();
+            for (PlSqlParser::General_element_partContext *part : parts)
+            {
+                if (part->link_name() || part->INTRODUCER())
+                {
+                    usable = false;
+                    break;
+                }
+                names.append(named(part->id_expression()));
+                if (!part->function_argument().empty())
+                    break;
+            }
+            if (usable)
+                add(names);
+            // the arguments hold calls of their own
+            for (PlSqlParser::General_element_partContext *part : parts)
+                for (auto *argument : part->function_argument())
+                    visit(argument);
+            return;
+        }
+        for (antlr4::tree::ParseTree *child : rule->children)
+            visit(child);
+    }
+
+private:
+    void add(const QStringList &parts)
+    {
+        if (parts.isEmpty() || parts.contains(QString()) || called.contains(parts))
+            return;
+        called.append(parts);
+    }
+
+    static void flatten(PlSqlParser::General_elementContext *element, QList<PlSqlParser::General_element_partContext *> &parts)
+    {
+        if (auto *inner = element->general_element())
+            flatten(inner, parts);
+        for (auto *part : element->general_element_part())
+            parts.append(part);
+    }
+};
+}
+
+QList<QStringList> toDebugCalledNames(const QString &block, bool *complete)
+{
+    Calls calls;
+    const bool whole = parsed(block, [&](antlr4::tree::ParseTree *tree) { calls.visit(tree); });
+    if (complete)
+        *complete = whole;
+    QList<QStringList> result;
+    for (const QStringList &parts : std::as_const(calls.called))
+        if (!calls.declared.contains(parts.first()))
+            result.append(parts);
+    return result;
+}
+
+QList<int> toDebugRoutineHeaders(const QString &bodySource, const QString &routine, bool *complete)
+{
+    QList<int> lines;
+    const QString wanted = toDebugNormalName(routine);
+    std::function<void(antlr4::tree::ParseTree *)> find = [&](antlr4::tree::ParseTree *node) {
+        auto *rule = dynamic_cast<Rule *>(node);
+        if (!rule)
+            return;
+        if (auto *body = dynamic_cast<PlSqlParser::Create_package_bodyContext *>(rule))
+        {
+            // Only the package's own level: what a routine nests is not looked at
+            for (auto *item : body->package_obj_body())
+            {
+                antlr4::ParserRuleContext *routineRule = item->procedure_body();
+                antlr4::tree::ParseTree *name = item->procedure_body() ? item->procedure_body()->identifier() : nullptr;
+                if (!routineRule)
+                {
+                    routineRule = item->function_body();
+                    name = item->function_body() ? item->function_body()->identifier() : nullptr;
+                }
+                if (routineRule && named(name) == wanted && routineRule->getStart())
+                    lines.append(int(routineRule->getStart()->getLine()));
+            }
+            return;
+        }
+        for (antlr4::tree::ParseTree *child : rule->children)
+            find(child);
+    };
+    const bool whole = parsed(bodySource, [&](antlr4::tree::ParseTree *tree) { find(tree); });
+    if (complete)
+        *complete = whole;
+    return lines;
 }

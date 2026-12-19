@@ -375,6 +375,158 @@ QString compileForDebug(const toDebugUnit &unit)
 }
 }
 
+namespace
+{
+toSQL SQLBlockSchema("toDebugger:BlockSchema",
+                     "SELECT SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') FROM sys.dual",
+                     "PL/SQL Debugger: the schema of the login, where a block's names are looked up");
+
+toSQL SQLBlockObject("toDebugger:BlockObject",
+                     "SELECT object_type FROM sys.all_objects\n"
+                     " WHERE owner = :owner<char[200]> AND object_name = :name<char[200]>\n"
+                     "   AND object_type IN ('PROCEDURE', 'FUNCTION', 'PACKAGE')",
+                     "PL/SQL Debugger: a routine or package a block may call");
+
+toSQL SQLBlockSynonym("toDebugger:BlockSynonym",
+                      "SELECT table_owner, table_name FROM sys.all_synonyms\n"
+                      " WHERE owner = :owner<char[200]> AND synonym_name = :name<char[200]> AND db_link IS NULL",
+                      "PL/SQL Debugger: what a synonym a block calls through names");
+
+toSQL SQLBlockMember("toDebugger:BlockMember",
+                     "SELECT COUNT(*) FROM sys.all_procedures\n"
+                     " WHERE owner = :owner<char[200]> AND object_name = :name<char[200]> AND procedure_name = :member<char[200]>",
+                     "PL/SQL Debugger: whether a package has a routine of that name");
+
+toSQL SQLBlockDebug("toDebugger:BlockDebug",
+                    "SELECT plsql_debug FROM sys.all_plsql_object_settings\n"
+                    " WHERE owner = :owner<char[200]> AND name = :name<char[200]> AND type = :type<char[40]>",
+                    "PL/SQL Debugger: whether the unit that runs was compiled with debug information");
+
+toSQL SQLBlockMaintained("toDebugger:BlockMaintained",
+                         "SELECT oracle_maintained FROM sys.all_users WHERE username = :owner<char[200]>",
+                         "PL/SQL Debugger: whether a schema is one of Oracle's own");
+
+/** A stored routine a block calls */
+struct BlockRoutine
+{
+    toDebugUnit unit;  // PROCEDURE, FUNCTION or PACKAGE BODY: what runs
+    QString member;    // the package's routine
+    QString shown;     // owner.name or owner.package.routine
+    bool ready = false;       // compiled with debug information: seen so in the dictionary
+    bool maintained = false;  // in one of Oracle's own schemas: never offered for compiling
+    QList<int> lines;         // its header lines
+    QString note;             // why it has none
+};
+
+struct BlockPlan
+{
+    QList<BlockRoutine> routines;
+    bool complete = true;  // the grammar took the whole block
+};
+
+BlockPlan planOf(toConnection &connection, const toDebugCall &call)
+{
+    BlockPlan plan;
+    const QList<QStringList> called = toDebugCalledNames(call.source, &plan.complete);
+    if (called.isEmpty())
+        return plan;
+    const QString schema = call.schema.isEmpty() ? rows(connection, SQLBlockSchema, toQueryParams()).value(0) : call.schema;
+    auto typeOf = [&](const QString &owner, const QString &name) {
+        return rows(connection, SQLBlockObject, toQueryParams() << toQValue(owner) << toQValue(name)).value(0);
+    };
+    // As the database resolves a name: an object of the schema, its private synonym, a public synonym
+    auto find = [&](const QString &owner, const QString &name, QString *foundOwner, QString *foundName) {
+        QString type = typeOf(owner, name);
+        if (!type.isEmpty())
+        {
+            *foundOwner = owner;
+            *foundName = name;
+            return type;
+        }
+        for (const QString &holder : {owner, QStringLiteral("PUBLIC")})
+        {
+            const QStringList target = rows(connection, SQLBlockSynonym, toQueryParams() << toQValue(holder) << toQValue(name));
+            if (target.size() == 2)
+            {
+                type = typeOf(target.at(0), target.at(1));
+                if (!type.isEmpty())
+                {
+                    *foundOwner = target.at(0);
+                    *foundName = target.at(1);
+                }
+                return type;
+            }
+        }
+        return QString();
+    };
+    auto hasMember = [&](const QString &owner, const QString &package, const QString &member) {
+        return rows(connection, SQLBlockMember, toQueryParams() << toQValue(owner) << toQValue(package) << toQValue(member)).value(0) != QLatin1String("0");
+    };
+    for (const QStringList &parts : called)
+    {
+        BlockRoutine routine;
+        QString owner, name;
+        if (parts.size() == 1)
+        {
+            const QString type = find(schema, parts.at(0), &owner, &name);
+            if (type != QLatin1String("PROCEDURE") && type != QLatin1String("FUNCTION"))
+                continue;
+            routine.unit = {owner, name, type};
+        }
+        else if (parts.size() == 2)
+        {
+            const QString type = find(schema, parts.at(0), &owner, &name);
+            if (type == QLatin1String("PACKAGE") && hasMember(owner, name, parts.at(1)))
+            {
+                routine.unit = {owner, name, QStringLiteral("PACKAGE BODY")};
+                routine.member = parts.at(1);
+            }
+            else if (type.isEmpty())
+            {
+                // schema.routine
+                const QString standalone = typeOf(parts.at(0), parts.at(1));
+                if (standalone != QLatin1String("PROCEDURE") && standalone != QLatin1String("FUNCTION"))
+                    continue;
+                routine.unit = {parts.at(0), parts.at(1), standalone};
+            }
+            else
+                continue;
+        }
+        else if (parts.size() == 3)
+        {
+            const QString type = find(parts.at(0), parts.at(1), &owner, &name);
+            if (type != QLatin1String("PACKAGE") || !hasMember(owner, name, parts.at(2)))
+                continue;
+            routine.unit = {owner, name, QStringLiteral("PACKAGE BODY")};
+            routine.member = parts.at(2);
+        }
+        else
+            continue;
+        bool seen = false;
+        for (const BlockRoutine &known : std::as_const(plan.routines))
+            seen = seen || (known.unit == routine.unit && known.member == routine.member);
+        if (seen)
+            continue;
+        routine.shown = routine.unit.owner + QLatin1Char('.') + routine.unit.name + (routine.member.isEmpty() ? QString() : QLatin1Char('.') + routine.member);
+        // A positive answer only: no row, or debug information in the specification alone, is none
+        routine.ready = rows(connection, SQLBlockDebug, toQueryParams() << toQValue(routine.unit.owner) << toQValue(routine.unit.name) << toQValue(routine.unit.type))
+                        == QStringList{QStringLiteral("TRUE")};
+        routine.maintained = rows(connection, SQLBlockMaintained, toQueryParams() << toQValue(routine.unit.owner)) == QStringList{QStringLiteral("Y")};
+        if (routine.member.isEmpty())
+            routine.lines = {1};
+        else
+        {
+            const QStringList source = rows(connection, SQLSource, toQueryParams() << toQValue(routine.unit.owner) << toQValue(routine.unit.name) << toQValue(routine.unit.type));
+            routine.lines = toDebugRoutineHeaders(source.join(QString()), routine.member);
+            if (routine.lines.isEmpty())
+                routine.note = source.isEmpty() ? toDebugger::tr("its package body cannot be read") : toDebugger::tr("its header was not found in the package body");
+        }
+        plan.routines.append(routine);
+    }
+    return plan;
+}
+}
+
 bool toDebugger::enabled()
 {
     return toConfigurationNewSingle::Instance().option(ToConfiguration::Global::DebuggerEnabledBool).toBool();
@@ -571,14 +723,20 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
     // The breakpoints of the last debugger window of this connection (Toad
     // keeps them for the program's run)
     restoreBreakpoints(keptBreakpoints().value(this->connection().description(false)));
-    setStatus(tr("Open a routine to debug: Debug in the PL/SQL Editor or the Schema Browser, or Run here."));
+    setStatus(tr("Open a routine to debug: Debug in the PL/SQL Editor or the Schema Browser, or on a PL/SQL block in the SQL Editor (F11)."));
     updateActions();
 }
 
 toDebugger::~toDebugger()
 {
     if (m_session)
-        keptBreakpoints().insert(connection().description(false), m_session->breakpoints());
+    {
+        QList<toDebugBreakpoint> kept;
+        for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
+            if (!m_temporary.contains(breakpoint.id))
+                kept.append(breakpoint);
+        keptBreakpoints().insert(connection().description(false), kept);
+    }
     delete m_session;
 }
 
@@ -799,6 +957,14 @@ void toDebugger::makeSession()
         markBreakpoints();
     });
     connect(m_session, &toDebugSession::breakpointFailed, this, [this](int id, const QString &why) {
+        if (m_temporary.contains(id))
+        {
+            // Said even when the run halts elsewhere
+            const toDebugEntry entry = m_temporary.value(id);
+            m_output->appendPlainText(tr("--- The entry point %1 (line %2) could not be set: %3").arg(entry.routine).arg(entry.line).arg(why));
+            setStatus(tr("The entry point %1 could not be set: %2").arg(entry.routine, why));
+            return;
+        }
         for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
             if (breakpoint.id == id)
                 setStatus(tr("Breakpoint at %1 line %2: %3").arg(titleOf(breakpoint.unit)).arg(breakpoint.line).arg(why));
@@ -874,11 +1040,20 @@ void toDebugger::pauseRun()
 
 void toDebugger::remakeSession()
 {
-    const QList<toDebugBreakpoint> kept = m_session ? m_session->breakpoints() : QList<toDebugBreakpoint>();
+    QList<toDebugBreakpoint> kept;
+    if (m_session)
+        for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
+            if (!m_temporary.contains(breakpoint.id))
+                kept.append(breakpoint);
+    const bool armed = !m_temporary.isEmpty();
+    m_temporary.clear();
     delete m_session;
     m_session = nullptr;
     makeSession();
     restoreBreakpoints(kept);
+    // A block's run started again on the other engine halts where it would have
+    if (armed)
+        armEntries();
     updateActions();
 }
 
@@ -1071,6 +1246,7 @@ bool toDebugger::askCompileForDebug(QWidget *parent, toConnection &connection, c
 
 void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line, bool checkDebugInfo)
 {
+    m_blockMode = false;
     m_unit = unit;
     m_routine = routine;
     m_routineGiven = !routine.isEmpty();
@@ -1149,11 +1325,241 @@ void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line
     updateActions();
 }
 
+void toDebugger::debugBlock(const toDebugCall &call)
+{
+    if (m_session && m_session->state() != toDebugSession::Idle && m_session->state() != toDebugSession::Dead)
+    {
+        setStatus(tr("A debug run is not over: Stop it first."));
+        return;
+    }
+    m_blockMode = true;
+    m_blockCall = call;
+    m_unit = toDebugUnit();
+    m_routine.clear();
+    m_entries.clear();
+    loadSource(toDebugUnit(), [this] { editorFor(toDebugUnit(), true); });
+    m_runAct->setEnabled(false);
+    setStatus(tr("Looking up the stored routines the block calls..."));
+    planBlock(false);
+}
+
+void toDebugger::planBlock(bool asked)
+{
+    toConnection *connection = &this->connection();
+    const toConnectionUse use = toConnectionUse::ifOpen(*connection);
+    if (!use.held())
+        return;
+    const toDebugCall call = m_blockCall;
+    inBackground<BlockPlan>(
+        this,
+        [connection, use, call] {
+            toTestBarrier::at("debugger.background");
+            const BlockPlan plan = planOf(*connection, call);
+            // (a test changes a unit here, between the check and the run)
+            toTestBarrier::at("debugger.blockplanned");
+            return plan;
+        },
+        [this, asked](const BlockPlan &plan, const QString &problem) {
+            updateActions();
+            if (!problem.isEmpty())
+            {
+                // Nothing runs: the user sees why and may try again
+                m_output->appendPlainText(tr("--- The routines the block calls could not be looked up: %1").arg(problem));
+                setStatus(tr("The routines the block calls could not be looked up: %1").arg(problem));
+                return;
+            }
+            QList<toDebugUnit> compile;
+            QStringList named;
+            for (const BlockRoutine &routine : plan.routines)
+                if (!routine.ready && !routine.maintained)
+                {
+                    toDebugUnit unit = routine.unit;
+                    if (unit.type == QLatin1String("PACKAGE BODY"))
+                        unit.type = QStringLiteral("PACKAGE");
+                    if (!compile.contains(unit))
+                    {
+                        compile.append(unit);
+                        named.append(titleOf(unit));
+                    }
+                }
+            if (!asked && !compile.isEmpty())
+            {
+                if (toAssistantPermissions::of(this->connection()).production()
+                    && QMessageBox::warning(this, tr("Compile for debugging"),
+                                            tr("%1 is a connection marked Production. Compiling changes the stored units for everybody who uses them. Go on?")
+                                                .arg(this->connection().description(false)),
+                                            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+                {
+                    planBlock(true);
+                    return;
+                }
+                QMessageBox question(QMessageBox::Warning, tr("Compile for debugging"),
+                                     tr("The block calls units compiled without debug information: the run cannot halt in them or read their variables.\n\n%1\n\n"
+                                        "Compiling them with debug information changes the stored units:\n"
+                                        "- every session using one loses the state it holds (package variables, open cursors): "
+                                        "its next call fails once with ORA-04068;\n"
+                                        "- units that depend on them are invalidated and compile again at their next use;\n"
+                                        "- the compile waits while another session runs the unit, and others wait for it.\n\n"
+                                        "Units the block calls only through other units are not listed. "
+                                        "On a database other people work on, compile only where that is acceptable.")
+                                         .arg(named.join(QLatin1Char('\n'))),
+                                     QMessageBox::NoButton, this);
+                question.setObjectName(QStringLiteral("debuggerBlockCompileQuestion"));
+                QPushButton *yes = question.addButton(tr("Compile with Debug Information and Continue"), QMessageBox::AcceptRole);
+                QPushButton *without = question.addButton(tr("Run Without Compiling"), QMessageBox::NoRole);
+                question.addButton(QMessageBox::Cancel);
+                question.setDefaultButton(QMessageBox::Cancel);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+                question.setOption(QMessageBox::Option::DontUseNativeDialog);
+#endif
+                question.exec();
+                if (question.clickedButton() == without)
+                {
+                    planBlock(true);
+                    return;
+                }
+                if (question.clickedButton() != yes)
+                {
+                    setStatus(tr("The block was not run."));
+                    return;
+                }
+                setStatus(tr("Compiling with debug information: %1...").arg(named.join(QStringLiteral(", "))));
+                m_runAct->setEnabled(false);
+                toConnection *on = &this->connection();
+                const toConnectionUse use = toConnectionUse::ifOpen(*on);
+                if (!use.held())
+                    return;
+                inBackground<QStringList>(
+                    this,
+                    [on, use, compile] {
+                        QStringList failed;
+                        for (const toDebugUnit &unit : compile)
+                        {
+                            try
+                            {
+                                toConnectionSubLoan loan(*on);
+                                toQuery query(loan, compileForDebug(unit), toQueryParams());
+                                query.eof();
+                            }
+                            catch (const QString &error)
+                            {
+                                failed.append(tr("%1: %2").arg(titleOf(unit), error.trimmed().section(QLatin1Char('\n'), 0, 0)));
+                            }
+                        }
+                        return failed;
+                    },
+                    [this](const QStringList &failed, const QString &) {
+                        for (const QString &line : failed)
+                            m_output->appendPlainText(tr("--- Not compiled with debug information: %1").arg(line));
+                        planBlock(true);
+                    });
+                return;
+            }
+
+            // Where the run halts: the header lines of the routines seen with debug information now
+            QList<toDebugEntry> entries;
+            QStringList without;
+            for (const BlockRoutine &routine : plan.routines)
+            {
+                if (!routine.ready)
+                {
+                    without.append(tr("%1 has no debug information").arg(routine.shown));
+                    continue;
+                }
+                if (routine.lines.isEmpty())
+                {
+                    without.append(tr("%1: %2").arg(routine.shown, routine.note));
+                    continue;
+                }
+                for (int line : routine.lines)
+                    entries.append({routine.unit, line, routine.shown});
+            }
+            for (const QString &line : std::as_const(without))
+                m_output->appendPlainText(QStringLiteral("--- ") + line + QLatin1Char('.'));
+            if (entries.isEmpty())
+            {
+                const QString why = plan.routines.isEmpty() ? tr("The block calls no stored routine that TOra can find.")
+                                                            : tr("No stored routine the block calls can halt: %1.").arg(without.join(QStringLiteral("; ")));
+                QMessageBox question(QMessageBox::Question, tr("Debug the Block"),
+                                     why + QStringLiteral("\n\n")
+                                         + tr("Run Anyway runs the whole block to its end, with what it changes, once; its output and bind values are shown."),
+                                     QMessageBox::NoButton, this);
+                question.setObjectName(QStringLiteral("debuggerNothingHalts"));
+                QPushButton *anyway = question.addButton(tr("Run Anyway"), QMessageBox::AcceptRole);
+                question.addButton(QMessageBox::Cancel);
+                question.setDefaultButton(QMessageBox::Cancel);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+                question.setOption(QMessageBox::Option::DontUseNativeDialog);
+#endif
+                question.exec();
+                if (question.clickedButton() != anyway)
+                {
+                    setStatus(tr("The block was not run."));
+                    return;
+                }
+            }
+            startBlock(entries);
+        });
+}
+
+void toDebugger::startBlock(const QList<toDebugEntry> &entries)
+{
+    if (!m_session || m_session->state() == toDebugSession::Dead || sessionOutdated())
+        remakeSession();
+    disarmEntries();
+    m_entries = entries;
+    armEntries();
+    m_haltedThisRun = false;
+    m_resultNames.clear();
+    QStringList where;
+    for (const toDebugEntry &entry : entries)
+        where.append(tr("%1 (line %2)").arg(entry.routine).arg(entry.line));
+    m_output->appendPlainText(entries.isEmpty() ? tr("--- Debug run of the block from the SQL Editor; nothing to halt on")
+                                                : tr("--- Debug run of the block from the SQL Editor; halts on entry to %1").arg(where.join(QStringLiteral(", "))));
+    m_frames.clear();
+    m_stack->clear();
+    m_variables->clear();
+    m_valueItems.clear();
+    toDebugCall call = m_blockCall;
+    call.breakOnExceptions = breakOnExceptions();
+    call.ignoredErrors = ignoredErrors();
+    if (!start(call))
+        disarmEntries();
+}
+
+void toDebugger::armEntries()
+{
+    if (!m_session)
+        return;
+    for (const toDebugEntry &entry : std::as_const(m_entries))
+    {
+        // One of the user's own on that line halts there anyway, and stays as it is
+        bool taken = false;
+        for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
+            taken = taken || (breakpoint.unit == entry.unit && breakpoint.line == entry.line && breakpoint.error <= 0);
+        if (!taken)
+            m_temporary.insert(m_session->setBreakpoint(entry.unit, entry.line), entry);
+    }
+}
+
+void toDebugger::disarmEntries()
+{
+    if (m_session)
+        for (auto at = m_temporary.cbegin(); at != m_temporary.cend(); ++at)
+            m_session->clearBreakpoint(at.key());
+    m_temporary.clear();
+}
+
 void toDebugger::run()
 {
+    if (m_blockMode)
+    {
+        debugBlock(m_blockCall);
+        return;
+    }
     if (m_unit.name.isEmpty())
     {
-        setStatus(tr("Open a routine to debug first: Debug in the PL/SQL Editor or the Schema Browser."));
+        setStatus(tr("Open a routine to debug first: Debug in the PL/SQL Editor or the Schema Browser, or on a PL/SQL block in the SQL Editor."));
         return;
     }
     // A new session, with the breakpoints the user had set: after one was
@@ -1257,6 +1663,31 @@ toDebugText *toDebugger::editorFor(const toDebugUnit &unit, bool show)
 
 void toDebugger::loadSource(const toDebugUnit &unit, std::function<void()> then)
 {
+    if (unit.name.isEmpty() && m_blockMode && !m_blockCall.source.isEmpty())
+    {
+        // The block of the SQL Editor: its text comes with the call
+        toDebugText *editor = m_editorOf.value(keyOf(unit));
+        if (!editor)
+        {
+            editor = new toDebugText(m_editors);
+            editor->setObjectName(QStringLiteral("debuggerBlockSource"));
+            editor->setReadOnly(true);
+            editor->setProperty("debugUnit", QVariant::fromValue(unit));
+            connect(editor, &toDebugText::breakpointClicked, this, [this, unit](int line) { editorClicked(unit, line); });
+            editor->viewport()->installEventFilter(this);
+            m_editorOf.insert(keyOf(unit), editor);
+            m_editors->addTab(editor, tr("Block"));
+        }
+        if (editor->text() != m_blockCall.source)
+        {
+            editor->setReadOnly(false);
+            editor->setText(m_blockCall.source);
+            editor->setReadOnly(true);
+        }
+        if (then)
+            then();
+        return;
+    }
     if (unit.name.isEmpty() || unit.type.isEmpty())
     {
         if (then)
@@ -1315,6 +1746,11 @@ void toDebugger::editorClicked(const toDebugUnit &unit, int line)
 {
     if (!m_session)
         return;
+    if (unit.name.isEmpty())
+    {
+        setStatus(tr("Breakpoints go in the stored routines the block calls; it halts on entry to them."));
+        return;
+    }
     for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
         if (breakpoint.unit == unit && breakpoint.line == line)
         {
@@ -1373,6 +1809,8 @@ void toDebugger::markBreakpoints()
     if (m_session)
         for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
         {
+            if (m_temporary.contains(breakpoint.id))
+                continue;
             auto &lines = marks[keyOf(breakpoint.unit)];
             (breakpoint.enabled ? lines.first : lines.second).append(breakpoint.line);
         }
@@ -1388,6 +1826,8 @@ void toDebugger::fillBreakpointList()
         return;
     for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
     {
+        if (m_temporary.contains(breakpoint.id))
+            continue;
         auto *item = breakpoint.error > 0 ? new QTreeWidgetItem(m_breakpoints, {tr("Break on %1").arg(oraText(breakpoint.error)), QString(), QString()})
                                           : new QTreeWidgetItem(m_breakpoints, {titleOf(breakpoint.unit), QString::number(breakpoint.line), QString()});
         item->setData(0, Qt::UserRole, breakpoint.id);
@@ -1441,11 +1881,12 @@ void toDebugger::addWatch()
 void toDebugger::halted(const toDebugStop &stop)
 {
     m_tick.stop();
+    m_haltedThisRun = true;
     QString why;
     switch (stop.reason)
     {
     case toDebugStop::Breakpoint:
-        why = tr("At a breakpoint");
+        why = m_temporary.contains(stop.breakpoint) ? tr("On entry to %1").arg(m_temporary.value(stop.breakpoint).routine) : tr("At a breakpoint");
         break;
     case toDebugStop::Exception:
         // (a message of several lines, as ORA-00001's with its details, in one)
@@ -1781,6 +2222,18 @@ void toDebugger::ended(const toDebugOutcome &outcome)
     }
     if (!outcome.hint.isEmpty())
         said += QLatin1Char(' ') + outcome.hint;
+    // A block's run that never halted says where it was to: a call not taken, or a
+    // unit that lost its debug information. Never run again for it
+    if (m_blockMode && !m_entries.isEmpty() && !m_haltedThisRun && (outcome.kind == toDebugOutcome::Completed || outcome.kind == toDebugOutcome::Failed))
+    {
+        QStringList where;
+        for (const toDebugEntry &entry : std::as_const(m_entries))
+            where.append(tr("%1 (line %2)").arg(entry.routine).arg(entry.line));
+        const QString missed = tr("The block ran without stopping. Expected entry points: %1.").arg(where.join(QStringLiteral(", ")));
+        m_output->appendPlainText(QStringLiteral("--- ") + missed);
+        said = missed + QLatin1Char(' ') + said;
+    }
+    disarmEntries();
     if (m_uncommitted)
         said += QLatin1Char(' ') + tr("The debugged session holds uncommitted changes: Commit or Rollback.");
     if (outcome.kind != toDebugOutcome::Failed)

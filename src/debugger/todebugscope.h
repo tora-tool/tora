@@ -82,3 +82,20 @@ toDebugScope toDebugScopeAt(const QString &source, int line);
 
 /** The name as the database knows it: "x" -> X, "\"Mixed\"" -> Mixed */
 QString toDebugNormalName(const QString &written);
+
+/** The stored routines a PL/SQL block may call, as written: each a list of
+ * names (pkg.routine, schema.pkg.routine, routine), normalized as the
+ * database stores them, once each in the order written. Statement calls,
+ * function calls in expressions and in its SQL count; a call through a
+ * database link does not, nor a name the block declares itself (a
+ * variable, a local routine, a parameter, a loop's index). Which of them
+ * are stored routines only the dictionary says.
+ */
+QList<QStringList> toDebugCalledNames(const QString &block, bool *complete = nullptr);
+
+/** The lines of a package body (from ALL_SOURCE, line 1 its first) on
+ * which the package's routines of that name are written: one per
+ * overload, at the line of PROCEDURE or FUNCTION. Forward declarations
+ * and routines nested in another are left out.
+ */
+QList<int> toDebugRoutineHeaders(const QString &bodySource, const QString &routine, bool *complete = nullptr);

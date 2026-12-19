@@ -26,6 +26,9 @@ the debugger's toolbar tells you what is missing for your connection.
   the debugger at the routine the cursor is in.
 - In the [Schema Browser](browser.html), on the **Code** page: choose a
   procedure, function or package and press **Debug**.
+- In the [SQL Editor](worksheet.html#debug): **Debug** (F11) runs the
+  PL/SQL block or `CALL` at the cursor, or the selection, and halts in the
+  stored code it calls; see [A block from the SQL Editor](#block).
 - **Database > PL/SQL Debugger** opens the window by itself.
 
 There is one debugger window for each connection.
@@ -48,6 +51,61 @@ Compiling changes the stored unit for everyone who uses it:
 
 So debug on a development database. On a connection marked Production TOra
 asks once more before it compiles.
+
+## A block from the SQL Editor {#block}
+<!-- index: debugging a block; anonymous block, debugging; CALL, debugging; F11 -->
+
+In a SQL Editor tab, put the cursor in a PL/SQL block (`BEGIN ... END;` or
+`DECLARE ... END;`) or a `CALL`, or select the text, and press **Debug**
+(F11, also on the editor's context menu). The statement is cut as **F9**
+cuts it.
+
+The block is only the way in: the debugger halts in the stored procedures,
+functions and package routines the block calls. Before the run TOra looks
+up each routine named in the block and sets a breakpoint on its first line
+for this run only: the `PROCEDURE` or `FUNCTION` line, which halts before
+the routine's declarations run. For a package routine with overloads every
+one of them gets such a breakpoint, and the database stops in the one it
+calls. These breakpoints are not listed with yours and are gone after the
+run; a breakpoint of yours on the same line stays as it is.
+
+From the first halt you step, watch and set breakpoints as in any run. The
+block's own text is shown on the **Block** tab, read only: breakpoints go
+in the stored routines. Halting on the block's own lines is not promised:
+with DBMS_DEBUG **Step Out** of a routine goes back to the block's next
+line; with JDWP it runs on to the next breakpoint.
+
+Before the run:
+
+- Routines without debug information are named, and TOra offers to compile
+  them (see [Compiling for debugging](#compile)). **Run Without Compiling**
+  runs the block, but it halts only where the code has debug information.
+- When no routine of the block can be halted in, TOra says so and asks:
+  **Run Anyway** runs the whole block, with everything it changes, without
+  stopping; **Cancel** (the default) runs nothing.
+- Bind variables (`:name`) are asked for as **F9** asks for them, and
+  [substitution variables](worksheet.html#substitution) are replaced. Every
+  bind is passed in and read back: the values it holds after the run are
+  listed in **Output**.
+- The block runs in a session of the debugger's own, in the tab's schema.
+  It does not see changes the tab has not committed; TOra says so when the
+  tab holds some.
+
+A block can run to its end, with all it changes, before any stop: a branch
+that does not reach the call, a routine compiled again without debug
+information after TOra looked, or a call TOra could not name (dynamic SQL,
+a routine called through another one). When the run ends without stopping,
+the status line and **Output** say so and name the routines where it was to
+halt. TOra never runs the block again by itself. At the end you commit or
+roll back the debugger's session, as after any run.
+
+`CALL name(...)` runs as `BEGIN name(...); END;`, and
+`CALL f(...) INTO :b` as `BEGIN :b := f(...); END;`; the block that runs is
+shown. Other `CALL` forms are refused before anything runs.
+
+Not taken: queries and other statements (Debug stays grey), and SQL*Plus
+commands. A routine whose name the block builds at run time cannot be found
+before the run.
 
 ## The window {#window}
 <!-- index: breakpoints; call stack; watches; variables, debugger -->

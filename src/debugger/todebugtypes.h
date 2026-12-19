@@ -50,6 +50,22 @@ struct toDebugCall
      */
     bool breakOnExceptions = true;
     QList<int> ignoredErrors;
+    /** The schema the block runs in (CURRENT_SCHEMA); empty: the login's own */
+    QString schema;
+    /** The text shown when the run halts in the block itself; empty: the
+     * block has no source tab (a call made for a routine)
+     */
+    QString source;
+};
+
+/** Where a run from the SQL Editor halts on entry: the header line of a
+ * stored routine the block calls (docs/DEBUG-FROM-EDITOR.md)
+ */
+struct toDebugEntry
+{
+    toDebugUnit unit;
+    int line = 0;
+    QString routine;  // as the user knows it: owner.name or owner.package.routine
 };
 
 /** What a bind variable of the call gave back (out, inout) */

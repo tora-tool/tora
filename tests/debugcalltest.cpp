@@ -9,6 +9,7 @@
 // The block a debug run executes: its bind variables, and the block made
 // for a routine from its rows of ALL_ARGUMENTS.
 
+#include "debugger/todebugblock.h"
 #include "debugger/todebugcall.h"
 
 #include <iostream>
@@ -45,6 +46,47 @@ void binds()
     check(toDebugBinds(QStringLiteral("BEGIN -- :a<int>\n /* :b<int> */ NULL; END;")).isEmpty(), QStringLiteral("none inside comments"));
     check(toDebugBinds(QStringLiteral("BEGIN x := :new.y; END;")).isEmpty(), QStringLiteral("a colon without a type is no bind"));
     check(names(toDebugBinds(QStringLiteral("BEGIN -- x\n :r<char[4000],out> := 1; END;"))) == QStringLiteral("r/o"), QStringLiteral("after a comment line"));
+    check(names(toDebugBinds(QStringLiteral("BEGIN x := q'[don't]'; p(:a<char[10],inout>); END;"))) == QStringLiteral("a/io"),
+          QStringLiteral("a bind after a q-quoted string with a quote in it"));
+}
+
+// The statement at the cursor of the SQL Editor made the block a debug run executes
+void prepared()
+{
+    auto made = [](const QString &statement) { return toDebugPrepareBlock(statement); };
+    check(made(QStringLiteral("begin\n  p(1);\nend;")).text == QStringLiteral("begin\n  p(1);\nend;"), QStringLiteral("a block as it is"));
+    check(made(QStringLiteral("declare x number;\nbegin\n  x := 1;\nend;\n/")).text == QStringLiteral("declare x number;\nbegin\n  x := 1;\nend;"),
+          QStringLiteral("a block without the slash line"));
+    check(made(QStringLiteral("begin null; end")).text == QStringLiteral("begin null; end;"), QStringLiteral("a block given its semicolon"));
+    const toDebugBlockText exec = made(QStringLiteral("exec p(1, 'a')"));
+    check(exec.text.contains(QStringLiteral("p(1, 'a')")) && exec.text.startsWith(QStringLiteral("BEGIN"), Qt::CaseInsensitive) && exec.rewritten && exec.error.isEmpty(),
+          QStringLiteral("EXEC as a block: ") + exec.text + exec.error);
+    check(made(QStringLiteral("call scott.pkg.p(1, ')')")).text == QStringLiteral("BEGIN scott.pkg.p(1, ')'); END;"), QStringLiteral("CALL of a procedure"));
+    check(made(QStringLiteral("CALL f(:x, 2) INTO :r;")).text == QStringLiteral("BEGIN :r := f(:x, 2); END;"), QStringLiteral("CALL of a function INTO a bind"));
+    check(made(QStringLiteral("call f(1) -- into :y\n into :r")).text == QStringLiteral("BEGIN :r := f(1); END;"), QStringLiteral("INTO behind a comment; the comment's INTO is no INTO"));
+    check(made(QStringLiteral("call f(q'[ into :y ]') into :r")).text == QStringLiteral("BEGIN :r := f(q'[ into :y ]'); END;"), QStringLiteral("INTO inside a q-quoted string"));
+    check(made(QStringLiteral("call p")).text.isEmpty() && !made(QStringLiteral("call p")).error.isEmpty(), QStringLiteral("CALL without brackets is refused"));
+    check(!made(QStringLiteral("call o.m(1).n(2)")).error.isEmpty(), QStringLiteral("a method chain is refused"));
+    check(!made(QStringLiteral("call p@remote(1)")).error.isEmpty(), QStringLiteral("a database link is refused"));
+    check(!made(QStringLiteral("call f(1) into :r:i")).error.isEmpty(), QStringLiteral("an indicator after INTO is refused"));
+    check(!made(QStringLiteral("select 1 from dual")).error.isEmpty(), QStringLiteral("a query is refused"));
+    check(!made(QStringLiteral("begin null; end;\n/\nbegin null; end;\n/")).error.isEmpty(), QStringLiteral("two blocks are refused"));
+    check(!made(QStringLiteral("set serveroutput on")).error.isEmpty(), QStringLiteral("a command of SQL*Plus is refused"));
+    check(!made(QStringLiteral("begin x := 'never closed; end;")).error.isEmpty(), QStringLiteral("a text never closed is refused"));
+
+    QStringList bound;
+    QString error;
+    const QString form = toDebugBindForm(QStringLiteral("begin :a := q'[don't :b]' || :x; -- :c\n p(:A, :y); end;"), &bound, &error);
+    check(form == QStringLiteral("begin :A<char[4000],inout> := q'[don't :b]' || :X<char[4000],inout>; -- :c\n p(:A<char[4000],inout>, :Y<char[4000],inout>); end;"),
+          QStringLiteral("bind form: ") + form);
+    check(bound == QStringList({QStringLiteral("A"), QStringLiteral("X"), QStringLiteral("Y")}) && error.isEmpty(), QStringLiteral("bind names once, in order: ") + bound.join(QLatin1Char(',')));
+    check(names(toDebugBinds(form)) == QStringLiteral("A/io X/io Y/io"), QStringLiteral("the engines read the bind form back"));
+    bound.clear();
+    check(toDebugBindForm(QStringLiteral("begin p(:1); end;"), &bound, &error).isEmpty() && !error.isEmpty(), QStringLiteral("a numbered bind is refused"));
+    error.clear();
+    check(toDebugBindForm(QStringLiteral("begin p(:x:i); end;"), &bound, &error).isEmpty() && !error.isEmpty(), QStringLiteral("an indicator is refused"));
+    error.clear();
+    check(toDebugBindForm(QStringLiteral("begin p(:\"x\"); end;"), &bound, &error).isEmpty() && !error.isEmpty(), QStringLiteral("a quoted bind is refused"));
 }
 
 toDebugArgument argument(int position, const QString &name, const QString &type, const QString &mode, bool defaulted = false)
@@ -127,6 +169,7 @@ int main()
     binds();
     passing();
     blocks();
+    prepared();
     if (failures)
         return 1;
     std::cout << "debugcall: all passed\n";

@@ -127,11 +127,11 @@ as F9 takes it.
   | Breakpoint on a procedure's header line, its declaration calls a function with an effect | halts on the header, before the effect | the same |
   | Breakpoint on the declaration's line | halts there, before the effect | the same |
   | Breakpoint on the first line after `BEGIN` | halts there, after the declaration's effect | the same |
-  | Package routine, header line and first body line, first call of the package in the session | halts there, before the effect; no halt in the package's initialization | the same |
+  | Package routine, header line and first body line, first call of the package in the session | halts there, before the body's effect (the package measured has no initialization part, so a halt in one is not measured) | the same |
   | `CALL p(...)` | refused, nothing runs | the same |
   | The same text twice in one debug session | halts the same way both times | the same |
   | Step Out from the first of two calls | halts on the block's next line; Resume halts in the second call | does not halt in the block; runs on to the second call's breakpoint |
-  | Step Into at the entry halt | the routine's next line | the same |
+  | Step Into from a halt on the routine's first line after `BEGIN` (the probe did not start at a header) | the routine's next line | the same |
   | Unit compiled without debug information | breakpoint reported as set, never halts, the block runs to its end | breakpoint reported as failed only when the unit loads, after the block started; the block runs to its end |
 
   The stack at an entry halt is the routine over the block's line, on
@@ -140,7 +140,7 @@ as F9 takes it.
 
   Runs started from the PL/SQL Editor and the Schema Browser keep their
   behavior: they run to the first breakpoint. The temporary breakpoints
-  are a list in the call (`toDebugCall::entries`), empty for those runs.
+  are kept by the window for the run of a block only.
 
 ## How it behaves
 
@@ -237,5 +237,36 @@ list of called units half a day; tests and help the rest.
 ## Order
 
 1. Done: the halt on entry measured on both engines (table above).
-2. Review of this note with the results, before the action is wired.
-3. Build, test, help.
+2. Done: review of this note with the results (accepted, with the
+   decisions on the dictionary check, `CALL` and overloads written in).
+3. Done: build, test, help; see "As built".
+
+## As built
+
+- `debugger/todebugblock`: the statement taken as F9 cuts it (one
+  statement, no SQL*Plus command, no open string or comment); a block
+  gets its `;`; `CALL name(...) [INTO :b]` becomes a block, other `CALL`
+  forms are refused. Binds are read by the lexer's tokens and written
+  `:NAME<char[4000],inout>`: every bind is passed in and read back (the
+  Oracle query layer did not accept an in/out bind before; now it does).
+- `debugger/todebugscope`: the called names from the grammar
+  (`toDebugCalledNames`: calls and outermost name chains, names declared
+  in the block left out; built-ins such as `NVL` are not names there),
+  and the header lines of a package's routines (`toDebugRoutineHeaders`,
+  package level only: no forward declarations, no nested routines).
+- The window (`toDebugger::debugBlock`): names resolved in the run's
+  schema (own object, private synonym, public synonym; `schema.unit`;
+  package members through `ALL_PROCEDURES`); debug information checked
+  with a positive `PLSQL_DEBUG = 'TRUE'` (the body for a package) right
+  before the run; one question for units to compile; Run Anyway / Cancel
+  when no entry is left; temporary breakpoints not listed, a user's
+  breakpoint on the same line left as it is; the missed-halt line at the
+  end. An indirect call to another overload of an entry routine halts
+  too: every overload's header is an entry.
+- The SQL Editor: `worksheetDebug` (F11), lit by the statement's first
+  word (`DECLARE`, `BEGIN`, `CALL`, `EXEC`, `EXECUTE`) or a selection;
+  other text is refused in the status line with the reason. Refused to
+  the assistant.
+- Tests: unit tests in `debugcall` and `debugscope`; smoke steps "SQL
+  Editor, Debug: ..." (DBMS_DEBUG, and JDWP where its callback works) and
+  the F11 key step.

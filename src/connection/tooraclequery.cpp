@@ -94,7 +94,7 @@ void oracleQuery::execute(void)
         {
             const ::trotl::BindPar& bp = (*Query).get_curr_in_bindpar();
 
-            if ( (bp._bind_type & ( ::trotl::BindPar::BIND_IN | ::trotl::BindPar::BIND_OUT )) == 0)
+            if ( (bp._bind_type & ( ::trotl::BindPar::BIND_IN | ::trotl::BindPar::BIND_INOUT | ::trotl::BindPar::BIND_OUT )) == 0)
                 throw toConnection::exception(QString::fromLatin1("Fatal pruser error - invalid BindPar"));
 
             if ( bp._bind_typename == "int" /*&& (*i).isInt()*/ )

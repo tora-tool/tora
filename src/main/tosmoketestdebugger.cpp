@@ -9,6 +9,7 @@
 // The smoke test, part: debugger. See tosmoketest.cpp.
 
 #include "main/tosmoketestparts.h"
+#include "tools/toparamget.h"
 
 void toSmokeTest::debuggerTest()
 {
@@ -1323,6 +1324,7 @@ void toSmokeTest::debuggerTest()
     // The window's steps were written to what DBMS_DEBUG shows (the output at each halt)
     toDebugSettings::setEngine(toDebugSettings::DbmsDebug);
     debuggerWindowTest(owner);
+    debuggerEditorTest(owner, jdwpWorks);
     toDebugSettings::setEngine(toDebugSettings::Automatic);
     debuggerEngineTest(owner, jdwpWorks);
     debuggerKeysTest(owner, jdwpWorks);
@@ -1489,6 +1491,19 @@ void toSmokeTest::debuggerKeysTest(const QString &owner, bool jdwpWorks)
     step(name + ": in a SQL Editor F4, F5 and F8 fire the editor's own actions, one each, and none of the debugger's",
          sheetRight && smokeAmbiguous.isEmpty(),
          QString("F4 [%1]; F5 [%2]; F8 [%3]; ambiguous: %4; %5").arg(sheetF4, sheetF5, sheetF8, smokeAmbiguous.join(" | "), focusNote));
+    // F11 on a block: the editor's Debug, not the debugger's Run (its
+    // question that nothing would halt is closed, so nothing runs)
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    sheet->editor()->setText("begin\n  null;\nend;");
+    sheet->editor()->setCursorPosition(1, 3);
+    waitUntil([&] { return sheet->editor()->statementsKnown(); }, 10);
+    wait(600);
+    sheet->editor()->setFocus();
+    const QString sheetF11 = press(Qt::Key_F11);
+    wait(2000);
+    step(name + ": in a SQL Editor F11 on a PL/SQL block fires the editor's Debug, and not the debugger's Run",
+         sheetF11 == "SQL Editor: worksheetDebug" && smokeAmbiguous.isEmpty(),
+         QString("F11 [%1]; ambiguous: %2; %3").arg(sheetF11, smokeAmbiguous.join(" | "), focusNote));
 
     // ---- in the debugger, halted at a breakpoint
     toWorkSpaceSingle::Instance().setCurrentTool(window);
@@ -2525,4 +2540,459 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
         wait(500);
     }
     answer.stop();
+}
+
+// Debug in the SQL Editor (docs/DEBUG-FROM-EDITOR.md): the block at the
+// cursor runs in the debugger window and halts on entry to the stored
+// routines it calls, before their declarations run. On the test's own units.
+void toSmokeTest::debuggerEditorTest(const QString &owner, bool jdwpWorks)
+{
+    const QString name = "SQL Editor, Debug";
+    m_doing = name;
+    // Line numbers below are those of the stored source
+    const QString effect =
+        "create or replace function tora_dbg_smoke_edf(p in varchar2) return varchar2 is\n"  // 1
+        "begin\n"
+        "  dbms_application_info.set_client_info('decl:' || p);\n"
+        "  return p;\n"
+        "end;";
+    const QString procedure =
+        "create or replace procedure tora_dbg_smoke_ed(p in varchar2, p_out out varchar2) is\n"  // 1
+        "  l_init varchar2(60) := tora_dbg_smoke_edf(p);\n"                                       // 2
+        "begin\n"                                                                                 // 3
+        "  dbms_application_info.set_client_info('body:' || p);\n"                                // 4
+        "  dbms_output.put_line('ed ' || p);\n"                                                   // 5
+        "  p_out := upper(p);\n"                                                                  // 6
+        "end;";
+    const QString spec = "create or replace package tora_dbg_smoke_edk is\n  procedure r(p in number);\n  procedure r(p in varchar2);\nend;";
+    const QString body =
+        "create or replace package body tora_dbg_smoke_edk is\n"  // 1
+        "  procedure r(p in number) is\n"                         // 2
+        "  begin\n"                                               // 3
+        "    dbms_output.put_line('edk number ' || p);\n"        // 4
+        "  end;\n"                                                // 5
+        "  procedure r(p in varchar2) is\n"                       // 6
+        "  begin\n"                                               // 7
+        "    dbms_output.put_line('edk text ' || p);\n"          // 8
+        "  end;\n"                                                // 9
+        "end;";
+    const QString plain =
+        "create or replace procedure tora_dbg_smoke_en(p in varchar2) is\n"
+        "begin\n"
+        "  dbms_output.put_line('en ' || p);\n"
+        "end;";
+    auto dropAll = [&] {
+        otherSession("drop procedure tora_dbg_smoke_ed");
+        otherSession("drop function tora_dbg_smoke_edf");
+        otherSession("drop package tora_dbg_smoke_edk");
+        otherSession("drop procedure tora_dbg_smoke_en");
+        otherSession("drop table tora_dbg_smoke_edt purge");
+    };
+    QStringList made;
+    for (const QString &sql : {effect, procedure, spec, body, plain, QString("create table tora_dbg_smoke_edt (n number)"),
+                               QString("alter function tora_dbg_smoke_edf compile debug"), QString("alter procedure tora_dbg_smoke_ed compile debug"),
+                               QString("alter package tora_dbg_smoke_edk compile debug"),
+                               QString("alter procedure tora_dbg_smoke_en compile plsql_debug = false plsql_optimize_level = 2")})
+    {
+        const QString said = otherSession(sql);
+        if (said.startsWith("error: "))
+            made.append(said);
+    }
+    if (!made.isEmpty())
+    {
+        step(name + ": units made", false, made.join(" | "));
+        dropAll();
+        return;
+    }
+
+    // The dialogs, answered by what the step wants
+    QStringList asked;
+    QString compileAnswer = "cancel", nothingAnswer = "cancel", uncommittedAnswer = "cancel", bindsAnswer = "accept";
+    QTimer answer;
+    answer.setInterval(20);
+    connect(&answer, &QTimer::timeout, this, [&]() {
+        QWidget *dialog = toQuestion::open();
+        if (!dialog || dialog->property("smokeSeen").toBool())
+            return;
+        dialog->setProperty("smokeSeen", true);
+        if (QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
+        {
+            asked.append(box->objectName());
+            const QString wanted = box->objectName() == "debuggerBlockCompileQuestion" ? compileAnswer
+                                 : box->objectName() == "debuggerNothingHalts"           ? nothingAnswer
+                                 : box->objectName() == "worksheetDebugUncommitted"      ? uncommittedAnswer
+                                                                                         : QString("cancel");
+            QAbstractButton *pick = nullptr;
+            for (QAbstractButton *button : box->buttons())
+            {
+                const QString text = button->text().remove('&');
+                if ((wanted == "compile" && text.startsWith("Compile")) || (wanted == "without" && text == "Run Without Compiling")
+                    || (wanted == "anyway" && (text == "Run Anyway" || text == "Debug Anyway")))
+                    pick = button;
+            }
+            if (pick)
+                QTimer::singleShot(0, pick, &QAbstractButton::click);
+            else
+                QTimer::singleShot(0, box, &QDialog::reject);
+        }
+        else if (auto *binds = qobject_cast<toParamGet*>(dialog))
+        {
+            // every bind NULL, as the dialog offers them
+            asked.append("binds");
+            if (bindsAnswer == "cancel")
+                QTimer::singleShot(0, binds, &QDialog::reject);
+            else
+                QTimer::singleShot(0, binds, &QDialog::accept);
+        }
+        else if (QDialog *other = qobject_cast<QDialog*>(dialog))
+        {
+            asked.append(QString("other: ") + dialog->metaObject()->className());
+            QTimer::singleShot(0, other, &QDialog::reject);
+        }
+    });
+    answer.start();
+    m_answersOwn = true;
+
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    waitQuiet(15);
+    toDebugger *window = toDebugger::of(*m_connection);
+    QAction *debug = sheet ? sheet->findChild<QAction*>("worksheetDebug") : nullptr;
+    if (!sheet || !window || !debug)
+    {
+        step(name + ": a SQL Editor with Debug and the debugger are open", false, QString("sheet %1, debugger %2, action %3").arg(sheet != nullptr).arg(window != nullptr).arg(debug != nullptr));
+        m_answersOwn = false;
+        dropAll();
+        return;
+    }
+    auto statusText = [&] {
+        QLabel *status = window->findChild<QLabel*>("debuggerStatus");
+        return status ? status->text() : QString();
+    };
+    auto outputText = [&] {
+        QPlainTextEdit *output = window->findChild<QPlainTextEdit*>("debuggerOutput");
+        return output ? output->toPlainText() : QString();
+    };
+    auto windowAction = [&](const char *objectName) { return window->findChild<QAction*>(objectName); };
+    auto idle = [&] { return window->session() && window->session()->state() == toDebugSession::Idle; };
+    auto temporaries = [&] {
+        // breakpoints of the session the user did not set: none is left after a run
+        int count = 0;
+        for (const toDebugBreakpoint &breakpoint : window->session()->breakpoints())
+            count += breakpoint.unit.name.startsWith("TORA_DBG_SMOKE_E") ? 1 : 0;
+        return count;
+    };
+    auto clientInfo = [&](const QString &tag) {
+        return otherSession(QString("select listagg(client_info, ',') within group (order by client_info) from v$session where client_info like '%:%1'").arg(tag));
+    };
+    auto putText = [&](const QString &text, int line, int column) {
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        sheet->editor()->setText(text);
+        sheet->editor()->setCursorPosition(line, column);
+        waitUntil([&] { return sheet->editor()->statementsKnown(); }, 10);
+        wait(600);  // Debug is lit 200 ms after the cursor stands
+    };
+    // At a halt the stepping actions wait until the stack and values are read
+    auto settled = [&] {
+        waitUntil([&] {
+            return !window->session() || window->session()->state() != toDebugSession::Paused || window->session()->busyWith().isEmpty();
+        }, 30);
+    };
+    // Debug on the text; then the run halts or ends
+    auto run = [&](const QString &text, int line, int column) {
+        asked.clear();
+        putText(text, line, column);
+        const int before = outputText().size();
+        debug->trigger();
+        waitUntil([&] {
+            const QString status = statusText();
+            return status.startsWith("On entry to") || status.startsWith("At a breakpoint") || status.startsWith("Halted") || status.contains("not run")
+                   || (outputText().size() > before && idle() && (status.contains("completed") || status.contains("ended") || status.contains("without stopping")));
+        }, 60);
+        settled();
+        return statusText();
+    };
+    auto toEnd = [&] {
+        settled();
+        if (!idle())
+        {
+            windowAction("debuggerResume")->trigger();
+            waitUntil([&] { return idle() && windowAction("debuggerRun")->isEnabled(); }, 60);
+        }
+        wait(300);
+    };
+
+    // 1. Lit on a block or a CALL, greyed on a query, hidden with the debugger switched off
+    {
+        const QString text = "select 1 from dual;\n\nbegin\n  tora_dbg_smoke_ed('s1', :o);\nend;\n";
+        putText(text, 0, 5);
+        const bool onQuery = debug->isVisible() && !debug->isEnabled();
+        sheet->editor()->setCursorPosition(3, 4);
+        wait(600);
+        const bool onBlock = debug->isEnabled();
+        putText("call tora_dbg_smoke_ed('c', :o)", 0, 3);
+        const bool onCall = debug->isEnabled();
+        auto &configuration = toConfigurationNewSingle::Instance();
+        configuration.setOption(ToConfiguration::Global::DebuggerEnabledBool, false);
+        sheet->editor()->setCursorPosition(0, 1);
+        wait(600);
+        const bool hiddenOff = !debug->isVisible();
+        configuration.setOption(ToConfiguration::Global::DebuggerEnabledBool, true);
+        sheet->editor()->setCursorPosition(0, 2);
+        wait(600);
+        step(name + ": lit on a PL/SQL block and a CALL, greyed on a query, hidden with the debugger switched off",
+             onQuery && onBlock && onCall && hiddenOff && debug->isVisible(),
+             QString("query: visible %1 enabled %2; block %3; call %4; switched off hidden %5").arg(debug->isVisible()).arg(!onQuery).arg(onBlock).arg(onCall).arg(hiddenOff));
+    }
+
+    // 2. A block calling the procedure: halts on its header, before its declaration runs
+    {
+        const QString text = "-- a comment first\nbegin\n  tora_dbg_smoke_ed('s2', :o);\nend;\n";
+        const QString status = run(text, 2, 5);
+        const QString effects = clientInfo("s2");
+        const bool block = window->findChild<toDebugText*>("debuggerBlockSource") != nullptr;
+        const QList<toDebugEntry> entries = window->entries();
+        const bool listedNot = [&] {
+            QTreeWidget *list = window->findChild<QTreeWidget*>("debuggerBreakpoints");
+            if (!list)
+                return false;
+            for (int i = 0; i < list->topLevelItemCount(); i++)
+                for (int column = 0; column < list->columnCount(); column++)
+                    if (list->topLevelItem(i)->text(column).contains("TORA_DBG_SMOKE_E", Qt::CaseInsensitive))
+                        return false;
+            return true;
+        }();
+        step(name + ": a block halts on entry to the procedure it calls, on its header line, before the procedure's declarations run",
+             status.startsWith("On entry to " + owner + ".TORA_DBG_SMOKE_ED") && status.endsWith("line 1") && effects.isEmpty() && block && entries.size() == 1
+                 && listedNot && asked.contains("binds"),
+             QString("status: %1; client info at the halt [%2]; block tab %3; entries %4; listed as the user's: %5; asked %6")
+                 .arg(status, effects).arg(block).arg(entries.size()).arg(!listedNot).arg(asked.join(",")));
+        toEnd();
+        const QString output = outputText();
+        step(name + ": Resume runs the block to its end: its output and the bind it wrote are shown, and no temporary breakpoint is left",
+             output.contains("ed s2") && output.contains("    O = S2") && temporaries() == 0 && clientInfo("s2") == "body:s2",
+             QString("temporaries left %1; client info %2; output: %3").arg(temporaries()).arg(clientInfo("s2"), QString(output.right(400)).replace('\n', " / ")));
+    }
+
+    // 3. The same block again; then Step Out goes back to the block's next line (DBMS_DEBUG)
+    {
+        const QString text = "begin\n  tora_dbg_smoke_ed('s3a', :o);\n  tora_dbg_smoke_ed('s3b', :o);\nend;";
+        const QString first = run(text, 1, 3);
+        windowAction("debuggerStepOut")->trigger();
+        waitUntil([&] { return statusText().contains("anonymous block") || idle(); }, 30);
+        settled();
+        const QString out = statusText();
+        QTabWidget *sources = window->findChild<QTabWidget*>("debuggerSources");
+        const bool blockInFront = sources && sources->currentWidget() && sources->currentWidget()->objectName() == "debuggerBlockSource";
+        windowAction("debuggerResume")->trigger();
+        waitUntil([&] { return statusText().startsWith("On entry to") || idle(); }, 30);
+        const QString second = statusText();
+        const QString effects = clientInfo("s3b");
+        toEnd();
+        step(name + ": Step Out from the entry goes back to the block's next line, and Resume halts on entry to the second call",
+             first.startsWith("On entry to") && out.contains("anonymous block") && out.endsWith("line 3") && blockInFront && second.startsWith("On entry to") && effects.isEmpty(),
+             QString("first: %1; after Step Out: %2 (block tab in front %3); second: %4; client info then [%5]").arg(first, out).arg(blockInFront).arg(second, effects));
+    }
+
+    // 4. A package routine with two overloads: a temporary breakpoint on each, Oracle's choice halts
+    {
+        const QString status = run("begin\n  tora_dbg_smoke_edk.r(1);\nend;", 1, 5);
+        QStringList lines;
+        for (const toDebugEntry &entry : window->entries())
+            lines.append(QString::number(entry.line));
+        toEnd();
+        step(name + ": a package routine with two overloads: both header lines are entry points, and the one called halts",
+             status.startsWith("On entry to " + owner + ".TORA_DBG_SMOKE_EDK.R") && status.endsWith("line 2") && lines.join(",") == "2,6" && outputText().contains("edk number 1"),
+             QString("status: %1; entry lines %2").arg(status, lines.join(",")));
+    }
+
+    // 5. A breakpoint of the user's on the same line stays the user's
+    {
+        const int mine = window->session()->setBreakpoint({owner, "TORA_DBG_SMOKE_ED", "PROCEDURE"}, 1);
+        const QString status = run("begin tora_dbg_smoke_ed('s5', :o); end;", 0, 3);
+        toEnd();
+        bool kept = false;
+        for (const toDebugBreakpoint &breakpoint : window->session()->breakpoints())
+            kept = kept || (breakpoint.id == mine && breakpoint.enabled && breakpoint.line == 1);
+        int count = 0;
+        for (const toDebugBreakpoint &breakpoint : window->session()->breakpoints())
+            count += breakpoint.unit.name.startsWith("TORA_DBG_SMOKE_E") ? 1 : 0;
+        window->session()->clearBreakpoint(mine);
+        step(name + ": a breakpoint of the user's on an entry line halts the run and is left as it was",
+             status.startsWith("At a breakpoint") && kept && count == 1, QString("status: %1; kept %2; breakpoints after the run %3").arg(status).arg(kept).arg(count));
+    }
+
+    // 6. CALL of a procedure and of a function INTO a bind
+    {
+        const QString procedureCall = run("call tora_dbg_smoke_ed('c6', :o)", 0, 3);
+        toEnd();
+        const bool procedureEnd = outputText().contains("ed c6");
+        const QString functionCall = run("call tora_dbg_smoke_edf('f6') into :r", 0, 3);
+        toEnd();
+        step(name + ": CALL of a procedure and CALL of a function INTO a bind halt on entry, and the function's value is shown",
+             procedureCall.startsWith("On entry to " + owner + ".TORA_DBG_SMOKE_ED") && procedureEnd
+                 && functionCall.startsWith("On entry to " + owner + ".TORA_DBG_SMOKE_EDF") && outputText().contains("    R = f6"),
+             QString("procedure: %1; function: %2; output: %3").arg(procedureCall, functionCall, QString(outputText().right(300)).replace('\n', " / ")));
+    }
+
+    // 7. A unit without debug information: asked; Cancel runs nothing; without
+    //    compiling, nothing halts: Cancel there runs nothing, Run Anyway runs it once
+    {
+        compileAnswer = "cancel";
+        QString status = run("begin tora_dbg_smoke_en('n7a'); end;", 0, 3);
+        const bool askedFirst = asked.contains("debuggerBlockCompileQuestion");
+        const bool nothingRan = !outputText().contains("en n7a");
+        compileAnswer = "without";
+        nothingAnswer = "cancel";
+        status = run("begin tora_dbg_smoke_en('n7b'); end;", 0, 3);
+        const bool canceled = asked.contains("debuggerNothingHalts") && !outputText().contains("en n7b");
+        nothingAnswer = "anyway";
+        run("begin tora_dbg_smoke_en('n7c'); end;", 0, 3);
+        waitUntil([&] { return idle() && outputText().contains("en n7c"); }, 30);
+        const int times = int(outputText().count("en n7c"));
+        step(name + ": a unit without debug information is offered for compiling; without it, Cancel runs nothing and Run Anyway runs the block once",
+             askedFirst && nothingRan && canceled && times == 1, QString("asked first %1, nothing ran %2, canceled %3, ran %4 time(s); asked %5").arg(askedFirst).arg(nothingRan).arg(canceled).arg(times).arg(asked.join(",")));
+        compileAnswer = "compile";
+        status = run("begin tora_dbg_smoke_en('n7d'); end;", 0, 3);
+        toEnd();
+        const QString debugInfo = otherSession("select plsql_debug from user_plsql_object_settings where name = 'TORA_DBG_SMOKE_EN'");
+        step(name + ": Compile with Debug Information and Continue compiles it, and the run halts on entry to it",
+             debugInfo == "TRUE" && status.startsWith("On entry to " + owner + ".TORA_DBG_SMOKE_EN"), QString("plsql_debug %1; status %2").arg(debugInfo, status));
+        compileAnswer = "cancel";
+        nothingAnswer = "cancel";
+    }
+
+    // 8. Debug information lost between the check and the run: the run ends without a halt, says so, and runs once
+    {
+        toTestBarrier::arm("debugger.blockplanned");
+        asked.clear();
+        putText("begin tora_dbg_smoke_ed('s8', :o); end;", 0, 3);
+        debug->trigger();
+        const bool held = waitUntil([&] { return toTestBarrier::reached("debugger.blockplanned"); }, 30);
+        otherSession("alter procedure tora_dbg_smoke_ed compile plsql_debug = false plsql_optimize_level = 2");
+        toTestBarrier::open("debugger.blockplanned");
+        waitUntil([&] { return idle() && statusText().contains("without stopping"); }, 60);
+        const QString status = statusText();
+        const int times = int(outputText().count("ed s8"));
+        otherSession("alter procedure tora_dbg_smoke_ed compile debug");
+        step(name + ": a unit recompiled without debug information after the check: the run ends without a halt, says where it was to halt, and ran once",
+             held && status.startsWith("The block ran without stopping. Expected entry points: " + owner + ".TORA_DBG_SMOKE_ED (line 1)") && times == 1 && temporaries() == 0,
+             QString("held %1; status: %2; ran %3 time(s); temporaries %4").arg(held).arg(status).arg(times).arg(temporaries()));
+    }
+
+    // 9. The tab's schema: the block runs there
+    {
+        toResultSchema *schema = sheet->findChild<toResultSchema*>();
+        QString switched, tabSchema;
+        if (schema)
+        {
+            waitUntil([&] { return schema->count() > 1; }, 20);
+            const int own = schema->currentIndex();
+            schema->setCurrentIndex(schema->findText("SYSTEM"));
+            QApplication::processEvents();
+            tabSchema = sheet->schema();
+            const QString status = run(QString("begin\n  :s := sys_context('userenv', 'current_schema');\n  %1.tora_dbg_smoke_ed('s9', :o);\nend;").arg(owner), 2, 5);
+            toEnd();
+            switched = status;
+            schema->setCurrentIndex(own);
+            QApplication::processEvents();
+        }
+        step(name + ": the block runs in the tab's schema, and its calls are looked up there",
+             schema && switched.startsWith("On entry to " + owner + ".TORA_DBG_SMOKE_ED") && outputText().contains("    S = SYSTEM"),
+             QString("status %1; tab's schema %2; output: %3").arg(switched, tabSchema, QString(outputText().right(200)).replace('\n', " / ")));
+        // and back on the login's own for the next run
+        const QString back = run("begin :s := sys_context('userenv', 'current_schema'); tora_dbg_smoke_ed('s9b', :o); end;", 0, 3);
+        toEnd();
+        step(name + ": the next run is back on the tab's own schema",
+             back.startsWith("On entry to") && outputText().contains(QString("    S = %1").arg(owner)),
+             QString("status %1").arg(back));
+    }
+
+    // 10. Uncommitted changes in the tab: said before the run; Cancel runs nothing
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        sheet->editor()->setText("insert into tora_dbg_smoke_edt values (1)");
+        sheet->editor()->setCursorPosition(0, 3);
+        waitUntil([&] { return sheet->editor()->statementsKnown(); }, 10);
+        QMetaObject::invokeMethod(sheet, "slotExecute");
+        waitUntil([&] { return sheet->hasTransaction(); }, 20);
+        uncommittedAnswer = "cancel";
+        run("begin tora_dbg_smoke_ed('s10', :o); end;", 0, 3);
+        const bool warned = asked.contains("worksheetDebugUncommitted") && !outputText().contains("ed s10");
+        sheet->rollbackChanges();
+        waitUntil([&] { return !sheet->hasTransaction(); }, 20);
+        step(name + ": with changes not committed in the tab, TOra says the block will not see them; Cancel runs nothing",
+             warned, QString("asked %1").arg(asked.join(",")));
+    }
+
+    // 10a. Cancel in the bind dialog runs nothing
+    {
+        bindsAnswer = "cancel";
+        asked.clear();
+        putText("begin tora_dbg_smoke_ed('s10a', :o); end;", 0, 3);
+        const int before = int(outputText().count("Debug run of the block"));
+        debug->trigger();
+        waitUntil([&] { return asked.contains("binds"); }, 10);
+        wait(2000);
+        const int after = int(outputText().count("Debug run of the block"));
+        bindsAnswer = "accept";
+        step(name + ": Cancel in the bind dialog runs nothing",
+             asked.contains("binds") && after == before && idle() && !outputText().contains("ed s10a"),
+             QString("asked %1; runs started %2; idle %3").arg(asked.join(",")).arg(after - before).arg(idle()));
+    }
+
+    // 11a. The Schema Browser's code list offers Debug on its right-click menu
+    {
+        QWidget *browser = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("Schema Browser") && tool->canHandle(*m_connection))
+                browser = tool->createWindow();
+        waitQuiet(15);
+        QAction *browserDebug = browser ? browser->findChild<QAction*>("browserDebugCode") : nullptr;
+        bool offered = false;
+        if (browserDebug)
+            for (QWidget *each : browser->findChildren<QWidget*>())
+                offered = offered || (each->contextMenuPolicy() == Qt::ActionsContextMenu && each->actions().contains(browserDebug));
+        step(name + ": the Schema Browser's list of code has Debug on its right-click menu",
+             offered, QString("browser %1, action %2").arg(browser != nullptr).arg(browserDebug != nullptr));
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    }
+
+    // 11. Never for the assistant
+    {
+        QString refusal;
+        for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+            if (found.action == debug)
+                refusal = toAssistantTools::actionRefused(found.described);
+        step(name + ": the assistant is refused Debug, with the reason", refusal.contains("PL/SQL Debugger"), refusal);
+    }
+
+    // With JDWP: the same entry halt
+    if (jdwpWorks)
+    {
+        toDebugSettings::setEngine(toDebugSettings::Jdwp);
+        QString status = run("begin tora_dbg_smoke_ed('j1', :o); end;", 0, 3);
+        const QString effects = clientInfo("j1");
+        toEnd();
+        step(name + ", JDWP: the block halts on entry to the procedure, before its declarations run",
+             status.startsWith("On entry to " + owner + ".TORA_DBG_SMOKE_ED") && effects.isEmpty() && outputText().contains("ed j1") && temporaries() == 0,
+             QString("status: %1; client info at the halt [%2]; output: %3").arg(status, effects, QString(outputText().right(500)).replace('\n', " / ")));
+        toDebugSettings::setEngine(toDebugSettings::DbmsDebug);
+    }
+
+    answer.stop();
+    m_answersOwn = false;
+    if (!idle())
+    {
+        windowAction("debuggerStop")->trigger();
+        waitUntil([&] { return idle(); }, 40);
+    }
+    sheet->editor()->setText(QString());
+    sheet->editor()->setModified(false);
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(500);
+    dropAll();
 }

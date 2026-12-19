@@ -1239,6 +1239,9 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     connect(debugCodeAct, &QAction::triggered, this, &toBrowser::debugCode);
     codeToolbar->addAction(debugCodeAct);
     codeView = new toBrowserSchemaCodeBrowser(codeWidget);
+    // the same on a right click of the list: Debug where one looks for it
+    codeView->addActions({loadCodeAct, compileCodeAct, debugCodeAct});
+    codeView->setContextMenuPolicy(Qt::ActionsContextMenu);
     codeLayout->addWidget(codeView);
 //     codeView->setReadAll(true);
 //     codeView->setSQL(SQLListSQL);

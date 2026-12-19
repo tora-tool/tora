@@ -96,6 +96,21 @@ public:
         return false;
     }
 
+    /** Runs a PL/SQL block of the SQL Editor (docs/DEBUG-FROM-EDITOR.md):
+     * call.source is the block as it runs, call.text the same in the bind
+     * form, call.values and call.schema given. It looks up the stored
+     * routines the block calls, offers to compile those without debug
+     * information, and runs the block once with a temporary breakpoint on
+     * each routine's header. What happens is said in the window.
+     */
+    void debugBlock(const toDebugCall &call);
+
+    /** For tests: the entry points of the block run being prepared or under way */
+    QList<toDebugEntry> entries() const
+    {
+        return m_entries;
+    }
+
     /** For tests: runs the call as Run does once the parameters are given */
     bool start(const toDebugCall &call, QString *why = nullptr);
 
@@ -150,6 +165,13 @@ private:
     void nextRead();
     void readDone();
 
+    /** The block's routines looked up again; asked: the compile question was answered */
+    void planBlock(bool asked);
+    void startBlock(const QList<toDebugEntry> &entries);
+    /** The temporary breakpoints of m_entries set, or taken away */
+    void armEntries();
+    void disarmEntries();
+
     void halted(const toDebugStop &stop);
     void ended(const toDebugOutcome &outcome);
     void showStack(const QList<toDebugFrame> &frames);
@@ -200,6 +222,11 @@ private:
     /** The settings name another engine or address than the idle session was made with */
     bool sessionOutdated() const;
     toDebugCall m_lastCall;  // what the run in progress was started with
+    bool m_blockMode = false;  // the window debugs a block of the SQL Editor, not a routine
+    toDebugCall m_blockCall;
+    QList<toDebugEntry> m_entries;       // where that block's run halts on entry
+    QMap<int, toDebugEntry> m_temporary;  // the temporary breakpoints set for them, by id
+    bool m_haltedThisRun = false;
     QAction *m_breakpointAct = nullptr;
     QAction *m_watchAct = nullptr;
     QAction *m_commitAct = nullptr;

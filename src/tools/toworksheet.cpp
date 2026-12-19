@@ -59,6 +59,11 @@
 #include "core/toconnectionsub.h"
 #include "core/toconnectiontraits.h"
 #include "tools/toparamget.h"
+#include "debugger/todebugblock.h"
+#include "debugger/todebugwindow.h"
+#include "widgets/toworkspace.h"
+#include <QMessageBox>
+#include <QPushButton>
 #include "tools/toresultbar.h"
 #include "tools/toresultcols.h"
 #include "tools/toresultplan.h"
@@ -276,6 +281,11 @@ void toWorksheet::createActions()
         executeAct->setShortcut(Qt::CTRL | Qt::Key_Return);
     connect(executeAct, &QAction::triggered, this, &toWorksheet::slotExecute);
 
+    debugAct = new QAction(toIcons::icon("todebug"), tr("Debug the PL/SQL block at the cursor"), this);
+    debugAct->setObjectName("worksheetDebug");
+    debugAct->setShortcut(Qt::Key_F11);  // Run in the debugger window: "debug this" in both
+    connect(debugAct, &QAction::triggered, this, &toWorksheet::slotDebug);
+
     executeStepAct = new QAction(toIcons::icon("executestep"),
                                  tr("Step through statements"),
                                  this);
@@ -420,6 +430,7 @@ void toWorksheet::setup(bool autoLoad)
     layout()->addWidget(workToolbar);
 
     workToolbar->addAction(executeAct);
+    workToolbar->addAction(debugAct);
     workToolbar->addAction(executeStepAct);
     workToolbar->addAction(executeAllAct);
     workToolbar->addAction(stopAct);
@@ -824,6 +835,14 @@ void toWorksheet::setup(bool autoLoad)
     TOCATCH;
 
     connect(this, qOverload<>(&toWorksheet::connectionChange), this, &toWorksheet::slotConnectionChanged);
+    // Debug follows the connection, and the statement the cursor is in
+    m_debugCheck.setSingleShot(true);
+    m_debugCheck.setInterval(200);
+    connect(&m_debugCheck, &QTimer::timeout, this, &toWorksheet::updateDebugAct);
+    connect(Editor, &QsciScintilla::cursorPositionChanged, this, [this] { m_debugCheck.start(); });
+    connect(Editor, &QsciScintilla::selectionChanged, this, [this] { m_debugCheck.start(); });
+    connect(this, qOverload<>(&toWorksheet::connectionChange), this, &toWorksheet::updateDebugAct);
+    updateDebugAct();
 
     connect(&Poll, &QTimer::timeout, this, &toWorksheet::slotPoll);
     connect(this, qOverload<>(&toWorksheet::connectionChange), this, &toWorksheet::slotChangeConnection);
@@ -890,6 +909,7 @@ void toWorksheet::slotWindowActivated(toToolWidget *widget)
             ToolMenu = new QMenu(tr("Edit&or"), this);
 
             ToolMenu->addAction(executeAct);
+            ToolMenu->addAction(debugAct);
             ToolMenu->addAction(executeStepAct);
             ToolMenu->addAction(executeAllAct);
             ToolMenu->addAction(stopAct);
@@ -1167,6 +1187,8 @@ void toWorksheet::handle(QObject *obj, QMenu *menu)
         Q_UNUSED(t);
         menu->addSeparator();
         menu->addAction(executeAct);
+        if (debugAct->isVisible())
+            menu->addAction(debugAct);
         menu->addAction(executeStepAct);
         menu->addAction(executeAllAct);
         menu->addAction(refreshAct);
@@ -2591,6 +2613,118 @@ void toWorksheet::slotExecute()
         toSyntaxAnalyzer::statement stat = Editor->currentStatement();
         query(stat, Normal);
     });
+}
+
+void toWorksheet::updateDebugAct()
+{
+    if (!debugAct)
+        return;
+    bool oracle = false;
+    try
+    {
+        oracle = connection().providerIs("Oracle");
+    }
+    catch (...)
+    {
+    }
+    debugAct->setVisible(oracle && toDebugger::enabled());
+    if (!debugAct->isVisible())
+        return;
+    if (Editor->hasSelectedText())
+    {
+        debugAct->setEnabled(true);
+        debugAct->setToolTip(tr("Debug the selected PL/SQL block or CALL in the PL/SQL Debugger (F11)"));
+        return;
+    }
+    if (!Editor->statementsKnown())
+    {
+        // asked again when the statements are known: until then it stays as it was
+        m_debugCheck.start(300);
+        return;
+    }
+    const toSyntaxAnalyzer::statement stat = Editor->currentStatement();
+    static const QStringList starts{"DECLARE", "BEGIN", "CALL", "EXEC", "EXECUTE"};
+    const bool block = !stat.none && starts.contains(stat.firstWord.toUpper());
+    debugAct->setEnabled(block);
+    debugAct->setToolTip(block ? tr("Debug the PL/SQL block at the cursor in the PL/SQL Debugger (F11): it halts on entry to the stored routines it calls")
+                               : tr("Debug runs a PL/SQL block (DECLARE, BEGIN), EXEC or CALL: the statement at the cursor is none"));
+}
+
+void toWorksheet::slotDebug()
+{
+    if (!debugAct || !debugAct->isVisible() || Editor->waitsForStatements())
+        return;
+    if (Editor->hasSelectedText())
+    {
+        debugText(Editor->selectedText());
+        return;
+    }
+    atCursor([this]()
+    {
+        const toSyntaxAnalyzer::statement stat = Editor->currentStatement();
+        if (stat.none)
+        {
+            Utils::toStatusMessage(tr("There is no PL/SQL block at the cursor to debug"), false, false);
+            return;
+        }
+        debugText(stat.sql);
+    });
+}
+
+void toWorksheet::debugText(const QString &text)
+{
+    // Substitution as F9 does it, then one statement, a block or a CALL
+    toSyntaxAnalyzer::statement statement;
+    statement.sql = text;
+    if (!substitute(statement, Normal))
+        return;
+    const toDebugBlockText block = toDebugPrepareBlock(statement.sql);
+    if (!block.error.isEmpty())
+    {
+        Utils::toStatusMessage(block.error, false, false);
+        return;
+    }
+    QStringList names;
+    QString why;
+    const QString bound = toDebugBindForm(block.text, &names, &why);
+    if (!why.isEmpty())
+    {
+        Utils::toStatusMessage(why, false, false);
+        return;
+    }
+    QMap<QString, QString> values;
+    if (!toParamGet::getValues(this, names, &values))
+    {
+        Utils::toStatusMessage(tr("Aborted execution"), false, false);
+        return;
+    }
+    // The debugger runs in a session of its own
+    if (hasTransaction())
+    {
+        QMessageBox question(QMessageBox::Warning, tr("Debug"),
+                             tr("This tab holds changes that are not committed. The debug run uses a session of its own: the block will not see them."),
+                             QMessageBox::NoButton, this);
+        question.setObjectName(QStringLiteral("worksheetDebugUncommitted"));
+        QPushButton *anyway = question.addButton(tr("Debug Anyway"), QMessageBox::AcceptRole);
+        question.addButton(QMessageBox::Cancel);
+        question.setDefaultButton(QMessageBox::Cancel);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+        question.setOption(QMessageBox::Option::DontUseNativeDialog);
+#endif
+        toQuestion::exec(&question);
+        if (question.clickedButton() != anyway)
+            return;
+    }
+    toDebugger *debugger = toDebugger::of(connection());
+    if (!debugger)
+        return;
+    toDebugCall call;
+    call.text = bound;
+    call.source = block.text;
+    call.values = values;
+    call.schema = schema();
+    toWorkSpaceSingle::Instance().setCurrentTool(debugger);
+    debugger->debugBlock(call);
 }
 
 void toWorksheet::slotExplainPlan()

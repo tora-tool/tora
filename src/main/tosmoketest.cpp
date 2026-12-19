@@ -1459,6 +1459,23 @@ void toSmokeTest::run()
              native == wanted && plain == QString::number(int(toSqlText::QsciSql))
                  && (picked == wanted + QString(" picked %1").arg(int(toSqlText::None)) || picked == wanted + " pick not possible"),
              QString("Native: %1 (wanted %2); QsciSQL: %3; Native, then None picked in the status bar and shown again: %4").arg(native, wanted, plain, picked));
+
+        // Debug in the SQL Editor: only where the PL/SQL Debugger works
+        m_doing = "SQL Editor: Debug offered";
+        QString offered = "no editor";
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                if (auto *sheet = qobject_cast<toWorksheet*>(tool->createWindow()))
+                {
+                    waitQuiet(15);
+                    QAction *debug = sheet->findChild<QAction*>("worksheetDebug");
+                    offered = !debug ? QString("no action") : debug->isVisible() ? QString("shown") : QString("hidden");
+                    sheet->editor()->setModified(false);
+                    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+                    wait(300);
+                }
+        step(QString("SQL Editor: Debug is offered on Oracle only (here %1)").arg(m_oracle ? "Oracle" : "not Oracle"),
+             offered == (m_oracle ? "shown" : "hidden"), offered);
     }
     if (alive)
     {

@@ -88,6 +88,13 @@ class toParamGet : public QDialog, public Ui::toParamget, public toHelpContext
          */
         static toQueryParams getParam(toConnection &conn, QWidget *parent, QString &str);
 
+        /** Asks for the values of binds found elsewhere (the debugger's), with
+         * the values F9 remembers for the same names. names: without the
+         * colon. A value left NULL is a null string. False if the user
+         * canceled.
+         */
+        static bool getValues(QWidget *parent, const QStringList &names, QMap<QString, QString> *values);
+
         /** Specify a default value for the cache. This can not overwrite a manually
          * specified value by the user.
          * @param conn Connection to get binds for.

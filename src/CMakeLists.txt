@@ -103,6 +103,7 @@ target_sources(tora PRIVATE
   debugger/todebugscope.h debugger/todebugscope.cpp
   debugger/todebugdbms.h debugger/todebugdbms.cpp
   debugger/todebugcall.h debugger/todebugcall.cpp
+  debugger/todebugblock.h debugger/todebugblock.cpp
   debugger/todebugroutines.h debugger/todebugroutines.cpp
   debugger/todebugenginedbmsdebug.h debugger/todebugenginedbmsdebug.cpp
   debugger/todebugjdwpwire.h debugger/todebugjdwpwire.cpp

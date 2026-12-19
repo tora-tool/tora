@@ -119,6 +119,16 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   TOra shows the question and its choices, and sends back what you chose.
   Before, it showed only "AskUserQuestion" with Allow, and the agent was
   told you had not answered.
+- PL/SQL Debugger from the SQL Editor: **Debug** (F11, on the toolbar after
+  Execute and on the context menu) runs the PL/SQL block or `CALL` at the
+  cursor in the debugger and halts on entry to each stored procedure,
+  function or package routine it calls, before that routine's declarations
+  run. Units without debug information are offered for compiling; binds
+  are asked for as with F9; the block runs in the tab's schema; when no
+  routine can be halted in, or the run ends without a stop, TOra says so.
+  The Schema Browser's code list has Debug on its right-click menu too.
+- Oracle: a bind written `:name<char[n],inout>` is passed in and read back.
+  Before, the statement was refused with "invalid BindPar".
 
 - PostgreSQL: a query's result is read to its end in the background as soon
   as it runs, so the statement and its transaction end on the server while

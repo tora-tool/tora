@@ -210,6 +210,10 @@ void toDebugEngineJdwp::runTarget(const std::shared_ptr<Target> &target, const t
             target->loan = std::move(loan);
         }
         toConnectionSubLoan &loan = *target->loan;
+        // The run's schema (the SQL Editor's): switched, or put back on the
+        // login's, by the next statement, which comes before the debugging starts
+        loan.Schema = call.schema;
+        loan.SchemaInitialized = !call.schema.isEmpty() && loan->schema() == call.schema;
         if (!target->initialized)
         {
             TODEBUGLOG(TargetThread, QStringLiteral("-> prepare"));

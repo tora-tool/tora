@@ -343,6 +343,17 @@ history of what you ran. Click an entry to select that statement in the
 editor, or to insert it if it is no longer there. **Previous log entry** and **Next log entry** step through it;
 **Clear execution log** empties it.
 
+## Debugging a block {#debug}
+<!-- index: Debug, SQL Editor; F11, SQL Editor -->
+
+With the [PL/SQL Debugger](debugger.html) switched on (Preferences, Global
+settings), **Debug** (F11, on the toolbar after **Execute** and on the
+context menu) runs the PL/SQL block or `CALL` at the cursor, or the
+selection, in the debugger and halts in the stored code it calls. It is
+offered on Oracle connections only and is grey on other statements. How it
+works and what it does before the run: [A block from the SQL
+Editor](debugger.html#block).
+
 ## Errors {#errors}
 <!-- index: errors; ORA- errors; Ask the assistant -->
 

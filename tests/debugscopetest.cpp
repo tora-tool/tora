@@ -211,8 +211,58 @@ void others()
 }
 }
 
+// What a block calls, and where a package's routines begin
+void calls()
+{
+    auto listed = [](const QList<QStringList> &all) {
+        QStringList out;
+        for (const QStringList &parts : all)
+            out.append(parts.join(QLatin1Char('.')));
+        return out.join(QLatin1Char(' '));
+    };
+    bool complete = false;
+    const QString block = QStringLiteral(
+        "declare\n"
+        "  l_list sys.odcinumberlist := sys.odcinumberlist(1);\n"
+        "  l_n number := tora_f(2);\n"
+        "  procedure tora_p(p in number) is begin hr.other(p); end;\n"
+        "begin\n"
+        "  tora_p(1);\n"
+        "  pkg.r(l_list(1), \"Mixed\".q);\n"
+        "  scott.pkg.r2;\n"
+        "  x@remote(1);\n"
+        "  for i in 1 .. 2 loop l_n := i + nvl(l_n, 0); end loop;\n"
+        "  select pkg.f(1) into l_n from dual;\n"
+        "end;");
+    const QString found = listed(toDebugCalledNames(block, &complete));
+    check(complete, QStringLiteral("the block is understood"));
+    check(found == QStringLiteral("SYS.ODCINUMBERLIST TORA_F HR.OTHER PKG.R Mixed.Q SCOTT.PKG.R2 PKG.F"),
+          QStringLiteral("called names: ") + found);
+
+    const QString body = QStringLiteral(
+        "PACKAGE BODY tora_pkg IS\n"                             // 1
+        "  PROCEDURE r(p IN NUMBER);\n"                          // 2 forward declaration
+        "  PROCEDURE r(p IN NUMBER) IS\n"                        // 3
+        "    PROCEDURE r(q IN DATE) IS BEGIN NULL; END;\n"      // 4 nested namesake
+        "  BEGIN\n"                                              // 5
+        "    r(SYSDATE);\n"                                      // 6
+        "  END;\n"                                               // 7
+        "  FUNCTION r(p IN VARCHAR2) RETURN NUMBER IS\n"        // 8 overload
+        "  BEGIN\n"                                              // 9
+        "    RETURN 1;\n"                                        // 10
+        "  END;\n"                                               // 11
+        "  PROCEDURE other IS BEGIN NULL; END;\n"                // 12
+        "END;");
+    QStringList lines;
+    for (int line : toDebugRoutineHeaders(body, QStringLiteral("r"), &complete))
+        lines.append(QString::number(line));
+    check(complete && lines.join(QLatin1Char(',')) == QStringLiteral("3,8"), QStringLiteral("header lines of R: ") + lines.join(QLatin1Char(',')));
+    check(toDebugRoutineHeaders(body, QStringLiteral("missing")).isEmpty(), QStringLiteral("no line for a routine the body has not"));
+}
+
 int main()
 {
+    calls();
     procedure();
     package();
     others();

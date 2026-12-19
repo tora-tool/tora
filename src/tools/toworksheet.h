@@ -211,6 +211,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
     protected slots:
         void slotExecuteAll();
         void slotExecuteStep();
+        /** Debug: the PL/SQL block or CALL at the cursor run in the PL/SQL Debugger (docs/DEBUG-FROM-EDITOR.md) */
+        void slotDebug();
     private:
         // what the slots of these names do once the statements of the text are known
         void executeStep();
@@ -435,7 +437,12 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
                 *executeAllAct,
                 *refreshAct, *describeAct, *describeActNew, *explainAct, *stopAct, *eraseAct,
                 *statisticAct, *previousAct, *nextAct, *saveLastAct, *askErrorAct,
-                *resultsPaneAct;
+                *resultsPaneAct, *debugAct = nullptr;
+        /** The block, as given (selection or statement at the cursor), handed to the debugger */
+        void debugText(const QString &text);
+        /** Debug is offered on an Oracle connection with the debugger on, and lit on a block or CALL */
+        void updateDebugAct();
+        QTimer m_debugCheck;
         // the statement that failed last, and what the database said
         QString m_failedSql, m_failedWith;
 

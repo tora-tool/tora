@@ -658,9 +658,10 @@ set_target_properties(jdwpwiretest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OF
 add_test(NAME jdwpwire COMMAND jdwpwiretest)
 
 # The block a debug run executes and its binds
-add_executable(debugcalltest debugcalltest.cpp ${PROJECT_SOURCE_DIR}/src/debugger/todebugcall.cpp)
+add_executable(debugcalltest debugcalltest.cpp ${PROJECT_SOURCE_DIR}/src/debugger/todebugcall.cpp ${PROJECT_SOURCE_DIR}/src/debugger/todebugblock.cpp
+               ${TORA_SCRIPTSPLIT_SOURCES})
 target_include_directories(debugcalltest PRIVATE ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(debugcalltest PRIVATE Qt6::Core)
+target_link_libraries(debugcalltest PRIVATE Qt6::Core plsqlgrammar mysqlgrammar pggrammar)
 set_target_properties(debugcalltest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME debugcall COMMAND debugcalltest)
 

@@ -9,59 +9,35 @@
 
 #include "debugger/todebugcall.h"
 
+#include "parsing/tosqltokens.h"
+
 #include <QtCore/QRegularExpression>
 
 QList<toDebugBindRef> toDebugBinds(const QString &block)
 {
+    // Read on the lexer's tokens: a q-quoted string, a quoted name or a
+    // comment hides nothing behind it
     QList<toDebugBindRef> binds;
-    static const QRegularExpression bind(QStringLiteral("\\G:([A-Za-z][A-Za-z0-9_$#]*)<([^>]*)>"));
-    const int size = int(block.size());
-    for (int i = 0; i < size; ++i)
+    static const QRegularExpression form(QStringLiteral("\\G<([^>]*)>"));
+    toSqlTokens::Reader reader(block, toScriptSplit::Oracle);
+    for (toSqlTokens::Token token = reader.next(); token.kind != toSqlTokens::End; token = reader.next())
     {
-        const QChar c = block.at(i);
-        const QChar next = i + 1 < size ? block.at(i + 1) : QChar();
-        if (c == QLatin1Char('\'') || c == QLatin1Char('"'))
-        {
-            // to the closing quote; a doubled one is part of the text
-            for (++i; i < size; ++i)
-            {
-                if (block.at(i) == c)
-                {
-                    if (i + 1 < size && block.at(i + 1) == c)
-                        ++i;
-                    else
-                        break;
-                }
-            }
-        }
-        else if (c == QLatin1Char('-') && next == QLatin1Char('-'))
-        {
-            while (i < size && block.at(i) != QLatin1Char('\n'))
-                ++i;
-        }
-        else if (c == QLatin1Char('/') && next == QLatin1Char('*'))
-        {
-            const int end = int(block.indexOf(QStringLiteral("*/"), i + 2));
-            i = end < 0 ? size : end + 1;
-        }
-        else if (c == QLatin1Char(':'))
-        {
-            const QRegularExpressionMatch match = bind.match(block, i);
-            if (!match.hasMatch())
-                continue;
-            const QString name = match.captured(1);
-            const QString direction = match.captured(2).section(QLatin1Char(','), -1).trimmed().toLower();
-            toDebugBindRef ref;
-            ref.name = name;
-            ref.in = direction != QLatin1String("out");
-            ref.out = direction == QLatin1String("out") || direction == QLatin1String("inout");
-            bool seen = false;
-            for (const toDebugBindRef &known : std::as_const(binds))
-                seen = seen || known.name.compare(name, Qt::CaseInsensitive) == 0;
-            if (!seen)
-                binds.append(ref);
-            i = int(match.capturedEnd()) - 1;
-        }
+        if (token.kind != toSqlTokens::Code || token.end - token.start < 2 || block.at(token.start) != QLatin1Char(':') || !block.at(token.start + 1).isLetter())
+            continue;
+        const QRegularExpressionMatch match = form.match(block, token.end);
+        if (!match.hasMatch())
+            continue;  // :new.x in a trigger, or a bind of the user's not yet in the bind form
+        const QString name = block.mid(token.start + 1, token.end - token.start - 1);
+        const QString direction = match.captured(1).section(QLatin1Char(','), -1).trimmed().toLower();
+        toDebugBindRef ref;
+        ref.name = name;
+        ref.in = direction != QLatin1String("out");
+        ref.out = direction == QLatin1String("out") || direction == QLatin1String("inout");
+        bool seen = false;
+        for (const toDebugBindRef &known : std::as_const(binds))
+            seen = seen || known.name.compare(name, Qt::CaseInsensitive) == 0;
+        if (!seen)
+            binds.append(ref);
     }
     return binds;
 }
