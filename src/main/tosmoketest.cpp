@@ -26,7 +26,7 @@ void toSmokeTest::step(const QString &what, bool ok, const QString &detail)
     ++m_steps;
     if (!ok)
         ++m_failed;
-    printf("%s  %s%s\n", ok ? "ok  " : "FAIL", qPrintable(what), detail.isEmpty() ? "" : qPrintable("  - " + detail.simplified().left(300)));
+    printf("%s  %s%s\n", ok ? "ok  " : "FAIL", qPrintable(what), detail.isEmpty() ? "" : qPrintable("  - " + detail.simplified().left(qEnvironmentVariableIsSet("TORA_TEST_FULL_DETAIL") ? -1 : 300)));
     if (qEnvironmentVariableIsSet("TORA_TEST_TIMES"))
     {
         static QElapsedTimer since;

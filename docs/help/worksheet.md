@@ -263,13 +263,14 @@ the rows says how that stands:
 |---|---|
 | 50 rows shown; 41,800 received, still reading | Rows still come; scroll, or Read All, to see those received. |
 | 1,250,000 rows; 50 shown | The whole result has come; the grid shows what you scrolled to. |
-| Stopped: 41,800 rows received; not complete | You pressed Stop: the statement was canceled, and what it had changed is undone. The rows received can still be scrolled to and read. |
+| Stopped: 41,800 rows received; not complete | You pressed Stop on a query that only reads: it was canceled. The rows received can still be scrolled to and read. (Stop on a statement that may have changed data works as **Cancel and Undo**.) |
 | Stopped at 1,024 MiB of stored rows: ... | The result met **Disk space for one result**: a query that only reads is canceled there. The rows received can still be scrolled to and read; the line says how to read more. |
 | Paused at 1,024 MiB of stored rows: ... | The statement may have changed data, so TOra does not cancel it without you. The line says why it thinks so and offers the choices below. While it waits, the statement's transaction stays open on the server. |
 | Canceled and undone at your choice: ... | You chose **Cancel and Undo**: the statement was canceled and what it had changed is undone; changes made before it in the transaction are kept. |
 | Skipping: 41,800 rows kept; 120,000 read and not kept | You chose **Keep Changes, Skip Remaining Rows**: the statement runs on to its end and the rows still to come are read and dropped. Stop pauses the skipping. |
 | Skipping paused: ... | You pressed Stop while rows were skipped. Nothing was sent to the server: the statement still runs there, and its transaction stays open, until you choose. |
 | 41,800 rows kept; 1,158,200 rows read and not kept ... | The statement ran to its end and its changes stand; the result holds only the rows kept. |
+| Canceled at your choice, but the statement could not be undone ... | The undo did not go through (for example the session was lost, or another statement ran on it). What the statement changed may still wait in the transaction: roll back before you commit. |
 | Failed after 41,800 rows: ... | The server or TOra could not go on; the error follows. |
 
 A statement *may have changed data* when it is an `INSERT`, `UPDATE`,
@@ -295,13 +296,22 @@ A statement that may have changed data and meets a limit pauses with:
   offers **Continue Skipping** and **Cancel and Undo**. Read Remaining
   Rows is not offered again once rows were dropped: they cannot come back.
 - **Cancel and Undo**: cancels the statement and undoes what it changed;
-  changes made before it in the transaction are kept.
+  changes made before it in the transaction are kept. TOra says "undone"
+  only when the server confirmed the undo; otherwise the line says it
+  could not be undone.
+
+Stop, and closing the SQL Editor, end the reading of a statement that may
+have changed data the same way. Closing first undoes the statement, then
+asks about any earlier changes in the transaction, and says so in that
+question if the undo did not go through. While rows are being skipped the
+SQL Editor does not close: wait for the end, or press Stop and choose.
 
 While the line waits for a choice, while rows are skipped, and while the
 rows of a statement that changes data are read, nothing else runs in that
 SQL Editor: Execute says why in the status line. A query that only reads
 gives way: the next statement stops it. **Stop All Queries**
-leaves a waiting choice alone and pauses a skip.
+leaves a waiting choice alone and pauses a skip. The assistant's tools that
+use the SQL Editor's session are refused meanwhile.
 
 With **Auto commit** on, the commit of such a statement runs when the
 statement has run to its end: all rows read, or the rest skipped. If it does
@@ -313,7 +323,8 @@ says so, with **Cancel** beside it. It then runs once. A Rollback that waits
 goes before Auto commit. If the statement does not complete (you stop it,
 or it fails), what waited is not run, and the Messages tab says so: choose
 again. Pressed while a choice waits on the line, Commit or Rollback asks
-which choice comes first.
+which choice comes first. After **Cancel and Undo** the Commit or Rollback
+runs only if the undo was confirmed.
 
 A result that is not complete is not exported as "all rows".
 

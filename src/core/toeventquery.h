@@ -209,6 +209,23 @@ class toEventQuery : public QObject
         }
         /** Carries out the user's choice for a Paused fetch. */
         void choose(Choice choice);
+        /** The statement may have changed data: Stop ends its reading with
+         * Cancel and Undo, whose outcome the end says, and not with a bare
+         * cancel. Set by the owner from the main thread. */
+        void setMayWrite()
+        {
+            MayWrite = true;
+        }
+        /** Stop for a reading whose statement may have written: Cancel and
+         * Undo is asked of the worker and the end comes later. False when
+         * this reading is to be stopped as any other. */
+        bool stopByUndo();
+        /** The end of the reading was Cancel and Undo, and the undo was
+         * confirmed on the session. */
+        bool undone() const
+        {
+            return Undone;
+        }
         Fetch fetch() const
         {
             return FetchState;
@@ -343,7 +360,7 @@ class toEventQuery : public QObject
         void slotThreadEnd();
         void slotKeeping(toResultStorePtr store);
         void slotStored(qint64 rows);
-        void slotFetchEnded(int end, const QString &text);
+        void slotFetchEnded(int end, const QString &text, bool undone);
         void slotFetchPaused(const QString &text, bool offerRead);
         void slotSkipping(qint64 rows);
 
@@ -383,6 +400,8 @@ class toEventQuery : public QObject
         QString FetchText;
         bool OffersRead = false;
         qint64 Skipped = 0;
+        bool MayWrite = false;
+        bool Undone = false;
         void fetchEnds(Fetch end, const QString &text);
         ValuesList Row;
         bool Delivering = false;

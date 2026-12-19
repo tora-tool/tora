@@ -427,7 +427,9 @@ void toEventQueryWorker::slotChoose(int choice)
                             "server; its transaction stays open.").arg(Store->rows()).arg(Skipped), false);
         return;
     }
-    if (!Paused)
+    // Stop of a statement that may have written ends as Cancel and Undo
+    // while its rows still come, between two slices
+    if (!Paused && !(choice == int(toEventQuery::Choice::CancelAndUndo) && Keeping && Store && !Skipping))
         return;
     Paused = false;
     try
@@ -467,7 +469,7 @@ void toEventQueryWorker::slotChoose(int choice)
             // said only when the undo is confirmed: the last row may have
             // come already, and the statement with it
             QString why;
-            if (Query.undo(why))
+            if ((Undone = Query.undo(why)))
                 endFetch(int(toEventQuery::Fetch::Stopped), toResultStore::Added::Stored,
                          tr("Canceled and undone at your choice: %L1 rows received; the result is not complete. Anything the "
                             "statement had changed is undone; earlier work in the transaction is kept.").arg(Store->rows()));
@@ -535,7 +537,7 @@ void toEventQueryWorker::endFetch(int end, toResultStore::Added why, const QStri
     const QString said = !sealed ? Store->failure() : !own.isEmpty() ? own
                          : why == toResultStore::Added::Stored ? QString() : stoppedAt(why, *Store);
     emit stored(Store->rows());
-    emit fetchEnded(end, said);
+    emit fetchEnded(end, said, Undone);
     Stopped = true;
     // a Partial end is a statement that worked: only its result is short
     if (end != int(toEventQuery::Fetch::Complete) && end != int(toEventQuery::Fetch::Partial))

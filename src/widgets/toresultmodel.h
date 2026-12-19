@@ -83,7 +83,14 @@ class toResultModel : public QAbstractTableModel
             QString text;
             bool offersRead = false;
             qint64 skipped = 0;
+            bool undone = false;  // Cancel and Undo, confirmed
         };
+        /** The statement may have changed data (toEventQuery::setMayWrite). */
+        void setMayWrite()
+        {
+            if (Query)
+                Query->setMayWrite();
+        }
         /** The user's choice for a fetch Paused at a limit. */
         void choose(toEventQuery::Choice choice)
         {
@@ -253,6 +260,10 @@ class toResultModel : public QAbstractTableModel
                 }
                 if (Query->fetch() == toEventQuery::Fetch::Reading || Query->fetch() == toEventQuery::Fetch::Paused)
                 {
+                    // a statement that may have written: its end says
+                    // whether the undo was confirmed
+                    if (Query->stopByUndo())
+                        return;
                     Query->stop();
                     receiveFetch(Query);
                     if (Failure.isEmpty())

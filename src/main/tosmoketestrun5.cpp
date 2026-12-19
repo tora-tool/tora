@@ -446,6 +446,172 @@ void toSmokeTest::runPart5()
                                  .arg(c.what).arg(int(end)).arg(int(c.end)).arg(have, c.want);
                     rollBack(sheet);
                 }
+
+                // Commit with Cancel and Undo runs only after a confirmed
+                // undo: with the undo refused, nothing is committed and the
+                // changes wait, said
+                const auto answerEnd = [&](const char *button)
+                {
+                    QTimer::singleShot(300, this, [this, button]()
+                    {
+                        QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                        if (box && box->objectName() == "worksheetEndQuestion")
+                            if (QPushButton *b = box->findChild<QPushButton*>(button))
+                                b->click();
+                    });
+                };
+                const auto messagesHave = [&](const QString &start)
+                {
+                    for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                        for (int i = 0; i < tabs->count(); ++i)
+                            if (tabs->tabText(i).remove('&') == "Messages")
+                                if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                                    for (int j = 0; j < list->topLevelItemCount(); ++j)
+                                        if (list->topLevelItem(j)->text(1).startsWith(start))
+                                            return true;
+                    return false;
+                };
+                const QString othersSee = "select coalesce(string_agg(id::text, ',' order by id), '-') from " + probe;
+                if (runSql("insert into " + probe + " values (0)") && waitRan(sheet, 30)
+                        && paused("Cancel and Undo, Then Commit, the undo refused", last(2), "earlier changes wait in this transaction"))
+                {
+                    qputenv("TORA_TEST_UNDO_FAILS", "1");
+                    answerEnd("endUndo");
+                    trigger(sheet, "Commit");
+                    waitUntil([&] { return stateOf() == toEventQuery::Fetch::Failed; }, 30);
+                    waitUntil([&] { return messagesHave("Commit was not run: the statement could not be undone"); }, 10);
+                    qunsetenv("TORA_TEST_UNDO_FAILS");
+                    // (read before ids(), which runs in this SQL Editor)
+                    const toEventQuery::Fetch end = stateOf();
+                    const QString line = grid() ? grid()->fetchLineText() : QString();
+                    const bool told = messagesHave("Commit was not run: the statement could not be undone");
+                    const QString others = otherSession(othersSee);
+                    const QString have = ids();
+                    if (end != toEventQuery::Fetch::Failed || others != "-" || have != "0,1,2" || !told || !line.contains("could not be undone"))
+                        wrong << QString("Cancel and Undo, Then Commit, the undo refused: ended %1; another session sees %2 (none wanted); "
+                                         "the session holds %3 (0,1,2 wanted); Messages says so: %4; the line says \"%5\"")
+                                 .arg(int(end)).arg(others, have).arg(told).arg(line.left(160));
+                    else
+                        said << "Cancel and Undo, Then Commit: with the undo refused nothing was committed, said";
+                }
+                qunsetenv("TORA_TEST_UNDO_FAILS");
+                rollBack(sheet);
+                // the same with the undo confirmed: the earlier work is committed alone
+                if (runSql("insert into " + probe + " values (0)") && waitRan(sheet, 30)
+                        && paused("Cancel and Undo, Then Commit", last(2), "earlier changes wait in this transaction"))
+                {
+                    answerEnd("endUndo");
+                    trigger(sheet, "Commit");
+                    waitUntil([&] { return otherSession(othersSee) != "-"; }, 30);
+                    const QString others = otherSession(othersSee);
+                    if (others != "0" || sheet->hasTransaction())
+                        wrong << QString("Cancel and Undo, Then Commit: another session sees %1 (0 wanted); a transaction is open: %2")
+                                 .arg(others).arg(sheet->hasTransaction());
+                    else
+                        said << "Cancel and Undo, Then Commit: the earlier work committed alone";
+                }
+                rollBack(sheet);
+                otherSession("delete from " + probe);
+
+                // closing the SQL Editor while a choice waits undoes the
+                // statement, confirmed, before it asks about earlier work
+                // (Cancel there: the tab and its session stay to be looked at)
+                for (const bool refused : { false, true })
+                {
+                    const QString what = refused ? "closing the SQL Editor at a pause, the undo refused" : "closing the SQL Editor at a pause";
+                    if (!(runSql("insert into " + probe + " values (0)") && waitRan(sheet, 30)
+                            && paused(what, last(2), "earlier changes wait in this transaction")))
+                    {
+                        rollBack(sheet);
+                        continue;
+                    }
+                    if (refused)
+                        qputenv("TORA_TEST_UNDO_FAILS", "1");
+                    QString asked;
+                    m_answersOwn = true;
+                    QTimer answer;
+                    connect(&answer, &QTimer::timeout, this, [&]()
+                    {
+                        QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                        if (!box || !asked.isEmpty() || !box->text().contains("uncommitted changes"))
+                            return;
+                        asked = box->text();
+                        for (QAbstractButton *b : box->buttons())
+                            if (b->text().remove('&') == "Cancel")
+                                b->click();
+                    });
+                    answer.start(100);
+                    sheet->editor()->setModified(false);
+                    const bool closed = sheet->slotClose();
+                    answer.stop();
+                    m_answersOwn = false;
+                    qunsetenv("TORA_TEST_UNDO_FAILS");
+                    const toEventQuery::Fetch end = stateOf();
+                    const QString have = closed ? QString("(closed)") : ids();
+                    const bool warned = asked.contains("could not be undone");
+                    if (closed || end != (refused ? toEventQuery::Fetch::Failed : toEventQuery::Fetch::Stopped)
+                            || have != (refused ? "0,1,2" : "0") || asked.isEmpty() || warned != refused)
+                        wrong << QString("%1: closed %2; ended %3; the session holds %4; asked \"%5\"")
+                                 .arg(what).arg(closed).arg(int(end)).arg(have, asked.left(160).replace('\n', ' '));
+                    else
+                        said << what + (refused ? ": not undone, said in the question" : ": undone before the question");
+                    rollBack(sheet);
+                }
+
+                // the assistant may not run in the worksheet's session while
+                // its result waits for a choice or skips rows: refused at
+                // once, nothing left behind for the next statement to answer
+                {
+                    QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+                    QList<std::shared_ptr<int>> lateAnswers;
+                    const auto callTool = [&](const char *name, const QJsonObject &input) -> QString
+                    {
+                        // (kept past this call: an answer that comes late must not land in a frame gone)
+                        auto result = std::make_shared<QJsonObject>();
+                        auto answered = std::make_shared<int>(0);
+                        if (const toAssistantTool *tool = toAssistantTools::find(name))
+                            tool->run(input, *session, [result, answered](const QJsonObject &given) { *result = given; ++*answered; });
+                        for (int waited = 0; !*answered && waited < 5000; waited += 50)
+                            wait(50);
+                        lateAnswers << answered;
+                        return *answered ? QString::fromUtf8(QJsonDocument(*result).toJson(QJsonDocument::Compact)) : QString("(no answer)");
+                    };
+                    const auto assistantRefused = [&](const QString &what)
+                    {
+                        const QString script = callTool("run_script", QJsonObject { { "script", "select count(*) from " + probe + ";\n" },
+                                                                                  { "reason", "smoke test" } });
+                        const QString execute = callTool("execute_statement", QJsonObject { { "sql", "update " + probe + " set id = id where 1 = 0" },
+                                                                                          { "reason", "smoke test" } });
+                        if (!script.contains("wait for the user's choice") || !execute.contains("wait for the user's choice"))
+                            wrong << QString("the assistant while %1: run_script gave %2; execute_statement gave %3")
+                                     .arg(what, script.left(160), execute.left(160));
+                    };
+                    if (runSql("insert into " + probe + " values (0)") && waitRan(sheet, 30)
+                            && paused("the assistant at a pause", last(2), "earlier changes wait in this transaction"))
+                    {
+                        assistantRefused("a choice waits");
+                        if (QPushButton *b = button("resultFetchUndo"))
+                            b->click();
+                        waitUntil([&] { return stateOf() == toEventQuery::Fetch::Stopped; }, 30);
+                        const toEventQuery::Fetch end = stateOf();
+                        const QString have = ids();
+                        // the next statement of the user's is answered as its own
+                        const QString next = own("select 123");
+                        // each tool answered once, at once, and nothing later
+                        int answers = 0;
+                        for (const auto &count : lateAnswers)
+                            answers += *count;
+                        if (end != toEventQuery::Fetch::Stopped || have != "0" || next != "123" || answers != lateAnswers.size())
+                            wrong << QString("the assistant at a pause, then Cancel and Undo: ended %1; the session holds %2 (0 wanted); "
+                                             "the next statement read %3; %4 answers to %5 calls").arg(int(end)).arg(have, next)
+                                     .arg(answers).arg(lateAnswers.size());
+                        else
+                            said << "the assistant refused at a pause; Cancel and Undo undid the statement alone";
+                    }
+                    rollBack(sheet);
+                    if (session)
+                        delete session;
+                }
                 qputenv("TORA_TEST_RESULT_LIMIT_KB", "8192");
                 otherSession("drop table if exists " + probe);
             }
@@ -557,6 +723,21 @@ void toSmokeTest::runPart5()
                 if (QPushButton *b = button("resultFetchSkip"))
                     b->click();
                 waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Skipping && fetchOf().skipped > 1000; }, 20);
+                // the assistant is refused while rows are skipped, and the skip goes on
+                {
+                    QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+                    QJsonObject result;
+                    bool answered = false;
+                    toAssistantTools::find("run_script")->run(QJsonObject { { "script", "select 1;\n" }, { "reason", "smoke test" } }, *session,
+                            [&](const QJsonObject &given) { result = given; answered = true; });
+                    for (int waited = 0; !answered && waited < 5000; waited += 50)
+                        wait(50);
+                    const QString text = QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
+                    if (!text.contains("wait for the user's choice") || fetchOf().state != toEventQuery::Fetch::Skipping)
+                        wrong << QString("the assistant while rows are skipped: run_script gave %1; state %2").arg(text.left(160)).arg(int(fetchOf().state));
+                    if (session)
+                        delete session;
+                }
                 const qint64 before = fetchOf().skipped;
                 const bool stopped = trigger(sheet, "Stop execution");
                 waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Paused; }, 20);

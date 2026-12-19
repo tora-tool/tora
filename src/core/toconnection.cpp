@@ -184,7 +184,7 @@ void toConnection::cancelAll(void)
     for (const QPointer<toEventQuery> &query : toEventQuery::running(*this))
         if (query && query->fetch() == toEventQuery::Fetch::Skipping)
             query->choose(toEventQuery::Choice::PauseSkipping);
-        else if (query && query->fetch() != toEventQuery::Fetch::Paused)
+        else if (query && query->fetch() != toEventQuery::Fetch::Paused && !query->stopByUndo())
             query->stop();
 }
 

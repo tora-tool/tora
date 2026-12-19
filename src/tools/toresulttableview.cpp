@@ -423,9 +423,10 @@ namespace
                        : QObject::tr("%L1 rows").arg(fetch.received);
             case toEventQuery::Fetch::Stopped:
                 // at a limit the text says what was kept and what to do
+                // (a statement that may have written ends by Cancel and Undo,
+                // whose text says what became of it)
                 return fetch.text.isEmpty()
-                       ? QObject::tr("Stopped: %L1 rows received; not complete. The statement was canceled; anything it had "
-                                     "changed is undone.").arg(fetch.received)
+                       ? QObject::tr("Stopped: %L1 rows received; not complete. The statement was canceled.").arg(fetch.received)
                        : fetch.text;
             case toEventQuery::Fetch::Failed:
                 return QObject::tr("Failed after %L1 rows: %2").arg(fetch.received).arg(fetch.text.section('\n', 0, 0));
@@ -450,6 +451,11 @@ bool toResultTableView::fetchOffersRead() const
 qint64 toResultTableView::fetchSkipped() const
 {
     return Model ? Model->fetchInfo().skipped : 0;
+}
+
+bool toResultTableView::fetchUndone() const
+{
+    return Model && Model->fetchInfo().undone;
 }
 
 void toResultTableView::setWaitingRequest(const QString &text)

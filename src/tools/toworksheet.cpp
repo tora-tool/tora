@@ -605,7 +605,8 @@ void toWorksheet::setup(bool autoLoad)
         const toEventQuery::Fetch end = Result->fetchState();
         const bool ran = end == toEventQuery::Fetch::Complete || end == toEventQuery::Fetch::Partial;
         const bool commit = asked == EndAsked::Commit;
-        if (asked != EndAsked::None && (ran || evenUndone))
+        const bool undone = evenUndone && Result->fetchUndone();
+        if (asked != EndAsked::None && (ran || undone))
         {
             // the one asked for runs once; a waiting Rollback goes before
             // auto commit, and a waiting Commit is the auto commit too
@@ -620,6 +621,11 @@ void toWorksheet::setup(bool autoLoad)
                 said = commit ? tr("Commit failed: %1").arg(failed) : tr("Rollback failed: %1").arg(failed);
             }
         }
+        else if (evenUndone)
+            said = commit ? tr("Commit was not run: the statement could not be undone, so what it changed may wait in the "
+                               "transaction with earlier work. Roll back, or check the rows, before you commit.")
+                          : tr("Rollback was not run: the statement could not be undone. Press Rollback again to discard "
+                               "everything in the transaction.");
         else if (asked != EndAsked::None)
             said = commit ? tr("Commit was not run: the statement did not complete. Earlier changes in the transaction still wait for Commit or Rollback; choose again.")
                           : tr("Rollback was not run: the statement did not complete. Earlier changes in the transaction still wait for Commit or Rollback; choose again.");
@@ -1078,9 +1084,35 @@ bool toWorksheet::slotClose()
     if (!checkSave())
         return false;
 
+    // rows being skipped belong to a statement whose changes the user chose
+    // to keep: the tab does not undo them on its way out
+    if (Result->fetchState() == toEventQuery::Fetch::Skipping)
+    {
+        Utils::toStatusMessage(tr("The rows of the last statement are still being skipped: wait for the end, or press "
+                                  "Stop and choose on the line under the rows, then close"), false, false);
+        if (outer)
+            DiscardedAtClose = false;
+        return false;
+    }
     Closing = true;
+    // a statement that may have written and still holds its rows is undone
+    // first, and the undo is confirmed, before earlier work is asked about
+    const toEventQuery::Fetch state = Result->fetchState();
+    if (state == toEventQuery::Fetch::Paused || (state == toEventQuery::Fetch::Reading && m_fetchChanges))
+    {
+        Result->slotStop();
+        QElapsedTimer waited;
+        waited.start();
+        while ((Result->fetchState() == toEventQuery::Fetch::Paused || Result->fetchState() == toEventQuery::Fetch::Reading)
+                && waited.elapsed() < 30000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        if (!Result->fetchUndone())
+            m_unlockNote = tr("The last statement could not be undone: what it changed may wait in the transaction "
+                              "with earlier work.\n\n");
+    }
     Result->slotStop();
     unlockConnection();
+    m_unlockNote.clear();
     const bool closed = !LockedConnection && toToolWidget::close();
     if (outer)
     {
@@ -1184,7 +1216,10 @@ void toWorksheet::setNeedCommit(bool needCommit)
 bool toWorksheet::working() const
 {
     // an Execute that waits for the statements of the text has begun too
-    return m_scriptProgress || Editor->waitsForStatements() || (stopAct->isEnabled() && !m_FirstDataReceived);
+    // a result waiting for a choice, skipping, or reading a changing
+    // statement holds the session as a running statement does
+    return m_scriptProgress || Editor->waitsForStatements() || (stopAct->isEnabled() && !m_FirstDataReceived)
+           || !resultHeld().isEmpty();
 }
 
 // Pin the session before changing its state so subsequent statements see the
@@ -1507,6 +1542,8 @@ void toWorksheet::mySQLBeforeCreate(QString &chk)
 
 QSharedPointer<toConnectionSubLoan> toWorksheet::assistantLoan()
 {
+    if (working())
+        return {};
     lockConnection();
     return LockedConnection;
 }
@@ -1536,6 +1573,13 @@ void toWorksheet::runForAssistant(const QString &sql, toSyntaxAnalyzer::statemen
     if (sql.trimmed().isEmpty())
     {
         done(true, tr("there is no statement"));
+        return;
+    }
+    // asked again here: a question may have been open since the caller looked
+    if (working())
+    {
+        const QString held = resultHeld();
+        done(true, held.isEmpty() ? tr("a statement of the user's runs in this worksheet") : held);
         return;
     }
     m_assistantDone = std::move(done);
@@ -2322,6 +2366,7 @@ void toWorksheet::slotFirstResult(const QString &sql,
     {
         m_autoCommitWaits = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool();
         m_fetchChanges = true;
+        Result->setFetchMayWrite();
         setNeedCommit(true);
     }
     else if (!error && !m_resultOfScript && changesRows(m_lastQuery, connection(), textModes()))
@@ -3708,8 +3753,8 @@ bool toWorksheet::checkUnlockConnection()
         if (!this->hasTransaction())
             return true;
 
-        QString str = tr("This session has uncommitted changes.\n\n"
-                         "Commit saves them, Rollback discards them, Cancel leaves the session open.");
+        QString str = m_unlockNote + tr("This session has uncommitted changes.\n\n"
+                                        "Commit saves them, Rollback discards them, Cancel leaves the session open.");
         switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Uncommitted changes"), str, QStringList() << tr("&Commit") << tr("&Rollback") << tr("Cancel"), 2, 2))
         {
             case 0:

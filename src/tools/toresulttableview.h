@@ -305,6 +305,15 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         bool fetchOffersRead() const;
         /** Rows read and not kept so far. */
         qint64 fetchSkipped() const;
+        /** The reading ended by Cancel and Undo, and the undo was confirmed. */
+        bool fetchUndone() const;
+        /** The statement may have changed data: Stop ends its reading with
+         * Cancel and Undo. */
+        void setFetchMayWrite()
+        {
+            if (Model)
+                Model->setMayWrite();
+        }
         /** A request that waits for the end of the fetch (Commit or
          * Rollback), shown on the line with Cancel; empty: none. */
         void setWaitingRequest(const QString &text);

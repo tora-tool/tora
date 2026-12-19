@@ -786,7 +786,9 @@ Taken on 2026-12-16 after two rounds of review.
     SQL Editor (one per tab) and runs on the UI thread when the fetch has
     ended `Complete` or `Partial`, on the tab's own session, which no one
     else can borrow meanwhile; it is dropped and said for `Stopped` and
-    `Failed`, except when it was asked together with Cancel and Undo. The
+    `Failed`, except when it was asked together with Cancel and Undo and the
+    undo was confirmed on the session (a refused undo ends `Failed` and
+    drops the request, said). The
     toolbar's Commit and Rollback are lit while the rows of a statement
     that changes rows are read.
 14. The reservation, as built: the SQL Editor's own session is borrowed by
@@ -794,4 +796,13 @@ Taken on 2026-12-16 after two rounds of review.
     statement that changes rows are read, while a choice waits and while
     rows are skipped, a new statement there is refused with the reason. A
     query that only reads still gives way to the next statement, which
-    stops it as Stop does: nothing is lost by that.
+    stops it as Stop does: nothing is lost by that. The assistant's tools
+    that use the SQL Editor's session count the tab as busy meanwhile and
+    are refused at once, before anything is set for them.
+15. Stop, Stop All Queries and closing the SQL Editor end the reading of a
+    statement that may have written by Cancel and Undo in the worker,
+    whose end says whether the undo was confirmed; a bare cancel could
+    find the last row already read and the statement complete. Closing
+    waits for that end before it asks about earlier work, and names a
+    refused undo in that question. While rows are skipped the SQL Editor
+    does not close: the user chose to keep the statement's changes.

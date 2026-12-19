@@ -519,7 +519,8 @@ QString toAssistantSession::connectionLabel() const
 // message for tools that share the worksheet session.
 static QString sessionTaken()
 {
-    return "not run: the session of the worksheet is running a statement of the user's. Nothing was started, "
+    return "not run: the session of the worksheet is running a statement of the user's, or holds one whose rows wait "
+           "for the user's choice on the line under them. Nothing was started, "
            "and the statement was not touched: stopping it or waiting for it is not yours to do. Your reading tools "
            "work meanwhile, in a session of their own (running_statement shows what the user's statement is doing). "
            "Tell the user, and run this when their statement is done.";
@@ -1459,6 +1460,13 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
         }
     }
 
+    // asked again: the user may have started something while the question was open
+    if (sheet->working())
+    {
+        outcome.refused = sessionTaken();
+        done(outcome);
+        return;
+    }
     QSharedPointer<toConnectionSubLoan> loan;
     try
     {

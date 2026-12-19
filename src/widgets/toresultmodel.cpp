@@ -210,6 +210,7 @@ void toResultModel::receiveFetch(toEventQuery *query)
     Fetch.text = query->fetchText();
     Fetch.offersRead = query->offersRead();
     Fetch.skipped = query->skipped();
+    Fetch.undone = query->undone();
     // rows were dropped: "all rows" is no longer what the store holds
     if (Fetch.state == toEventQuery::Fetch::Partial && Failure.isEmpty())
         Failure = tr("%L1 rows were read and not kept").arg(Fetch.skipped);

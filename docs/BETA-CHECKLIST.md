@@ -176,6 +176,7 @@ named under "Known limits" in the beta's notes.
 | B17 | Local index: "Local index deleted." is said without looking at whether the file could be removed | 4.x (reviewer M4) |
 | B18 | Assistant chat: four questions from Claude Code make a dialog taller than a 1080-pixel screen; the choices should scroll with the buttons fixed below | 4.x (reviewer, pass 53) |
 | B19 | Assistant chat: two questions with the same wording share one answer, since Claude Code keys answers by the question's text; TOra should say so and send the agent a request for distinct wording | 4.x (reviewer, pass 53) |
+| B20 | PL/SQL Debugger: a tester (issue #172) found starting it "not straightforward" and wants to start from the PL/SQL Editor or the Schema Browser, which already have a Debug button (alpha.12: only after the Preferences switch and a restart); see what got in the way before changing anything; offered to the tester: a right-click entry and a hint in the empty debugger window; asked which engine and Oracle version | tester, 2026-12-19 |
 
 ## C. Recorded, after the beta
 

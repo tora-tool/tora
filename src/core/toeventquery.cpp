@@ -498,8 +498,10 @@ void toEventQuery::slotStored(qint64 rows)
         emit dataAvailable(this);
 }
 
-void toEventQuery::slotFetchEnded(int end, const QString &text)
+void toEventQuery::slotFetchEnded(int end, const QString &text, bool undone)
 {
+    if (FetchState == Fetch::Reading || FetchState == Fetch::Paused || FetchState == Fetch::Skipping)
+        Undone = undone;
     fetchEnds(Fetch(end), text);
 }
 
@@ -533,11 +535,24 @@ void toEventQuery::choose(Choice choice)
         return;
     }
     if (FetchState != Fetch::Paused || (choice == Choice::ReadRemaining && !OffersRead))
+    {
+        // Stop of a statement that may have written, while rows still come
+        if (choice == Choice::CancelAndUndo && FetchState == Fetch::Reading)
+            emit fetchChoice(int(choice));
         return;
+    }
     FetchState = choice == Choice::KeepAndSkip ? Fetch::Skipping : Fetch::Reading;
     FetchText.clear();
     emit fetchChoice(int(choice));
     emit fetchChanged(this);
+}
+
+bool toEventQuery::stopByUndo()
+{
+    if (WorkDone || !Worker || !(FetchState == Fetch::Paused || (FetchState == Fetch::Reading && MayWrite)))
+        return false;
+    choose(Choice::CancelAndUndo);
+    return true;
 }
 
 void toEventQuery::fetchEnds(Fetch end, const QString &text)

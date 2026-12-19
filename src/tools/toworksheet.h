@@ -450,6 +450,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         EndAsked m_endWaits = EndAsked::None;
         bool m_endEvenIfUndone = false;   // asked together with Cancel and Undo
         bool m_fetchChanges = false;      // the statement whose rows are read changes rows
+        QString m_unlockNote;             // said above the question about uncommitted changes
         /** Commit or Rollback while the result's rows are read: remembered
          * (or, while a choice waits, asked together with it). True when
          * taken care of here. */

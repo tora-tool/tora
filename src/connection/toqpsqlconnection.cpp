@@ -40,6 +40,7 @@
 #include "core/toconnectionlife.h"
 #include "parsing/topgnames.h"
 
+#include <QCoreApplication>
 #include <QtSql/QSqlError>
 #include <QtSql/QSqlQuery>
 #include <QtSql/QSqlDriver>
@@ -565,6 +566,11 @@ bool toQPSqlConnectionSub::undoStatement(QSqlDatabase &db, quint64 statement, QS
     if (statement != Statement)
     {
         why = QObject::tr("another statement ran on the session since");
+        return false;
+    }
+    if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_UNDO_FAILS"))
+    {
+        why = QStringLiteral("refused for the test");
         return false;
     }
     QSqlQuery query(db);
