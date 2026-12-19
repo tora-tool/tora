@@ -544,7 +544,13 @@ static void cleanUp(const QString &program)
     check(precious.open(QIODevice::WriteOnly), "a file outside the root");
     precious.close();
     const QString link = rootDir + "/tora-00000000000000cc";
+#ifdef Q_OS_WIN
+    // QFile::link makes a shortcut file there; a junction is what is followed
+    QProcess::execute(QStringLiteral("cmd"), {QStringLiteral("/c"), QStringLiteral("mklink"), QStringLiteral("/J"),
+                      QDir::toNativeSeparators(link), QDir::toNativeSeparators(QFileInfo(target).absoluteFilePath())});
+#else
     QFile::link(target, link);
+#endif
 
     auto mine = Store::make(5, small());
     fill(*mine, 0, 5000);
@@ -555,7 +561,8 @@ static void cleanUp(const QString &program)
     check(!QFileInfo::exists(unlocked), "a folder whose lock nobody holds is removed");
     check(QFileInfo(held).isDir(), "a folder whose lock is held stays");
     check(QFileInfo(foreign).isDir(), "a folder not named by TOra stays");
-    check(QFileInfo(link).isSymLink() && QFile::exists(target + "/precious"), "a link stays and what it points at is untouched");
+    check((QFileInfo(link).isSymLink() || QFileInfo(link).isJunction()) && QFile::exists(target + "/precious"),
+          "a link stays and what it points at is untouched");
     check(QFileInfo(mine->folder()).isDir(), "this TOra's own folder stays");
     check(said.join('\n').contains("keep-me") && said.join('\n').contains("link"), "what was left is said: " + said.join("; "));
     readAll(*mine, "after the cleanup");

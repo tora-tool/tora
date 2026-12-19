@@ -878,7 +878,9 @@ QStringList toResultStore::cleanUp()
         const QString path = entry.filePath();
         if (path == p.folder)
             continue;
-        if (entry.isSymLink())
+        // a junction is followed as a folder would be: what it points at
+        // would be emptied
+        if (entry.isSymLink() || entry.isJunction())
         {
             left << QStringLiteral("%1: a link; left alone").arg(where(path));
             continue;
@@ -899,7 +901,15 @@ QStringList toResultStore::cleanUp()
         life.setStaleLockTime(0);
         if (!life.tryLock(0))
             continue;
-        if (!QDir(path).removeRecursively())
+        // The lock is held while the rows go; its own file, open while it
+        // is held, cannot be removed on Windows until it is let go.
+        bool removed = true;
+        for (const QFileInfo &file : QDir(path).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System))
+            if (file.fileName() != LifeLock)
+                removed = (file.isDir() && !file.isSymLink() && !file.isJunction() ? QDir(file.filePath()).removeRecursively()
+                           : QFile::remove(file.filePath())) && removed;
+        life.unlock();
+        if (!removed || !QDir(path).removeRecursively())
             left << QStringLiteral("%1: could not be removed; tried again at the next start").arg(where(path));
     }
     return left;
