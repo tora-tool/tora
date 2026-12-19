@@ -142,6 +142,10 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
          *        nothing is done when another has started since
          * @param failed an error ended the rows */
         void afterRows(QSqlDatabase &db, quint64 statement, bool failed);
+        /** The user's Cancel and Undo: the statement is rolled back alone,
+         * whether or not its rows had all come. False, with why, when that
+         * could not be done or was not confirmed. */
+        bool undoStatement(QSqlDatabase &db, quint64 statement, QString &why);
 #ifdef TORA_HAVE_LIBPQ
         /** libpq's connection under Qt's, or null */
         pg_conn *handle();

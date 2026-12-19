@@ -555,6 +555,46 @@ void toQPSqlConnectionSub::afterRows(QSqlDatabase &db, quint64 statement, bool f
         Aborted = true;
 }
 
+bool toQPSqlConnectionSub::undoStatement(QSqlDatabase &db, quint64 statement, QString &why)
+{
+    if (Broken)
+    {
+        why = QObject::tr("the session was lost");
+        return false;
+    }
+    if (statement != Statement)
+    {
+        why = QObject::tr("another statement ran on the session since");
+        return false;
+    }
+    QSqlQuery query(db);
+    if (Began)
+    {
+        if (!query.exec(QString::fromLatin1("ROLLBACK")))
+        {
+            why = query.lastError().text().trimmed();
+            gone(query.lastError());
+            return false;
+        }
+        Open = Aborted = Savepoint = false;
+        pathAtEnd(db, true);
+        return true;
+    }
+    if (Guarded)
+    {
+        if (!query.exec(QString::fromLatin1("ROLLBACK TO SAVEPOINT tora_statement")))
+        {
+            why = query.lastError().text().trimmed();
+            gone(query.lastError());
+            return false;
+        }
+        Aborted = false;
+        return true;
+    }
+    why = QObject::tr("TOra holds no savepoint where the statement began");
+    return false;
+}
+
 void toQPSqlConnectionSub::endedByServer(QSqlDatabase &db)
 {
     Open = Aborted = Savepoint = UserBegan = Unsettled = false;

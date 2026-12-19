@@ -310,7 +310,7 @@ void toResultTableView::query(const QString &sql, toQueryParams const& param)
     ColumnsResized = false;
 }
 
-void toResultTableView::querySub(QSharedPointer<toConnectionSubLoan> &con, const QString &sql, toQueryParams const& param)
+void toResultTableView::querySub(QSharedPointer<toConnectionSubLoan> con, const QString &sql, toQueryParams const& param)
 {
     setSqlAndParams(sql, param);
 
@@ -394,8 +394,10 @@ void toResultTableView::freeModel()
 {
     if (Model)
     {
-        delete Model;
+        // what the model says as it goes is about an earlier statement
+        toResultModel *old = Model;
         Model = NULL;
+        delete old;
         emit modelChanged(NULL);
     }
     showFetchLine();
@@ -1242,6 +1244,10 @@ void toResultTableView::sendToAssistant()
 
 void toResultTableView::slotHandleDone(void)
 {
+    // a model being replaced ends with the statement it belonged to
+    // (called directly too, where sender() is whatever signal started the caller)
+    if (toResultModel *from = qobject_cast<toResultModel*>(sender()); from && from != Model.data())
+        return;
     // a stopped kept result still has rows in its store to read
     readAllAct->setEnabled(Model && Model->canFetchMore(QModelIndex()));
 

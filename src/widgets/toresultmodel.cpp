@@ -214,6 +214,11 @@ void toResultModel::receiveFetch(toEventQuery *query)
     if (Fetch.state == toEventQuery::Fetch::Partial && Failure.isEmpty())
         Failure = tr("%L1 rows were read and not kept").arg(Fetch.skipped);
     emit fetchChanged();
+    // the query stays for the rows kept in its store, but the statement is
+    // over: said now, not when the model is replaced by the next statement's
+    if (Fetch.state == toEventQuery::Fetch::Stopped || Fetch.state == toEventQuery::Fetch::Failed
+            || Fetch.state == toEventQuery::Fetch::Partial)
+        sayDone();
 }
 
 void toResultModel::readAll()

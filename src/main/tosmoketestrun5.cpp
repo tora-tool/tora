@@ -392,6 +392,64 @@ void toSmokeTest::runPart5()
                     wrong << "a query after an insert: the earlier insert waits for no commit";
                 rollBack(sheet);
             }
+            // the row that meets the limit is the last: the statement has
+            // ended on the server before the choice. Cancel and Undo undoes
+            // it all the same (with earlier work: that stays); Keep Changes
+            // ends Partial with both rows inserted; Read Remaining Rows ends
+            // Complete. Three rows, one left unread, is the plain case.
+            {
+                const QString probe = "public.tora_smoke_undo_probe";
+                otherSession("drop table if exists " + probe);
+                otherSession("create table " + probe + " (id int)");
+                qputenv("TORA_TEST_RESULT_LIMIT_KB", "8");
+                const auto last = [&](int rows)
+                {
+                    return QString("insert into %1 select g from generate_series(1, %2) g order by g "
+                                   "returning id, repeat('x', case when id = 2 then 12000 else 10 end)").arg(probe).arg(rows);
+                };
+                const auto ids = [&]() { return own("select coalesce(string_agg(id::text, ',' order by id), '-') from " + probe); };
+                const auto stateOf = [&]() -> toEventQuery::Fetch
+                {
+                    toResultTableView *v = grid();
+                    auto *model = v ? qobject_cast<toResultModel*>(v->model()) : nullptr;
+                    return model ? model->fetchInfo().state : toEventQuery::Fetch::None;
+                };
+                struct Case { QString what; bool earlier; int rows; QString choice; QString want; toEventQuery::Fetch end; };
+                const QList<Case> cases = {
+                    { "last row, Cancel and Undo", false, 2, "resultFetchUndo", "-", toEventQuery::Fetch::Stopped },
+                    { "last row after earlier work, Cancel and Undo", true, 2, "resultFetchUndo", "0", toEventQuery::Fetch::Stopped },
+                    { "a row left unread, Cancel and Undo", false, 3, "resultFetchUndo", "-", toEventQuery::Fetch::Stopped },
+                    { "a row left unread after earlier work, Cancel and Undo", true, 3, "resultFetchUndo", "0", toEventQuery::Fetch::Stopped },
+                    { "last row, Keep Changes, Skip Remaining Rows", false, 2, "resultFetchSkip", "1,2", toEventQuery::Fetch::Partial },
+                    { "last row, Read Remaining Rows", false, 2, "resultFetchRead", "1,2", toEventQuery::Fetch::Complete },
+                };
+                for (const Case &c : cases)
+                {
+                    if (c.earlier && !(runSql("insert into " + probe + " values (0)") && waitRan(sheet, 30)))
+                    {
+                        wrong << c.what + ": the insert before did not run";
+                        continue;
+                    }
+                    if (!paused(c.what, last(c.rows), c.earlier ? "earlier changes wait in this transaction" : "the statement changes data"))
+                    {
+                        rollBack(sheet);
+                        continue;
+                    }
+                    if (QPushButton *b = button(c.choice.toLatin1().constData()))
+                        b->click();
+                    waitUntil([&] { const toEventQuery::Fetch f = stateOf(); return f != toEventQuery::Fetch::Paused && f != toEventQuery::Fetch::Reading
+                                                                                  && f != toEventQuery::Fetch::Skipping; }, 30);
+                    const toEventQuery::Fetch end = stateOf();
+                    const QString have = ids();
+                    if (end != c.end || have != c.want)
+                        wrong << QString("%1: ended %2 (%3 wanted); the session holds ids %4 (%5 wanted)")
+                                 .arg(c.what).arg(int(end)).arg(int(c.end)).arg(have, c.want);
+                    rollBack(sheet);
+                }
+                qputenv("TORA_TEST_RESULT_LIMIT_KB", "8192");
+                otherSession("drop table if exists " + probe);
+            }
+
             // with "auto commit": the commit waits for the end of the
             // reading; after Cancel and Undo it does not run, and says so
             {
@@ -537,6 +595,50 @@ void toSmokeTest::runPart5()
                     wrong << "Stop while skipping: after Cancel and Undo the worksheet counts " + count + " rows the function inserted";
                 said << QString("Stop paused the skip after %L1 rows").arg(before);
             }
+            // a server error after the skip began: the end is Failed, the
+            // rows kept stay, and the statement is undone (the slow function
+            // keeps the server from reaching the error before the pause)
+            if (paused("an error while skipping", QString("select id, txt, public.tora_smoke_slow_note(), 1 / (id - 60000) as d from %1 where id <= 70000").arg(t),
+                       "its transaction holds a change"))
+            {
+                if (QPushButton *b = button("resultFetchSkip"))
+                    b->click();
+                waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Failed; }, 60);
+                const toResultModel::FetchInfo fetch = fetchOf();
+                const QString line = grid() ? grid()->fetchLineText() : QString();
+                waitUntil([&] { return !sheet->hasTransaction(); }, 10);
+                const QString count = otherSession(counted);
+                const QString mine = own(counted);
+                if (fetch.state != toEventQuery::Fetch::Failed || !line.contains("division by zero") || count != "0" || mine != "0"
+                        || sheet->hasTransaction())
+                    wrong << QString("an error while skipping: state %1, the line says \"%2\"; another session counts %3, the worksheet %4; a transaction is open: %5")
+                             .arg(int(fetch.state)).arg(line.left(150), count, mine).arg(sheet->hasTransaction());
+                else
+                    said << QString("an error while skipping: failed after %L1 rows kept, undone").arg(fetch.received);
+            }
+            rollBack(sheet);
+            // the server ends the session while rows are skipped
+            if (paused("the session ended while skipping", QString("select id, txt, public.tora_smoke_slow_note() from %1 where id <= 70000").arg(t),
+                       "its transaction holds a change"))
+            {
+                if (QPushButton *b = button("resultFetchSkip"))
+                    b->click();
+                waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Skipping && fetchOf().skipped > 1000; }, 20);
+                const QString ended = otherSession("select count(pg_terminate_backend(pid)) from pg_stat_activity "
+                                                   "where query like 'select id, txt, public.tora_smoke_slow_note()%' and pid <> pg_backend_pid()");
+                waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Failed; }, 30);
+                const toResultModel::FetchInfo fetch = fetchOf();
+                const QString count = otherSession(counted);
+                // the SQL Editor goes on with another session
+                const QString next = own("select 'next'");
+                if (ended != "1" || fetch.state != toEventQuery::Fetch::Failed || count != "0" || next != "next")
+                    wrong << QString("the session ended while skipping: %1 sessions ended; state %2; another session counts %3; the next statement read \"%4\"")
+                             .arg(ended).arg(int(fetch.state)).arg(count, next);
+                else
+                    said << "the session ended while skipping: failed, nothing kept, the next statement runs";
+            }
+            rollBack(sheet);
+            otherSession("delete from " + copy);
             // with "auto commit" the commit runs after a skip: the statement worked
             {
                 auto &conf = toConfigurationNewSingle::Instance();
@@ -591,6 +693,7 @@ void toSmokeTest::runPart5()
                     wrong << what + ": the insert before did not run";
                     return false;
                 }
+                const bool before = sheet->hasTransaction();
                 if (!runSql(slow) || !waitForRows(sheet, 30))
                 {
                     wrong << what + ": no rows shown";
@@ -599,7 +702,8 @@ void toSmokeTest::runPart5()
                 const toEventQuery::Fetch state = fetchOf().state;
                 if (state != toEventQuery::Fetch::Reading || !trigger(sheet, action))
                 {
-                    wrong << QString("%1: %2 could not be pressed while the rows were read (fetch state %3)").arg(what, action).arg(int(state));
+                    wrong << QString("%1: %2 could not be pressed while the rows were read (fetch state %3; a transaction before: %4, now: %5)")
+                             .arg(what, action).arg(int(state)).arg(before).arg(sheet->hasTransaction());
                     return false;
                 }
                 QCoreApplication::processEvents();

@@ -158,6 +158,16 @@ class toQueryAbstr : public QObject
         {
             return m_Query ? m_Query->mayHaveWritten() : QString();
         }
+        /** See queryImpl::undo(). */
+        bool undo(QString &why)
+        {
+            if (!m_Query)
+            {
+                why = QObject::tr("the statement is no longer there");
+                return false;
+            }
+            return m_Query->undo(why);
+        }
 
         /** Read a value from the query.
          * @return Value read.

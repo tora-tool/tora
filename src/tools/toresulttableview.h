@@ -129,7 +129,9 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
          */
         void query(const QString &sql, toQueryParams const& param) override;
 
-        void querySub(QSharedPointer<toConnectionSubLoan> &con, const QString &sql, toQueryParams const& param);
+        // the session is taken by value: the old result's end, told while it
+        // is let go here, may make its owner let go of the session it holds
+        void querySub(QSharedPointer<toConnectionSubLoan> con, const QString &sql, toQueryParams const& param);
 
         /** Clear result widget */
         void clearData() override;

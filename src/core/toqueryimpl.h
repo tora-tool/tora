@@ -116,6 +116,14 @@ class TORA_EXPORT queryImpl : public QObject
         {
             return QObject::tr("the database cannot say whether it wrote");
         }
+        /** Ends the statement and undoes it alone (Cancel and Undo), whether
+         * or not its rows had all come. False, with why, when that could not
+         * be done or confirmed. */
+        virtual bool undo(QString &why)
+        {
+            why = QObject::tr("the database cannot undo the statement alone");
+            return false;
+        }
     private:
         toQueryAbstr *Parent;
     protected:

@@ -464,9 +464,17 @@ void toEventQueryWorker::slotChoose(int choice)
             if (Skipped > 0)
                 Store->skipped(Skipped);
             Store->publish();
-            endFetch(int(toEventQuery::Fetch::Stopped), toResultStore::Added::Stored,
-                     tr("Canceled and undone at your choice: %L1 rows received; the result is not complete. Anything the "
-                        "statement had changed is undone; earlier work in the transaction is kept.").arg(Store->rows()));
+            // said only when the undo is confirmed: the last row may have
+            // come already, and the statement with it
+            QString why;
+            if (Query.undo(why))
+                endFetch(int(toEventQuery::Fetch::Stopped), toResultStore::Added::Stored,
+                         tr("Canceled and undone at your choice: %L1 rows received; the result is not complete. Anything the "
+                            "statement had changed is undone; earlier work in the transaction is kept.").arg(Store->rows()));
+            else
+                endFetch(int(toEventQuery::Fetch::Failed), toResultStore::Added::Stored,
+                         tr("Canceled at your choice, but the statement could not be undone (%1). What it changed may still "
+                            "wait in the transaction: roll back before you commit.").arg(why));
         }
     }
     CATCH_ALL

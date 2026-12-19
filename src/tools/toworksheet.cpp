@@ -569,6 +569,24 @@ void toWorksheet::setup(bool autoLoad)
     {
         m_stopBeforeWait = false;
         stopAct->setEnabled(Editor->waitsForStatements());
+        // the server ended the session while the rows were read: the next
+        // statement takes a new one
+        if (LockedConnection && (*LockedConnection)->isBroken())
+        {
+            if (m_endWaits != EndAsked::None)
+            {
+                const QString said = m_endWaits == EndAsked::Commit
+                                     ? tr("Commit was not run: the server ended the session, and with it the transaction.")
+                                     : tr("Rollback was not needed: the server ended the session, and with it the transaction.");
+                addLog(said, m_lastQuery.sql);
+            }
+            m_endWaits = EndAsked::None;
+            m_endEvenIfUndone = m_autoCommitWaits = m_fetchChanges = false;
+            Result->setWaitingRequest(QString());
+            unlockConnection();
+            setNeedCommit(false);
+            return;
+        }
         const EndAsked asked = std::exchange(m_endWaits, EndAsked::None);
         const bool evenUndone = std::exchange(m_endEvenIfUndone, false);
         const bool autoWaited = std::exchange(m_autoCommitWaits, false);

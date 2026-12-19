@@ -287,16 +287,15 @@ the reason, and the choices stay on the line until one is taken:
 are read and dropped the line shows the progress ("Skipping: 1,480,000 rows
 read and not kept"), and the Stop control pauses TOra's reading; it sends
 nothing to the server. The choices are then offered again: **Continue
-Skipping**, **Cancel and Undo**, and, only where there is room, **Read
-Remaining Rows**, labeled as giving an incomplete result.
+Skipping** and **Cancel and Undo**. Read Remaining Rows is not offered
+once a row was dropped (decision 12): the rows kept are always the first
+ones and the only gap is at the end.
 
 From the first row dropped the result is incomplete for good: no choice
 can bring a dropped row back, the statement is never run again for it, and
-"all rows" exports stay refused. The store records each gap (after which
-row, how many rows), and the grid shows it where it is: rows 1 to 200, a
-line "500 rows were not kept", rows 701 to 1,000 with their true numbers.
-That line is no row: it cannot be selected into a copy, edited or
-exported.
+"all rows" exports stay refused. The store records the gap (after which
+row, how many rows), and the line under the result names how many rows
+were not kept.
 
 The session stays reserved for as long as a choice is open and while a
 choice is carried out. It is released by the end of the fetch, like any

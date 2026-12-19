@@ -56,8 +56,13 @@ void toConnectionWidget::setConnection(toConnection &conn)
 {
     toConnection *oldConnection(Connection);
     Connection = &conn;               // 1st change "registration" to toConnection
-    oldConnection->delWidget(Widget); // then notify old connection about the change
-    Connection->addWidget(Widget);
+    // the same connection again keeps its registration: in between, a debug
+    // build's cross check of tools and widgets would count one short
+    if (oldConnection != &conn)
+    {
+        oldConnection->delWidget(Widget); // then notify old connection about the change
+        Connection->addWidget(Widget);
+    }
     if (toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ChangeConnectionBool).toBool())
         toConnectionRegistrySing::Instance().changeConnection(conn);
 }

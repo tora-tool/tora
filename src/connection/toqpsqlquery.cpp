@@ -180,6 +180,36 @@ QString psqlQuery::mayHaveWritten()
     return Connection->mayHaveWritten(query()->sql());
 }
 
+bool psqlQuery::undo(QString &why)
+{
+#ifdef TORA_HAVE_LIBPQ
+    if (Pg)
+    {
+        // rows still to come: the server is told to stop sending first
+        if (!EOQ && Failed.isEmpty())
+        {
+            try
+            {
+                Connection->cancel();
+            }
+            catch (...)
+            {
+            }
+        }
+        LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
+        Pg->finish();
+        Pg.reset();
+        EOQ = true;
+        Failed.clear();
+        // at the last row the statement has ended on the server too: it is
+        // undone all the same
+        return Connection->undoStatement(*ptr, Statement, why);
+    }
+#endif
+    why = QObject::tr("the statement's rows are not read in the background");
+    return false;
+}
+
 void psqlQuery::keptExecute(const QString &sql)
 {
 #ifdef TORA_HAVE_LIBPQ

@@ -20,6 +20,8 @@
 # server: TORA_TEST_PG_USER, TORA_TEST_PG_PASS, TORA_TEST_PG_DSN
 # (host:port/database). Without them the test is
 # skipped: it says so and exits with 77, the code for a skipped test.
+# A run is ended after 900 seconds; TORA_SMOKE_TIMEOUT sets another limit
+# (a build with sanitizers runs slower).
 set -eu
 mode=
 if [ "${1:-}" = mysql ] || [ "${1:-}" = postgres ]; then
@@ -30,4 +32,4 @@ tora=${1:-build/bin/tora}
 profile=$(mktemp -d)
 trap 'rm -rf "$profile"' EXIT
 XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" QT_QPA_PLATFORM=offscreen \
-    timeout 900 "$tora" --smoke-test $mode 2> "$profile/errors.txt"
+    timeout "${TORA_SMOKE_TIMEOUT:-900}" "$tora" --smoke-test $mode 2> "$profile/errors.txt"

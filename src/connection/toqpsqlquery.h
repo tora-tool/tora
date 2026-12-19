@@ -110,6 +110,7 @@ class psqlQuery : public queryImpl
         virtual toQColumnDescriptionList describe(void);
         bool streams() override;
         QString mayHaveWritten() override;
+        bool undo(QString &why) override;
     private:
         toQColumnDescriptionList describe(QSqlRecord record, const QVector<int> *types = nullptr);
         // a result TOra keeps (toQueryAbstr::kept()): read through libpq,
