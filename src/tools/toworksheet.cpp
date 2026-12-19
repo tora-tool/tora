@@ -569,11 +569,43 @@ void toWorksheet::setup(bool autoLoad)
     {
         m_stopBeforeWait = false;
         stopAct->setEnabled(Editor->waitsForStatements());
-        if (!m_autoCommitWaits)
+        const EndAsked asked = std::exchange(m_endWaits, EndAsked::None);
+        const bool evenUndone = std::exchange(m_endEvenIfUndone, false);
+        const bool autoWaited = std::exchange(m_autoCommitWaits, false);
+        if (std::exchange(m_fetchChanges, false) && asked == EndAsked::None && !autoWaited)
+        {
+            try
+            {
+                setNeedCommit(hasTransaction());
+            }
+            TOCATCH
+        }
+        if (asked == EndAsked::None && !autoWaited)
             return;
-        m_autoCommitWaits = false;
+        Result->setWaitingRequest(QString());
         QString said;
-        if (Result->fetchState() != toEventQuery::Fetch::Complete)
+        const toEventQuery::Fetch end = Result->fetchState();
+        const bool ran = end == toEventQuery::Fetch::Complete || end == toEventQuery::Fetch::Partial;
+        const bool commit = asked == EndAsked::Commit;
+        if (asked != EndAsked::None && (ran || evenUndone))
+        {
+            // the one asked for runs once; a waiting Rollback goes before
+            // auto commit, and a waiting Commit is the auto commit too
+            try
+            {
+                commit ? commitChanges() : rollbackChanges();
+                said = commit ? tr("Committed: the Commit that waited for the end of the statement ran.")
+                              : tr("Rolled back: the Rollback that waited for the end of the statement ran.");
+            }
+            catch (const QString &failed)
+            {
+                said = commit ? tr("Commit failed: %1").arg(failed) : tr("Rollback failed: %1").arg(failed);
+            }
+        }
+        else if (asked != EndAsked::None)
+            said = commit ? tr("Commit was not run: the statement did not complete. Earlier changes in the transaction still wait for Commit or Rollback; choose again.")
+                          : tr("Rollback was not run: the statement did not complete. Earlier changes in the transaction still wait for Commit or Rollback; choose again.");
+        else if (!ran)
             said = tr("Auto commit did not run: the statement did not complete. Earlier changes in the transaction still wait for Commit or Rollback.");
         else
             said = autoCommit();
@@ -591,8 +623,36 @@ void toWorksheet::setup(bool autoLoad)
     // the choice waits on the line under the rows: it must be in sight
     connect(Result, &toResultTableView::fetchPaused, this, [this]()
     {
+        // the choices are on the line; Stop would choose for the user
+        stopAct->setEnabled(false);
         ResultTab->setCurrentWidget(Result);
         slotUnhideResults();
+    });
+    connect(Result, &toResultTableView::fetchSkipping, this, [this]()
+    {
+        stopAct->setEnabled(true);
+    });
+    connect(Result, &toResultTableView::resultClosed, this, [this]()
+    {
+        Utils::toStatusMessage(tr("Result closed"), false, false);
+        try
+        {
+            setNeedCommit(hasTransaction());
+        }
+        TOCATCH
+    });
+    connect(Result, &toResultTableView::requestCanceled, this, [this]()
+    {
+        if (m_endWaits == EndAsked::None)
+            return;
+        const bool commit = m_endWaits == EndAsked::Commit;
+        m_endWaits = EndAsked::None;
+        m_endEvenIfUndone = false;
+        Result->setWaitingRequest(QString());
+        const QString said = commit ? tr("The Commit that waited was canceled: nothing was committed")
+                                    : tr("The Rollback that waited was canceled: nothing was rolled back");
+        addLog(said, m_lastQuery.sql);
+        Utils::toStatusMessage(said, false, false);
     });
     connect(Result,
             &toResultTableView::firstResult,
@@ -1089,6 +1149,14 @@ toWorksheet::~toWorksheet()
 
 void toWorksheet::setNeedCommit(bool needCommit)
 {
+    // a statement that changes rows and whose rows are still read: what it
+    // did waits for a Commit or Rollback, which waits for its end
+    if (m_fetchChanges)
+    {
+        const toEventQuery::Fetch fetch = Result->fetchState();
+        needCommit = needCommit || fetch == toEventQuery::Fetch::Reading || fetch == toEventQuery::Fetch::Paused
+                     || fetch == toEventQuery::Fetch::Skipping;
+    }
     commitAct->setEnabled(needCommit);
     rollbackAct->setEnabled(needCommit);
     Utils::toHighlightAction(commitAct, needCommit);
@@ -1155,6 +1223,75 @@ bool toWorksheet::hasTransaction() const
     return m_transactionSeen;
 }
 
+bool toWorksheet::endWhenFetched(EndAsked asked)
+{
+    const toEventQuery::Fetch state = Result->fetchState();
+    if (state != toEventQuery::Fetch::Reading && state != toEventQuery::Fetch::Skipping && state != toEventQuery::Fetch::Paused)
+        return false;
+    const bool commit = asked == EndAsked::Commit;
+    if (m_endWaits != EndAsked::None)
+    {
+        Utils::toStatusMessage(m_endWaits == EndAsked::Commit
+                               ? tr("A Commit already waits for the end of the statement; Cancel it on the line under the rows first")
+                               : tr("A Rollback already waits for the end of the statement; Cancel it on the line under the rows first"),
+                               false, false);
+        return true;
+    }
+    if (state == toEventQuery::Fetch::Paused)
+    {
+        // the open choice comes first: the commit or rollback follows it
+        QMessageBox box(QMessageBox::Question, commit ? tr("Commit") : tr("Rollback"),
+                        commit ? tr("The last statement may have changed data and waits for your choice on the line under "
+                                    "its rows. Choose what happens to it; the commit follows.")
+                               : tr("The last statement may have changed data and waits for your choice on the line under "
+                                    "its rows. Choose what happens to it; the rollback follows."),
+                        QMessageBox::NoButton, this);
+        box.setObjectName("worksheetEndQuestion");
+        box.setProperty("assistantGate", true);
+        const bool skipped = Result->fetchSkipped() > 0;
+        QPushButton *read = nullptr;
+        if (Result->fetchOffersRead())
+        {
+            read = box.addButton(commit ? tr("Read Remaining Rows, Then Commit") : tr("Read Remaining Rows, Then Roll Back"),
+                                 QMessageBox::AcceptRole);
+            read->setObjectName("endRead");
+        }
+        QPushButton *skip = box.addButton(skipped ? (commit ? tr("Continue Skipping, Then Commit") : tr("Continue Skipping, Then Roll Back"))
+                                          : (commit ? tr("Keep Changes, Skip Remaining Rows, Then Commit")
+                                                    : tr("Keep Changes, Skip Remaining Rows, Then Roll Back")),
+                                          QMessageBox::AcceptRole);
+        skip->setObjectName("endSkip");
+        QPushButton *undo = box.addButton(commit ? tr("Cancel and Undo, Then Commit") : tr("Cancel and Undo, Then Roll Back"),
+                                          QMessageBox::AcceptRole);
+        undo->setObjectName("endUndo");
+        QPushButton *cancel = box.addButton(QMessageBox::Cancel);
+        cancel->setObjectName("endCancel");
+        box.setDefaultButton(cancel);
+        toQuestion::exec(&box);
+        QAbstractButton *pressed = box.clickedButton();
+        // the choice may have been taken on the line meanwhile
+        if (!pressed || pressed == cancel || Result->fetchState() != toEventQuery::Fetch::Paused)
+        {
+            if (pressed && pressed != cancel)
+                Utils::toStatusMessage(tr("The statement's state changed meanwhile: nothing was done; press %1 again")
+                                       .arg(commit ? tr("Commit") : tr("Rollback")), false, false);
+            return true;
+        }
+        m_endWaits = asked;
+        m_endEvenIfUndone = pressed == undo;
+        Result->setWaitingRequest(commit ? tr("Commit waits for the end of the statement.") : tr("Rollback waits for the end of the statement."));
+        Result->chooseFetch(pressed == read ? toEventQuery::Choice::ReadRemaining
+                            : pressed == skip ? toEventQuery::Choice::KeepAndSkip : toEventQuery::Choice::CancelAndUndo);
+        return true;
+    }
+    m_endWaits = asked;
+    m_endEvenIfUndone = false;
+    Result->setWaitingRequest(commit ? tr("Commit waits for the rows still being read.") : tr("Rollback waits for the rows still being read."));
+    Utils::toStatusMessage(commit ? tr("Commit waits for the end of the statement whose rows are being read")
+                           : tr("Rollback waits for the end of the statement whose rows are being read"), false, false);
+    return true;
+}
+
 void toWorksheet::commitChanges()
 {
     // a worksheet that has run nothing has no session of its own: nothing to
@@ -1165,6 +1302,9 @@ void toWorksheet::commitChanges()
         setNeedCommit(false);
         return;
     }
+    // one command on the session at a time: not while its rows are read
+    if (endWhenFetched(EndAsked::Commit))
+        return;
     (*LockedConnection)->commit();
     if (!lockConnectionActClicked)
         unlockConnection();
@@ -1180,6 +1320,8 @@ void toWorksheet::rollbackChanges()
         setNeedCommit(false);
         return;
     }
+    if (endWhenFetched(EndAsked::Rollback))
+        return;
     (*LockedConnection)->rollback();
     if (!lockConnectionActClicked)
         unlockConnection();
@@ -1505,6 +1647,8 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
         Utils::toStatusMessage(tr("Run Script is still running in this worksheet"));
         return;
     }
+    if (sayHeld())
+        return;
     Result->slotStop();
     RefreshTimer.stop();
 
@@ -2035,7 +2179,8 @@ void toWorksheet::querySelection(execTypeEnum execType)
     {
         if (!resultGivesWay())
         {
-            Utils::toStatusMessage(tr("A query of this worksheet is still running: stop it, or let it finish, before running the selection"));
+            if (!sayHeld())
+                Utils::toStatusMessage(tr("A query of this worksheet is still running: stop it, or let it finish, before running the selection"));
             return;
         }
         if (m_scriptProgress)
@@ -2154,8 +2299,13 @@ void toWorksheet::slotFirstResult(const QString &sql,
     // commit waits for the end of the reading)
     const toEventQuery::Fetch fetch = Result->fetchState();
     if (!error && !m_resultOfScript && changesRows(m_lastQuery, connection(), textModes())
-            && (fetch == toEventQuery::Fetch::Reading || fetch == toEventQuery::Fetch::Paused))
+            && (fetch == toEventQuery::Fetch::Reading || fetch == toEventQuery::Fetch::Paused
+                || fetch == toEventQuery::Fetch::Skipping))
+    {
         m_autoCommitWaits = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool();
+        m_fetchChanges = true;
+        setNeedCommit(true);
+    }
     else if (!error && !m_resultOfScript && changesRows(m_lastQuery, connection(), textModes()))
     {
         const QString refused = autoCommit();
@@ -2487,8 +2637,42 @@ int toWorksheet::textModes() const
     }
 }
 
+QString toWorksheet::resultHeld() const
+{
+    switch (Result->fetchState())
+    {
+        case toEventQuery::Fetch::Paused:
+            return tr("The last statement waits for your choice on the line under its rows; nothing else runs in this "
+                      "worksheet until then");
+        case toEventQuery::Fetch::Skipping:
+            return tr("The rows of the last statement are being read and not kept; Stop pauses that. Nothing else runs in "
+                      "this worksheet until it ends");
+        case toEventQuery::Fetch::Reading:
+            // a query that only reads gives way to the next statement; one
+            // that changes rows is not undone by it unasked
+            if (m_fetchChanges)
+                return tr("The last statement changes data and its rows are still being read; nothing else runs in this "
+                          "worksheet until it ends. Stop cancels it and undoes what it changed");
+            return QString();
+        default:
+            return QString();
+    }
+}
+
+bool toWorksheet::sayHeld() const
+{
+    const QString held = resultHeld();
+    if (held.isEmpty())
+        return false;
+    Utils::toStatusMessage(held, false, false);
+    return true;
+}
+
 bool toWorksheet::resultGivesWay()
 {
+    // a statement that may have written is never canceled without a choice
+    if (!resultHeld().isEmpty())
+        return false;
     if (!Result->running())
         return true;
     if (!m_FirstDataReceived)
@@ -2508,7 +2692,8 @@ void toWorksheet::slotExecuteAll()
     // fetching its rows is using
     if (!resultGivesWay())
     {
-        Utils::toStatusMessage(tr("A query of this worksheet is still running: stop it, or let it finish, before running the script"));
+        if (!sayHeld())
+            Utils::toStatusMessage(tr("A query of this worksheet is still running: stop it, or let it finish, before running the script"));
         return;
     }
     // the window takes input between statements: Run Script again meanwhile
@@ -3159,6 +3344,8 @@ void toWorksheet::insertStatement(const QString &str)
 
 void toWorksheet::slotExecutePreviousLog(void)
 {
+    if (sayHeld())
+        return;
     Result->slotStop();
 
     saveHistory();
@@ -3177,6 +3364,8 @@ void toWorksheet::slotExecutePreviousLog(void)
 
 void toWorksheet::slotExecuteLog(void)
 {
+    if (sayHeld())
+        return;
     Result->slotStop();
 
     saveHistory();
@@ -3210,6 +3399,8 @@ void toWorksheet::slotExecuteLog(void)
 
 void toWorksheet::slotExecuteNextLog(void)
 {
+    if (sayHeld())
+        return;
     Result->slotStop();
 
     saveHistory();

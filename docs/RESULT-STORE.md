@@ -772,3 +772,27 @@ Taken on 2026-12-16 after two rounds of review.
 11. Giving up a session is the last resort for a result that cannot be
     read within the memory limit, and is reported as a lost session with
     the statement's effects unconfirmed.
+12. Skipping, as built: once a row was dropped, **Read Remaining Rows** is
+    no longer offered, so the rows kept are always the first ones and the
+    only gap is at the end (the line names how many were not kept). The
+    grid needs no gap row in stage 1. Stop while skipping pauses TOra's
+    reading only (no cancel is sent); **Stop All Queries** does the same
+    for a skip and leaves a choice that waits alone. While a result waits
+    for a choice or skips, Execute, Run Script, a selection of statements
+    and the log's Execute entries in that SQL Editor are refused with the
+    reason in the status line; Stop is greyed while a choice waits.
+    Closing the SQL Editor while a choice waits still cancels and undoes
+    the statement: that is part of Close Result, still to be built.
+13. Commit and Rollback during a fetch, as built: the request waits in the
+    SQL Editor (one per tab) and runs on the UI thread when the fetch has
+    ended `Complete` or `Partial`, on the tab's own session, which no one
+    else can borrow meanwhile; it is dropped and said for `Stopped` and
+    `Failed`, except when it was asked together with Cancel and Undo. The
+    toolbar's Commit and Rollback are lit while the rows of a statement
+    that changes rows are read.
+14. The reservation, as built: the SQL Editor's own session is borrowed by
+    no one else, so the refusal sits in the SQL Editor. While the rows of a
+    statement that changes rows are read, while a choice waits and while
+    rows are skipped, a new statement there is refused with the reason. A
+    query that only reads still gives way to the next statement, which
+    stops it as Stop does: nothing is lost by that.

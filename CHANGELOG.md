@@ -137,8 +137,17 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   have changed data (`INSERT ... RETURNING`, a query calling a function that
   writes, or one run after earlier changes in its transaction) is never
   canceled silently at a limit: it pauses, and the line offers **Read
-  Remaining Rows** or **Cancel and Undo**. With Auto commit on, the commit
-  waits until the rows are all read.
+  Remaining Rows**, **Keep Changes, Skip Remaining Rows** (the statement
+  finishes and its changes stand; the rows still to come are not kept) or
+  **Cancel and Undo**. Stop while rows are skipped pauses the skipping and
+  cancels nothing. While a choice waits, nothing else runs in that SQL
+  Editor. With Auto commit on, the commit waits until the statement has run
+  to its end. Commit or Rollback pressed while the rows are still read waits
+  on the line, with Cancel, and runs once when the statement has finished;
+  before, it was sent to the busy session at once. While the rows of a
+  statement that changes data are read, a new statement in that SQL Editor
+  is refused instead of canceling and undoing it. **Close Result** on the
+  line empties the grid and gives back the disk space its rows took.
 
 - SQL Editor: a statement that returns rows, such as `INSERT ... RETURNING`
   on PostgreSQL, shows them in the Result tab. Before, the Messages tab

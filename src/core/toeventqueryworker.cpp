@@ -354,8 +354,10 @@ void toEventQueryWorker::slotFetch()
                 return;
             }
             const bool over = Query.eof();
-            if (over || SinceTold.elapsed() >= 500)
+            // the first rows at once, then twice a second
+            if (over || !ToldFirst || SinceTold.elapsed() >= 500)
             {
+                ToldFirst = true;
                 SinceTold.restart();
                 emit stored(Store->rows());
             }
@@ -364,6 +366,7 @@ void toEventQueryWorker::slotFetch()
                 endFetch(int(toEventQuery::Fetch::Complete), toResultStore::Added::Stored);
                 return;
             }
+            toTestBarrier::at("fetch.slice");
         }
         catch (...)
         {
@@ -410,12 +413,38 @@ void toEventQueryWorker::stopAt(toResultStore::Added added, const QVector<QVaria
 
 void toEventQueryWorker::slotChoose(int choice)
 {
-    if (!Paused || Stopped || Closed)
+    if (Stopped || Closed)
+        return;
+    if (choice == int(toEventQuery::Choice::PauseSkipping))
+    {
+        // Stop while skipping: TOra stops reading; nothing goes to the server
+        if (!Skipping)
+            return;
+        Skipping = false;
+        Paused = true;
+        emit skipping(Skipped);
+        emit fetchPaused(tr("Skipping paused: %L1 rows kept, %L2 read and not kept. The statement still runs on the "
+                            "server; its transaction stays open.").arg(Store->rows()).arg(Skipped), false);
+        return;
+    }
+    if (!Paused)
         return;
     Paused = false;
     try
     {
-        if (choice == int(toEventQuery::Choice::ReadRemaining))
+        if (choice == int(toEventQuery::Choice::KeepAndSkip))
+        {
+            if (!Held.isEmpty())
+            {
+                Held.clear();
+                Skipped++;
+            }
+            Skipping = true;
+            SinceTold.restart();
+            emit skipping(Skipped);
+            QMetaObject::invokeMethod(this, &toEventQueryWorker::slotSkip, Qt::QueuedConnection);
+        }
+        else if (choice == int(toEventQuery::Choice::ReadRemaining) && Skipped == 0)
         {
             // on past the limit for one result, up to the total and the reserve
             Store->liftResultLimit();
@@ -432,11 +461,56 @@ void toEventQueryWorker::slotChoose(int choice)
         else
         {
             Held.clear();
+            if (Skipped > 0)
+                Store->skipped(Skipped);
             Store->publish();
             endFetch(int(toEventQuery::Fetch::Stopped), toResultStore::Added::Stored,
                      tr("Canceled and undone at your choice: %L1 rows received; the result is not complete. Anything the "
                         "statement had changed is undone; earlier work in the transaction is kept.").arg(Store->rows()));
         }
+    }
+    CATCH_ALL
+}
+
+void toEventQueryWorker::slotSkip()
+{
+    if (Stopped || Closed || !Skipping)
+        return;
+    try
+    {
+        try
+        {
+            QElapsedTimer slice;
+            slice.start();
+            while (!Query.eof() && slice.elapsed() < 50)
+            {
+                for (unsigned i = 0; i < ColumnCount; i++)
+                    Query.readValue();
+                Skipped++;
+            }
+            if (Query.eof())
+            {
+                Skipping = false;
+                Store->skipped(Skipped);
+                emit skipping(Skipped);
+                endFetch(int(toEventQuery::Fetch::Partial), toResultStore::Added::Stored,
+                         tr("%L1 rows kept; %L2 rows read and not kept, so the result is not complete. The statement ran to "
+                            "its end; its changes stand.").arg(Store->rows()).arg(Skipped));
+                return;
+            }
+            if (SinceTold.elapsed() >= 500)
+            {
+                SinceTold.restart();
+                emit skipping(Skipped);
+            }
+        }
+        catch (...)
+        {
+            Store->skipped(Skipped);
+            emit skipping(Skipped);
+            throw;
+        }
+        QMetaObject::invokeMethod(this, &toEventQueryWorker::slotSkip, Qt::QueuedConnection);
     }
     CATCH_ALL
 }
@@ -455,7 +529,8 @@ void toEventQueryWorker::endFetch(int end, toResultStore::Added why, const QStri
     emit stored(Store->rows());
     emit fetchEnded(end, said);
     Stopped = true;
-    if (end != int(toEventQuery::Fetch::Complete))
+    // a Partial end is a statement that worked: only its result is short
+    if (end != int(toEventQuery::Fetch::Complete) && end != int(toEventQuery::Fetch::Partial))
     {
         emit error(toConnection::exception(said));
         close();

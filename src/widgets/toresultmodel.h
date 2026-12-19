@@ -82,6 +82,7 @@ class toResultModel : public QAbstractTableModel
             qint64 received = 0;
             QString text;
             bool offersRead = false;
+            qint64 skipped = 0;
         };
         /** The user's choice for a fetch Paused at a limit. */
         void choose(toEventQuery::Choice choice)
@@ -243,6 +244,13 @@ class toResultModel : public QAbstractTableModel
             // stays readable; only a reading still on is stopped
             if (Query && Query->fetch() != toEventQuery::Fetch::None)
             {
+                // Stop while the remaining rows are skipped pauses TOra's
+                // reading: the statement may have written, so no cancel
+                if (Query->fetch() == toEventQuery::Fetch::Skipping)
+                {
+                    Query->choose(toEventQuery::Choice::PauseSkipping);
+                    return;
+                }
                 if (Query->fetch() == toEventQuery::Fetch::Reading || Query->fetch() == toEventQuery::Fetch::Paused)
                 {
                     Query->stop();

@@ -152,6 +152,8 @@ class toEventQueryWorker : public QObject
         /** The fetch stopped at a limit and waits for the user's choice: the
          * statement may have written, and a cancel would undo it. */
         void fetchPaused(const QString &text, bool offerRead);
+        /** Rows read and dropped so far (Keep Changes, Skip Remaining Rows). */
+        void skipping(qint64 rows);
 
     protected:
         class toQueryPriv : public toQueryAbstr {
@@ -171,6 +173,8 @@ class toEventQueryWorker : public QObject
         void slotRead();
         /** One slice of a kept result's rows into the store. */
         void slotFetch();
+        /** One slice of the remaining rows, read and dropped. */
+        void slotSkip();
     public slots:
         /** The user's choice for a fetch paused at a limit
          * (toEventQuery::Choice as an int). */
@@ -192,8 +196,11 @@ class toEventQueryWorker : public QObject
         toResultStorePtr Store;
         bool Keeping = false;
         QElapsedTimer SinceTold;
+        bool ToldFirst = false;
         bool Paused = false;
         QVector<QVariant> Held;   // the row that met the limit, not stored
+        bool Skipping = false;
+        qint64 Skipped = 0;
 
         toEventQuery *Consumer;
 

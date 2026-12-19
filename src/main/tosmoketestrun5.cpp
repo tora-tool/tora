@@ -14,6 +14,9 @@
 #include "widgets/toresultmodel.h"
 
 #include <QtCore/QLocale>
+#include <QtSql/QSqlDatabase>
+#include <QtSql/QSqlDriver>
+#include <QtSql/QSqlQuery>
 
 void toSmokeTest::runPart5()
 {
@@ -324,8 +327,8 @@ void toSmokeTest::runPart5()
                     wrong << QString("%1: the line says \"%2\"").arg(what, line.left(250));
                     return false;
                 }
-                if (!button("resultFetchRead") || !button("resultFetchUndo"))
-                    wrong << what + ": the line does not offer Read Remaining Rows and Cancel and Undo";
+                if (!button("resultFetchRead") || !button("resultFetchUndo") || !button("resultFetchSkip"))
+                    wrong << what + ": the line does not offer Read Remaining Rows, Keep Changes, Skip Remaining Rows and Cancel and Undo";
                 said << what + ": " + reason;
                 return true;
             };
@@ -429,11 +432,473 @@ void toSmokeTest::runPart5()
                 conf.setOption(ToConfiguration::Database::AutoCommitBool, autoBefore);
                 rollBack(sheet);
             }
-            qunsetenv("TORA_TEST_RESULT_LIMIT_KB");
-            otherSession("drop function if exists public.tora_smoke_note()");
-            otherSession("drop table if exists " + copy);
             step("SQL Editor (PostgreSQL): a statement that may have written pauses at a limit; Cancel and Undo undoes it alone, Read Remaining Rows reads on",
                  wrong.isEmpty(), wrong.isEmpty() ? said.join("; ") : wrong.join(" | "));
+
+            // Keep Changes, Skip Remaining Rows: the statement runs to its end
+            // and its changes stand; the rows still to come are read and not
+            // kept. Stop while skipping pauses TOra's reading and cancels
+            // nothing; meanwhile nothing else runs in the worksheet.
+            m_doing = "SQL Editor: a PostgreSQL statement that may have written skips its remaining rows";
+            wrong.clear();
+            said.clear();
+            const QString insert = QString("insert into %1 select id, txt from %2 order by id returning id, txt").arg(copy, t);
+            const QString counted = "select count(*) from " + copy;
+            const auto fetchOf = [&]() -> toResultModel::FetchInfo
+            {
+                toResultTableView *v = grid();
+                auto *model = v ? qobject_cast<toResultModel*>(v->model()) : nullptr;
+                return model ? model->fetchInfo() : toResultModel::FetchInfo();
+            };
+            const auto skip = [&](const QString &what) -> bool
+            {
+                QPushButton *b = button("resultFetchSkip");
+                if (!b || b->text() != "Keep Changes, Skip Remaining Rows")
+                {
+                    wrong << what + ": no Keep Changes, Skip Remaining Rows on the line";
+                    return false;
+                }
+                b->click();
+                waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Partial; }, 60);
+                const toResultModel::FetchInfo fetch = fetchOf();
+                const QString line = grid() ? grid()->fetchLineText() : QString();
+                if (fetch.state != toEventQuery::Fetch::Partial || fetch.received + fetch.skipped != 200000
+                        || !line.contains("rows read and not kept") || !line.contains("its changes stand"))
+                {
+                    wrong << QString("%1: after the skip %2 rows kept, %3 skipped; the line says \"%4\"")
+                             .arg(what).arg(fetch.received).arg(fetch.skipped).arg(line.left(200));
+                    return false;
+                }
+                said << QString("%1: %L2 kept, %L3 skipped").arg(what).arg(fetch.received).arg(fetch.skipped);
+                return true;
+            };
+            // to its end: every row inserted, uncommitted; the result short
+            if (paused("skip to the end", insert, "the statement changes data") && skip("skip to the end"))
+            {
+                toResultTableView *v = grid();
+                auto *model = v ? qobject_cast<toResultModel*>(v->model()) : nullptr;
+                if (!model || model->failure().isEmpty())
+                    wrong << "skip to the end: the result is not marked incomplete, so \"all rows\" would export it";
+                const QString other = otherSession(counted);
+                if (other != "0")
+                    wrong << "skip to the end: another session counts " + other + " rows before a commit";
+                const QString count = own(counted);
+                if (count != "200000")
+                    wrong << "skip to the end: the worksheet counts " + count + " rows inserted, not 200000";
+                if (!sheet->hasTransaction())
+                    wrong << "skip to the end: the insert waits for no commit";
+                rollBack(sheet);
+            }
+            // a slow source: Stop during the skip pauses it, a new statement
+            // is refused, and Cancel and Undo then undoes the statement
+            otherSession("create or replace function public.tora_smoke_slow_note() returns int language plpgsql volatile as "
+                         "$$ begin perform pg_sleep(0.0002); insert into " + copy + " values (0, 'noted'); return 1; end $$");
+            if (paused("Stop while skipping", QString("select id, txt, public.tora_smoke_slow_note() from %1 where id <= 70000").arg(t),
+                       "its transaction holds a change"))
+            {
+                if (QPushButton *b = button("resultFetchSkip"))
+                    b->click();
+                waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Skipping && fetchOf().skipped > 1000; }, 20);
+                const qint64 before = fetchOf().skipped;
+                const bool stopped = trigger(sheet, "Stop execution");
+                waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Paused; }, 20);
+                // paused means paused: no row is read meanwhile
+                const qint64 atPause = fetchOf().skipped;
+                QElapsedTimer still;
+                still.start();
+                while (still.elapsed() < 1500)
+                    QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+                if (fetchOf().skipped != atPause)
+                    wrong << QString("Stop while skipping: %1 rows skipped at the pause, %2 a moment later").arg(atPause).arg(fetchOf().skipped);
+                const toResultModel::FetchInfo fetch = fetchOf();
+                const QString line = grid() ? grid()->fetchLineText() : QString();
+                if (!stopped || fetch.state != toEventQuery::Fetch::Paused || !line.startsWith("Skipping paused: ") || before <= 1000)
+                    wrong << QString("Stop while skipping: Stop pressed %1, %2 rows skipped before it; the line says \"%3\"")
+                             .arg(stopped).arg(before).arg(line.left(200));
+                if (!button("resultFetchSkip") || button("resultFetchSkip")->text() != "Continue Skipping" || !button("resultFetchUndo")
+                        || button("resultFetchRead"))
+                    wrong << "Stop while skipping: the line does not offer Continue Skipping and Cancel and Undo alone";
+                // the statement still runs on the server: no cancel was sent
+                const QString running = otherSession("select count(*) from pg_stat_activity where query like 'select id, txt, public.tora_smoke_slow_note()%' "
+                                                     "and state <> 'idle'");
+                if (running != "1")
+                    wrong << "Stop while skipping: " + running + " sessions still run the statement, not 1";
+                // nothing else runs in the worksheet meanwhile
+                runSql("select 'not run'");
+                QCoreApplication::processEvents();
+                const QString status = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+                if (!status.startsWith("The last statement waits for your choice") || fetchOf().state != toEventQuery::Fetch::Paused)
+                    wrong << QString("Stop while skipping: a new statement was not refused; the status line says \"%1\"").arg(status.left(150));
+                if (QPushButton *b = button("resultFetchUndo"))
+                    b->click();
+                waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Stopped; }, 30);
+                const QString count = own(counted);
+                if (count != "0")
+                    wrong << "Stop while skipping: after Cancel and Undo the worksheet counts " + count + " rows the function inserted";
+                said << QString("Stop paused the skip after %L1 rows").arg(before);
+            }
+            // with "auto commit" the commit runs after a skip: the statement worked
+            {
+                auto &conf = toConfigurationNewSingle::Instance();
+                const QVariant autoBefore = conf.option(ToConfiguration::Database::AutoCommitBool);
+                conf.setOption(ToConfiguration::Database::AutoCommitBool, true);
+                if (paused("auto commit, skip", insert, "the statement changes data") && skip("auto commit, skip"))
+                {
+                    waitUntil([&] { return otherSession(counted) == "200000"; }, 15);
+                    const QString after = otherSession(counted);
+                    if (after != "200000" || sheet->hasTransaction())
+                        wrong << QString("auto commit, skip: another session counts %1; a transaction is open: %2").arg(after).arg(sheet->hasTransaction());
+                    otherSession("delete from " + copy);
+                }
+                conf.setOption(ToConfiguration::Database::AutoCommitBool, autoBefore);
+                rollBack(sheet);
+            }
+            step("SQL Editor (PostgreSQL): Keep Changes, Skip Remaining Rows lets the statement finish; Stop pauses the skip and cancels nothing",
+                 wrong.isEmpty(), wrong.isEmpty() ? said.join("; ") : wrong.join(" | "));
+
+            // Commit or Rollback while the rows are read: nothing is sent to
+            // the busy session; the request waits on the line, runs once at
+            // the statement's end (a Rollback before auto commit), and is
+            // dropped, and said, when the statement does not complete
+            m_doing = "SQL Editor: Commit or Rollback while a PostgreSQL result is read";
+            wrong.clear();
+            said.clear();
+            otherSession("delete from " + copy);
+            const QString slow = QString("select id, txt, public.tora_smoke_slow_note() from %1 where id <= 12000").arg(t);
+            const auto messagesHave = [&](const QString &start)
+            {
+                for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+                    for (int i = 0; i < tabs->count(); ++i)
+                        if (tabs->tabText(i).remove('&') == "Messages")
+                            if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                                for (int j = 0; j < list->topLevelItemCount(); ++j)
+                                    if (list->topLevelItem(j)->text(1).startsWith(start))
+                                        return true;
+                return false;
+            };
+            const auto requestShown = [&]() -> QString
+            {
+                toResultTableView *v = grid();
+                QLabel *l = v ? v->findChild<QLabel*>("resultFetchRequest") : nullptr;
+                return l && l->isVisible() ? l->text() : QString();
+            };
+            // starts the slow query and presses the action while its rows are read
+            // earlier work waits, so Commit and Rollback are lit
+            const auto pressWhileReading = [&](const QString &what, const QString &action) -> bool
+            {
+                if (!runSql(QString("insert into %1 values (-1, 'earlier')").arg(copy)) || !waitRan(sheet, 30))
+                {
+                    wrong << what + ": the insert before did not run";
+                    return false;
+                }
+                if (!runSql(slow) || !waitForRows(sheet, 30))
+                {
+                    wrong << what + ": no rows shown";
+                    return false;
+                }
+                const toEventQuery::Fetch state = fetchOf().state;
+                if (state != toEventQuery::Fetch::Reading || !trigger(sheet, action))
+                {
+                    wrong << QString("%1: %2 could not be pressed while the rows were read (fetch state %3)").arg(what, action).arg(int(state));
+                    return false;
+                }
+                QCoreApplication::processEvents();
+                if (!requestShown().startsWith(action + " waits for"))
+                    wrong << QString("%1: the line says \"%2\" about the %3").arg(what, requestShown(), action);
+                return true;
+            };
+            const auto ended = [&]()
+            {
+                waitUntil([&] { return fetchOf().state != toEventQuery::Fetch::Reading; }, 60);
+                waitUntil([&] { return requestShown().isEmpty(); }, 10);
+            };
+            {
+                auto &conf = toConfigurationNewSingle::Instance();
+                const QVariant autoBefore = conf.option(ToConfiguration::Database::AutoCommitBool);
+                conf.setOption(ToConfiguration::Database::AutoCommitBool, false);
+                // Commit: runs once, after the last row
+                if (pressWhileReading("Commit", "Commit"))
+                {
+                    const QString early = otherSession(counted);
+                    ended();
+                    waitUntil([&] { return otherSession(counted) == "12001"; }, 15);
+                    const QString after = otherSession(counted);
+                    if (early != "0" || after != "12001" || !messagesHave("Committed: the Commit that waited") || sheet->hasTransaction())
+                        wrong << QString("Commit: another session counts %1 while read, %2 after; Messages says it ran: %3; a transaction is open: %4")
+                                 .arg(early, after).arg(messagesHave("Committed: the Commit that waited")).arg(sheet->hasTransaction());
+                    otherSession("delete from " + copy);
+                }
+                // Cancel beside it: nothing is committed
+                if (pressWhileReading("Cancel the Commit", "Commit"))
+                {
+                    toResultTableView *v = grid();
+                    if (QPushButton *b = v ? v->findChild<QPushButton*>("resultFetchRequestCancel") : nullptr)
+                        b->click();
+                    ended();
+                    const QString after = otherSession(counted);
+                    if (after != "0" || !sheet->hasTransaction() || !messagesHave("The Commit that waited was canceled"))
+                        wrong << QString("Cancel the Commit: another session counts %1; a transaction is open: %2").arg(after).arg(sheet->hasTransaction());
+                    rollBack(sheet);
+                }
+                // Stop: the statement is undone, and the Commit is not run
+                if (pressWhileReading("Stop with a Commit waiting", "Commit"))
+                {
+                    trigger(sheet, "Stop execution");
+                    ended();
+                    const QString after = otherSession(counted);
+                    if (after != "0" || !messagesHave("Commit was not run: the statement did not complete"))
+                        wrong << QString("Stop with a Commit waiting: another session counts %1; Messages says the Commit was not run: %2")
+                                 .arg(after).arg(messagesHave("Commit was not run"));
+                    rollBack(sheet);
+                }
+                // Rollback with auto commit on, while an INSERT ... RETURNING's
+                // rows are read (held between two slices): the rollback goes first
+                conf.setOption(ToConfiguration::Database::AutoCommitBool, true);
+                qunsetenv("TORA_TEST_RESULT_LIMIT_KB");
+                otherSession("delete from " + copy);
+                toTestBarrier::arm("fetch.slice");
+                const bool held = runSql(insert) && waitUntil([] { return toTestBarrier::reached("fetch.slice"); }, 30)
+                                  && waitForRows(sheet, 10);
+                const bool pressed = held && fetchOf().state == toEventQuery::Fetch::Reading && trigger(sheet, "Rollback");
+                QCoreApplication::processEvents();
+                const QString request = requestShown();
+                toTestBarrier::open("fetch.slice");
+                if (!pressed || !request.startsWith("Rollback waits for"))
+                    wrong << QString("Rollback before auto commit: held %1, pressed %2 while the rows were read; the line says \"%3\"")
+                             .arg(held).arg(pressed).arg(request);
+                else
+                {
+                    ended();
+                    waitUntil([&] { return !sheet->hasTransaction(); }, 10);
+                    const QString after = otherSession(counted);
+                    if (after != "0" || !messagesHave("Rolled back: the Rollback that waited") || sheet->hasTransaction())
+                        wrong << QString("Rollback before auto commit: another session counts %1; a transaction is open: %2").arg(after).arg(sheet->hasTransaction());
+                }
+                qputenv("TORA_TEST_RESULT_LIMIT_KB", "8192");
+                conf.setOption(ToConfiguration::Database::AutoCommitBool, false);
+                otherSession("delete from " + copy);
+                // a statement that changes rows, read: a new one is refused,
+                // and the first runs to its end, not undone
+                qunsetenv("TORA_TEST_RESULT_LIMIT_KB");
+                toTestBarrier::arm("fetch.slice");
+                if (runSql(insert) && waitUntil([] { return toTestBarrier::reached("fetch.slice"); }, 30) && waitForRows(sheet, 10))
+                {
+                    runSql("select 'not run'");
+                    QCoreApplication::processEvents();
+                    const QString status = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+                    const bool stillReading = fetchOf().state == toEventQuery::Fetch::Reading;
+                    toTestBarrier::open("fetch.slice");
+                    waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Complete; }, 60);
+                    const QString count = own(counted);
+                    if (!status.startsWith("The last statement changes data and its rows are still being read") || !stillReading
+                            || count != "200000")
+                        wrong << QString("a new statement while an insert's rows were read: the status line says \"%1\"; still read after it: %2; "
+                                         "the worksheet counts %3 rows inserted").arg(status.left(120)).arg(stillReading).arg(count);
+                }
+                else
+                {
+                    toTestBarrier::open("fetch.slice");
+                    wrong << "a new statement while an insert's rows were read: the insert showed no rows";
+                }
+                rollBack(sheet);
+                otherSession("delete from " + copy);
+                qputenv("TORA_TEST_RESULT_LIMIT_KB", "8192");
+                // a choice that waits: Commit asks which choice comes first
+                if (paused("Commit at a pause", insert, "the statement changes data"))
+                {
+                    QString asked;
+                    QTimer::singleShot(300, this, [&]()
+                    {
+                        QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                        if (!box || box->objectName() != "worksheetEndQuestion")
+                            return;
+                        for (QAbstractButton *b : box->buttons())
+                            asked += (asked.isEmpty() ? "" : " / ") + b->text().remove('&');
+                        if (QPushButton *b = box->findChild<QPushButton*>("endSkip"))
+                            b->click();
+                    });
+                    trigger(sheet, "Commit");
+                    waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Partial; }, 60);
+                    waitUntil([&] { return otherSession(counted) == "200000"; }, 15);
+                    const QString after = otherSession(counted);
+                    if (!asked.contains("Keep Changes, Skip Remaining Rows, Then Commit") || !asked.contains("Cancel and Undo, Then Commit")
+                            || after != "200000" || sheet->hasTransaction())
+                        wrong << QString("Commit at a pause: the question offered \"%1\"; another session counts %2 after; a transaction is open: %3")
+                                 .arg(asked, after).arg(sheet->hasTransaction());
+                    otherSession("delete from " + copy);
+                }
+                conf.setOption(ToConfiguration::Database::AutoCommitBool, autoBefore);
+                rollBack(sheet);
+            }
+            step("SQL Editor (PostgreSQL): Commit or Rollback while the rows are read waits on the line and runs once at the end, or is dropped and said",
+                 wrong.isEmpty(), wrong.isEmpty() ? QString("commit, cancel, stop, rollback before auto commit, a new statement refused, commit at a pause") : wrong.join(" | "));
+
+            // Close Result on the line: a result whose rows still come is
+            // stopped as Stop stops it, the grid is emptied and the rows TOra
+            // kept are let go; nothing runs on the server after it
+            m_doing = "SQL Editor: Close Result on a PostgreSQL result being read";
+            wrong.clear();
+            {
+                qunsetenv("TORA_TEST_RESULT_LIMIT_KB");
+                own("select 1");
+                const qint64 before = toResultStore::reservedInProcess();
+                const QString busyQuery = QString("select id, txt from %1, lateral (select pg_sleep(0.00002 + 0 * id)) s").arg(t);
+                qint64 during = 0;
+                if (runSql(busyQuery) && waitForRows(sheet, 30))
+                {
+                    waitUntil([&] { return fetchOf().received > 60000 && toResultStore::reservedInProcess() > before; }, 60);
+                    during = toResultStore::reservedInProcess();
+                    toResultTableView *v = grid();
+                    QPushButton *close = v ? v->findChild<QPushButton*>("resultFetchClose") : nullptr;
+                    const bool reading = fetchOf().state == toEventQuery::Fetch::Reading;
+                    if (!close || !close->isVisible() || !reading)
+                        wrong << QString("no Close Result on the line while the rows were read (reading: %1)").arg(reading);
+                    else
+                    {
+                        close->click();
+                        QCoreApplication::processEvents();
+                        v = grid();
+                        const bool empty = !v || !v->model() || v->model()->rowCount() == 0;
+                        waitUntil([&] { return toResultStore::reservedInProcess() <= before; }, 10);
+                        const qint64 after = toResultStore::reservedInProcess();
+                        waitUntil([&] { return otherSession("select count(*) from pg_stat_activity where query like 'select id, txt from public.tora_smoke_kept, lateral%' and state <> 'idle'") == "0"; }, 20);
+                        const QString running = otherSession("select count(*) from pg_stat_activity where query like 'select id, txt from public.tora_smoke_kept, lateral%' and state <> 'idle'");
+                        const QString line = v ? v->fetchLineText() : QString();
+                        if (!empty || after > before || running != "0" || !line.isEmpty())
+                            wrong << QString("after Close Result: grid empty %1; %2 bytes kept before, %3 while read, %4 after; %5 sessions still run it; the line says \"%6\"")
+                                     .arg(empty).arg(before).arg(during).arg(after).arg(running, line.left(120));
+                    }
+                }
+                else
+                    wrong << "the query showed no rows";
+                qputenv("TORA_TEST_RESULT_LIMIT_KB", "8192");
+            }
+            step("SQL Editor (PostgreSQL): Close Result stops a result still being read, empties the grid and lets go of its rows",
+                 wrong.isEmpty(), wrong.isEmpty() ? QString("grid emptied, the result's disk space given back, nothing runs on the server") : wrong.join(" | "));
+
+            // The end of the statement is its outcome. A commit refused at the
+            // end (auto commit, a constraint checked at commit) is said as
+            // the statement's result, and nothing waits after it. A query's
+            // read-only transaction is committed at its end, so what a query
+            // queued for the commit (pg_notify) is sent; a Rollback that
+            // waited goes before it and nothing is sent.
+            m_doing = "SQL Editor: the end of a PostgreSQL statement whose rows were read";
+            wrong.clear();
+            said.clear();
+            {
+                auto &conf = toConfigurationNewSingle::Instance();
+                const QVariant autoBefore = conf.option(ToConfiguration::Database::AutoCommitBool);
+                const QString deferred = "public.tora_smoke_deferred";
+                otherSession("drop table if exists " + deferred);
+                otherSession("create table " + deferred + " (id int, txt text, constraint tora_smoke_deferred_id unique (id) deferrable initially deferred)");
+                otherSession("insert into " + deferred + " values (1, 'first')");
+                conf.setOption(ToConfiguration::Database::AutoCommitBool, true);
+                qunsetenv("TORA_TEST_RESULT_LIMIT_KB");
+                toTestBarrier::arm("fetch.slice");
+                if (runSql("insert into " + deferred + " select 1, repeat('x', 256) from generate_series(1, 200000) returning id, txt")
+                        && waitUntil([] { return toTestBarrier::reached("fetch.slice"); }, 30))
+                {
+                    toTestBarrier::open("fetch.slice");
+                    waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Complete; }, 60);
+                    waitUntil([&] { return messagesHave("The statement ran, and the commit after it (auto commit) failed"); }, 15);
+                    const QString count = otherSession("select count(*) from " + deferred);
+                    if (!messagesHave("The statement ran, and the commit after it (auto commit) failed") || count != "1"
+                            || sheet->hasTransaction())
+                        wrong << QString("auto commit refused at the end: Messages says so: %1; another session counts %2 rows, not 1; a transaction is open: %3")
+                                 .arg(messagesHave("The statement ran, and the commit after it")).arg(count).arg(sheet->hasTransaction());
+                    else
+                        said << "auto commit refused at the end, said";
+                }
+                else
+                {
+                    toTestBarrier::open("fetch.slice");
+                    wrong << "auto commit refused at the end: the insert's rows were not read";
+                }
+                conf.setOption(ToConfiguration::Database::AutoCommitBool, false);
+                rollBack(sheet);
+                // the same with a Commit pressed while the rows were read
+                toTestBarrier::arm("fetch.slice");
+                if (runSql("insert into " + deferred + " select 1, repeat('x', 256) from generate_series(1, 200000) returning id, txt")
+                        && waitUntil([] { return toTestBarrier::reached("fetch.slice"); }, 30) && waitForRows(sheet, 10))
+                {
+                    const bool pressed = trigger(sheet, "Commit");
+                    toTestBarrier::open("fetch.slice");
+                    waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Complete; }, 60);
+                    waitUntil([&] { return messagesHave("Commit failed: "); }, 15);
+                    const QString count = otherSession("select count(*) from " + deferred);
+                    if (!pressed || !messagesHave("Commit failed: ") || count != "1" || sheet->hasTransaction())
+                        wrong << QString("Commit refused at the end: pressed %1; Messages says it failed: %2; another session counts %3; a transaction is open: %4")
+                                 .arg(pressed).arg(messagesHave("Commit failed: ")).arg(count).arg(sheet->hasTransaction());
+                    else
+                        said << "a waiting Commit refused at the end, said";
+                }
+                else
+                {
+                    toTestBarrier::open("fetch.slice");
+                    wrong << "Commit refused at the end: the insert's rows were not read";
+                }
+                rollBack(sheet);
+                otherSession("drop table if exists " + deferred);
+                conf.setOption(ToConfiguration::Database::AutoCommitBool, autoBefore);
+
+                // pg_notify in a query: sent by the commit of its read-only
+                // transaction; not sent when a Rollback waited
+                const QString dsn = fromEnvironment("TORA_TEST_PG_DSN");
+                {
+                    QSqlDatabase listen = QSqlDatabase::addDatabase("QPSQL", "tora-smoke-listen");
+                    listen.setHostName(dsn.section(':', 0, 0));
+                    listen.setPort(dsn.section(':', 1).section('/', 0, 0).toInt());
+                    listen.setDatabaseName(dsn.section('/', 1));
+                    listen.setUserName(fromEnvironment("TORA_TEST_PG_USER"));
+                    listen.setPassword(fromEnvironment("TORA_TEST_PG_PASS"));
+                    int heard = 0;
+                    if (!listen.open() || !listen.driver()->subscribeToNotification("tora_smoke_note"))
+                        wrong << "pg_notify: no session of its own listens";
+                    else
+                    {
+                        connect(listen.driver(), &QSqlDriver::notification, this, [&heard](const QString &) { heard++; });
+                        const QString notify = QString("select pg_notify('tora_smoke_note', 'x') as n, id, txt from %1").arg(t);
+                        if (runSql(notify) && waitForRows(sheet, 30))
+                        {
+                            waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Complete; }, 60);
+                            waitUntil([&] { return heard > 0; }, 10);
+                        }
+                        const int plain = heard;
+                        heard = 0;
+                        // earlier work: Rollback is lit, pressed while the rows are read
+                        toTestBarrier::arm("fetch.slice");
+                        bool pressed = false;
+                        if (runSql(QString("insert into %1 values (-1, 'earlier')").arg(copy)) && waitRan(sheet, 30) && runSql(notify)
+                                && waitUntil([] { return toTestBarrier::reached("fetch.slice"); }, 30) && waitForRows(sheet, 10))
+                            pressed = trigger(sheet, "Rollback");
+                        toTestBarrier::open("fetch.slice");
+                        waitUntil([&] { return fetchOf().state == toEventQuery::Fetch::Complete; }, 60);
+                        waitUntil([&] { return !sheet->hasTransaction(); }, 10);
+                        QElapsedTimer quiet;
+                        quiet.start();
+                        while (quiet.elapsed() < 2000)
+                            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+                        // (one transaction sends the same notification once)
+                        if (plain != 1 || !pressed || heard != 0 || otherSession(counted) != "0")
+                            wrong << QString("pg_notify: %1 notifications from the query alone (1 wanted); with a Rollback pressed %2 while read, %3 (none wanted)")
+                                     .arg(plain).arg(pressed).arg(heard);
+                        else
+                            said << "pg_notify sent at the end, not after a Rollback";
+                    }
+                    listen.close();
+                }
+                QSqlDatabase::removeDatabase("tora-smoke-listen");
+                rollBack(sheet);
+                otherSession("delete from " + copy);
+                qputenv("TORA_TEST_RESULT_LIMIT_KB", "8192");
+            }
+            step("SQL Editor (PostgreSQL): a commit refused at the end of a statement is its outcome; a query's notification goes out at its end, not after a Rollback",
+                 wrong.isEmpty(), wrong.isEmpty() ? said.join("; ") : wrong.join(" | "));
+
+            qunsetenv("TORA_TEST_RESULT_LIMIT_KB");
+            otherSession("drop function if exists public.tora_smoke_slow_note()");
+            otherSession("drop function if exists public.tora_smoke_note()");
+            otherSession("drop table if exists " + copy);
         }
         otherSession("drop table if exists " + t);
     }

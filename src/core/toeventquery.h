@@ -192,9 +192,15 @@ class toEventQuery : public QObject
 
         /** Where the background reading of a kept result stands: None for a
          * result read as the grid asks (Oracle, MySQL). */
-        enum class Fetch { None, Reading, Complete, Stopped, Failed, Paused };
-        /** What the user chose for a fetch Paused at a limit. */
-        enum class Choice { ReadRemaining = 1, CancelAndUndo = 3 };
+        enum class Fetch { None, Reading, Complete, Stopped, Failed, Paused, Skipping, Partial };
+        /** What the user chose for a fetch Paused at a limit; PauseSkipping
+         * is Stop while the remaining rows are skipped. */
+        enum class Choice { ReadRemaining = 1, KeepAndSkip = 2, CancelAndUndo = 3, PauseSkipping = 4 };
+        /** Rows read from the server and not kept. */
+        qint64 skipped() const
+        {
+            return Skipped;
+        }
         /** Paused: whether reading on into the store is offered (the limit
          * for one result was met; past the others it is not possible). */
         bool offersRead() const
@@ -339,6 +345,7 @@ class toEventQuery : public QObject
         void slotStored(qint64 rows);
         void slotFetchEnded(int end, const QString &text);
         void slotFetchPaused(const QString &text, bool offerRead);
+        void slotSkipping(qint64 rows);
 
     private:
         /** Undefined copy contructor.Don't clone me. */
@@ -375,6 +382,7 @@ class toEventQuery : public QObject
         Fetch FetchState = Fetch::None;
         QString FetchText;
         bool OffersRead = false;
+        qint64 Skipped = 0;
         void fetchEnds(Fetch end, const QString &text);
         ValuesList Row;
         bool Delivering = false;

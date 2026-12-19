@@ -181,6 +181,7 @@ void toEventQuery::start()
     connect(Worker, &toEventQueryWorker::stored, this, &toEventQuery::slotStored);    // BG -> main
     connect(Worker, &toEventQueryWorker::fetchEnded, this, &toEventQuery::slotFetchEnded); // BG -> main
     connect(Worker, &toEventQueryWorker::fetchPaused, this, &toEventQuery::slotFetchPaused); // BG -> main
+    connect(Worker, &toEventQueryWorker::skipping, this, &toEventQuery::slotSkipping);      // BG -> main
     connect(this, &toEventQuery::fetchChoice, Worker, &toEventQueryWorker::slotChoose);     // main -> BG
 
     connect(this,   &toEventQuery::dataRequested,  Worker, &toEventQueryWorker::slotRead);   // main -> BG
@@ -506,19 +507,34 @@ void toEventQuery::slotFetchEnded(int end, const QString &text)
 // a limit, or a stop pressed while the end is on its way, changes nothing.
 void toEventQuery::slotFetchPaused(const QString &text, bool offerRead)
 {
-    if (FetchState != Fetch::Reading)
+    if (FetchState != Fetch::Reading && FetchState != Fetch::Skipping)
         return;
     FetchState = Fetch::Paused;
     FetchText = text;
-    OffersRead = offerRead;
+    // a dropped row never comes back: once skipping began, reading on
+    // would leave a hole in the result
+    OffersRead = offerRead && Skipped == 0;
+    emit fetchChanged(this);
+}
+
+void toEventQuery::slotSkipping(qint64 rows)
+{
+    Skipped = rows;
     emit fetchChanged(this);
 }
 
 void toEventQuery::choose(Choice choice)
 {
+    if (choice == Choice::PauseSkipping)
+    {
+        // the state changes when the worker has paused
+        if (FetchState == Fetch::Skipping)
+            emit fetchChoice(int(choice));
+        return;
+    }
     if (FetchState != Fetch::Paused || (choice == Choice::ReadRemaining && !OffersRead))
         return;
-    FetchState = Fetch::Reading;
+    FetchState = choice == Choice::KeepAndSkip ? Fetch::Skipping : Fetch::Reading;
     FetchText.clear();
     emit fetchChoice(int(choice));
     emit fetchChanged(this);
@@ -526,7 +542,7 @@ void toEventQuery::choose(Choice choice)
 
 void toEventQuery::fetchEnds(Fetch end, const QString &text)
 {
-    if (FetchState != Fetch::Reading && FetchState != Fetch::Paused)
+    if (FetchState != Fetch::Reading && FetchState != Fetch::Paused && FetchState != Fetch::Skipping)
         return;
     FetchState = end;
     FetchText = text;

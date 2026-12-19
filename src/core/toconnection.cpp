@@ -179,8 +179,12 @@ void toConnection::cancelAll(void)
 {
     // every statement of this connection that runs in the background is
     // stopped as its own Stop button stops it; its owner hears its end
+    // (one that may have written and waits for a choice is not canceled
+    // without that choice; its skipping is paused, as Stop pauses it)
     for (const QPointer<toEventQuery> &query : toEventQuery::running(*this))
-        if (query)
+        if (query && query->fetch() == toEventQuery::Fetch::Skipping)
+            query->choose(toEventQuery::Choice::PauseSkipping);
+        else if (query && query->fetch() != toEventQuery::Fetch::Paused)
             query->stop();
 }
 

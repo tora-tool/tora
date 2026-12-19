@@ -178,6 +178,9 @@ void toSmokeTest::watch()
     // the import window's question before Commit or Rollback: its step answers it
     if (dialog->objectName() == "importEndQuestion")
         return;
+    // the SQL Editor's question on Commit while a choice waits: its step answers it
+    if (dialog->objectName() == "worksheetEndQuestion")
+        return;
     // and its question before the table is emptied, in the steps that empty it
     if (dialog->objectName() == "importEmptyQuestion" && m_doing == "Import window: failures")
         return;

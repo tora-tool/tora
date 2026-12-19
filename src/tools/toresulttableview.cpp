@@ -428,12 +428,32 @@ namespace
             case toEventQuery::Fetch::Failed:
                 return QObject::tr("Failed after %L1 rows: %2").arg(fetch.received).arg(fetch.text.section('\n', 0, 0));
             case toEventQuery::Fetch::Paused:
+            case toEventQuery::Fetch::Partial:
                 return fetch.text;
+            case toEventQuery::Fetch::Skipping:
+                return QObject::tr("Skipping: %L1 rows kept; %L2 read and not kept. Stop pauses the skipping; the statement "
+                                   "keeps running.").arg(fetch.received).arg(fetch.skipped);
             case toEventQuery::Fetch::None:
                 break;
         }
         return QString();
     }
+}
+
+bool toResultTableView::fetchOffersRead() const
+{
+    return Model && Model->fetchInfo().offersRead;
+}
+
+qint64 toResultTableView::fetchSkipped() const
+{
+    return Model ? Model->fetchInfo().skipped : 0;
+}
+
+void toResultTableView::setWaitingRequest(const QString &text)
+{
+    RequestText = text;
+    showFetchLine();
 }
 
 toEventQuery::Fetch toResultTableView::fetchState() const
@@ -470,8 +490,40 @@ void toResultTableView::showFetchLine()
         FetchUndo = new QPushButton(tr("Cancel and Undo"), FetchLine);
         FetchUndo->setObjectName("resultFetchUndo");
         FetchUndo->setToolTip(tr("Cancel the statement and undo what it changed; earlier work in the transaction is kept"));
+        FetchSkip = new QPushButton(FetchLine);
+        FetchSkip->setObjectName("resultFetchSkip");
+        FetchSkip->setToolTip(tr("Let the statement run to its end, keeping its changes; the rows still to come are read "
+                                 "and not kept, so the result stays incomplete"));
+        FetchRequest = new QLabel(FetchLine);
+        FetchRequest->setObjectName("resultFetchRequest");
+        FetchRequest->setTextFormat(Qt::PlainText);
+        FetchRequestCancel = new QPushButton(tr("Cancel"), FetchLine);
+        FetchRequestCancel->setObjectName("resultFetchRequestCancel");
+        FetchRequestCancel->setToolTip(tr("Do not run what waits for the end of the statement"));
+        connect(FetchRequestCancel, &QPushButton::clicked, this, &toResultTableView::requestCanceled);
         layout->addWidget(FetchRead);
+        layout->addWidget(FetchSkip);
         layout->addWidget(FetchUndo);
+        FetchClose = new QPushButton(tr("Close Result"), FetchLine);
+        FetchClose->setObjectName("resultFetchClose");
+        FetchClose->setToolTip(tr("Stop reading if rows still come, empty the grid and let go of the rows TOra keeps"));
+        connect(FetchClose, &QPushButton::clicked, this, [this]()
+        {
+            if (!Model)
+                return;
+            // a statement that still runs is stopped as Stop stops it
+            Model->stop();
+            freeModel();
+            emit resultClosed();
+        });
+        layout->addWidget(FetchRequest);
+        layout->addWidget(FetchRequestCancel);
+        layout->addWidget(FetchClose);
+        connect(FetchSkip, &QPushButton::clicked, this, [this]()
+        {
+            if (Model)
+                Model->choose(toEventQuery::Choice::KeepAndSkip);
+        });
         connect(FetchRead, &QPushButton::clicked, this, [this]()
         {
             if (Model)
@@ -485,8 +537,18 @@ void toResultTableView::showFetchLine()
     }
     const bool paused = !text.isEmpty() && Model->fetchInfo().state == toEventQuery::Fetch::Paused;
     FetchRead->setVisible(paused && Model->fetchInfo().offersRead);
+    FetchSkip->setText(paused && Model->fetchInfo().skipped > 0 ? tr("Continue Skipping")
+                       : tr("Keep Changes, Skip Remaining Rows"));
+    FetchSkip->setVisible(paused);
     FetchUndo->setVisible(paused);
-    const bool change = FetchLine->isHidden() != text.isEmpty() || FetchText->text() != text;
+    // a choice that waits, or rows being skipped, come first
+    FetchClose->setVisible(!text.isEmpty() && !paused && Model->fetchInfo().state != toEventQuery::Fetch::Skipping);
+    const bool requestShown = !text.isEmpty() && !RequestText.isEmpty();
+    const bool requestChange = FetchRequest->text() != RequestText || FetchRequest->isHidden() == requestShown;
+    FetchRequest->setText(RequestText);
+    FetchRequest->setVisible(requestShown);
+    FetchRequestCancel->setVisible(requestShown);
+    const bool change = FetchLine->isHidden() != text.isEmpty() || FetchText->text() != text || requestChange;
     FetchText->setText(text);
     FetchText->setToolTip(text);
     FetchLine->setVisible(!text.isEmpty());
@@ -1259,8 +1321,11 @@ bool toResultTableView::running(void)
     if (!Model)
         return false;
     // a kept result whose reading has ended has rows left only in its
-    // store: nothing runs on the session
+    // store: nothing runs on the session; one that waits for a choice or
+    // skips holds it
     const toEventQuery::Fetch fetch = Model->fetchInfo().state;
+    if (fetch == toEventQuery::Fetch::Paused || fetch == toEventQuery::Fetch::Skipping)
+        return true;
     if (fetch != toEventQuery::Fetch::None && fetch != toEventQuery::Fetch::Reading)
         return false;
     QModelIndex index = currentIndex();
@@ -1288,6 +1353,8 @@ void toResultTableView::setModel(toResultModel *model)
             const toEventQuery::Fetch state = model->fetchInfo().state;
             if (state == toEventQuery::Fetch::Paused)
                 emit fetchPaused();
+            else if (state == toEventQuery::Fetch::Skipping)
+                emit fetchSkipping();
             else if (state != toEventQuery::Fetch::None && state != toEventQuery::Fetch::Reading)
                 emit fetchEnded();
         });

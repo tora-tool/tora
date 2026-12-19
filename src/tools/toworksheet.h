@@ -288,6 +288,10 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void slotStoppedByUser(bool waiting);
         void stoppedWaiting(void);
         bool resultGivesWay();
+        /** Why the result holds the session (it waits for a choice on its
+         * line, or skips rows), or empty. Said, and nothing new runs. */
+        QString resultHeld() const;
+        bool sayHeld() const;
         void slotLockConnection(bool);
         void slotEnableOutput(bool);
         void slotRefreshModel(toResultModel*);
@@ -440,6 +444,16 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         bool m_resultOfScript = false;  // slotFirstResult() is told of a script's statement or a local command
         QString autoCommit();
         bool m_autoCommitWaits = false; // "auto commit" runs when the result being read is complete
+        // Commit or Rollback pressed while the rows were read: runs once when
+        // the statement has run to its end, else is dropped and said
+        enum class EndAsked { None, Commit, Rollback };
+        EndAsked m_endWaits = EndAsked::None;
+        bool m_endEvenIfUndone = false;   // asked together with Cancel and Undo
+        bool m_fetchChanges = false;      // the statement whose rows are read changes rows
+        /** Commit or Rollback while the result's rows are read: remembered
+         * (or, while a choice waits, asked together with it). True when
+         * taken care of here. */
+        bool endWhenFetched(EndAsked asked);
         bool m_autoCommitted = false;   // the statement run for the assistant was committed by "auto commit"
         bool Closing = false;
         // waits for the outcome of a statement run for the assistant

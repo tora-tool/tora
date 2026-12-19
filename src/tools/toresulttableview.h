@@ -87,6 +87,11 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         class QLabel *FetchText = nullptr;
         class QPushButton *FetchRead = nullptr;    // the choices of a paused fetch
         class QPushButton *FetchUndo = nullptr;
+        class QPushButton *FetchSkip = nullptr;
+        class QLabel *FetchRequest = nullptr;
+        class QPushButton *FetchClose = nullptr;
+        class QPushButton *FetchRequestCancel = nullptr;
+        QString RequestText;
         bool FetchLineWanted = false;
         bool PlacingFetchLine = false;
         void showFetchLine();
@@ -287,6 +292,21 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
             if (Model)
                 Model->stop();
         }
+    public:
+        /** The user's choice for a fetch that waits on the line. */
+        void chooseFetch(toEventQuery::Choice choice)
+        {
+            if (Model)
+                Model->choose(choice);
+        }
+        /** Whether Read Remaining Rows is offered now. */
+        bool fetchOffersRead() const;
+        /** Rows read and not kept so far. */
+        qint64 fetchSkipped() const;
+        /** A request that waits for the end of the fetch (Commit or
+         * Rollback), shown on the line with Cancel; empty: none. */
+        void setWaitingRequest(const QString &text);
+    public slots:
 
     signals:
 
@@ -303,6 +323,12 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         void fetchEnded(void);
         // the reading waits for the user's choice on the line under the rows
         void fetchPaused(void);
+        /** The remaining rows are read and dropped; Stop pauses that. */
+        void fetchSkipping(void);
+        /** Cancel was pressed beside the request shown on the line. */
+        void requestCanceled(void);
+        /** Close Result was pressed: the grid is empty, the rows let go. */
+        void resultClosed(void);
 
         /**
          * Emitted when table's selection changes
