@@ -133,6 +133,7 @@ class toSqlText : public toScintilla
         virtual ~toSqlText();
 
         virtual void setHighlighter(toSqlText::HighlighterTypeEnum);
+        void setPostgreSqlHighlighting(bool enabled);
         /** The highlighter in use */
         HighlighterTypeEnum highlighter() const
         {
@@ -205,7 +206,7 @@ class toSqlText : public toScintilla
         void indentCurrentSql();
         void indentAtCursor();
         void setHighlighter(int);
-        void highlightBindVariables();
+        void highlightSqlIndicators();
         void process();
     public:
         /** How the session of the tab this editor stands in reads text
@@ -260,6 +261,7 @@ class toSqlText : public toScintilla
 #endif
     private:
         HighlighterTypeEnum highlighterType;
+        bool m_postgreSqlHighlighting = false;
         /** What the "Syntax highlighting" preference means for this
          * editor: its Native choice is the Oracle lexer, the only native
          * one, and only in a window of an Oracle connection

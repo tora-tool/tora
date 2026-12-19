@@ -66,6 +66,11 @@ toSqlTextView::toSqlTextView(QWidget *parent /* = 0*/, const char *name /* = 0*/
     setViewport(w);
 }
 
+void toSqlTextView::setPostgreSqlHighlighting(bool enabled)
+{
+    m_view->setPostgreSqlHighlighting(enabled);
+}
+
 void toSqlTextView::setReadOnly(bool ro)
 {
     m_view->setReadOnly(ro);

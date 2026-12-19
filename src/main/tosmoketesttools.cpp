@@ -10,6 +10,7 @@
 
 #include "main/tosmoketestparts.h"
 #include "dotgraph.h"
+#include <Qsci/qscilexersql.h>
 #include "tools/towaitpanel.h"
 #include "assistant/toassistantacp.h"
 #include "assistant/toassistantchat.h"
@@ -1209,6 +1210,91 @@ void toSmokeTest::lookTest()
     }
 }
 
+void toSmokeTest::postgresEditorTest(toWorksheet *sheet)
+{
+    if (!sheet)
+    {
+        step("PostgreSQL: open SQL Editor", false);
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    auto *editor = sheet->editor();
+    const QByteArray ddl = R"(CREATE TABLE items (
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    metadata jsonb
+);
+COMMENT ON TABLE items IS 'Example items';
+
+CREATE FUNCTION example_label() RETURNS text
+LANGUAGE sql AS $function$
+    SELECT $label$Example$label$;
+$function$;
+)";
+    editor->setText(QString::fromUtf8(ddl));
+    editor->setCursorPosition(8, 6);
+    const QString statement = editor->currentStatementWaited().sql;
+    step("PostgreSQL: the F9 statement includes both tags and the inner semicolon",
+         statement.startsWith("CREATE FUNCTION") && statement.contains("$label$Example$label$;")
+         && statement.count("$function$") == 2 && editor->text().toUtf8() == ddl, statement);
+    const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
+    if (!folder.isEmpty())
+    {
+        const int minimum = editor->minimumHeight();
+        editor->setMinimumHeight(330);
+        editor->setFirstVisibleLine(0);
+        wait(300);
+        step("PostgreSQL: SQL Editor preview", editor->grab().save(folder + "/postgresql-ddl.png"));
+        editor->setMinimumHeight(minimum);
+    }
+
+    const QByteArray sample = ddl + R"(generated always JSONB comment
+"GENERATED" 'ALWAYS' -- COMMENT $line$
+SELECT $1, name$tag$, $$text$$, $Résumé_2$x$Résumé_2$;
+SELECT E'it\'s $fake$', $real$x$real$;
+/* outer /* inner */ $skip$ */ SELECT $after$x$after$;
+)";
+    editor->setText(QString::fromUtf8(sample));
+    editor->SendScintilla(QsciScintilla::SCI_COLOURISE, 0, -1);
+    const auto styled = [&](QByteArray word, int style) {
+        const int start = sample.indexOf(word);
+        for (int i = 0; i < word.size(); ++i)
+            if (editor->SendScintilla(QsciScintilla::SCI_GETSTYLEAT, start + i) != style)
+                return false;
+        return start >= 0;
+    };
+    bool keywords = true;
+    for (const char *word : {"GENERATED", "generated", "ALWAYS", "always", "jsonb", "JSONB", "COMMENT", "comment"})
+        keywords &= styled(word, QsciLexerSQL::Keyword);
+    step("PostgreSQL: both cases of DDL keywords and jsonb, preserving quotes and comments",
+         keywords && styled("\"GENERATED\"", QsciLexerSQL::DoubleQuotedString)
+         && styled("'ALWAYS'", QsciLexerSQL::SingleQuotedString) && styled("-- COMMENT", QsciLexerSQL::CommentLine));
+    const auto tags = [&](bool enabled) {
+        QByteArray expected(sample.size(), 0);
+        if (enabled)
+            for (QByteArray tag : { "$function$", "$label$", "$$", "$Résumé_2$", "$real$", "$after$" })
+                for (int at = sample.indexOf(tag); at >= 0; at = sample.indexOf(tag, at + tag.size()))
+                    expected.replace(at, tag.size(), QByteArray(tag.size(), 1));
+        for (int i = 0; i < sample.size(); ++i)
+            if (bool(editor->SendScintilla(QsciScintilla::SCI_INDICATORVALUEAT, 11, i)) != bool(expected[i]))
+                return i;
+        return -1;
+    };
+    const int first = tags(true);
+    editor->setHighlighter(toSqlText::None);
+    const int off = tags(false);
+    editor->setHighlighter(toSqlText::QsciSql);
+    const int back = tags(true);
+    editor->setPostgreSqlHighlighting(false);
+    editor->SendScintilla(QsciScintilla::SCI_COLOURISE, 0, -1);
+    const bool cleared = tags(false) == -1 && !styled("jsonb", QsciLexerSQL::Keyword);
+    editor->setPostgreSqlHighlighting(true);
+    step("PostgreSQL: complete dollar tags only, cleared on disabling or changing providers",
+         first == -1 && off == -1 && back == -1 && cleared && tags(true) == -1,
+         QString("first differing byte: on %1, off %2, restored %3").arg(first).arg(off).arg(back));
+    editor->setText(QString::fromUtf8(ddl));
+    editor->setModified(false);
+}
+
 void toSmokeTest::lookPictures()
 {
     m_doing = "look";
@@ -1594,6 +1680,8 @@ void toSmokeTest::lookPictures()
                 toWorkSpaceSingle::Instance().closeToolWidget(toolWindow);
             wait(300);
         }
+        if (m_pg)
+            postgresEditorTest(sheet);
         choose(previous);
     }
     step("The main window of a new profile, with a SQL Editor that ran a query", sheet && came,

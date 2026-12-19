@@ -62,10 +62,11 @@ static toSQL SQLSQLHead("toBrowser:CodeHead",
                         "");
 
 // Use pg_get_functiondef to preserve each overload's parameters, defaults,
-// language, attributes and quoting. Terminate each definition for Compile.
-// Aggregates have no such definition.
+// language, attributes and quoting. For display and copying, put the semicolon
+// directly after each definition. Compile is Oracle-only. Skip aggregates.
 static toSQL SQLSQLBodyPgSQL11("toBrowser:CodeBody",
-                               "SELECT string_agg ( pg_get_functiondef ( p.oid ) || ';', chr(10) || chr(10) ORDER BY p.oid )\n"
+                               "SELECT string_agg ( rtrim ( pg_get_functiondef ( p.oid ), chr(13) || chr(10) ) || ';',\n"
+                               "                    chr(10) || chr(10) ORDER BY p.oid )\n"
                                "  FROM pg_proc p\n"
                                "  JOIN pg_namespace n ON n.oid = p.pronamespace\n"
                                " WHERE n.nspname = :f1\n"
@@ -75,7 +76,8 @@ static toSQL SQLSQLBodyPgSQL11("toBrowser:CodeBody",
                                "1100",
                                "QPSQL");
 static toSQL SQLSQLBodyPgSQL("toBrowser:CodeBody",
-                             "SELECT string_agg ( pg_get_functiondef ( p.oid ) || ';', chr(10) || chr(10) ORDER BY p.oid )\n"
+                             "SELECT string_agg ( rtrim ( pg_get_functiondef ( p.oid ), chr(13) || chr(10) ) || ';',\n"
+                             "                    chr(10) || chr(10) ORDER BY p.oid )\n"
                              "  FROM pg_proc p\n"
                              "  JOIN pg_namespace n ON n.oid = p.pronamespace\n"
                              " WHERE n.nspname = :f1\n"
@@ -154,6 +156,7 @@ void toBrowserCodeWidget::changeConnection()
         declarationResultSQL->view()->hide();
     }
 
+    bodyResultSQL->view()->setPostgreSqlHighlighting(c.providerIs("QPSQL"));
     addTab(bodyResultSQL->view(), "B&ody");
 
     if (c.providerIs("Oracle") || c.providerIs("SapDB"))

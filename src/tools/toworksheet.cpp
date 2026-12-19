@@ -651,6 +651,7 @@ void toWorksheet::setup(bool autoLoad)
     auto *focusSplit = new QSplitter(Qt::Horizontal, EditSplitter);
     focusSplit->setChildrenCollapsible(false);
     Editor = new toWorksheetText(this, focusSplit);
+    Editor->setPostgreSqlHighlighting(connection().providerIs("QPSQL"));
     // stop any running query when a file is loaded
     connect(Editor, qOverload<>(&toWorksheetText::fileOpened), this, &toWorksheet::slotStop);
     connect(Editor, &QsciScintilla::modificationChanged, this, &toWorksheet::slotSetCaption);
@@ -3756,6 +3757,7 @@ void toWorksheet::stoppedWaiting(void)
 
 void toWorksheet::slotChangeConnection(void)
 {
+    Editor->setPostgreSqlHighlighting(connection().providerIs("QPSQL"));
     dropPending();
     if (!lockConnectionActClicked)
         unlockConnection();

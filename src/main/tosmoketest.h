@@ -94,6 +94,8 @@ class toSmokeTest : public QObject
         void auditTools();
         void oldToolsTest(class toBrowser *browser);
         void lookPictures();
+        void postgresBodyTest(class toBrowser *browser);
+        void postgresEditorTest(class toWorksheet *sheet);
         void catalogRoleTest();
         void pgTransactionTest();
         void ownershipTest();
