@@ -163,6 +163,8 @@ static QString flowControls(bool dark)
         QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled { color: %5; }
         QComboBox, QAbstractSpinBox { color: %4; background-color: %1; selection-background-color: %7; selection-color: %4; }
         QComboBox QAbstractItemView { background-color: %1; color: %4; selection-background-color: %7; selection-color: %4; }
+        QToolBar#worksheetToolbar QToolButton#worksheetFocus:checked { background: %7; color: %6; border-color: %6; }
+        QWidget#worksheetPlanFlow QLabel { color: %4; font-weight: 600; }
         QComboBox#browserObjectType { font-weight: 600; }
         QLineEdit#browserQuickFilter, QLineEdit#sessionFilter { padding: 4px 8px; }
         QDialog QPushButton, toToolWidget QPushButton, QDockWidget QPushButton {
@@ -219,7 +221,7 @@ QString toLook::styleSheet()
             "QStatusBar { border-top: 1px solid %2; }\n"
             "QToolBar#worksheetToolbar { padding: 5px 8px; spacing: 5px; }\n"
             "QToolBar#worksheetToolbar QToolButton#worksheetRun, QToolButton#worksheetRunScript,"
-            "QToolButton#worksheetExplain, QToolButton#worksheetCommit, QToolButton#worksheetRollback {"
+            "QToolButton#worksheetExplain, QToolButton#worksheetFocus, QToolButton#worksheetCommit, QToolButton#worksheetRollback {"
             " padding: 5px 10px; border: 1px solid %2; border-radius: 5px; }\n"
             "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled { background: %4; color: %6; border-color: %4; font-weight: 600; }\n"
             "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled:hover { background: %7; border-color: %7; }\n"

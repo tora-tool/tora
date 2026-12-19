@@ -262,6 +262,7 @@ set(TORA_HEADERS
   tools/toresultlong.h
   tools/toresultparam.h
   tools/toresultpie.h
+  tools/toplanflow.h
   tools/toresultplan.h
   tools/toresultstats.h
   tools/toresultstorage.h
@@ -599,6 +600,7 @@ set(TORA_SOURCES
   tools/toresultlong.cpp
   tools/toresultparam.cpp
   tools/toresultpie.cpp
+  tools/toplanflow.cpp
   tools/toresultplan.cpp
   tools/toresultstats.cpp
   tools/toresultstorage.cpp

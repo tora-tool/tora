@@ -11,6 +11,12 @@
 #include "main/tosmoketestparts.h"
 #include "dotgraph.h"
 #include "tools/towaitpanel.h"
+#include "assistant/toassistantacp.h"
+#include "assistant/toassistantchat.h"
+#include "editor/todebugtext.h"
+#include "tools/tolinechart.h"
+#include "tools/tobarchart.h"
+#include "tools/topiechart.h"
 
 void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QString &folder)
 {
@@ -1291,10 +1297,13 @@ void toSmokeTest::lookPictures()
                     // The chart must use this query's rows and ignore the NULL.
                     sheet->editor()->setText("SELECT name, salary\n"
                                              "FROM (VALUES\n"
-                                             "    ('Hunold', 9360), ('Ernst', 6240),\n"
-                                             "    ('Austin', 4992), ('Pataballa', 4992),\n"
-                                             "    ('Lorentz', 4368), ('Vacant', NULL)\n"
-                                             ") AS team(name, salary)\n"
+                                             "    (1, 'Hunold'), (2, 'Ernst'), (3, 'Austin'),\n"
+                                             "    (4, 'Pataballa'), (5, 'Lorentz'), (6, 'Vacant')\n"
+                                             ") AS team(id, name)\n"
+                                             "JOIN (VALUES\n"
+                                             "    (1, 9360), (2, 6240), (3, 4992),\n"
+                                             "    (4, 4992), (5, 4368), (6, NULL)\n"
+                                             ") AS pay(id, salary) USING (id)\n"
                                              "ORDER BY salary DESC NULLS LAST, name;");
                     sheet->editor()->setCursorPosition(0, 2);
                     sheet->editor()->setFocus();
@@ -1313,6 +1322,78 @@ void toSmokeTest::lookPictures()
                     chart = chart && !canvas->accessibleName().contains("Hunold");
                     measure->setCurrentIndex(measure->findData(2));
                     chart = chart && canvas->accessibleName() == summary;
+
+                    auto *focus = sheet->findChild<QAction*>("worksheetFocusAction");
+                    auto *panel = sheet->findChild<QWidget*>("worksheetPlanFlow");
+                    auto *steps = sheet->findChild<QComboBox*>("planOperation");
+                    QPointer<QAbstractItemModel> data = grid->model();
+                    bool kept = false;
+                    if (focus && panel && steps && replaced)
+                    {
+                        tabs->setCurrentWidget(grid);
+                        sheet->editor()->setCursorPosition(0, 2);
+                        focus->trigger();
+                        wait(100);
+                        int line, column;
+                        sheet->editor()->getCursorPosition(&line, &column);
+                        const bool empty = panel->isVisible() && steps->count() == 0
+                                           && tabs->currentWidget() == grid && line == 0 && column == 2;
+                        explain->click();
+                        const bool ready = waitUntil([&] { return steps->count() >= 2; }, 10);
+                        tabs->setCurrentWidget(grid);
+                        wait(150);
+                        const QSize originalSize = m_window->size();
+                        m_window->resize(1820, 1100);
+                        sheet->editor()->setCursorPosition(0, 2);
+                        sheet->editor()->setFirstVisibleLine(0);
+                        wait(200);
+                        picture("flow-plan");
+                        const auto firstStep = steps->currentData().value<QPersistentModelIndex>();
+                        const QString description = panel->accessibleDescription();
+                        if (ready)
+                        {
+                            QKeyEvent nextStep(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+                            QApplication::sendEvent(steps, &nextStep);
+                            wait(100);
+                            picture("flow-join");
+                        }
+                        m_window->resize(originalSize);
+                        const bool moved = description.contains("Sort") && panel->accessibleDescription() != description;
+                        int changes = 0;
+                        QPointer<QTreeView> latest;
+                        QObject observer;
+                        auto *plan = sheet->findChild<toResultPlanExplain*>();
+                        if (plan)
+                            connect(plan, &toResultPlanAbstr::planChanged, &observer, [&] { ++changes; });
+                        focus->trigger();
+                        const bool closed = panel->isHidden();
+                        focus->trigger();
+                        wait(100);
+                        kept = empty && ready && moved && closed && firstStep.isValid() && plan && !changes
+                               && steps->currentData().value<QPersistentModelIndex>().model() == firstStep.model()
+                               && panel->isVisible() && steps->currentIndex() == 1 && tabs->currentWidget() == grid
+                               && data && grid->model() == data && data->rowCount() == 6;
+                        if (kept && qEnvironmentVariableIsSet("TORA_TEST_FLOW_SCREENS"))
+                        {
+                            focus->trigger();
+                            connect(plan, &toResultPlanAbstr::planChanged, &observer, [&](QTreeView *view) { latest = view; });
+                            plan->queryPlanTable(toQueryParams() << QStringLiteral("SELECT 42"));
+                            const bool loaded = waitUntil([&] { return latest && latest->model() != firstStep.model(); }, 10);
+                            focus->trigger();
+                            wait(100);
+                            const bool updated = loaded && latest && steps->count() == 1
+                                && steps->currentData().value<QPersistentModelIndex>().model() == latest->model();
+                            // PostgreSQL rejects this expression during planning. The
+                            // rejected plan must leave no stale operation or accessible text.
+                            changes = 0;
+                            plan->queryPlanTable(toQueryParams() << QStringLiteral("SELECT 42 + true"));
+                            const bool failed = waitUntil([&] { return changes >= 2 && !latest; }, 10);
+                            step("Flow: hidden replacement and a failed Explain clear stale plan details",
+                                 updated && failed && !steps->count() && panel->accessibleDescription().isEmpty());
+                        }
+                    }
+                    step("Flow: Focus preserves the worksheet and follows the last PostgreSQL plan", kept,
+                         panel ? panel->accessibleDescription() : QString());
                 }
             }
             theme->setCurrentIndex(previous);
@@ -1399,18 +1480,82 @@ void toSmokeTest::lookPictures()
             }
         };
         {
+            // Use the actual composer with no process, session or outgoing request.
+            toAssistantChat chat("Assistant", new toAssistantAcp, nullptr);
+            chat.resize(430, 470);
+            chat.note("The last plan shows estimates.");
+            const QString draft = "Which inputs feed this join?";
+            chat.compose(draft);
+            chat.show();
+            save(&chat, "assistant");
+            choose(previous);
+            choose(toLook::Theme::Flow);
+            auto *field = chat.findChild<QPlainTextEdit*>();
+            step("Flow: changing themes preserves the unsent draft", field && field->toPlainText() == draft);
+        }
+        {
+            toDebugText editor(nullptr);
+            editor.resize(580, 215);
+            const QString source = "BEGIN\n    hr.get_payroll(60);\n    missing_routine();\nEND;\n/";
+            editor.setText(source);
+            editor.setModified(false);
+            editor.setErrors({{3, "Undeclared identifier"}});
+            editor.setCurrentDebugLine(1);
+            editor.show();
+            save(&editor, "markers");
+            const auto atStop = editor.markersAtLine(1);
+            const auto atError = editor.markersAtLine(2);
+            choose(previous);
+            choose(toLook::Theme::Flow);
+            step("Flow: stopped and diagnostic markers survive theme changes",
+                 atStop && atError && editor.markersAtLine(1) == atStop && editor.markersAtLine(2) == atError
+                 && editor.text() == source && !editor.isModified());
+        }
+        {
+            std::list<QString> names{"CPU", "I/O", "Other"};
+            toLineChart line;
+            toBarChart bars;
+            toPieChart pie;
+            for (auto *chart : {&line, static_cast<toLineChart*>(&bars)})
+            {
+                chart->setLabels(names);
+                chart->resize(620, 260);
+                for (int n = 0; n < 90; ++n)
+                {
+                    std::list<double> values{4.0 + qAbs(n % 26 - 13), 3.0 + qAbs(n % 12 - 6), 2.0 + n % 3};
+                    chart->addValues(values, QString::number(n));
+                }
+                chart->show();
+                save(chart, chart == &line ? "line" : "bars");
+            }
+            std::list<double> shares{45, 30, 25};
+            pie.setValues(shares, names);
+            pie.resize(440, 260);
+            pie.show();
+            save(&pie, "pie");
+            choose(previous);
+            const bool ordinary = !line.property("toraFlowChart").toBool() && !pie.property("toraFlowChart").toBool();
+            choose(toLook::Theme::Flow);
+            step("Flow: charts change palette in place and keep their samples", ordinary
+                 && line.property("toraFlowChart").toBool() && pie.property("toraFlowChart").toBool()
+                 && line.xValues().size() == 90 && bars.xValues().size() == 90);
+        }
+        {
             toNewConnection dialog(m_window);
             dialog.Password->clear();
+            dialog.setProperty("smokeSeen", true); // This step owns the preview.
             dialog.show();
             save(&dialog, "connection");
         }
         {
             toResultListFormat dialog(sheet, toResultListFormat::TypeExport);
+            dialog.setProperty("smokeSeen", true); // This step owns the preview.
             dialog.show();
             save(&dialog, "export");
         }
         {
             toPreferences settings(m_window);
+            settings.setProperty("smokeSeen", true);
             settings.show();
             for (int n = 0; n < settings.TabSelection->count(); ++n)
             {

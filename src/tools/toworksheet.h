@@ -343,6 +343,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void labelToolbarButtons();
         QToolBar *m_worksheetToolbar = nullptr;
         QAction *m_afterExplain = nullptr;
+        QAction *m_focusAction = nullptr;
         bool m_flowToolbar = false;
 
         void insertStatement(const QString &);

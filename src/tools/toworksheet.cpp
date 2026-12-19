@@ -66,6 +66,7 @@
 #include "tools/toresultcols.h"
 #include "tools/toresultflow.h"
 #include "tools/toresultplan.h"
+#include "tools/toplanflow.h"
 #include "tools/toresultstats.h"
 #include "tools/toresulttableview.h"
 #include "tools/toresultview.h"
@@ -438,6 +439,14 @@ void toWorksheet::updateToolbar()
         // Keep the same actions in the toolbar, menus and native overflow.
         // Run, Run script, Explain and Stop come first when space is tight.
         m_flowToolbar = flow;
+        m_focusAction->setVisible(flow);
+        if (flow)
+            m_worksheetToolbar->insertAction(lockConnectionAct, m_focusAction);
+        else
+        {
+            m_focusAction->setChecked(false);
+            m_worksheetToolbar->removeAction(m_focusAction);
+        }
         m_worksheetToolbar->insertAction(flow ? lockConnectionAct : executeAllAct, executeStepAct);
         m_worksheetToolbar->insertAction(flow ? stopAct : m_afterExplain, explainAct);
     }
@@ -482,6 +491,7 @@ void toWorksheet::labelToolbarButtons()
     label(executeAct, QStringLiteral("worksheetRun"), QStringLiteral("▶  ") + tr("Run"));
     label(executeAllAct, QStringLiteral("worksheetRunScript"), tr("Run script"));
     label(explainAct, QStringLiteral("worksheetExplain"), tr("Explain"));
+    label(m_focusAction, QStringLiteral("worksheetFocus"), tr("Focus"));
     label(commitAct, QStringLiteral("worksheetCommit"), tr("Commit"));
     label(rollbackAct, QStringLiteral("worksheetRollback"), tr("Rollback"));
 }
@@ -610,6 +620,11 @@ void toWorksheet::setup(bool autoLoad)
 
     new toChangeConnection(workToolbar);
 
+    m_focusAction = new QAction(tr("Focus"), this);
+    m_focusAction->setCheckable(true);
+    m_focusAction->setVisible(false);
+    m_focusAction->setObjectName("worksheetFocusAction");
+    m_focusAction->setToolTip(tr("Show the last plan beside the editor without running SQL"));
     m_worksheetToolbar = workToolbar;
     workToolbar->setObjectName(QStringLiteral("worksheetToolbar"));
     // QToolButton copies the action's icon text again on every change,
@@ -633,7 +648,9 @@ void toWorksheet::setup(bool autoLoad)
     layout()->addWidget(EditSplitter);
 
     //Editor = new toWorksheetEditor(this, EditSplitter);
-	Editor = new toWorksheetText(this, EditSplitter);
+    auto *focusSplit = new QSplitter(Qt::Horizontal, EditSplitter);
+    focusSplit->setChildrenCollapsible(false);
+    Editor = new toWorksheetText(this, focusSplit);
     // stop any running query when a file is loaded
     connect(Editor, qOverload<>(&toWorksheetText::fileOpened), this, &toWorksheet::slotStop);
     connect(Editor, &QsciScintilla::modificationChanged, this, &toWorksheet::slotSetCaption);
@@ -781,6 +798,18 @@ void toWorksheet::setup(bool autoLoad)
 
     Plan = new toResultPlanExplain(ResultTab);
     Plan->setRelatedAction(explainAct);
+    auto *planFlow = new toPlanFlow(focusSplit);
+    planFlow->hide();
+    connect(Plan, &toResultPlanAbstr::planChanged, planFlow, &toPlanFlow::attach);
+    connect(m_focusAction, &QAction::toggled, this, [focusSplit, planFlow, first = true](bool show) mutable {
+        planFlow->setVisible(show);
+        if (show && first)
+        {
+            const int half = focusSplit->width() / 2;
+            focusSplit->setSizes({half, half});
+            first = false;
+        }
+    });
     ResultTab->addTab(Plan, tr("E&xecution plan"));
 
     ResourceSplitter = new QSplitter(Qt::Vertical, ResultTab);
@@ -991,6 +1020,7 @@ void toWorksheet::slotWindowActivated(toToolWidget *widget)
             ToolMenu->addAction(describeAct);
             ToolMenu->addAction(describeActNew);
             ToolMenu->addAction(explainAct);
+            ToolMenu->addAction(m_focusAction);
             ToolMenu->addAction(statisticAct);
 
             ToolMenu->addSeparator();

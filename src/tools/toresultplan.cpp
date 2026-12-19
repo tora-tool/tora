@@ -514,6 +514,7 @@ void toResultPlanAbstr::queryCursorPlan(toQueryParams const& given)
     // Allocate the model
 	model = new toResultPlanModel(Query, this);
 	connect(model.data(), &toResultPlanModel::queryDone, this, &toResultPlanAbstr::queryDone);
+	emit planChanged(nullptr);
 	planTreeView->setModel(model);
 	planTreeView->queryStarted();
 	sql_id = params.at(0);
@@ -574,6 +575,12 @@ void toResultPlanAbstr::queryDone(toEventQuery *q)
 	}
 
 	planTreeView->queryDone();
+    // A failed read also emits queryDone to release the session. Never
+    // publish its partial rows as a completed graph.
+    // An earlier cursor query can finish after a newer model was attached.
+    // JSON plans are delivered directly with a null query.
+    if (model && planTreeView->model() == model && (!q || sender() == model))
+        emit planChanged(model->loadFailed ? nullptr : planTreeView);
 }
 
 void toResultPlanAbstr::childComboReady()
@@ -607,7 +614,8 @@ void toResultPlanAbstr::queryPlanTable(toQueryParams const& params)
 	    return;
 	}
 
-	// MySQL: EXPLAIN FORMAT=JSON gives the whole plan as one value, read
+    emit planChanged(nullptr);
+    // MySQL: EXPLAIN FORMAT=JSON gives the whole plan as one value, read
 	// by explainDone; nothing is written to a table
 	if (conn.providerIs("QMYSQL"))
 	{
@@ -711,6 +719,7 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
             // Partitions: back to the name of the plan table's column
             model->Headers[12].name = "Startpartition";
         }
+        emit planChanged(nullptr);
         planTreeView->setModel(model);
         try
         {
@@ -721,6 +730,7 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
         {
             error = str;
         }
+        model->loadFailed = !error.isEmpty();
         if (rows.isEmpty() && !error.isEmpty())
             Utils::toStatusMessage(pg ? tr("The plan PostgreSQL gave could not be read: %1").arg(error)
                                    : tr("The plan MySQL gave could not be read: %1").arg(error));
@@ -749,6 +759,7 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
     	model = new toResultPlanModel(Query, this);
     	explainView = Query;
     	connect(model.data(), &toResultPlanModel::queryDone, this, &toResultPlanAbstr::queryDone);
+        emit planChanged(nullptr);
     	planTreeView->setModel(model);
 
     	Query->start();
@@ -777,6 +788,7 @@ void toResultPlanAbstr::queryError(toEventQuery *q, toConnection::exception  con
         explainQuery = NULL;
     }
     // the plan shown was of another statement: not left standing as this one's
+    emit planChanged(nullptr);
     planTreeView->setModel(nullptr);
     planTreeText->clear();
 	try
@@ -951,6 +963,7 @@ void toResultPlanModel::slotQueryError(toEventQuery *q, toConnection::exception 
 
 void toResultPlanModel::endFailed(toEventQuery *q)
 {
+    loadFailed = true;
     disconnect(q, 0, this, 0);
     q->stop();
     q->deleteLater();
