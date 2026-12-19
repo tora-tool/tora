@@ -82,11 +82,20 @@ as F9 takes it.
   only the entry point. Oracle does not step through an anonymous
   block's own lines reliably, so the design does not depend on it. The
   run halts where the block enters a stored unit it calls:
-  - Before the run, TOra sets a temporary breakpoint on the first
-    executable line of each routine the block calls that was identified
-    without doubt and has debug information (the same list as the
-    compile-for-debug question below). For a package routine the line is
-    found in the package body's source (`toDebugScope`).
+  - Before the run, TOra sets a temporary breakpoint on the header line
+    of each routine the block calls that was identified without doubt
+    and has debug information (the same list as the compile-for-debug
+    question below): line 1 of a standalone procedure or function, and
+    the line of the routine's `PROCEDURE` or `FUNCTION` in a package body
+    (found in the body's source with `toDebugScope`; every overload of the
+    name gets one). Measured below: the header line halts before the
+    routine's declarations run, the first line after `BEGIN` only after
+    them.
+  - Debug information is checked in the dictionary
+    (`ALL_PLSQL_OBJECT_SETTINGS.PLSQL_DEBUG`) right before the run, after
+    the compile-for-debug question. A unit without it is not an entry
+    point: neither engine can be trusted to refuse its breakpoint in
+    time (measured below).
   - The user's own breakpoints in any unit work as usual.
   - The temporary breakpoints are removed when the run ends; they are not
     shown as the user's.
@@ -94,22 +103,40 @@ as F9 takes it.
     every one lacks debug information and the user said No), TOra says so
     before the run, with "Run Anyway" and Cancel: the block then runs to
     its end and the Output tab shows its output and binds.
-  - Halting on the block's own lines is not promised. If an engine gives a
-    usable halt there (DBMS_DEBUG stepped a block line by line in the
-    spike), Step Into from the first unit's halt may come back to the
-    block; that is a bonus, said as such in the help.
-- **To measure before code**, on both engines (DBMS_DEBUG, JDWP), for a
-  block, a `CALL` and an `EXEC`:
-  - the temporary breakpoint on a procedure's and on a package routine's
-    first executable line halts there, before the routine's first effect;
-  - the same block run twice halts the same way (the block's class or
-    unit differs per text and per run);
-  - a halt in the stored unit and Step Out: where it comes back to, and
-    whether a second call in the block halts again;
-  - a failed `PLSQL_DEBUG` in the target session: the run must not start
-    as if armed. If the breakpoints cannot be set, the run does not start
-    and the message says so. The block is never run silently to its end
-    when the user asked to debug it, and never run a second time to retry.
+  - Halting on the block's own lines is not promised. With DBMS_DEBUG a
+    Step Out from a unit halts on the block's next line; with JDWP it
+    runs on to the next breakpoint (measured below). The help says so,
+    as a difference of the engines, not as a feature.
+- **`CALL`** is run as a block: `CALL p(...)` as `BEGIN p(...); END;`,
+  and `CALL f(...) INTO :b` as `BEGIN :b := f(...); END;`, on the same
+  lines. Both engines refuse a bare `CALL` today ("Unknown statement
+  type", from TOra's query layer). The source tab shows the block that
+  runs.
+- **A run that ends without a halt** although entry breakpoints were
+  set (a unit recompiled without debug information between the check
+  and the run, or a call that was not taken) ends with a line saying
+  that it did not halt and naming the entry points it had. The block is
+  never run a second time to retry.
+- **Measured** (2026-12-19, both engines on 26ai, DBMS_DEBUG also on 19c;
+  JDWP was not measured on 19c, which has no callback permission for the
+  test login; a block, a `DECLARE` block and `CALL`; `EXEC` is a block by
+  construction):
+
+  | Case | DBMS_DEBUG | JDWP |
+  |------|------------|------|
+  | Breakpoint on a procedure's header line, its declaration calls a function with an effect | halts on the header, before the effect | the same |
+  | Breakpoint on the declaration's line | halts there, before the effect | the same |
+  | Breakpoint on the first line after `BEGIN` | halts there, after the declaration's effect | the same |
+  | Package routine, header line and first body line, first call of the package in the session | halts there, before the effect; no halt in the package's initialization | the same |
+  | `CALL p(...)` | refused, nothing runs | the same |
+  | The same text twice in one debug session | halts the same way both times | the same |
+  | Step Out from the first of two calls | halts on the block's next line; Resume halts in the second call | does not halt in the block; runs on to the second call's breakpoint |
+  | Step Into at the entry halt | the routine's next line | the same |
+  | Unit compiled without debug information | breakpoint reported as set, never halts, the block runs to its end | breakpoint reported as failed only when the unit loads, after the block started; the block runs to its end |
+
+  The stack at an entry halt is the routine over the block's line, on
+  both. The failed `ALTER SESSION SET PLSQL_DEBUG` of the JDWP target
+  matters only for the block's own lines, which are not promised.
 
   Runs started from the PL/SQL Editor and the Schema Browser keep their
   behavior: they run to the first breakpoint. The temporary breakpoints
@@ -165,16 +192,17 @@ skipped with the reason), on the test's own `TORA_DBG_SMOKE*` units:
    with the debugger switched off.
 2. A block calling `TORA_DBG_SMOKE` and a routine of
    `TORA_DBG_SMOKE_PKG`, with comments and declarations before its first
-   statement: the run halts on the procedure's first executable line,
-   before that procedure's first effect (it sets `DBMS_APPLICATION_INFO`
-   client info first, which another session reads as unchanged at the
-   halt); Variables show its parameters; Resume halts again in the package
+   statement: the run halts on the procedure's header line, before its
+   declarations run (one of them sets `DBMS_APPLICATION_INFO` client info,
+   which another session reads as unchanged at the halt); Variables show its parameters; Resume halts again in the package
    routine; at the end the Output tab has the block's `DBMS_OUTPUT` lines
    and the value of an in/out bind, and no temporary breakpoint is left in
    the list. The same block run twice halts the same way. A `CALL` and an
    `EXEC` are run as well.
-2a. The breakpoints cannot be set (a test switch): nothing of the block
-   runs, and the message says so.
+2a. A unit recompiled without debug information after the check (a
+   test switch runs the recompile between the check and the run): the
+   run ends without a halt, and the end line says so and names the entry
+   point. The block ran once.
 2b. A block that calls no stored unit: TOra says so before the run; Run
    Anyway runs it to the end with its output; Cancel runs nothing.
 3. The selection rule: with part of the editor selected, that part runs.
@@ -200,7 +228,7 @@ run before the next release, as usual.
 
 ## Size
 
-About 3 to 4 days: measuring the halt on entry on both engines a day; the
+About 3 days (the measuring is done): the
 action, its enabling and the text snapshot half a day; binds on the
 token ranges (with the call dialog's helper) and substitution half a
 day; the run's schema and the block as the source tab half a day; the
@@ -208,8 +236,6 @@ list of called units half a day; tests and help the rest.
 
 ## Order
 
-1. Measure the halt on entry to the called units on both engines
-   (DBMS_DEBUG, JDWP), for a block, a `CALL` and an `EXEC`, as listed
-   under "To measure before code", and write down what each gives.
-2. Settle this note with the results, before the action is wired.
+1. Done: the halt on entry measured on both engines (table above).
+2. Review of this note with the results, before the action is wired.
 3. Build, test, help.
