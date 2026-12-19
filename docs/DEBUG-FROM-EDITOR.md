@@ -40,33 +40,64 @@ as F9 takes it.
 
 ## What it debugs
 
-- **The text:** the same rule as F9. That is the selection if there is
-  one, else the statement at the cursor from the editor's published
-  statement list (`docs/STATEMENT-SPLITTING.md`). Before the list is
-  known, the action waits, as F9 does.
+- **The text, taken once:** the same rule as F9. That is the selection if
+  there is one, else the statement at the cursor from the editor's
+  published statement list (`docs/STATEMENT-SPLITTING.md`); before the
+  list is known, the action waits, as F9 does. F9's logic is not changed.
+  The text is a snapshot: what the user types afterwards does not change
+  the run. It must be exactly one statement; a selection of several is
+  refused with a message.
 - **Substitution variables (`&name`):** asked for and applied as F9 does
-  (`toWorksheet::substitute`), before anything is sent.
-- **Bind variables (`:name`):** asked for with F9's dialog
-  (`toParamGet`), with the values F9 remembers. They are passed to the
-  run as the values of the debugger's call (`toDebugCall::values`); the
-  block is turned into the debugger's bind form, `:name<char[4000],in>`.
-  A bind written to by the block (`:x := ...`) is in/out, and its value
-  is shown in the Output tab at the end, as an OUT parameter is now.
-- **The first halt:** on the block's first executable line, so that F7
-  steps straight into the procedure it calls. This needs measuring on
-  both engines before code:
-  - DBMS_DEBUG: the target is halted after `SYNCHRONIZE`. The engine
-    resumes there today; for this action it reports the halt instead.
-  - JDWP: the block's class is `$Oracle.Block.<OWNER>.<hash>`, with
-    method `BLOCK`. The engine asks for `ClassPrepare` on
-    `$Oracle.Block.*` for the target session and sets a breakpoint on the
-    first line of the line table when the class arrives. Whether the
-    hash can be known beforehand does not matter that way. The plan
-    notes that an anonymous block has a line table only after
-    `ALTER SESSION SET PLSQL_DEBUG = TRUE` in the target session: the
-    engine already does that.
+  (`toWorksheet::substitute`). The result is checked again: still one
+  statement, and still a PL/SQL block or a CALL. If not, nothing runs
+  and the message says why.
+- **Bind variables (`:name`):** found in the text by the Oracle token
+  ranges (`toSqlTokens`), so binds inside strings, q-quoted strings
+  (`q'[don't]'`), quoted names and comments are not binds, and a bind
+  after such a string is found. Each name is listed once, and its
+  directions are merged: read anywhere means in, written anywhere
+  (`:x :=`, an OUT argument) means out, both means in/out. The values are
+  asked for with F9's dialog (`toParamGet`), with the values F9 remembers,
+  and passed to the run as the call's values (`toDebugCall::values`),
+  in the debugger's bind form `:name<char[4000],in|out|inout>`. Both
+  engines get the same values. An out or in/out bind's value is shown in
+  the Output tab at the end, as an OUT parameter is now.
+  The debugger's existing `toDebugBinds` (the call dialog's) has the same
+  two defects: it keeps the first use's direction only, and a quote in
+  a q-quoted string hides the binds after it. It is rewritten on the
+  token ranges and used by both.
+- **The schema:** the SQL Editor runs in its effective schema: its loan
+  is taken with the tab's schema, so `CURRENT_SCHEMA` may differ from the
+  login. Both engines' target sessions take their loans without one
+  today. The call carries the schema (`toDebugCall::schema`), and the
+  target session is switched to it before the block runs. The same
+  schema is used to resolve the units the block calls for the
+  compile-for-debug question, so the question and the run agree.
+- **The source tab:** shows the text that runs, after substitution and
+  in the bind form, with its own line numbers. The window looks up
+  source only for named units today; a block's source is given with the
+  call instead of being looked up.
+- **The first halt:** on the block's first executable line, which may
+  come after comments and declarations, so that F7 steps straight into
+  the procedure it calls. This is measured on both engines **before** the
+  action is wired:
+  - DBMS_DEBUG: what `SYNCHRONIZE` reports for a block, and whether
+    stepping is needed to reach the first executable line. The engine
+    takes the interpreter's start as "go on" today (`todebugdbms.cpp`).
+  - JDWP: the block's class is `$Oracle.Block.<OWNER>.<hash>`, method
+    `BLOCK`. The engine asks for `ClassPrepare` today but keeps only
+    units it was asked for, passes over stops with no unit name, and
+    resumes even when `PLSQL_DEBUG` could not be set. For this run it
+    keeps the block's class, sets a breakpoint on the first line of its
+    line table, and treats a failed `PLSQL_DEBUG` as a failed start.
+  - If the halt cannot be armed on an engine, the run does not start, or
+    is stopped before the block's first effect, and the message says so.
+    The block is never run silently to its end, and never run a second
+    time to retry.
+  - A `CALL` is measured separately from `EXEC`'s `BEGIN ... END;`
+    wrapper.
 
-  The stored routines' runs started from the PL/SQL Editor keep their
+  Runs started from the PL/SQL Editor and the Schema Browser keep their
   behavior: they run to the first breakpoint. A new field
   `toDebugCall::haltAtStart` (false by default) tells the engine which.
 
@@ -81,9 +112,12 @@ as F9 takes it.
 - **Units not compiled for debug:** before the run, TOra lists the
   stored units the block names. It reads the block with the PL/SQL
   grammar for `name(`, `schema.name(`, `package.routine(`, and
-  `schema.package.routine(`, and resolves each name the way the database
-  would: the login's own objects, then private synonyms, then public
-  synonyms. Units without debug information are offered in the existing
+  `schema.package.routine(`, leaves out names the block declares itself
+  (a local procedure named like a stored one), and resolves each name the
+  way the database would, in the run's schema: that schema's objects,
+  then private synonyms, then public synonyms. Only a unit identified
+  without doubt is offered. Units without debug information are offered
+  in the existing
   compile-for-debug question, which lists them with the package-state
   warning (ORA-04068) and can be answered No. No runs the block anyway:
   stepping then goes over those units. Units called only through other
@@ -112,18 +146,31 @@ as F9 takes it.
 Smoke steps on Oracle, both engines (JDWP where the callback works, else
 skipped with the reason), on the test's own `TORA_DBG_SMOKE*` units:
 
-1. The action's state: enabled on a block and on a CALL; greyed out on a
-   query, on DML and in a MySQL or PostgreSQL tab; hidden with the
-   debugger switched off.
-2. A block calling `TORA_DBG_SMOKE`: the run halts on the block's line 1;
-   F7 enters the procedure; Variables show its parameters; at the end
-   the Output tab has the block's `DBMS_OUTPUT` lines and the value of an
-   in/out bind.
+1. The action's state: enabled on an Oracle block and CALL; disabled on
+   an Oracle query or DML; hidden on MySQL, MariaDB and PostgreSQL, and
+   with the debugger switched off.
+2. A block calling `TORA_DBG_SMOKE`, with comments and declarations
+   before its first statement: the run halts on that first executable
+   line before anything ran (its first statement sets
+   `DBMS_APPLICATION_INFO` client info, which another session reads as
+   unchanged at the halt); F7 enters the procedure, and stepping comes
+   back to the block's second statement; Variables show the parameters;
+   at the end the Output tab has the block's `DBMS_OUTPUT` lines and the
+   value of an in/out bind. The same block run twice halts the same way.
+   A `CALL` and an `EXEC` are run as well.
+2a. The first halt not armed (a test switch): nothing of the block runs,
+   and the message says so.
 3. The selection rule: with part of the editor selected, that part runs.
-4. A `&name` and a `:name` are asked for, and the values reach the run.
+4. A `&name` and a `:name` are asked for, and the values reach the run;
+   a bind read before it is written comes back as in/out; a bind after
+   `q'[don't]'` is found; a substitution that makes two statements is
+   refused.
+4a. The tab's schema set to another schema: the block runs there, and
+   the compile question names that schema's units.
 5. A unit without debug information: the question lists it; No runs the
    block and the step goes over the unit; Yes compiles it and the step
-   goes into it.
+   goes into it. A block declaring a local procedure with a stored
+   procedure's name: the stored one is not offered.
 6. Uncommitted changes in the tab: the warning shows; Cancel runs nothing.
 7. The assistant's `trigger_action` on it is refused.
 8. The key: F11 in the SQL Editor starts it, and F11 in the debugger
@@ -136,7 +183,15 @@ run before the next release, as usual.
 
 ## Size
 
-About 2 to 3 days: the action and its enabling half a day, the bind and
-substitution handling half a day, the first halt on both engines a day
-with measuring, the list of called units half a day, tests and help the
-rest.
+About 3 to 4 days: measuring the first halt on both engines a day; the
+action, its enabling and the text snapshot half a day; binds on the
+token ranges (with the call dialog's helper) and substitution half a
+day; the run's schema and the block as the source tab half a day; the
+list of called units half a day; tests and help the rest.
+
+## Order
+
+1. Measure the first halt on both engines (DBMS_DEBUG, JDWP), for a
+   block, a `CALL` and an `EXEC`, and write down what each gives.
+2. Settle this note with the results, before the action is wired.
+3. Build, test, help.
