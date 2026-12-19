@@ -174,6 +174,8 @@ named under "Known limits" in the beta's notes.
 | B15 | Local index: when a schema fails in a refresh the message says the index is as it was, though schemas before it were already written | 4.x (reviewer M2) |
 | B16 | Local index on Oracle: an object that turns INVALID with the same LAST_DDL_TIME is not seen as changed by a refresh | 4.x (reviewer M3) |
 | B17 | Local index: "Local index deleted." is said without looking at whether the file could be removed | 4.x (reviewer M4) |
+| B18 | Assistant chat: four questions from Claude Code make a dialog taller than a 1080-pixel screen; the choices should scroll with the buttons fixed below | 4.x (reviewer, pass 53) |
+| B19 | Assistant chat: two questions with the same wording share one answer, since Claude Code keys answers by the question's text; TOra should say so and send the agent a request for distinct wording | 4.x (reviewer, pass 53) |
 
 ## C. Recorded, after the beta
 
