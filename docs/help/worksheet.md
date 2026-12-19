@@ -256,6 +256,10 @@ Choose a **Label** and a numeric **Value**. Use the arrows to page through
 the rows already loaded in the grid. Opening the chart leaves the query and
 the grid alone.
 
+Choose **Focus** to see the [last plan](explainplan.html) beside the SQL.
+Drag the divider to adjust the width. The result grid keeps its full width
+below the editor. Choose **Focus** again to return to the full-width editor.
+
 **Page average** covers up to six rows on the current page. Empty and
 nonnumeric values are excluded. The signed percentage shows the difference
 from the page average divided by its absolute value. A dash appears when
