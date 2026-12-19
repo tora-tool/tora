@@ -24,6 +24,7 @@
 #include <QStyleOption>
 #include <QTabBar>
 #include <QToolBar>
+#include <QToolButton>
 
 namespace
 {
@@ -39,11 +40,44 @@ namespace
                 m_buttons = styles[qBound(0, toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ToolbarTextInt).toInt(), 2)];
             }
 
+            // Only label frequent actions on a tool's main bar. Keep the
+            // original QAction, its menu, checked state and native overflow.
+            // The worksheet manages its own shortcut captions.
+            static void labelAction(QToolButton *button)
+            {
+                auto *bar = qobject_cast<QToolBar *>(button->parentWidget());
+                if (!bar || !bar->parentWidget() || !bar->parentWidget()->inherits("toToolWidget")
+                    || bar->objectName() == "worksheetToolbar" || !button->defaultAction()
+                    || button->toolButtonStyle() != Qt::ToolButtonIconOnly)
+                    return;
+                const QString icon = toIcons::name(button->defaultAction()->icon());
+                if (icon != "refresh" && icon != "execute" && icon != "filter" && icon != "compile"
+                    && icon != "todebug" && icon != "stepinto" && icon != "stepover")
+                    return;
+                button->setProperty("flowLabel", true);
+                button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            }
+
+            void unpolish(QWidget *widget) override
+            {
+                if (m_theme == toLook::Theme::Flow && widget->property("flowLabel").toBool())
+                    if (auto *button = qobject_cast<QToolButton *>(widget))
+                    {
+                        button->setProperty("flowLabel", QVariant());
+                        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+                    }
+                QProxyStyle::unpolish(widget);
+            }
+            using QProxyStyle::unpolish;
+
             // Every toolbar, whoever made it, shows its buttons as the
             // preference says; a new style object polishes them all again.
             void polish(QWidget *widget) override
             {
                 QProxyStyle::polish(widget);
+                if (m_theme == toLook::Theme::Flow)
+                    if (auto *button = qobject_cast<QToolButton *>(widget))
+                        labelAction(button);
                 if (m_theme == toLook::Theme::Flow && qobject_cast<QMainWindow*>(widget))
                     widget->installEventFilter(this);
                 if (QToolBar *toolbar = qobject_cast<QToolBar*>(widget))
@@ -196,6 +230,26 @@ namespace
 
             void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
             {
+                // Retain the platform's check, mixed and radio markers. A
+                // quiet rim makes an unchecked control visible on dark panels.
+                if (m_theme == toLook::Theme::Flow && (element == PE_IndicatorCheckBox || element == PE_IndicatorRadioButton)
+                    && option->palette.color(QPalette::Window).lightness() < 128)
+                {
+                    QProxyStyle::drawPrimitive(element, option, painter, widget);
+                    painter->save();
+                    painter->setRenderHint(QPainter::Antialiasing);
+                    const bool active = option->state & (State_MouseOver | State_HasFocus);
+                    const QRectF rim = QRectF(option->rect).adjusted(.5, .5, -.5, -.5);
+                    painter->setPen(active ? QColor(88, 230, 204)
+                                    : option->state & State_Enabled ? QColor(126, 151, 180) : QColor(68, 84, 102));
+                    painter->setBrush(Qt::NoBrush);
+                    if (element == PE_IndicatorCheckBox)
+                        painter->drawRoundedRect(rim, 2, 2);
+                    else
+                        painter->drawEllipse(rim);
+                    painter->restore();
+                    return;
+                }
                 // One thin line between the tabs and their page, no frame round the page
                 if (element == PE_FrameTabBarBase)
                 {

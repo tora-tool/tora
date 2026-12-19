@@ -1373,6 +1373,84 @@ void toSmokeTest::lookPictures()
              QString("loaded %1, off %2, shown %3, original %4, mixed %5, restored %6, [%7] [%8]")
                  .arg(loaded).arg(off).arg(active).arg(original).arg(mixed).arg(restored).arg(summary, chain));
     }
+    // A separate visual pass. Only open tools offered to this connection.
+    // Never generate a report, launch an assistant or make changes to data.
+    if (sheet && came && qEnvironmentVariableIsSet("TORA_TEST_FLOW_SCREENS"))
+    {
+        const auto previous = toLook::theme();
+        toGlobalSetting page(nullptr);
+        QComboBox *themes = page.findChild<QComboBox *>("Theme");
+        const auto choose = [&](toLook::Theme choice) {
+            if (themes)
+            {
+                themes->setCurrentIndex(themes->findData(int(choice)));
+                page.saveSetting();
+            }
+            wait(150);
+        };
+        choose(toLook::Theme::Flow);
+        const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
+        const auto save = [&](QWidget *view, QString name) {
+            wait(120);
+            if (!folder.isEmpty())
+            {
+                name.replace(QRegularExpression("[^a-zA-Z0-9_-]"), "-");
+                step("Flow picture: " + name, view->grab().save(folder + "/flow-" + name + ".png"));
+            }
+        };
+        {
+            toNewConnection dialog(m_window);
+            dialog.Password->clear();
+            dialog.show();
+            save(&dialog, "connection");
+        }
+        {
+            toResultListFormat dialog(sheet, toResultListFormat::TypeExport);
+            dialog.show();
+            save(&dialog, "export");
+        }
+        {
+            toPreferences settings(m_window);
+            settings.show();
+            for (int n = 0; n < settings.TabSelection->count(); ++n)
+            {
+                settings.TabSelection->setCurrentRow(n);
+                save(&settings, "preferences-" + QString::number(n));
+            }
+        }
+        for (toTool *tool : ToolsRegistrySing::Instance())
+        {
+            if (!tool->menuItem() || !tool->offered() || !tool->canHandle(*m_connection))
+                continue;
+            const QString name = QString::fromLatin1(tool->menuItem()).remove('&');
+            if (name == "SQL Editor" || name == "Project Manager")
+                continue;
+            QPointer<toToolWidget> toolWindow = tool->createWindow();
+            if (!toolWindow)
+            {
+                step("Flow: open " + name, false);
+                continue;
+            }
+            toWorkSpaceSingle::Instance().setCurrentTool(toolWindow);
+            wait(600);
+            if (!toolWindow)
+            {
+                step("Flow: keep " + name + " open", false);
+                continue;
+            }
+            save(toolWindow, name);
+            QPointer<QToolBar> bar = toolWindow->findChild<QToolBar*>();
+            const auto actions = bar ? bar->actions() : QList<QAction*>();
+            choose(previous);
+            const bool restored = toolWindow && (!bar || bar->actions() == actions);
+            choose(toLook::Theme::Flow);
+            step("Flow: theme switch keeps the actions of " + name, restored && toolWindow && (!bar || bar->actions() == actions));
+            if (toolWindow)
+                toWorkSpaceSingle::Instance().closeToolWidget(toolWindow);
+            wait(300);
+        }
+        choose(previous);
+    }
     step("The main window of a new profile, with a SQL Editor that ran a query", sheet && came,
          QString("pictures in %1").arg(QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"))));
 }

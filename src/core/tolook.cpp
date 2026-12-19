@@ -112,6 +112,85 @@ QString toLook::modernStyleSheet()
                "QStatusBar { border-top: 1px solid palette(mid); }\n");
 }
 
+// Flow changes the shared controls. Leave syntax editors, item delegates,
+// warning labels, connection colors and native checkbox indicators alone.
+static QString flowControls(bool dark)
+{
+    const QString paper = dark ? QStringLiteral("#091523") : QStringLiteral("#ffffff");
+    const QString panel = dark ? QStringLiteral("#0e1d2e") : QStringLiteral("#f2f6fa");
+    const QString border = dark ? QStringLiteral("#354a62") : QStringLiteral("#b5c6d7");
+    const QString ink = dark ? QStringLiteral("#edf4ff") : QStringLiteral("#132b43");
+    const QString soft = dark ? QStringLiteral("#a0b4ca") : QStringLiteral("#516881");
+    const QString accent = dark ? QStringLiteral("#58e6cc") : QStringLiteral("#006f65");
+    const QString selected = dark ? QStringLiteral("#17414d") : QStringLiteral("#d5f3ef");
+    const QString accentText = dark ? QStringLiteral("#072127") : QStringLiteral("#ffffff");
+    const QString amber = dark ? QStringLiteral("#ffbd59") : QStringLiteral("#945000");
+
+    return QStringLiteral(R"QSS(
+        QMainWindow, QDialog, toToolWidget, QDockWidget, QTabWidget, QStackedWidget {
+            background-color: %2; color: %4;
+        }
+        QDialog, toToolWidget, QDockWidget { selection-background-color: %7; selection-color: %4; }
+        QMenu { background: %2; color: %4; border: 1px solid %3; padding: 4px; }
+        QMenu::item { padding: 5px 24px 5px 27px; border-radius: 3px; }
+        QMenu::item:selected:enabled { background: %7; color: %4; }
+        QMenu::item:disabled { color: %5; }
+        QMenu::separator { height: 1px; margin: 4px 8px; background: %3; }
+        QToolTip { background: %2; color: %4; border: 1px solid %3; padding: 4px; }
+        QDialog QGroupBox, toToolWidget QGroupBox {
+            background-color: %2; color: %4; margin-top: 0.8em;
+            border: 1px solid %3; border-radius: 6px; padding: 6px 3px 3px 3px;
+        }
+        QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left;
+                           left: 7px; padding: 0 5px; color: %4; }
+        QGroupBox::title:disabled { color: %5; }
+        QTableView, QTreeView, QListView {
+            background-color: %1; alternate-background-color: %2; color: %4;
+            border: 1px solid %3; selection-background-color: %7; selection-color: %4;
+        }
+        QTableView { gridline-color: %3; }
+        QTableCornerButton::section { background: %2; border: none; border-bottom: 1px solid %3; }
+        QTreeView:focus, QListView:focus, QTableView:focus { border-color: %6; }
+        QTreeView:disabled, QListView:disabled, QTableView:disabled { color: %5; }
+        QTableView QLineEdit, QTreeView QLineEdit { padding: 0; border: 1px solid %6; }
+        QDialog QLineEdit, QToolBar QLineEdit, toToolWidget QLineEdit, QDockWidget QLineEdit {
+            background-color: %1; color: %4; padding: 3px 6px; border-radius: 4px; border: 1px solid %3;
+        }
+        QComboBox QLineEdit, QAbstractSpinBox QLineEdit, QAbstractItemView QLineEdit {
+            padding: 0; border: none; background: transparent; color: %4;
+        }
+        QLineEdit:enabled:focus { border-color: %6; }
+        QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled { color: %5; }
+        QComboBox, QAbstractSpinBox { color: %4; background-color: %1; selection-background-color: %7; selection-color: %4; }
+        QComboBox QAbstractItemView { background-color: %1; color: %4; selection-background-color: %7; selection-color: %4; }
+        QComboBox#browserObjectType { font-weight: 600; }
+        QLineEdit#browserQuickFilter, QLineEdit#sessionFilter { padding: 4px 8px; }
+        QDialog QPushButton, toToolWidget QPushButton, QDockWidget QPushButton {
+            border: 1px solid %3; background: %2; color: %4; border-radius: 5px; padding: 4px 10px;
+        }
+        QPushButton:hover:enabled, QPushButton:checked:enabled { background: %7; border-color: %6; }
+        QPushButton:focus:enabled { border-color: %6; }
+        QPushButton:disabled { color: %5; }
+        QDialogButtonBox QPushButton:default:enabled, QPushButton#importCheck:enabled {
+            color: %8; background: %6; border-color: %6;
+        }
+        QDialogButtonBox QPushButton:default:enabled:focus, QPushButton#importCheck:enabled:focus { border-color: %4; }
+        QPushButton:pressed:enabled, QDialogButtonBox QPushButton:default:enabled:pressed,
+        QPushButton#importCheck:enabled:pressed { background: %7; color: %4; }
+        QToolBar QToolButton[flowLabel="true"] { padding: 4px 8px; border-color: %3; }
+        QToolBar#debuggerToolbar QToolButton[flowLabel="true"]:enabled { border-color: %9; }
+        QToolBar QToolButton:enabled:focus, QToolBar#debuggerToolbar QToolButton:enabled:focus { border-color: %6; }
+        QToolBar QToolButton:disabled { color: %5; }
+        QListWidget#TabSelection { background: %1; border: none; padding: 4px; }
+        QListWidget#TabSelection::item { padding: 6px 8px; border-left: 3px solid transparent; }
+        QListWidget#TabSelection::item:hover { background: %2; }
+        QListWidget#TabSelection::item:selected { border-left-color: %6; background: %7; color: %4; }
+        QTabBar::tab:disabled { color: %5; }
+        QProgressBar { background: %1; color: %4; border: 1px solid %3; border-radius: 4px; text-align: center; }
+        QProgressBar::chunk { background-color: %7; border-right: 2px solid %6; }
+    )QSS").arg(paper, panel, border, ink, soft, accent, selected, accentText, amber);
+}
+
 QString toLook::styleSheet()
 {
     const Theme choice = theme();
@@ -153,7 +232,7 @@ QString toLook::styleSheet()
             "QWidget#worksheetFlow QComboBox:hover, QWidget#worksheetFlow QToolButton:enabled:hover {"
             " background: %3; border-color: %4; }\n")
             .arg(surface, divider, hover, teal, text, dark ? QStringLiteral("#04242b") : QStringLiteral("#ffffff"),
-                 dark ? QStringLiteral("#82f2da") : QStringLiteral("#005d55"));
+                 dark ? QStringLiteral("#82f2da") : QStringLiteral("#005d55")) + flowControls(dark);
     }
     if (choice == Theme::System || !modernStyle().isEmpty())
         return QString();
