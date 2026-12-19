@@ -10,6 +10,7 @@
 #include "core/tolook.h"
 
 #include <QEvent>
+#include <QGuiApplication>
 #include <QPainter>
 #include <QVariant>
 #include <QWidget>
@@ -51,7 +52,7 @@ public:
 
     toFlowChartPalette(const QWidget *chart, const QPainter *p)
         : active(p->device() == chart && chart->property("toraFlowChart").toBool())
-        , dark(active && chart->palette().color(QPalette::Window).lightness() < 128)
+        , dark(active && QGuiApplication::palette().color(QPalette::Window).lightness() < 128)
     {
     }
 

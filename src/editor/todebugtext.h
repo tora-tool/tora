@@ -96,6 +96,7 @@ class toDebugText : public toSqlText
         void previousError(void);
 
     protected:
+        void changeEvent(QEvent *event) override;
         void contextMenuEvent(QContextMenuEvent *event) override;
         void populateContextMenu(QMenu *popup) override;
 
@@ -106,6 +107,10 @@ class toDebugText : public toSqlText
         /** Map of rows with errors and their error message.
          */
         QMultiMap<int, QString> Errors;
+
+        void applyMarkerLook();
+        void colorMarkers(bool resetDiagnostics = false);
+        bool m_flowMarkers = false;
 
         //! \brief A handler for debug - line highlighted
         int m_debugHandle;
