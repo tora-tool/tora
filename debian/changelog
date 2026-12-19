@@ -1,3 +1,13 @@
+tora (4.0.0~alpha.13-1) unstable; urgency=medium
+
+  * TOra 4.0.0-alpha.13: a statement ends at ; or a line holding only /,
+    as in psql and the mysql client; PostgreSQL results are read to their
+    end in the background and exports read the kept rows; the PL/SQL
+    debugger is on by default and starts from the SQL Editor; the Oracle
+    Instant Client loads without a hand-made libaio link.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Sat, 19 Dec 2026 09:00:00 -0800
+
 tora (4.0.0~alpha.12-1) unstable; urgency=medium
 
   * TOra 4.0.0-alpha.12, a release of fixes: the Data tab, import and

@@ -22,7 +22,8 @@ TOra 4.0 is an alpha. Use it against test and development databases.
 
 ## Where it runs
 
-- Linux: packages for Fedora (rpm) and Ubuntu (deb).
+- Linux: packages for Fedora 44 and 45 (rpm), Ubuntu 24.04 and 26.04,
+  Debian 13 and sid (deb).
 - Windows 11, 64-bit: two installers (all users, or the current
   user without administrator rights) and a zip. They are not signed yet.
 - macOS on Apple silicon: a signed and notarized application.
@@ -40,10 +41,10 @@ TOra 4.0 is an alpha. Use it against test and development databases.
 
 ## New tools and functions
 
-- **PL/SQL debugger** (experimental, switched on in Preferences). TOra 3
-  had dropped it. Breakpoints, stepping, the call stack, variables,
-  exceptions; through JDWP where the database can connect back to TOra and
-  through DBMS_DEBUG otherwise.
+- **PL/SQL debugger**. TOra 3 had dropped it. Breakpoints, stepping, the
+  call stack, variables, exceptions; started from the PL/SQL Editor, the
+  Schema Browser or a block in the SQL Editor; through DBMS_DEBUG, or
+  JDWP where the database can connect back to TOra.
 - **Import Table Data** from CSV files and Excel workbooks, checked
   against the table before anything is loaded.
 - **Export to Excel** (.xlsx) beside text, CSV, HTML and SQL; Copy As and
@@ -109,122 +110,18 @@ Behavior TOra had before 4.0, corrected in 4.0:
 
 Fixes marked *(long-standing)* correct behavior older than 4.0.
 
-## Not released yet
+## 4.0.0-alpha.13 (2026-12-19)
 
-- Connection dialog: choosing a saved PostgreSQL connection and then one of
-  another kind no longer closes TOra.
-- Preferences, Global Settings: the Theme list (Modern or System) can be
-  changed. It was always greyed out.
-- Assistant chat window: when Claude Code asks you a question with choices,
-  TOra shows the question and its choices, and sends back what you chose.
-  Before, it showed only "AskUserQuestion" with Allow, and the agent was
-  told you had not answered.
-- PL/SQL Debugger from the SQL Editor: **Debug** (F11, on the toolbar after
-  Execute and on the context menu) runs the PL/SQL block or `CALL` at the
-  cursor in the debugger and halts on entry to each stored procedure,
-  function or package routine it calls, before that routine's declarations
-  run. Units without debug information are offered for compiling; binds
-  are asked for as with F9; the block runs in the tab's schema; when no
-  routine can be halted in, or the run ends without a stop, TOra says so.
-  The Schema Browser's code list has Debug on its right-click menu too.
-- Oracle: a bind written `:name<char[n],inout>` is passed in and read back.
-  Before, the statement was refused with "invalid BindPar".
-- Excel workbooks: a row whose cells are all empty is a row of the sheet.
-  Before, it was left out, so a sheet read back had fewer rows, and an
-  empty last row was lost.
+Where a statement ends is now decided as psql and the mysql client decide
+it, PostgreSQL results no longer hold a transaction open, and the PL/SQL
+debugger is on by default and can be started from the SQL Editor. Linux
+packages now cover six systems. The three known issues of alpha.12 are
+fixed.
 
-- PostgreSQL: a query's result is read to its end in the background as soon
-  as it runs, so the statement and its transaction end on the server while
-  the grid still shows its first rows. Before, a result left part read held
-  a transaction open until it was scrolled to the end or closed, which kept
-  other sessions from changing the table and the server from cleaning up.
-  A small result stays in memory; a larger one goes to a temporary file
-  only your user can read, deleted when the result closes (or at the next
-  start, after a crash). Four new settings in Preferences, Database
-  Settings, **Result rows**, set how much memory and disk space results may
-  use. A line under the result in the SQL Editor says how the reading
-  stands: still reading, all rows, stopped, or failed. A query that only
-  reads and meets **Disk space for one result** is canceled there, and one
-  you stop is canceled at once; in both cases the rows received can still
-  be scrolled to and read, and Read All reads them all. A statement that may
-  have changed data (`INSERT ... RETURNING`, a query calling a function that
-  writes, or one run after earlier changes in its transaction) is never
-  canceled silently at a limit: it pauses, and the line offers **Read
-  Remaining Rows**, **Keep Changes, Skip Remaining Rows** (the statement
-  finishes and its changes stand; the rows still to come are not kept) or
-  **Cancel and Undo**. Stop while rows are skipped pauses the skipping and
-  cancels nothing. While a choice waits, nothing else runs in that SQL
-  Editor. With Auto commit on, the commit waits until the statement has run
-  to its end. Commit or Rollback pressed while the rows are still read waits
-  on the line, with Cancel, and runs once when the statement has finished;
-  before, it was sent to the busy session at once. While the rows of a
-  statement that changes data are read, a new statement in that SQL Editor
-  is refused instead of canceling and undoing it. **Close Result** on the
-  line empties the grid and gives back the disk space its rows took.
-- PostgreSQL: Export and Copy As of **All rows** read the rows TOra kept for
-  the result instead of first reading them all into the grid, so the grid
-  keeps only what it showed. The file is written as the rows are read and
-  replaces a file of that name only when every row was read and checked;
-  Cancel, a full disk or a row that cannot be read leaves the old file as
-  it was. An Excel workbook of all rows is not written when a value would
-  have to be cut or changed to fit a cell (a CSV file keeps every value).
-  A copy to the clipboard stops at 256 MiB of text and leaves the
-  clipboard as it was. A sorted or filtered grid and the Data tab are
-  exported from the grid, as before.
-- Excel workbook export: a binary value longer than a cell can hold is
-  named among the values changed to fit. Before, it was cut without a
-  word.
+### Changed
 
-- SQL Editor: a statement that returns rows, such as `INSERT ... RETURNING`
-  on PostgreSQL, shows them in the Result tab. Before, the Messages tab
-  came to the front and the rows were out of sight. *(long-standing)*
-
-- MySQL and MariaDB: a routine or `BEGIN NOT ATOMIC` block written without
-  `DELIMITER` ends at the `;` behind the `END` that closes its body, also
-  when the body is an `IF`, `CASE`, `LOOP`, `WHILE` or `REPEAT`. Before, it
-  took in the statements below it, and Execute or Run Script sent them with
-  it. A routine whose end TOra cannot find is not run; written between
-  `DELIMITER` lines it runs.
-- MySQL and MariaDB: a `DELIMITER` line below a statement with no `;` is
-  read as the client's command; the statement above it is not run, as above
-  a block. Before, the routine below was cut at its own semicolons.
-- Run Script on MySQL or MariaDB refuses a script that changes `sql_mode` by
-  expressions too often, or too far above a large rest, to read ahead how
-  the rest is cut; run it in parts.
-- Oracle, with "blank lines can end a statement": an `UPDATE` whose `SET`
-  stands on its own line behind a blank line is no longer cut there as an
-  SQL*Plus `SET` command.
-- Run Script on MySQL or MariaDB stops before anything runs when a statement
-  with no written end stands above a routine, also when an `sql_mode` set by
-  an expression changes how the rest of the script reads.
-
-- Linux: an Oracle Instant Client loads on Debian 13, sid and Ubuntu 24.04
-  without a link made by hand. The client asks for `libaio.so.1`, which
-  these systems now call `libaio.so.1t64`; TOra links the old name in its
-  own folder. Unpacked into `~/oracle` or `/opt/oracle`, the client is
-  found with nothing more to set up. Without libaio installed, TOra says
-  which package to install.
-- Debian and Ubuntu packages require Qt's SQLite driver, which the local
-  index uses. Before, apt could leave it out, and the local index could not
-  be opened.
-- Linux packages for Ubuntu 24.04 and 26.04, Debian 13, Debian sid (best
-  effort: sid changes from day to day), Fedora 44 and 45. Each file names
-  the system it is for and installs only there.
-
-- The PL/SQL debugger is on from the start and no longer called
-  experimental. Its engine is DBMS_DEBUG unless you choose JDWP in
-  Preferences, PL/SQL Debugger (it was JDWP first, with DBMS_DEBUG where
-  the database could not connect back): DBMS_DEBUG needs no network path
-  from the database to your computer and no firewall rule. A profile in
-  which the engine was never chosen changes with this.
-- Oracle: the statement at the cursor, when it is a PL/SQL block or a
-  `CREATE` of a package, procedure, function, trigger or type, runs to the
-  line holding only `/`, as in SQL*Plus, whatever blank lines and `END;`
-  it holds. Without such a line it runs to the end of the text. Before,
-  TOra counted the block's `BEGIN` and `END` to find its end, and could
-  miss it (`$END`, a nested block).
-- The statement at the cursor now ends only at `;` or at a line holding
-  only `/`, as in psql and the mysql client: a blank line is part of the
+- **The statement at the cursor ends only at `;` or at a line holding
+  only `/`**, as in psql and the mysql client: a blank line is part of the
   statement it stands in. Before, every blank line ended the statement,
   so an `UPDATE` or `DELETE` with a blank line before its `WHERE` could be
   sent without it. This applies to every profile in which the choice was
@@ -235,13 +132,12 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   statement**, which ends a statement at a blank line only when a
   complete statement stands above it and another begins below; when TOra
   cannot tell, the text stays together.
-- A PL/SQL block, or a routine, behind a blank line whose statement above
-  it lacks its `;` now stays whole, and the text above it is not run:
-  Execute says which line needs its `;`, and Run Script runs nothing.
-  Before, the text above ran on into the block to its first `;`, and the
-  statements inside the block were sent one by one: by Run Script, and by
-  Execute where blank lines did not end statements, a `DELETE` or
-  `COMMIT` inside an `IF` that was never true among them.
+- Oracle: the statement at the cursor, when it is a PL/SQL block or a
+  `CREATE` of a package, procedure, function, trigger or type, runs to the
+  line holding only `/`, as in SQL*Plus, whatever blank lines and `END;`
+  it holds. Without such a line it runs to the end of the text. Before,
+  TOra counted the block's `BEGIN` and `END` to find its end, and could
+  miss it (`$END`, a nested block).
 - Oracle: `SET SQLBLANKLINES ON` in the text keeps blank lines inside the
   statements below it for Execute, Step, Explain and Format;
   `SET SQLBLANKLINES OFF` returns to the preference.
@@ -250,6 +146,101 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   before they are found waits for them (the status line says so); Stop
   ends the wait, and nothing is run when the connection, the schema or
   the text has changed meanwhile.
+- **The PL/SQL debugger is on from the start** and no longer called
+  experimental. Its engine is DBMS_DEBUG unless you choose JDWP in
+  Preferences, PL/SQL Debugger (it was JDWP first, with DBMS_DEBUG where
+  the database could not connect back): DBMS_DEBUG needs no network path
+  from the database to your computer and no firewall rule. A profile in
+  which the engine was never chosen changes with this.
+- **PostgreSQL: a query's result is read to its end in the background** as
+  soon as it runs, so the statement and its transaction end on the server
+  while the grid still shows its first rows. Before, a result left part
+  read held a transaction open until it was scrolled to the end or
+  closed, which kept other sessions from changing the table and the
+  server from cleaning up. A small result stays in memory; a larger one
+  goes to a temporary file only your user can read, deleted when the
+  result closes (or at the next start, after a crash). Four new settings
+  in Preferences, Database Settings, **Result rows**, set how much memory
+  and disk space results may use. A line under the result in the SQL
+  Editor says how the reading stands: still reading, all rows, stopped,
+  or failed. A query that only reads and meets **Disk space for one
+  result** is canceled there, and one you stop is canceled at once; in
+  both cases the rows received can still be scrolled to and read, and
+  Read All reads them all. A statement that may have changed data
+  (`INSERT ... RETURNING`, a query calling a function that writes, or one
+  run after earlier changes in its transaction) is never canceled
+  silently at a limit: it pauses, and the line offers **Read Remaining
+  Rows**, **Keep Changes, Skip Remaining Rows** (the statement finishes
+  and its changes stand; the rows still to come are not kept) or
+  **Cancel and Undo**. Stop while rows are skipped pauses the skipping
+  and cancels nothing. While a choice waits, nothing else runs in that
+  SQL Editor. With Auto commit on, the commit waits until the statement
+  has run to its end. Commit or Rollback pressed while the rows are still
+  read waits on the line, with Cancel, and runs once when the statement
+  has finished; before, it was sent to the busy session at once. While
+  the rows of a statement that changes data are read, a new statement in
+  that SQL Editor is refused instead of canceling and undoing it. **Close
+  Result** on the line empties the grid and gives back the disk space its
+  rows took.
+- PostgreSQL: Export and Copy As of **All rows** read the rows TOra kept
+  for the result instead of first reading them all into the grid, so the
+  grid keeps only what it showed. The file is written as the rows are
+  read and replaces a file of that name only when every row was read and
+  checked; Cancel, a full disk or a row that cannot be read leaves the
+  old file as it was. An Excel workbook of all rows is not written when a
+  value would have to be cut or changed to fit a cell (a CSV file keeps
+  every value). A copy to the clipboard stops at 256 MiB of text and
+  leaves the clipboard as it was. A sorted or filtered grid and the Data
+  tab are exported from the grid, as before.
+
+### New
+
+- **PL/SQL Debugger from the SQL Editor**: **Debug** (F11, on the toolbar
+  after Execute and on the context menu) runs the PL/SQL block or `CALL`
+  at the cursor in the debugger and halts on entry to each stored
+  procedure, function or package routine it calls, before that routine's
+  declarations run. Units without debug information are offered for
+  compiling; binds are asked for as with F9; the block runs in the tab's
+  schema; when no routine can be halted in, or the run ends without a
+  stop, TOra says so. The Schema Browser's code list has Debug on its
+  right-click menu too.
+- Linux packages for Ubuntu 24.04 and 26.04, Debian 13, Debian sid (best
+  effort: sid changes from day to day), Fedora 44 and 45. Each file names
+  the system it is for and installs only there.
+- Assistant chat window: when Claude Code asks you a question with
+  choices, TOra shows the question and its choices, and sends back what
+  you chose. Before, it showed only "AskUserQuestion" with Allow, and the
+  agent was told you had not answered.
+
+### Fixed: statements run that should not have been
+
+- A PL/SQL block, or a routine, behind a blank line whose statement above
+  it lacks its `;` now stays whole, and the text above it is not run:
+  Execute says which line needs its `;`, and Run Script runs nothing.
+  Before, the text above ran on into the block to its first `;`, and the
+  statements inside the block were sent one by one: by Run Script, and by
+  Execute where blank lines did not end statements, a `DELETE` or
+  `COMMIT` inside an `IF` that was never true among them.
+- MySQL and MariaDB: a routine or `BEGIN NOT ATOMIC` block written without
+  `DELIMITER` ends at the `;` behind the `END` that closes its body, also
+  when the body is an `IF`, `CASE`, `LOOP`, `WHILE` or `REPEAT`. Before, it
+  took in the statements below it, and Execute or Run Script sent them
+  with it. A routine whose end TOra cannot find is not run; written
+  between `DELIMITER` lines it runs.
+- MySQL and MariaDB: a `DELIMITER` line below a statement with no `;` is
+  read as the client's command; the statement above it is not run, as
+  above a block. Before, the routine below was cut at its own semicolons.
+- Run Script on MySQL or MariaDB stops before anything runs when a
+  statement with no written end stands above a routine, also when an
+  `sql_mode` set by an expression changes how the rest of the script
+  reads. It refuses a script that changes `sql_mode` by expressions too
+  often, or too far above a large rest, to read ahead how the rest is
+  cut; run it in parts.
+- PostgreSQL, MySQL, MariaDB: a column or a column's label spelled `end`
+  inside a routine's body (`select 1 as end`, `t.end`) no longer ends the
+  body there, which left the statements below it in the body to be run
+  alone: on PostgreSQL by Execute and by Run Script, on MySQL and MariaDB
+  by Execute where a blank line followed.
 - A blank line among the first words of a routine or unit (`create or
   replace`, a blank line, `procedure ...`), before `BEGIN ATOMIC` or
   inside the brackets of a PostgreSQL rule no longer leaves a statement
@@ -259,27 +250,53 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   blank line below it is taken for an end, so nothing of a routine's body
   or a rule's actions can be run alone while something further down is
   half typed.
-- PostgreSQL, MySQL, MariaDB: a column or a column's label spelled `end`
-  inside a routine's body (`select 1 as end`, `t.end`) no longer ends
-  the body there, which left the statements below it in the body to be
-  run alone: on PostgreSQL by Execute and by Run Script, on MySQL and
-  MariaDB by Execute where a blank line followed.
-- A long text whose statements are being found no longer holds up the
-  editor: closing the window, or changing the text, gives the work up at
-  once (closing could take half a minute on a text of a megabyte with
-  blank lines throughout). A long MySQL or MariaDB routine with many blank
-  lines is read once, not again at each of them.
+- PostgreSQL: a rule written `DO ALSO (statement; statement)` and a
+  function or procedure whose body is `BEGIN ATOMIC ... END` are one
+  statement, as in psql. They were cut at their first semicolon.
+- MariaDB: `BEGIN NOT ATOMIC ... END` without a `DELIMITER` is one
+  statement.
+- Oracle, with "blank lines can end a statement": an `UPDATE` whose `SET`
+  stands on its own line behind a blank line is no longer cut there as an
+  SQL*Plus `SET` command.
+
+### Fixed: other
+
+- Connection dialog: choosing a saved PostgreSQL connection and then one
+  of another kind no longer closes TOra.
+- Linux: an Oracle Instant Client loads on Debian 13, sid and Ubuntu 24.04
+  without a link made by hand. The client asks for `libaio.so.1`, which
+  these systems now call `libaio.so.1t64`; TOra links the old name in its
+  own folder. Unpacked into `~/oracle` or `/opt/oracle`, the client is
+  found with nothing more to set up. Without libaio installed, TOra says
+  which package to install.
+- Debian and Ubuntu packages require Qt's SQLite driver, which the local
+  index uses. Before, apt could leave it out, and the local index could
+  not be opened.
+- SQL Editor: a statement that returns rows, such as `INSERT ...
+  RETURNING` on PostgreSQL, shows them in the Result tab. Before, the
+  Messages tab came to the front and the rows were out of sight.
+  *(long-standing)*
+- Oracle: a bind written `:name<char[n],inout>` is passed in and read
+  back. Before, the statement was refused with "invalid BindPar".
 - Oracle: `SET DEFINE`, `DEFINE` and the other commands of the client run
   from Execute with Native highlighting or none; they were answered with
   "only comments or blank lines".
 - With Native (Oracle) highlighting the statement at the cursor is the
   same as with the other highlighters. Of two statements on one line it
   took the first wherever the cursor stood.
-- MariaDB: `BEGIN NOT ATOMIC ... END` without a `DELIMITER` is one
-  statement.
-- PostgreSQL: a rule written `DO ALSO (statement; statement)` and a
-  function or procedure whose body is `BEGIN ATOMIC ... END` are one
-  statement, as in psql. They were cut at their first semicolon.
+- A long text whose statements are being found no longer holds up the
+  editor: closing the window, or changing the text, gives the work up at
+  once (closing could take half a minute on a text of a megabyte with
+  blank lines throughout). A long MySQL or MariaDB routine with many
+  blank lines is read once, not again at each of them.
+- Excel workbooks: a row whose cells are all empty is a row of the sheet.
+  Before, it was left out, so a sheet read back had fewer rows, and an
+  empty last row was lost.
+- Excel workbook export: a binary value longer than a cell can hold is
+  named among the values changed to fit. Before, it was cut without a
+  word.
+- Preferences, Global Settings: the Theme list (Modern or System) can be
+  changed. It was always greyed out.
 
 ## 4.0.0-alpha.12 (2026-12-17)
 

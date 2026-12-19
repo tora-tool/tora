@@ -6,9 +6,9 @@
 # later (Instant Client or a full client): it is not part of the package.
 
 %global tora_version 4.0.0
-%global tora_suffix  alpha.12
-# the pre-release in Release, as 0.alpha12, so that it sorts before 4.0.0-1
-%global tora_prerelease alpha12
+%global tora_suffix  alpha.13
+# the pre-release in Release, as 0.alpha13, so that it sorts before 4.0.0-1
+%global tora_prerelease alpha13
 %{!?oracle_home: %global oracle_home %{getenv:ORACLE_HOME}}
 
 # the Oracle client's libraries are the user's: not something a Fedora
@@ -92,6 +92,11 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
+* Sat Dec 19 2026 Mark Williams - 4.0.0-0.alpha13
+- A statement ends at ; or a line holding only /, as in psql and the mysql client
+- PostgreSQL results are read to their end in the background; exports read the kept rows
+- The PL/SQL debugger is on by default and starts from the SQL Editor
+- Oracle Instant Client loads without a hand-made libaio link
 * Thu Dec 17 2026 Mark Williams - 4.0.0-0.alpha12
 - A release of fixes: data integrity of the Data tab, import and exports
 - PostgreSQL definitions join the open transaction; MySQL statements read by sql_mode
