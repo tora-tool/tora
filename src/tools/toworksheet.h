@@ -297,6 +297,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void slotRefreshModel(toResultModel*);
 
     protected:
+        void changeEvent(QEvent *event) override;
         void closeEvent(QCloseEvent *event) override;
 
         void focusInEvent(QFocusEvent *e) override;
@@ -338,6 +339,11 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         bool checkSave();
         void saveDefaults(void);
         void setup(bool autoLoad);
+        void updateToolbar();
+        void labelToolbarButtons();
+        QToolBar *m_worksheetToolbar = nullptr;
+        QAction *m_afterExplain = nullptr;
+        bool m_flowToolbar = false;
 
         void insertStatement(const QString &);
 

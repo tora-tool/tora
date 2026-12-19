@@ -45,7 +45,10 @@
 #include "tools/tosubstitutionask.h"
 #include "core/torowsmessage.h"
 #include "core/toicons.h"
+#include "core/tolook.h"
 #include <QtCore/QScopedValueRollback>
+#include <QtCore/QEvent>
+#include <QtWidgets/QStyle>
 #include <QtWidgets/QToolButton>
 #include <QtCore/QRegularExpression>
 #include "ui_toworksheetsetupui.h"
@@ -61,6 +64,7 @@
 #include "tools/toparamget.h"
 #include "tools/toresultbar.h"
 #include "tools/toresultcols.h"
+#include "tools/toresultflow.h"
 #include "tools/toresultplan.h"
 #include "tools/toresultstats.h"
 #include "tools/toresulttableview.h"
@@ -414,6 +418,74 @@ void toWorksheet::createActions()
 }
 
 
+void toWorksheet::changeEvent(QEvent *event)
+{
+    toToolWidget::changeEvent(event);
+    // Wait until Qt has finished polishing the existing toolbar buttons
+    // before moving actions (which replaces their buttons).
+    if (event->type() == QEvent::StyleChange && m_worksheetToolbar)
+        QMetaObject::invokeMethod(this, &toWorksheet::updateToolbar, Qt::QueuedConnection);
+}
+
+void toWorksheet::updateToolbar()
+{
+    const bool flow = toLook::theme() == toLook::Theme::Flow;
+    if (!flow && !m_flowToolbar)
+        return;
+
+    if (m_flowToolbar != flow)
+    {
+        // Keep the same actions in the toolbar, menus and native overflow.
+        // Run, Run script, Explain and Stop come first when space is tight.
+        m_flowToolbar = flow;
+        m_worksheetToolbar->insertAction(flow ? lockConnectionAct : executeAllAct, executeStepAct);
+        m_worksheetToolbar->insertAction(flow ? stopAct : m_afterExplain, explainAct);
+    }
+    labelToolbarButtons();
+}
+
+void toWorksheet::labelToolbarButtons()
+{
+    const auto label = [this](QAction *action, const QString &name, QString caption)
+    {
+        auto *button = qobject_cast<QToolButton*>(m_worksheetToolbar->widgetForAction(action));
+        if (!button)
+            return;
+        if (button->objectName() != name)
+        {
+            button->setObjectName(name);
+            if (button->testAttribute(Qt::WA_WState_Polished))
+            {
+                button->style()->unpolish(button);
+                button->style()->polish(button);
+            }
+        }
+        if (m_flowToolbar)
+        {
+            const QString key = action->shortcut().toString(QKeySequence::NativeText);
+            if (!key.isEmpty())
+                caption += QStringLiteral("  ") + key;
+            button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+            button->setText(caption);
+        }
+        else
+        {
+            // Restore the ordinary toolbar preference and the worksheet's
+            // existing exception for Commit and Rollback in icons-only mode.
+            Qt::ToolButtonStyle style = m_worksheetToolbar->toolButtonStyle();
+            if (style == Qt::ToolButtonIconOnly && (action == commitAct || action == rollbackAct))
+                style = Qt::ToolButtonTextBesideIcon;
+            button->setToolButtonStyle(style);
+            button->setText(action->iconText());
+        }
+    };
+    label(executeAct, QStringLiteral("worksheetRun"), QStringLiteral("▶  ") + tr("Run"));
+    label(executeAllAct, QStringLiteral("worksheetRunScript"), tr("Run script"));
+    label(explainAct, QStringLiteral("worksheetExplain"), tr("Explain"));
+    label(commitAct, QStringLiteral("worksheetCommit"), tr("Commit"));
+    label(rollbackAct, QStringLiteral("worksheetRollback"), tr("Rollback"));
+}
+
 void toWorksheet::setup(bool autoLoad)
 {
     QToolBar *workToolbar = Utils::toAllocBar(this, tr("SQL worksheet"));
@@ -443,7 +515,7 @@ void toWorksheet::setup(bool autoLoad)
     workToolbar->addAction(describeActNew);
     workToolbar->addAction(explainAct);
 
-    workToolbar->addSeparator();
+    m_afterExplain = workToolbar->addSeparator();
     workToolbar->addAction(eraseAct);
 
     workToolbar->addSeparator();
@@ -537,6 +609,20 @@ void toWorksheet::setup(bool autoLoad)
     Schema->refresh();
 
     new toChangeConnection(workToolbar);
+
+    m_worksheetToolbar = workToolbar;
+    workToolbar->setObjectName(QStringLiteral("worksheetToolbar"));
+    // QToolButton copies the action's icon text again on every change,
+    // including when the transaction buttons become enabled or disabled.
+    for (QAction *action : { executeAct, executeAllAct, explainAct, commitAct, rollbackAct })
+        connect(action, &QAction::changed, this, [this]()
+        {
+            if (m_flowToolbar)
+                labelToolbarButtons();
+        });
+    connect(workToolbar, &QToolBar::toolButtonStyleChanged,
+            this, &toWorksheet::updateToolbar, Qt::QueuedConnection);
+    updateToolbar();
 
     RefreshSeconds = 60;
     connect(&RefreshTimer, &QTimer::timeout, this, &toWorksheet::slotRefresh);
@@ -798,6 +884,7 @@ void toWorksheet::setup(bool autoLoad)
     ScriptOutput->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     ScriptOutput->setPlaceholderText(tr("Run Script (%1) writes here what each statement gave").arg(QStringLiteral("F5")));
     ResultTab->addTab(ScriptOutput, tr("Script Output"));
+    toResultFlow::attach(ResultTab, Result);
 
     connect(ResultTab, &QTabWidget::currentChanged,
             this, &toWorksheet::slotChangeResult);

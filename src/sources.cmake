@@ -253,6 +253,7 @@ set(TORA_HEADERS
   tools/toresultdepend.h
   tools/toresultdrawing.h
   tools/toresultextent.h
+  tools/toresultflow.h
   tools/toresultgrants.h
   tools/toresultline.h
   tools/toresultlong.h
@@ -587,6 +588,7 @@ set(TORA_SOURCES
   tools/toresultdepend.cpp
   tools/toresultdrawing.cpp
   tools/toresultextent.cpp
+  tools/toresultflow.cpp
   tools/toresultgrants.cpp
   tools/toresultline.cpp
   tools/toresultlong.cpp

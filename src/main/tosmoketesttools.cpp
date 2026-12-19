@@ -1226,24 +1226,102 @@ void toSmokeTest::lookPictures()
         sheet->editor()->setModified(false);
     }
     picture("main-window");
-    // Compare the same worksheet and results under both themes.
-    if (sheet && came && !qEnvironmentVariableIsEmpty("TORA_TEST_PICTURES"))
+    // The same worksheet and actions through a live theme switch.
+    if (sheet && came)
     {
+        auto *grid = sheet->findChild<toResultTableView*>("ResultTab");
+        auto *bar = sheet->findChild<QToolBar*>("worksheetToolbar");
+        auto *tabs = [&]() -> QTabWidget* {
+            for (auto *candidate : sheet->findChildren<QTabWidget*>())
+                if (grid && candidate->indexOf(grid) >= 0)
+                    return candidate;
+            return nullptr;
+        }();
+        const QList<QAction*> original = bar ? bar->actions() : QList<QAction*>();
+        const int count = tabs ? tabs->count() : 0;
+        const int rows = grid && grid->model() ? grid->model()->rowCount() : 0;
+        QPointer<toResultModel> first = grid ? grid->model() : nullptr;
         toGlobalSetting page(nullptr);
-        if (QComboBox *theme = page.findChild<QComboBox*>("Theme"))
+        auto *theme = page.findChild<QComboBox*>("Theme");
+        const int previous = theme ? theme->currentIndex() : -1;
+        const int flow = theme ? theme->findData(int(toLook::Theme::Flow)) : -1;
+        bool controls = false, chart = false, restored = false;
+        if (bar && tabs && first && previous >= 0 && flow >= 0)
         {
-            const int previous = theme->currentIndex();
-            const int flow = theme->findData(int(toLook::Theme::Flow));
-            if (flow >= 0)
+            theme->setCurrentIndex(flow);
+            page.saveSetting();
+            wait(300);
+            picture("main-window-flow");
+            auto *run = bar->findChild<QToolButton*>("worksheetRun");
+            auto *script = bar->findChild<QToolButton*>("worksheetRunScript");
+            auto *explain = bar->findChild<QToolButton*>("worksheetExplain");
+            auto caption = [&](QToolButton *button) {
+                if (!button || !original.contains(button->defaultAction()))
+                    return false;
+                const QString key = button->defaultAction()->shortcut().toString(QKeySequence::NativeText);
+                return !key.isEmpty() && button->text().contains(key);
+            };
+            controls = caption(run) && caption(script) && caption(explain)
+                       && run->defaultAction() == original.value(0) && script->defaultAction() == original.value(2)
+                       && bar->actions().value(2) == explain->defaultAction();
+            QWidget *flowPage = sheet->findChild<QWidget*>("worksheetFlow");
+            if (flowPage && tabs->indexOf(flowPage) == tabs->indexOf(grid) + 1 && tabs->currentWidget() == grid)
             {
-                theme->setCurrentIndex(flow);
-                page.saveSetting();
-                wait(300);
-                picture("main-window-flow");
-                theme->setCurrentIndex(previous);
-                page.saveSetting();
+                tabs->setCurrentWidget(flowPage);
+                wait(100);
+                auto *canvas = flowPage->findChild<QWidget*>("flowChart");
+                auto *measure = flowPage->findChild<QComboBox*>("flowValue");
+                auto *next = flowPage->findChild<QToolButton*>("flowNext");
+                auto *back = flowPage->findChild<QToolButton*>("flowPrevious");
+                chart = canvas && canvas->isVisible() && measure && measure->currentData().toInt() == 1
+                        && next && back && !back->isEnabled() && first && first == grid->model() && first->rowCount() == rows;
+                if (chart && rows == 8)
+                {
+                    const QString before = canvas->accessibleName();
+                    next->click();
+                    chart = before.contains(QLocale().toString(3.5, 'f', 2)) && back->isEnabled() && !next->isEnabled()
+                            && canvas->accessibleName().contains(QLocale().toString(7.5, 'f', 2));
+                    back->click();
+                    chart = chart && before == canvas->accessibleName() && first && first->rowCount() == rows;
+                }
+                if (chart && controls && m_pg)
+                {
+                    // Replace the result by clicking the actual Flow Run button.
+                    // The chart must use this query's rows and ignore the NULL.
+                    sheet->editor()->setText("SELECT name, salary\n"
+                                             "FROM (VALUES\n"
+                                             "    ('Hunold', 9360), ('Ernst', 6240),\n"
+                                             "    ('Austin', 4992), ('Pataballa', 4992),\n"
+                                             "    ('Lorentz', 4368), ('Vacant', NULL)\n"
+                                             ") AS team(name, salary)\n"
+                                             "ORDER BY salary DESC NULLS LAST, name;");
+                    sheet->editor()->setCursorPosition(0, 2);
+                    sheet->editor()->setFocus();
+                    wait(400);
+                    run->click();
+                    const bool replaced = waitForRows(sheet, 20) && !first && grid->model() && grid->model()->rowCount() == 6;
+                    sheet->editor()->setModified(false);
+                    sheet->editor()->setCursorPosition(0, 2);
+                    tabs->setCurrentWidget(flowPage);
+                    wait(250);
+                    picture("flow-comparison");
+                    const QString summary = canvas->accessibleName();
+                    chart = replaced && measure->currentData().toInt() == 2 && summary.contains("Hunold")
+                            && summary.contains(QLocale().toString(5990.4, 'f', 2)) && !next->isEnabled();
+                    measure->setCurrentIndex(measure->findData(1));
+                    chart = chart && !canvas->accessibleName().contains("Hunold");
+                    measure->setCurrentIndex(measure->findData(2));
+                    chart = chart && canvas->accessibleName() == summary;
+                }
             }
+            theme->setCurrentIndex(previous);
+            page.saveSetting();
+            wait(300);
+            restored = tabs->count() == count && tabs->currentWidget() == grid && bar->actions() == original;
         }
+        step("Flow: worksheet shortcuts, chart of loaded rows and original toolbar and tabs restored",
+             controls && chart && restored,
+             QString("controls %1, chart %2, restored %3, original rows %4").arg(controls).arg(chart).arg(restored).arg(rows));
     }
     step("The main window of a new profile, with a SQL Editor that ran a query", sheet && came,
          QString("pictures in %1").arg(QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"))));

@@ -137,7 +137,23 @@ QString toLook::styleSheet()
             "QDockWidget::title { background: %1; color: %5; border-bottom: 1px solid %2; }\n"
             "QHeaderView::section { background: %1; color: %5; border: none; border-bottom: 1px solid %2; }\n"
             "QHeaderView::section:horizontal:hover { background: %3; }\n"
-            "QStatusBar { border-top: 1px solid %2; }\n").arg(surface, divider, hover, teal, text);
+            "QStatusBar { border-top: 1px solid %2; }\n"
+            "QToolBar#worksheetToolbar { padding: 5px 8px; spacing: 5px; }\n"
+            "QToolBar#worksheetToolbar QToolButton#worksheetRun, QToolButton#worksheetRunScript,"
+            "QToolButton#worksheetExplain, QToolButton#worksheetCommit, QToolButton#worksheetRollback {"
+            " padding: 5px 10px; border: 1px solid %2; border-radius: 5px; }\n"
+            "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled { background: %4; color: %6; border-color: %4; font-weight: 600; }\n"
+            "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled:hover { background: %7; border-color: %7; }\n"
+            "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled:pressed { background: %3; color: %5; }\n"
+            "QToolBar#worksheetToolbar QToolButton:enabled:focus { border: 1px solid %5; }\n"
+            "QWidget#worksheetFlow, QWidget#worksheetFlow QLabel { background: %1; color: %5; }\n"
+            "QWidget#worksheetFlow QComboBox, QWidget#worksheetFlow QToolButton {"
+            " background: %1; border: 1px solid %2; border-radius: 4px; padding: 3px 6px; }\n"
+            "QWidget#worksheetFlow QComboBox:focus, QWidget#worksheetFlow QToolButton:focus,"
+            "QWidget#worksheetFlow QComboBox:hover, QWidget#worksheetFlow QToolButton:enabled:hover {"
+            " background: %3; border-color: %4; }\n")
+            .arg(surface, divider, hover, teal, text, dark ? QStringLiteral("#04242b") : QStringLiteral("#ffffff"),
+                 dark ? QStringLiteral("#82f2da") : QStringLiteral("#005d55"));
     }
     if (choice == Theme::System || !modernStyle().isEmpty())
         return QString();
