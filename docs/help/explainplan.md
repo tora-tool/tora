@@ -9,6 +9,21 @@ In the SQL Editor, put the cursor in a statement and press **Ctrl+E**
 the toolbar. The plan shows in the **Execution plan** tab. Opening that tab
 also explains the last statement you ran.
 
+## Focus in the Flow theme
+
+Choose **Focus** on the SQL Editor toolbar to see the last completed plan
+beside your SQL. Opening and closing Focus leaves the query alone. If you
+have edited the SQL or changed statements, use **Explain** to get a new plan.
+
+Choose an operation in the list or select its row in the plan tree. The
+amber point marks the selected step. Up to two inputs appear on the left,
+and the parent step appears on the right when present. The tree shows all
+inputs and full details. Small panes show a text summary.
+
+The row counts and costs are estimates. Cost is in the database optimizer's
+own units. The ribbons show connections between steps. Their width and color
+do not measure time or traffic.
+
 ## Reading the plan {#reading}
 <!-- index: execution plan; cost; plan columns -->
 

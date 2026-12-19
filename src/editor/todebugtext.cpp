@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "editor/todebugtext.h"
+#include "core/tolook.h"
 
 #include <QContextMenuEvent>
 #include <QMenu>
@@ -55,6 +56,7 @@ toDebugText::toDebugText(QWidget *parent, const char *name)
     setMarkerForegroundColor(QColor(0x80, 0x10, 0x10), m_breakpointHandle);
     setMarkerBackgroundColor(QColor(0xd8, 0xd8, 0xd8), m_breakpointOffHandle);
     setMarkerForegroundColor(QColor(0x80, 0x80, 0x80), m_breakpointOffHandle);
+    applyMarkerLook();
     // Any margin: the line numbers are where a click is expected (Toad)
     connect(this, &QsciScintilla::marginClicked, this, [this](int, int line, Qt::KeyboardModifiers) {
         if (m_breakpoints)
@@ -161,6 +163,8 @@ void toDebugText::setErrors(const QMultiMap<int, QString> &errors, bool errorsGi
         marginHandle = m_staticMarginHandle;
     }
 
+    if (m_flowMarkers)
+        colorMarkers();
     Errors = errors;
     setStatusMessage();
     markerDeleteAll(handle);
@@ -198,15 +202,61 @@ void toDebugText::setStatusMessage(void)
     QTimer::singleShot(0, &m_message, &QSciMessage::notify);
 }
 
+void toDebugText::changeEvent(QEvent *event)
+{
+    super::changeEvent(event);
+    if (event->type() == QEvent::StyleChange || event->type() == QEvent::PaletteChange)
+        QMetaObject::invokeMethod(this, &toDebugText::applyMarkerLook, Qt::QueuedConnection);
+}
+
+void toDebugText::applyMarkerLook()
+{
+    const bool flow = toLook::theme() == toLook::Theme::Flow;
+    if (flow || m_flowMarkers)
+    {
+        m_flowMarkers = flow;
+        colorMarkers(!flow);
+    }
+}
+
+void toDebugText::colorMarkers(bool resetDiagnostics)
+{
+    // The source can have a different color scheme from the desktop.
+    // Tint its paper, leaving all the lexer colors and glyphs untouched.
+    const QColor sheet = paper();
+    const bool dark = sheet.lightness() < 128;
+    const auto tint = [sheet](const QColor &accent)
+    {
+        return QColor((9 * sheet.red() + accent.red()) / 10,
+                      (9 * sheet.green() + accent.green()) / 10,
+                      (9 * sheet.blue() + accent.blue()) / 10);
+    };
+    const QColor amber(dark ? 0xffbd59 : 0xcc7b00);
+    const QColor error(dark ? 0xff8068 : 0xbc351c);
+    // QScintilla's defaults for the PL/SQL error and static check
+    // markers are black on white, even in a dark editor.
+    const auto diagnostic = [&](int line, int margin, const QColor &accent)
+    {
+        setMarkerBackgroundColor(m_flowMarkers ? tint(accent) : QColor(Qt::white), line);
+        setMarkerBackgroundColor(m_flowMarkers ? accent : QColor(Qt::white), margin);
+        setMarkerForegroundColor(m_flowMarkers ? accent : QColor(Qt::black), margin);
+    };
+    if (m_flowMarkers || resetDiagnostics)
+    {
+        diagnostic(m_errorHandle, m_errorMarginHandle, error);
+        diagnostic(m_staticHandle, m_staticMarginHandle, amber);
+    }
+    setMarkerBackgroundColor(m_flowMarkers ? tint(amber) :
+                             dark ? QColor(0x6a, 0x5a, 0x10) : QColor(0xff, 0xe8, 0x80), m_debugHandle);
+    setMarkerBackgroundColor(QColor(0xf0, 0xb0, 0x00), m_currentArrowHandle);
+    setMarkerForegroundColor(QColor(0x80, 0x50, 0x00), m_currentArrowHandle);
+}
+
 void toDebugText::setCurrentDebugLine(int current)
 {
     setCursorPosition (current, 0);
-    // The whole line in a color of its own, light or dark as the editor is
-    // (set here: the scheme may have changed since the editor was made)
-    const bool dark = paper().lightness() < 128;
-    setMarkerBackgroundColor(dark ? QColor(0x6a, 0x5a, 0x10) : QColor(0xff, 0xe8, 0x80), m_debugHandle);
-    setMarkerBackgroundColor(QColor(0xf0, 0xb0, 0x00), m_currentArrowHandle);
-    setMarkerForegroundColor(QColor(0x80, 0x50, 0x00), m_currentArrowHandle);
+    // The scheme may have changed since the editor was made.
+    colorMarkers();
     markerDeleteAll(m_debugHandle);
     markerDeleteAll(m_debugMarginHandle);
     markerDeleteAll(m_currentArrowHandle);

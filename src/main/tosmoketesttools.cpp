@@ -10,6 +10,14 @@
 
 #include "main/tosmoketestparts.h"
 #include "dotgraph.h"
+#include <Qsci/qscilexersql.h>
+#include "tools/towaitpanel.h"
+#include "assistant/toassistantacp.h"
+#include "assistant/toassistantchat.h"
+#include "editor/todebugtext.h"
+#include "tools/tolinechart.h"
+#include "tools/tobarchart.h"
+#include "tools/topiechart.h"
 
 void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QString &folder)
 {
@@ -923,22 +931,39 @@ void toSmokeTest::lookTest()
 
         // the choice in Preferences, Global Settings: open to the user, and kept
         QString chosen;
-        bool usable = false, toSystem = false, toModern = false;
+        bool usable = false, toSystem = false, toModern = false, flowKept = false;
+        const bool compactBefore = toLook::compactTools();
+        const bool queryBefore = toLook::queryModelOpens();
         {
             toGlobalSetting page(nullptr);
             QComboBox *theme = page.findChild<QComboBox*>("Theme");
             usable = theme && theme->isEnabled() && theme->currentIndex() == 0;
             if (theme)
             {
+                const int flow = theme->findData(int(toLook::Theme::Flow));
+                if (flow >= 0)
+                {
+                    theme->setCurrentIndex(flow);
+                    page.saveSetting();
+                    toGlobalSetting reopened(nullptr);
+                    QComboBox *saved = reopened.findChild<QComboBox*>("Theme");
+                    flowKept = saved && saved->currentIndex() == flow && toLook::theme() == toLook::Theme::Flow
+                               && QSettings().value("Look/Theme").toString() == "flow"
+                               && !qApp->styleSheet().isEmpty() && qApp->styleSheet() != modern
+                               && qApp->styleSheet() == toLook::styleSheet()
+                               && toLook::compactTools() == compactBefore && toLook::queryModelOpens() == queryBefore;
+                }
                 theme->setCurrentIndex(1);
                 page.saveSetting();
-                toSystem = !toLook::modern() && qApp->styleSheet().isEmpty();
+                toSystem = toLook::theme() == toLook::Theme::System && qApp->styleSheet().isEmpty();
                 theme->setCurrentIndex(0);
                 page.saveSetting();
                 toModern = toLook::modern() && qApp->styleSheet() == modern;
                 chosen = theme->currentText();
             }
         }
+        step("Preferences, Global Settings: Flow reopens as selected and preserves the layout",
+             flowKept, QString("Flow kept: %1").arg(flowKept));
         step("Preferences, Global Settings: the Theme list can be changed, and the choice is the theme",
              usable && toSystem && toModern,
              QString("list enabled and on Modern: %1; System chosen and saved: %2; Modern again: %3 (%4)")
@@ -1185,6 +1210,91 @@ void toSmokeTest::lookTest()
     }
 }
 
+void toSmokeTest::postgresEditorTest(toWorksheet *sheet)
+{
+    if (!sheet)
+    {
+        step("PostgreSQL: open SQL Editor", false);
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    auto *editor = sheet->editor();
+    const QByteArray ddl = R"(CREATE TABLE items (
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    metadata jsonb
+);
+COMMENT ON TABLE items IS 'Example items';
+
+CREATE FUNCTION example_label() RETURNS text
+LANGUAGE sql AS $function$
+    SELECT $label$Example$label$;
+$function$;
+)";
+    editor->setText(QString::fromUtf8(ddl));
+    editor->setCursorPosition(8, 6);
+    const QString statement = editor->currentStatementWaited().sql;
+    step("PostgreSQL: the F9 statement includes both tags and the inner semicolon",
+         statement.startsWith("CREATE FUNCTION") && statement.contains("$label$Example$label$;")
+         && statement.count("$function$") == 2 && editor->text().toUtf8() == ddl, statement);
+    const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
+    if (!folder.isEmpty())
+    {
+        const int minimum = editor->minimumHeight();
+        editor->setMinimumHeight(330);
+        editor->setFirstVisibleLine(0);
+        wait(300);
+        step("PostgreSQL: SQL Editor preview", editor->grab().save(folder + "/postgresql-ddl.png"));
+        editor->setMinimumHeight(minimum);
+    }
+
+    const QByteArray sample = ddl + R"(generated always JSONB comment
+"GENERATED" 'ALWAYS' -- COMMENT $line$
+SELECT $1, name$tag$, $$text$$, $Résumé_2$x$Résumé_2$;
+SELECT E'it\'s $fake$', $real$x$real$;
+/* outer /* inner */ $skip$ */ SELECT $after$x$after$;
+)";
+    editor->setText(QString::fromUtf8(sample));
+    editor->SendScintilla(QsciScintilla::SCI_COLOURISE, 0, -1);
+    const auto styled = [&](QByteArray word, int style) {
+        const int start = sample.indexOf(word);
+        for (int i = 0; i < word.size(); ++i)
+            if (editor->SendScintilla(QsciScintilla::SCI_GETSTYLEAT, start + i) != style)
+                return false;
+        return start >= 0;
+    };
+    bool keywords = true;
+    for (const char *word : {"GENERATED", "generated", "ALWAYS", "always", "jsonb", "JSONB", "COMMENT", "comment"})
+        keywords &= styled(word, QsciLexerSQL::Keyword);
+    step("PostgreSQL: both cases of DDL keywords and jsonb, preserving quotes and comments",
+         keywords && styled("\"GENERATED\"", QsciLexerSQL::DoubleQuotedString)
+         && styled("'ALWAYS'", QsciLexerSQL::SingleQuotedString) && styled("-- COMMENT", QsciLexerSQL::CommentLine));
+    const auto tags = [&](bool enabled) {
+        QByteArray expected(sample.size(), 0);
+        if (enabled)
+            for (QByteArray tag : { "$function$", "$label$", "$$", "$Résumé_2$", "$real$", "$after$" })
+                for (int at = sample.indexOf(tag); at >= 0; at = sample.indexOf(tag, at + tag.size()))
+                    expected.replace(at, tag.size(), QByteArray(tag.size(), 1));
+        for (int i = 0; i < sample.size(); ++i)
+            if (bool(editor->SendScintilla(QsciScintilla::SCI_INDICATORVALUEAT, 11, i)) != bool(expected[i]))
+                return i;
+        return -1;
+    };
+    const int first = tags(true);
+    editor->setHighlighter(toSqlText::None);
+    const int off = tags(false);
+    editor->setHighlighter(toSqlText::QsciSql);
+    const int back = tags(true);
+    editor->setPostgreSqlHighlighting(false);
+    editor->SendScintilla(QsciScintilla::SCI_COLOURISE, 0, -1);
+    const bool cleared = tags(false) == -1 && !styled("jsonb", QsciLexerSQL::Keyword);
+    editor->setPostgreSqlHighlighting(true);
+    step("PostgreSQL: complete dollar tags only, cleared on disabling or changing providers",
+         first == -1 && off == -1 && back == -1 && cleared && tags(true) == -1,
+         QString("first differing byte: on %1, off %2, restored %3").arg(first).arg(off).arg(back));
+    editor->setText(QString::fromUtf8(ddl));
+    editor->setModified(false);
+}
+
 void toSmokeTest::lookPictures()
 {
     m_doing = "look";
@@ -1209,6 +1319,425 @@ void toSmokeTest::lookPictures()
         sheet->editor()->setModified(false);
     }
     picture("main-window");
+    // The same worksheet and actions through a live theme switch.
+    if (sheet && came)
+    {
+        auto *grid = sheet->findChild<toResultTableView*>("ResultTab");
+        auto *bar = sheet->findChild<QToolBar*>("worksheetToolbar");
+        auto *tabs = [&]() -> QTabWidget* {
+            for (auto *candidate : sheet->findChildren<QTabWidget*>())
+                if (grid && candidate->indexOf(grid) >= 0)
+                    return candidate;
+            return nullptr;
+        }();
+        const QList<QAction*> original = bar ? bar->actions() : QList<QAction*>();
+        const int count = tabs ? tabs->count() : 0;
+        const int rows = grid && grid->model() ? grid->model()->rowCount() : 0;
+        QPointer<toResultModel> first = grid ? grid->model() : nullptr;
+        toGlobalSetting page(nullptr);
+        auto *theme = page.findChild<QComboBox*>("Theme");
+        const int previous = theme ? theme->currentIndex() : -1;
+        const int flow = theme ? theme->findData(int(toLook::Theme::Flow)) : -1;
+        bool controls = false, chart = false, restored = false;
+        if (bar && tabs && first && previous >= 0 && flow >= 0)
+        {
+            theme->setCurrentIndex(flow);
+            page.saveSetting();
+            wait(300);
+            picture("main-window-flow");
+            auto *run = bar->findChild<QToolButton*>("worksheetRun");
+            auto *script = bar->findChild<QToolButton*>("worksheetRunScript");
+            auto *explain = bar->findChild<QToolButton*>("worksheetExplain");
+            auto caption = [&](QToolButton *button) {
+                if (!button || !original.contains(button->defaultAction()))
+                    return false;
+                const QString key = button->defaultAction()->shortcut().toString(QKeySequence::NativeText);
+                return !key.isEmpty() && button->text().contains(key);
+            };
+            controls = caption(run) && caption(script) && caption(explain)
+                       && run->defaultAction() == original.value(0) && script->defaultAction() == original.value(2)
+                       && bar->actions().value(2) == explain->defaultAction();
+            QWidget *flowPage = sheet->findChild<QWidget*>("worksheetFlow");
+            if (flowPage && tabs->indexOf(flowPage) == tabs->indexOf(grid) + 1 && tabs->currentWidget() == grid)
+            {
+                tabs->setCurrentWidget(flowPage);
+                wait(100);
+                auto *canvas = flowPage->findChild<QWidget*>("flowChart");
+                auto *measure = flowPage->findChild<QComboBox*>("flowValue");
+                auto *next = flowPage->findChild<QToolButton*>("flowNext");
+                auto *back = flowPage->findChild<QToolButton*>("flowPrevious");
+                chart = canvas && canvas->isVisible() && measure && measure->currentData().toInt() == 1
+                        && next && back && !back->isEnabled() && first && first == grid->model() && first->rowCount() == rows;
+                if (chart && rows == 8)
+                {
+                    const QString before = canvas->accessibleName();
+                    next->click();
+                    chart = before.contains(QLocale().toString(3.5, 'f', 2)) && back->isEnabled() && !next->isEnabled()
+                            && canvas->accessibleName().contains(QLocale().toString(7.5, 'f', 2));
+                    back->click();
+                    chart = chart && before == canvas->accessibleName() && first && first->rowCount() == rows;
+                }
+                if (chart && controls && m_pg)
+                {
+                    // Replace the result by clicking the actual Flow Run button.
+                    // The chart must use this query's rows and ignore the NULL.
+                    sheet->editor()->setText("SELECT name, salary\n"
+                                             "FROM (VALUES\n"
+                                             "    (1, 'Hunold'), (2, 'Ernst'), (3, 'Austin'),\n"
+                                             "    (4, 'Pataballa'), (5, 'Lorentz'), (6, 'Vacant')\n"
+                                             ") AS team(id, name)\n"
+                                             "JOIN (VALUES\n"
+                                             "    (1, 9360), (2, 6240), (3, 4992),\n"
+                                             "    (4, 4992), (5, 4368), (6, NULL)\n"
+                                             ") AS pay(id, salary) USING (id)\n"
+                                             "ORDER BY salary DESC NULLS LAST, name;");
+                    sheet->editor()->setCursorPosition(0, 2);
+                    sheet->editor()->setFocus();
+                    wait(400);
+                    run->click();
+                    const bool replaced = waitForRows(sheet, 20) && !first && grid->model() && grid->model()->rowCount() == 6;
+                    sheet->editor()->setModified(false);
+                    sheet->editor()->setCursorPosition(0, 2);
+                    tabs->setCurrentWidget(flowPage);
+                    wait(250);
+                    picture("flow-comparison");
+                    const QString summary = canvas->accessibleName();
+                    chart = replaced && measure->currentData().toInt() == 2 && summary.contains("Hunold")
+                            && summary.contains(QLocale().toString(5990.4, 'f', 2)) && !next->isEnabled();
+                    measure->setCurrentIndex(measure->findData(1));
+                    chart = chart && !canvas->accessibleName().contains("Hunold");
+                    measure->setCurrentIndex(measure->findData(2));
+                    chart = chart && canvas->accessibleName() == summary;
+
+                    auto *focus = sheet->findChild<QAction*>("worksheetFocusAction");
+                    auto *panel = sheet->findChild<QWidget*>("worksheetPlanFlow");
+                    auto *steps = sheet->findChild<QComboBox*>("planOperation");
+                    QPointer<QAbstractItemModel> data = grid->model();
+                    bool kept = false;
+                    if (focus && panel && steps && replaced)
+                    {
+                        tabs->setCurrentWidget(grid);
+                        sheet->editor()->setCursorPosition(0, 2);
+                        focus->trigger();
+                        wait(100);
+                        int line, column;
+                        sheet->editor()->getCursorPosition(&line, &column);
+                        const bool empty = panel->isVisible() && steps->count() == 0
+                                           && tabs->currentWidget() == grid && line == 0 && column == 2;
+                        explain->click();
+                        const bool ready = waitUntil([&] { return steps->count() >= 2; }, 10);
+                        tabs->setCurrentWidget(grid);
+                        wait(150);
+                        const QSize originalSize = m_window->size();
+                        m_window->resize(1820, 1100);
+                        sheet->editor()->setCursorPosition(0, 2);
+                        sheet->editor()->setFirstVisibleLine(0);
+                        wait(200);
+                        picture("flow-plan");
+                        const auto firstStep = steps->currentData().value<QPersistentModelIndex>();
+                        const QString description = panel->accessibleDescription();
+                        if (ready)
+                        {
+                            QKeyEvent nextStep(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+                            QApplication::sendEvent(steps, &nextStep);
+                            wait(100);
+                            picture("flow-join");
+                        }
+                        m_window->resize(originalSize);
+                        const bool moved = description.contains("Sort") && panel->accessibleDescription() != description;
+                        int changes = 0;
+                        QPointer<QTreeView> latest;
+                        QObject observer;
+                        auto *plan = sheet->findChild<toResultPlanExplain*>();
+                        if (plan)
+                            connect(plan, &toResultPlanAbstr::planChanged, &observer, [&] { ++changes; });
+                        focus->trigger();
+                        const bool closed = panel->isHidden();
+                        focus->trigger();
+                        wait(100);
+                        kept = empty && ready && moved && closed && firstStep.isValid() && plan && !changes
+                               && steps->currentData().value<QPersistentModelIndex>().model() == firstStep.model()
+                               && panel->isVisible() && steps->currentIndex() == 1 && tabs->currentWidget() == grid
+                               && data && grid->model() == data && data->rowCount() == 6;
+                        if (kept && qEnvironmentVariableIsSet("TORA_TEST_FLOW_SCREENS"))
+                        {
+                            focus->trigger();
+                            connect(plan, &toResultPlanAbstr::planChanged, &observer, [&](QTreeView *view) { latest = view; });
+                            plan->queryPlanTable(toQueryParams() << QStringLiteral("SELECT 42"));
+                            const bool loaded = waitUntil([&] { return latest && latest->model() != firstStep.model(); }, 10);
+                            focus->trigger();
+                            wait(100);
+                            const bool updated = loaded && latest && steps->count() == 1
+                                && steps->currentData().value<QPersistentModelIndex>().model() == latest->model();
+                            // PostgreSQL rejects this expression during planning. The
+                            // rejected plan must leave no stale operation or accessible text.
+                            changes = 0;
+                            plan->queryPlanTable(toQueryParams() << QStringLiteral("SELECT 42 + true"));
+                            const bool failed = waitUntil([&] { return changes >= 2 && !latest; }, 10);
+                            step("Flow: hidden replacement and a failed Explain clear stale plan details",
+                                 updated && failed && !steps->count() && panel->accessibleDescription().isEmpty());
+                        }
+                    }
+                    step("Flow: Focus preserves the worksheet and follows the last PostgreSQL plan", kept,
+                         panel ? panel->accessibleDescription() : QString());
+                }
+            }
+            theme->setCurrentIndex(previous);
+            page.saveSetting();
+            wait(300);
+            restored = tabs->count() == count && tabs->currentWidget() == grid && bar->actions() == original;
+        }
+        step("Flow: worksheet shortcuts, chart of loaded rows and original toolbar and tabs restored",
+             controls && chart && restored,
+             QString("controls %1, chart %2, restored %3, original rows %4").arg(controls).arg(chart).arg(restored).arg(rows));
+    }
+    // The lock graph reads only the current grid. Exercise both sets of
+    // result columns without blocking a database session in the test.
+    if (sheet && came && m_pg)
+    {
+        const auto previous = toLook::theme();
+        toWaitPanel panel(sheet);
+        panel.setWindowFlags(Qt::Window);
+        panel.resize(960, 370);
+        panel.show();
+        auto *grid = panel.grid();
+        auto *chart = panel.findChild<QWidget*>("waitFlow");
+        grid->setSQL(QStringLiteral(
+            "SELECT pid AS \"Session\", 'waits for it' AS \"Relation\", login AS \"User\" "
+            "FROM (VALUES (127, 'Import'), (219, 'Benefits')) w(pid,login) "
+            "WHERE cast(:f1<char[101]> AS integer) = 84 ORDER BY pid"));
+        panel.showSession("84", "Payroll");
+        const bool loaded = waitUntil([&] { return grid->model() && grid->model()->rowCount() == 2; }, 10);
+        QPointer<toResultModel> first = grid->model();
+        const bool off = chart && chart->isHidden();
+        toLook::setTheme(toLook::Theme::Flow);
+        toLook::apply();
+        const bool active = chart && waitUntil([&] { return chart->isVisible(); }, 3);
+        const QString summary = chart ? chart->accessibleName() + chart->accessibleDescription() : QString();
+        const bool original = first && first == grid->model() && summary.contains("Payroll")
+                              && summary.contains("Import") && summary.contains("Benefits");
+        const QString pictures = qEnvironmentVariable("TORA_TEST_PICTURES");
+        if (active && !pictures.isEmpty())
+            panel.grab().save(pictures + "/flow-lock-waits.png");
+        grid->setSQL(QStringLiteral(
+            "SELECT b AS \"Blocking session\", w AS \"Waiting session\", '24 s' AS \"Waiting for\" "
+            "FROM (VALUES (84,127),(84,127),(127,219)) t(b,w) "
+            "WHERE cast(:f1<char[101]> AS integer) IN (b,w)"));
+        panel.showSession("127", "Import");
+        const bool mixed = chart && waitUntil([&] {
+            return !first && grid->model() && grid->model()->rowCount() == 3 && chart->isVisible()
+                   && (chart->accessibleName() + chart->accessibleDescription()).contains("219");
+        }, 10);
+        const QString chain = chart ? chart->accessibleName() + chart->accessibleDescription() : QString();
+        QPointer<toResultModel> second = grid->model();
+        toLook::setTheme(previous);
+        toLook::apply();
+        const bool restored = chart && waitUntil([&] { return chart->isHidden(); }, 3)
+                              && second && second == grid->model();
+        step("Flow: Lock Waits follows the session and keeps the same grid across theme changes",
+             loaded && off && active && original && mixed && chain.count("84") == 1 && chain.contains("24 s")
+             && !chain.contains("Payroll") && restored,
+             QString("loaded %1, off %2, shown %3, original %4, mixed %5, restored %6, [%7] [%8]")
+                 .arg(loaded).arg(off).arg(active).arg(original).arg(mixed).arg(restored).arg(summary, chain));
+    }
+    // A separate visual pass. Only open tools offered to this connection.
+    // Never generate a report, launch an assistant or make changes to data.
+    if (sheet && came && qEnvironmentVariableIsSet("TORA_TEST_FLOW_SCREENS"))
+    {
+        const auto previous = toLook::theme();
+        toGlobalSetting page(nullptr);
+        QComboBox *themes = page.findChild<QComboBox *>("Theme");
+        const auto choose = [&](toLook::Theme choice) {
+            if (themes)
+            {
+                themes->setCurrentIndex(themes->findData(int(choice)));
+                page.saveSetting();
+            }
+            wait(150);
+        };
+        choose(toLook::Theme::Flow);
+        const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
+        const auto save = [&](QWidget *view, QString name) {
+            wait(120);
+            if (!folder.isEmpty())
+            {
+                name.replace(QRegularExpression("[^a-zA-Z0-9_-]"), "-");
+                step("Flow picture: " + name, view->grab().save(folder + "/flow-" + name + ".png"));
+            }
+        };
+        {
+            // Use the actual composer with no process, session or outgoing request.
+            toAssistantChat chat("Assistant", new toAssistantAcp, nullptr);
+            chat.resize(430, 470);
+            chat.note("The last plan shows estimates.");
+            const QString draft = "Which inputs feed this join?";
+            chat.compose(draft);
+            chat.show();
+            save(&chat, "assistant");
+            choose(previous);
+            choose(toLook::Theme::Flow);
+            auto *field = chat.findChild<QPlainTextEdit*>();
+            step("Flow: changing themes preserves the unsent draft", field && field->toPlainText() == draft);
+        }
+        {
+            toDebugText editor(nullptr);
+            editor.resize(580, 215);
+            const QString source = "BEGIN\n    hr.get_payroll(60);\n    missing_routine();\nEND;\n/";
+            editor.setText(source);
+            editor.setModified(false);
+            editor.setErrors({{3, "Undeclared identifier"}});
+            editor.setCurrentDebugLine(1);
+            editor.show();
+            save(&editor, "markers");
+            const auto atStop = editor.markersAtLine(1);
+            const auto atError = editor.markersAtLine(2);
+            choose(previous);
+            choose(toLook::Theme::Flow);
+            step("Flow: stopped and diagnostic markers survive theme changes",
+                 atStop && atError && editor.markersAtLine(1) == atStop && editor.markersAtLine(2) == atError
+                 && editor.text() == source && !editor.isModified());
+        }
+        {
+            std::list<QString> names{"CPU", "I/O", "Other"};
+            toLineChart line;
+            toBarChart bars;
+            toPieChart pie;
+            for (auto *chart : {&line, static_cast<toLineChart*>(&bars)})
+            {
+                chart->setLabels(names);
+                chart->resize(620, 260);
+                for (int n = 0; n < 90; ++n)
+                {
+                    std::list<double> values{4.0 + qAbs(n % 26 - 13), 3.0 + qAbs(n % 12 - 6), 2.0 + n % 3};
+                    chart->addValues(values, QString::number(n));
+                }
+                chart->show();
+                save(chart, chart == &line ? "line" : "bars");
+            }
+            std::list<double> shares{45, 30, 25};
+            pie.setValues(shares, names);
+            pie.resize(440, 260);
+            pie.show();
+            save(&pie, "pie");
+            choose(previous);
+            const bool ordinary = !line.property("toraFlowChart").toBool() && !pie.property("toraFlowChart").toBool();
+            choose(toLook::Theme::Flow);
+            step("Flow: charts change palette in place and keep their samples", ordinary
+                 && line.property("toraFlowChart").toBool() && pie.property("toraFlowChart").toBool()
+                 && line.xValues().size() == 90 && bars.xValues().size() == 90);
+        }
+        {
+            toNewConnection dialog(m_window);
+            dialog.Password->clear();
+            dialog.setProperty("smokeSeen", true); // This step owns the preview.
+            dialog.show();
+            save(&dialog, "connection");
+        }
+        {
+            toResultListFormat dialog(sheet, toResultListFormat::TypeExport);
+            dialog.setProperty("smokeSeen", true); // This step owns the preview.
+            dialog.show();
+            save(&dialog, "export");
+        }
+        {
+            toPreferences settings(m_window);
+            settings.setProperty("smokeSeen", true);
+            settings.show();
+            for (int n = 0; n < settings.TabSelection->count(); ++n)
+            {
+                settings.TabSelection->setCurrentRow(n);
+                save(&settings, "preferences-" + QString::number(n));
+            }
+        }
+        for (toTool *tool : ToolsRegistrySing::Instance())
+        {
+            if (!tool->menuItem() || !tool->offered() || !tool->canHandle(*m_connection))
+                continue;
+            const QString name = QString::fromLatin1(tool->menuItem()).remove('&');
+            if (name == "SQL Editor" || name == "Project Manager")
+                continue;
+            QPointer<toToolWidget> toolWindow = tool->createWindow();
+            if (!toolWindow)
+            {
+                step("Flow: open " + name, false);
+                continue;
+            }
+            toWorkSpaceSingle::Instance().setCurrentTool(toolWindow);
+            wait(600);
+            if (!toolWindow)
+            {
+                step("Flow: keep " + name + " open", false);
+                continue;
+            }
+            save(toolWindow, name);
+            if (auto *browser = qobject_cast<toBrowser*>(toolWindow.data()))
+            {
+                auto *hint = browser->findChild<QLabel*>("browserColumnsHint");
+                auto *action = browser->findChild<QAction*>("browserImportData");
+                QToolButton *button = nullptr;
+                for (auto *candidate : browser->findChildren<QToolButton*>())
+                    if (action && candidate->defaultAction() == action)
+                        button = candidate;
+                auto *toolbar = button ? qobject_cast<QToolBar*>(button->parentWidget()) : nullptr;
+                auto *grid = hint ? qobject_cast<toResultTableView*>(hint->parentWidget()) : nullptr;
+                bool empty = grid && hint->isVisible() && hint->geometry() == grid->viewport()->geometry();
+                if (empty)
+                {
+                    // A visible widget can still be covered by the loading surface.
+                    const QImage shown = grid->grab().toImage();
+                    hint->hide();
+                    empty = shown != grid->grab().toImage();
+                    hint->show();
+                }
+                bool labels = false;
+                if (toolbar && empty)
+                {
+                    const auto before = toolbar->toolButtonStyle();
+                    toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+                    wait(100);
+                    const bool beside = button->toolButtonStyle() == Qt::ToolButtonTextBesideIcon;
+                    choose(toLook::Theme::Modern);
+                    const bool plain = !hint->isVisible() && button->toolButtonStyle() == Qt::ToolButtonIconOnly;
+                    choose(toLook::Theme::System);
+                    const bool system = !hint->isVisible() && button->toolButtonStyle() == Qt::ToolButtonIconOnly;
+                    choose(toLook::Theme::Flow);
+                    toolbar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+                    wait(100);
+                    labels = beside && plain && system && hint->isVisible() && button->defaultAction() == action
+                             && button->toolButtonStyle() == Qt::ToolButtonTextUnderIcon;
+                    toolbar->setToolButtonStyle(before);
+                    wait(100);
+                }
+                step("Flow: empty Columns hint and Import Data caption follow theme and toolbar settings",
+                     empty && labels, QString("empty %1, toolbar %2, labels %3").arg(empty).arg(bool(toolbar)).arg(labels));
+                QTableView *list = nullptr;
+                for (auto *view : browser->findChildren<QTableView*>())
+                    if (view->isVisible() && view->model() && view->model()->rowCount() > 0 && !list)
+                        list = view;
+                if (list && hint)
+                {
+                    list->setCurrentIndex(list->model()->index(0, 1));
+                    list->selectRow(0);
+                    const bool loaded = grid && waitUntil([&] {
+                        return grid->model() && grid->model()->rowCount() && !hint->isVisible();
+                    }, 10);
+                    step("Flow: choosing a table replaces the hint with its columns", loaded);
+                }
+            }
+            QPointer<QToolBar> bar = toolWindow->findChild<QToolBar*>();
+            const auto actions = bar ? bar->actions() : QList<QAction*>();
+            choose(previous);
+            const bool restored = toolWindow && (!bar || bar->actions() == actions);
+            choose(toLook::Theme::Flow);
+            step("Flow: theme switch keeps the actions of " + name, restored && toolWindow && (!bar || bar->actions() == actions));
+            if (toolWindow)
+                toWorkSpaceSingle::Instance().closeToolWidget(toolWindow);
+            wait(300);
+        }
+        if (m_pg)
+            postgresEditorTest(sheet);
+        choose(previous);
+    }
     step("The main window of a new profile, with a SQL Editor that ran a query", sheet && came,
          QString("pictures in %1").arg(QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"))));
 }

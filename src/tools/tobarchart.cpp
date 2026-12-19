@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tobarchart.h"
+#include "tools/toflowchartpalette.h"
 
 #include "core/tomainwindow.h"
 #include "core/utils.h"
@@ -50,6 +51,8 @@ toBarChart::toBarChart(QWidget *parent, const char *name, toWFlags f)
 
 void toBarChart::paintChart(QPainter *p, QRect &rect)
 {
+    const toFlowChartPalette flow(this, p);
+    flow.prepare(p, rect);
     QFontMetrics fm = p->fontMetrics();
 
     if (!Zooming)
@@ -211,11 +214,17 @@ void toBarChart::paintChart(QPainter *p, QRect &rect)
 
         p->save();
         QBrush brush(Utils::toChartBrush(cp));
+        flow.tint(brush, cp);
+        if (flow.active)
+        {
+            p->setRenderHint(QPainter::Antialiasing);
+            p->setPen(QPen(flow.paper(), 1));
+        }
         p->setBrush(brush.color());
         p->drawPolygon(a);
         if (brush.style() != Qt::SolidPattern)
         {
-            p->setBrush(QBrush(Qt::white, brush.style()));
+            p->setBrush(QBrush(flow.hatch(), brush.style()));
             p->drawPolygon(a);
         }
         p->restore();

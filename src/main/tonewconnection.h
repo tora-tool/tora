@@ -65,6 +65,7 @@ class toNewConnection : public QDialog
 
         QString getCurrentProvider(void) const;
 
+        void applyLook();
         void readSettings(void);
         void writeSettings(bool checkHistory = false);
         int findHistory(const QString &provider,
@@ -97,6 +98,7 @@ class toNewConnection : public QDialog
         toConnection* makeConnection(bool savePrefs, bool test);
         toConnectionOptions makeConnectionOtions(bool test) const;
     protected:
+        void changeEvent(QEvent *event) override;
         bool eventFilter(QObject *obj, QEvent *event) override;
 
     public slots:
@@ -123,6 +125,9 @@ class toNewConnection : public QDialog
 
         static toConnectionModel* connectionModel(void);
         static QSortFilterProxyModel* proxyModel(void);
+
+        /** Apply the same presentation to the saved connections in this dialog and the dock. */
+        static void styleHistory(QTableView *table);
 
     private slots:
 

@@ -114,7 +114,7 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
     setMarginType(STATEMENT_MARGIN, TextMarginRightJustified);
     setMarginWidth(STATEMENT_MARGIN, 0);
 
-    connect(this, &QsciScintilla::textChanged, this, &toSqlText::highlightBindVariables);
+    connect(this, &QsciScintilla::textChanged, this, &toSqlText::highlightSqlIndicators);
 
     // The statements are found again a moment after the typing stops
     m_parserTimer->setInterval(250);
@@ -449,6 +449,15 @@ void toSqlText::indentPriv(SQLParser::Token const* root, QList<SQLParser::Token 
 #endif
 // Indicator number used to color bind variables, see QsciScintilla docs; 9 marks search results
 static const int BIND_INDICATOR = 10;
+static const int DOLLAR_INDICATOR = 11;
+
+void toSqlText::setPostgreSqlHighlighting(bool enabled)
+{
+    if (m_postgreSqlHighlighting == enabled)
+        return;
+    m_postgreSqlHighlighting = enabled;
+    applyTheme();
+}
 
 /** Colors, font, line spacing and brace matching, from the theme and the options */
 void toSqlText::applyTheme()
@@ -459,6 +468,16 @@ void toSqlText::applyTheme()
 
     if (QsciLexer *lexer = super::lexer())
     {
+        if (highlighterType == QsciSql)
+        {
+            // Restore the stock list too when a worksheet changes providers.
+            QByteArray words(lexer->keywords(1));
+            if (m_postgreSqlHighlighting)
+                words += " generated always comment jsonb";
+            SendScintilla(QsciScintilla::SCI_SETKEYWORDS, 0UL, words.constData());
+            SendScintilla(QsciScintilla::SCI_INDICSETSTYLE, DOLLAR_INDICATOR, QsciScintilla::INDIC_TEXTFORE);
+            SendScintilla(QsciScintilla::SCI_INDICSETFORE, DOLLAR_INDICATOR, lexer->color(QsciLexerSQL::SingleQuotedString));
+        }
         lexer->setDefaultPaper(colors.paper);
         lexer->setDefaultColor(colors.text);
     }
@@ -501,17 +520,41 @@ void toSqlText::applyTheme()
 
     SendScintilla(QsciScintilla::SCI_INDICSETSTYLE, BIND_INDICATOR, QsciScintilla::INDIC_TEXTFORE);
     SendScintilla(QsciScintilla::SCI_INDICSETFORE, BIND_INDICATOR, colors.bindVariable);
-    highlightBindVariables();
+    highlightSqlIndicators();
 }
 
-/** Color the bind variables (:name, :1, :"Name").
+static bool postgresInitial(unsigned char c)
+{
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 128;
+}
+
+static bool postgresWord(char c)
+{
+    return postgresInitial(c) || (c >= '0' && c <= '9') || c == '$';
+}
+
+// Scintilla positions are UTF-8 byte offsets. A tag is empty or an
+// identifier without dollar signs. Neither $1 nor name$tag$ opens a string.
+static int postgresTagLength(QByteArrayView sql, int at)
+{
+    if (at && postgresWord(sql[at - 1]))
+        return 0;
+    int end = at + 1;
+    while (end < sql.size() && (postgresInitial(sql[end]) || (end > at + 1 && sql[end] >= '0' && sql[end] <= '9')))
+        ++end;
+    return end < sql.size() && sql[end] == '$' ? end - at + 1 : 0;
+}
+
+/** Color bind variables (:name, :1, :"Name") and PostgreSQL dollar tags.
  *  QScintilla's SQL lexer has no style for them, so they are marked with an
  *  indicator that changes the text color. TOra's own lexers style them.
  */
-void toSqlText::highlightBindVariables()
+void toSqlText::highlightSqlIndicators()
 {
     const QByteArray utf8 = text().toUtf8();
     const int length = utf8.size();
+    SendScintilla(QsciScintilla::SCI_SETINDICATORCURRENT, DOLLAR_INDICATOR);
+    SendScintilla(QsciScintilla::SCI_INDICATORCLEARRANGE, 0, length);
     SendScintilla(QsciScintilla::SCI_SETINDICATORCURRENT, BIND_INDICATOR);
     SendScintilla(QsciScintilla::SCI_INDICATORCLEARRANGE, 0, length);
     if (highlighterType != QsciSql || length > 2 * 1024 * 1024)
@@ -522,44 +565,97 @@ void toSqlText::highlightBindVariables()
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$' || c == '#';
     };
     const char *t = utf8.constData();
+    const QByteArrayView sql(utf8);
+    int bodyEnd = length, afterBody = length;
     for (int i = 0; i < length; )
     {
+        if (i >= bodyEnd)
+        {
+            i = afterBody;
+            bodyEnd = length;
+            continue;
+        }
         const char c = t[i];
         if (c == '\'' || c == '"')
         {
             // 'text' and "Quoted Identifier"; a doubled quote stays inside
-            for (++i; i < length; ++i)
-                if (t[i] == c)
+            const bool escapes = m_postgreSqlHighlighting && c == '\'' && i > 0
+                && (t[i - 1] == 'E' || t[i - 1] == 'e') && (i == 1 || !postgresWord(t[i - 2]));
+            for (++i; i < bodyEnd; ++i)
+                if (escapes && t[i] == '\\')
+                    ++i;
+                else if (t[i] == c)
                 {
-                    if (i + 1 < length && t[i + 1] == c)
+                    if (i + 1 < bodyEnd && t[i + 1] == c)
                         ++i;
                     else
                         break;
                 }
             ++i;
         }
-        else if (c == '-' && i + 1 < length && t[i + 1] == '-')
+        else if (c == '-' && i + 1 < bodyEnd && t[i + 1] == '-')
         {
-            while (i < length && t[i] != '\n')
+            while (i < bodyEnd && t[i] != '\n')
                 ++i;
         }
-        else if (c == '/' && i + 1 < length && t[i + 1] == '*')
+        else if (c == '/' && i + 1 < bodyEnd && t[i + 1] == '*')
         {
-            for (i += 2; i + 1 < length && !(t[i] == '*' && t[i + 1] == '/'); ++i)
-                ;
+            int depth = 1;
             i += 2;
+            while (i < bodyEnd && depth)
+            {
+                if (i + 1 < bodyEnd && t[i] == '*' && t[i + 1] == '/')
+                {
+                    --depth;
+                    i += 2;
+                }
+                else if (m_postgreSqlHighlighting && i + 1 < bodyEnd && t[i] == '/' && t[i + 1] == '*')
+                {
+                    ++depth;
+                    i += 2;
+                }
+                else
+                    ++i;
+            }
+        }
+        else if (m_postgreSqlHighlighting && c == '$')
+        {
+            const int width = postgresTagLength(sql.first(bodyEnd), i);
+            if (!width)
+            {
+                ++i;
+                continue;
+            }
+            // Find the exact, case-sensitive end even if it follows a word.
+            // Scan the function body for inner literals, skipping their text.
+            const int close = sql.first(bodyEnd).indexOf(sql.sliced(i, width), i + width);
+            SendScintilla(QsciScintilla::SCI_SETINDICATORCURRENT, DOLLAR_INDICATOR);
+            SendScintilla(QsciScintilla::SCI_INDICATORFILLRANGE, i, width);
+            if (close >= 0)
+                SendScintilla(QsciScintilla::SCI_INDICATORFILLRANGE, close, width);
+            SendScintilla(QsciScintilla::SCI_SETINDICATORCURRENT, BIND_INDICATOR);
+            if (close < 0)
+                i = bodyEnd;
+            else if (bodyEnd < length)
+                i = close + width;
+            else
+            {
+                bodyEnd = close;
+                afterBody = close + width;
+                i += width;
+            }
         }
         else if (c == ':' && (i == 0 || (t[i - 1] != ':' && !isWord(t[i - 1]))))
         {
             int end = i + 1;
-            if (end < length && t[end] == '"')
+            if (end < bodyEnd && t[end] == '"')
             {
-                for (++end; end < length && t[end] != '"' && t[end] != '\n'; ++end)
+                for (++end; end < bodyEnd && t[end] != '"' && t[end] != '\n'; ++end)
                     ;
-                end = (end < length && t[end] == '"') ? end + 1 : i + 1;
+                end = (end < bodyEnd && t[end] == '"') ? end + 1 : i + 1;
             }
             else
-                while (end < length && isWord(t[end]))
+                while (end < bodyEnd && isWord(t[end]))
                     ++end;
             if (end > i + 1)
                 SendScintilla(QsciScintilla::SCI_INDICATORFILLRANGE, i, end - i);

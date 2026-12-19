@@ -24,6 +24,7 @@
 #include <QStyleOption>
 #include <QTabBar>
 #include <QToolBar>
+#include <QToolButton>
 
 namespace
 {
@@ -33,16 +34,52 @@ namespace
             explicit toIconSizeProxy(const QString &key)
                 : QProxyStyle(key)
                 , m_extent(toIconSizeStyle::toolbarIconExtent())
+                , m_theme(toLook::theme())
             {
                 static const Qt::ToolButtonStyle styles[] = { Qt::ToolButtonIconOnly, Qt::ToolButtonTextBesideIcon, Qt::ToolButtonTextUnderIcon };
                 m_buttons = styles[qBound(0, toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ToolbarTextInt).toInt(), 2)];
             }
+
+            // Only label frequent actions on a tool's main bar. Keep the
+            // original QAction, its menu, checked state and native overflow.
+            // The worksheet manages its own shortcut captions.
+            static void labelAction(QToolButton *button)
+            {
+                auto *bar = qobject_cast<QToolBar *>(button->parentWidget());
+                if (!bar || !bar->parentWidget() || !bar->parentWidget()->inherits("toToolWidget")
+                    || bar->objectName() == "worksheetToolbar" || !button->defaultAction()
+                    || button->toolButtonStyle() != Qt::ToolButtonIconOnly)
+                    return;
+                const QString icon = toIcons::name(button->defaultAction()->icon());
+                if (icon != "refresh" && icon != "execute" && icon != "filter" && icon != "compile"
+                    && icon != "todebug" && icon != "stepinto" && icon != "stepover")
+                    return;
+                button->setProperty("flowLabel", true);
+                button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            }
+
+            void unpolish(QWidget *widget) override
+            {
+                if (m_theme == toLook::Theme::Flow && widget->property("flowLabel").toBool())
+                    if (auto *button = qobject_cast<QToolButton *>(widget))
+                    {
+                        button->setProperty("flowLabel", QVariant());
+                        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+                    }
+                QProxyStyle::unpolish(widget);
+            }
+            using QProxyStyle::unpolish;
 
             // Every toolbar, whoever made it, shows its buttons as the
             // preference says; a new style object polishes them all again.
             void polish(QWidget *widget) override
             {
                 QProxyStyle::polish(widget);
+                if (m_theme == toLook::Theme::Flow)
+                    if (auto *button = qobject_cast<QToolButton *>(widget))
+                        labelAction(button);
+                if (m_theme == toLook::Theme::Flow && qobject_cast<QMainWindow*>(widget))
+                    widget->installEventFilter(this);
                 if (QToolBar *toolbar = qobject_cast<QToolBar*>(widget))
                 {
                     if (toolbar->toolButtonStyle() != m_buttons)
@@ -59,6 +96,11 @@ namespace
 
             bool eventFilter(QObject *watched, QEvent *event) override
             {
+                // Recompute the shell colors after a desktop switch. A sheet
+                // change can itself send palette events, so defer repolishing.
+                if (event->type() == QEvent::ApplicationPaletteChange && m_theme == toLook::Theme::Flow
+                        && qobject_cast<QMainWindow*>(watched))
+                    QMetaObject::invokeMethod(this, &toLook::apply, Qt::QueuedConnection);
                 if (event->type() == QEvent::ActionAdded && qobject_cast<QToolBar*>(watched))
                     shorten(static_cast<QActionEvent*>(event)->action());
                 return QProxyStyle::eventFilter(watched, event);
@@ -83,9 +125,9 @@ namespace
                 switch (metric)
                 {
                     case PM_TabBarTabHSpace:
-                        return toLook::modern() ? 26 : 22;
+                        return m_theme == toLook::Theme::System ? 22 : 26;
                     case PM_TabBarTabVSpace:
-                        return toLook::modern() ? 13 : 10;
+                        return m_theme == toLook::Theme::System ? 10 : 13;
                     case PM_TabBarTabShiftHorizontal:
                     case PM_TabBarTabShiftVertical:
                     case PM_TabBarTabOverlap:
@@ -148,7 +190,9 @@ namespace
                 if (element == CE_TabBarTabShape && tab)
                 {
                     const bool chosen = tab->state & State_Selected;
-                    const QColor accent = tab->palette.color(QPalette::Active, QPalette::Highlight);
+                    QColor accent = tab->palette.color(QPalette::Active, QPalette::Highlight);
+                    if (m_theme == toLook::Theme::Flow)
+                        accent = tab->palette.color(QPalette::Window).lightness() < 128 ? QColor(0xff, 0xb5, 0x36) : QColor(0xae, 0x59, 0x00);
                     if (!chosen && (tab->state & State_MouseOver) && (tab->state & State_Enabled))
                     {
                         QColor hover = accent;
@@ -186,6 +230,26 @@ namespace
 
             void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
             {
+                // Retain the platform's check, mixed and radio markers. A
+                // quiet rim makes an unchecked control visible on dark panels.
+                if (m_theme == toLook::Theme::Flow && (element == PE_IndicatorCheckBox || element == PE_IndicatorRadioButton)
+                    && option->palette.color(QPalette::Window).lightness() < 128)
+                {
+                    QProxyStyle::drawPrimitive(element, option, painter, widget);
+                    painter->save();
+                    painter->setRenderHint(QPainter::Antialiasing);
+                    const bool active = option->state & (State_MouseOver | State_HasFocus);
+                    const QRectF rim = QRectF(option->rect).adjusted(.5, .5, -.5, -.5);
+                    painter->setPen(active ? QColor(88, 230, 204)
+                                    : option->state & State_Enabled ? QColor(126, 151, 180) : QColor(68, 84, 102));
+                    painter->setBrush(Qt::NoBrush);
+                    if (element == PE_IndicatorCheckBox)
+                        painter->drawRoundedRect(rim, 2, 2);
+                    else
+                        painter->drawEllipse(rim);
+                    painter->restore();
+                    return;
+                }
                 // One thin line between the tabs and their page, no frame round the page
                 if (element == PE_FrameTabBarBase)
                 {
@@ -259,6 +323,7 @@ namespace
             }
 
             const int m_extent;
+            const toLook::Theme m_theme;
             Qt::ToolButtonStyle m_buttons;
     };
 }
@@ -268,7 +333,7 @@ int toIconSizeStyle::toolbarIconExtent()
     // (the Modern theme's medium is 20: one size for every toolbar, with room around it)
     static const int extents[] = { 16, 24, 32 }, modern[] = { 16, 20, 32 };
     const int index = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ToolbarIconSizeInt).toInt();
-    return (toLook::modern() ? modern : extents)[qBound(0, index, 2)];
+    return (toLook::theme() == toLook::Theme::System ? extents : modern)[qBound(0, index, 2)];
 }
 
 bool toIconSizeStyle::setStyle(const QString &name)

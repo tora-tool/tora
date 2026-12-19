@@ -151,6 +151,7 @@ signals:
 	void slotQueryError(toEventQuery*, toConnection::exception const &);
 private:
 	void endFailed(toEventQuery*);
+    bool loadFailed = false;
 
 	 protected:
 	 void cleanup();
@@ -184,6 +185,9 @@ public:
 	void queryJsonPlan(const QString &explain, const QString &schema);
 
 	virtual bool canHandle(const toConnection &) override;
+
+signals:
+    void planChanged(QTreeView *tree);
 
 	private slots:
 	void queryDone(toEventQuery*);

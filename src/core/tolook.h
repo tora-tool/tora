@@ -11,7 +11,7 @@
 
 /**
  * How TOra looks to a new user, and what a profile that has been in use
- * keeps: the theme (Modern or the system's), the short toolbar of tools, the
+ * keeps: the theme (Modern, System or Flow), the short toolbar of tools, the
  * QueryModel panel opening by itself. Kept in QSettings under "Look".
  *
  * A profile that was in use before these came keeps what it had (the system's
@@ -26,7 +26,11 @@ namespace toLook
      */
     void settle(bool inUse);
 
-    /** The Modern theme is on (else the system's look) */
+    /** The theme is independent of the layout, editor colors and icon set. */
+    enum class Theme { Modern, System, Flow };
+    Theme theme();
+    void setTheme(Theme choice);
+
     bool modern();
     void setModern(bool on);
 

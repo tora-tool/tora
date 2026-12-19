@@ -16,6 +16,10 @@ code, pre { font-family: monospace; }
 <h1>Explain plan</h1>
 <p>The execution plan shows how Oracle means to run a statement: which tables and indexes it reads, in which order, how it joins them, and what it expects each step to cost.</p>
 <p>In the SQL Editor, put the cursor in a statement and press <b>Ctrl+E</b> (<b>F6</b> with TOra&#x27;s keys), or use <b>Explain plan of current statement</b> on the toolbar. The plan shows in the <b>Execution plan</b> tab. Opening that tab also explains the last statement you ran.</p>
+<h2><a name="focus-in-the-flow-theme"></a>Focus in the Flow theme</h2>
+<p>Choose <b>Focus</b> on the SQL Editor toolbar to see the last completed plan beside your SQL. Opening and closing Focus leaves the query alone. If you have edited the SQL or changed statements, use <b>Explain</b> to get a new plan.</p>
+<p>Choose an operation in the list or select its row in the plan tree. The amber point marks the selected step. Up to two inputs appear on the left, and the parent step appears on the right when present. The tree shows all inputs and full details. Small panes show a text summary.</p>
+<p>The row counts and costs are estimates. Cost is in the database optimizer&#x27;s own units. The ribbons show connections between steps. Their width and color do not measure time or traffic.</p>
 <h2><a name="reading"></a>Reading the plan</h2>
 <p>The plan is a tree, fully expanded: each step&#x27;s children are the steps that feed it, and the innermost steps run first.</p>
 <table cellpadding="4" cellspacing="0" border="1">

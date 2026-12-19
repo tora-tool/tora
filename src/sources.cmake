@@ -241,6 +241,7 @@ set(TORA_HEADERS
   tools/toimportengine.h
   tools/toimportpending.h
   tools/toinvalid.h
+  tools/toflowchartpalette.h
   tools/tolinechart.h
   tools/toparamget.h
   tools/tosubstitutionask.h
@@ -254,11 +255,15 @@ set(TORA_HEADERS
   tools/toresultdepend.h
   tools/toresultdrawing.h
   tools/toresultextent.h
+  tools/toresultflow.h
+  tools/towaitflow.h
+  tools/towaitpanel.h
   tools/toresultgrants.h
   tools/toresultline.h
   tools/toresultlong.h
   tools/toresultparam.h
   tools/toresultpie.h
+  tools/toplanflow.h
   tools/toresultplan.h
   tools/toresultstats.h
   tools/toresultstorage.h
@@ -592,11 +597,15 @@ set(TORA_SOURCES
   tools/toresultdepend.cpp
   tools/toresultdrawing.cpp
   tools/toresultextent.cpp
+  tools/toresultflow.cpp
+  tools/towaitflow.cpp
+  tools/towaitpanel.cpp
   tools/toresultgrants.cpp
   tools/toresultline.cpp
   tools/toresultlong.cpp
   tools/toresultparam.cpp
   tools/toresultpie.cpp
+  tools/toplanflow.cpp
   tools/toresultplan.cpp
   tools/toresultstats.cpp
   tools/toresultstorage.cpp

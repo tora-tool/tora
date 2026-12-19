@@ -85,6 +85,7 @@ where department_id = 30</pre>
 <table cellpadding="4" cellspacing="0" border="1">
 <tr><th align="left">Tab</th><th align="left">Shows</th></tr>
 <tr><td><b>Result</b></td><td>The rows of the last query, in a grid. See <a href="lists.html">Using lists</a>.</td></tr>
+<tr><td><b>Flow</b></td><td>In the Flow theme, compares a numeric column with the average of the rows on the chart.</td></tr>
 <tr><td><b>Columns</b></td><td>The columns of an object you described, when descriptions don&#x27;t open in their own window.</td></tr>
 <tr><td><b>Execution plan</b></td><td>The plan of the last statement; see <a href="explainplan.html">Explain plan</a>.</td></tr>
 <tr><td><b>Information</b></td><td>Oracle&#x27;s figures for the last statement (from <code>V$SQLAREA</code>) and its long operations.</td></tr>
@@ -92,6 +93,9 @@ where department_id = 30</pre>
 <tr><td><b>Messages</b></td><td>Every statement run: its SQL, what it did or its error, time and duration.</td></tr>
 <tr><td><b>Output</b></td><td><code>DBMS_OUTPUT</code> of PL/SQL; see <a href="output.html">SQL Output</a>.</td></tr>
 </table>
+<p>To use <b>Flow</b>, choose <b>Preferences &gt; Global Settings &gt; Theme &gt; Flow</b>. The SQL Editor toolbar shows the current shortcuts for <b>Run</b>, <b>Run script</b> and <b>Explain</b>. After running a query, open <b>Flow</b> beside <b>Result</b>. Choose a <b>Label</b> and a numeric <b>Value</b>. Use the arrows to page through the rows already loaded in the grid. Opening the chart leaves the query and the grid alone.</p>
+<p>Choose <b>Focus</b> to see the <a href="explainplan.html">last plan</a> beside the SQL. Drag the divider to adjust the width. The result grid keeps its full width below the editor. Choose <b>Focus</b> again to return to the full-width editor.</p>
+<p><b>Page average</b> covers up to six rows on the current page. Empty and nonnumeric values are excluded. The signed percentage shows the difference from the page average divided by its absolute value. A dash appears when the value is missing or the average is zero. The chart rounds values for display. For precise values or wider results, switch back to <b>Result</b>.</p>
 <p>TOra fetches the first 50 rows of a query (<b>Initial rows to fetch in query</b> under Preferences, Database Settings) and more as you scroll down. <b>Read All Items</b> in the Edit menu, or <b>Read All</b> in the grid&#x27;s menu, fetches the rest. While a query runs, the toolbar shows the time it takes; the status bar and the Messages tab show its duration afterwards.</p>
 <p>On PostgreSQL TOra reads the whole result in the background as soon as the query runs, so the statement ends on the server even while the grid shows its first rows (see <a href="database.html#resultrows">Result rows</a>). A line under the rows says how that stands:</p>
 <table cellpadding="4" cellspacing="0" border="1">

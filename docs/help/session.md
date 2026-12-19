@@ -108,6 +108,13 @@ The tabs for the selected session:
 | MySQL, MariaDB | **Current Statement**, **Plan**, **Transaction**, **Locked Rows**, **Lock Waits**, **Metadata Locks**, **History**, **Statistics**, **Connect Info** |
 | PostgreSQL | **Current Statement**, **Transaction**, **Locks**, **Lock Waits**, **Connect Info** |
 
+In the **Flow** theme, **Lock Waits** draws the direct relationships
+in the rows already loaded. Follow the ribbons from the blocking session
+in orange to the waiting sessions in amber. A session can be doing both.
+The table below keeps the details of each lock. Drag the divider to give
+it more room. The diagram disappears when there are no relationships
+to show. Changing themes does not request new data.
+
 With PostgreSQL, **Sessions to show** offers **Only active sessions**,
 **All client sessions**, **Also the server's own processes** and
 **Sessions of this database**.

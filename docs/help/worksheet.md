@@ -241,12 +241,30 @@ used several times in a statement is asked for once, and `SET ESCAPE`,
 | Tab | Shows |
 |---|---|
 | **Result** | The rows of the last query, in a grid. See [Using lists](lists.html). |
+| **Flow** | In the Flow theme, compares a numeric column with the average of the rows on the chart. |
 | **Columns** | The columns of an object you described, when descriptions don't open in their own window. |
 | **Execution plan** | The plan of the last statement; see [Explain plan](explainplan.html). |
 | **Information** | Oracle's figures for the last statement (from `V$SQLAREA`) and its long operations. |
 | **Statistics** | Session statistics of each run, while **Gather session statistic of execution** is on. |
 | **Messages** | Every statement run: its SQL, what it did or its error, time and duration. |
 | **Output** | `DBMS_OUTPUT` of PL/SQL; see [SQL Output](output.html). |
+
+To use **Flow**, choose **Preferences > Global Settings > Theme > Flow**.
+The SQL Editor toolbar shows the current shortcuts for **Run**, **Run script**
+and **Explain**. After running a query, open **Flow** beside **Result**.
+Choose a **Label** and a numeric **Value**. Use the arrows to page through
+the rows already loaded in the grid. Opening the chart leaves the query and
+the grid alone.
+
+Choose **Focus** to see the [last plan](explainplan.html) beside the SQL.
+Drag the divider to adjust the width. The result grid keeps its full width
+below the editor. Choose **Focus** again to return to the full-width editor.
+
+**Page average** covers up to six rows on the current page. Empty and
+nonnumeric values are excluded. The signed percentage shows the difference
+from the page average divided by its absolute value. A dash appears when
+the value is missing or the average is zero. The chart rounds values for
+display. For precise values or wider results, switch back to **Result**.
 
 TOra fetches the first 50 rows of a query (**Initial rows to fetch in
 query** under Preferences, Database Settings) and more as you scroll down.

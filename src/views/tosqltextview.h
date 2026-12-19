@@ -61,6 +61,7 @@ public:
     toSqlTextView(QWidget *parent = 0, const char *name = 0);
 
     void setReadOnly(bool ro);
+    void setPostgreSqlHighlighting(bool enabled);
     void setText(const QString &t);
     void setFilename(const QString &f);
 
