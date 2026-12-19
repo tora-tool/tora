@@ -60,6 +60,7 @@ code, pre { font-family: monospace; }
 <tr><td>MySQL, MariaDB</td><td><b>Current Statement</b>, <b>Plan</b>, <b>Transaction</b>, <b>Locked Rows</b>, <b>Lock Waits</b>, <b>Metadata Locks</b>, <b>History</b>, <b>Statistics</b>, <b>Connect Info</b></td></tr>
 <tr><td>PostgreSQL</td><td><b>Current Statement</b>, <b>Transaction</b>, <b>Locks</b>, <b>Lock Waits</b>, <b>Connect Info</b></td></tr>
 </table>
+<p>In the <b>Flow</b> theme, <b>Lock Waits</b> draws the direct relationships in the rows already loaded. Follow the ribbons from the blocking session in orange to the waiting sessions in amber. A session can be doing both. The table below keeps the details of each lock. Drag the divider to give it more room. The diagram disappears when there are no relationships to show. Changing themes does not request new data.</p>
 <p>With PostgreSQL, <b>Sessions to show</b> offers <b>Only active sessions</b>, <b>All client sessions</b>, <b>Also the server&#x27;s own processes</b> and <b>Sessions of this database</b>.</p>
 <p>How much you see depends on what your login may read. Without the <code>PROCESS</code> privilege a MySQL login sees only its own sessions; several tabs read <code>performance_schema</code>, which MariaDB has switched off unless the server was started with it; a PostgreSQL login that is not a superuser and not in <code>pg_read_all_stats</code> sees other users&#x27; sessions without their statements. When something cannot be read, a <b>Privileges</b> tab says what is missing and what to grant.</p>
 <hr>

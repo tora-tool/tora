@@ -10,6 +10,7 @@
 
 #include "main/tosmoketestparts.h"
 #include "dotgraph.h"
+#include "tools/towaitpanel.h"
 
 void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QString &folder)
 {
@@ -1322,6 +1323,55 @@ void toSmokeTest::lookPictures()
         step("Flow: worksheet shortcuts, chart of loaded rows and original toolbar and tabs restored",
              controls && chart && restored,
              QString("controls %1, chart %2, restored %3, original rows %4").arg(controls).arg(chart).arg(restored).arg(rows));
+    }
+    // The lock graph reads only the current grid. Exercise both sets of
+    // result columns without blocking a database session in the test.
+    if (sheet && came && m_pg)
+    {
+        const auto previous = toLook::theme();
+        toWaitPanel panel(sheet);
+        panel.setWindowFlags(Qt::Window);
+        panel.resize(960, 370);
+        panel.show();
+        auto *grid = panel.grid();
+        auto *chart = panel.findChild<QWidget*>("waitFlow");
+        grid->setSQL(QStringLiteral(
+            "SELECT pid AS \"Session\", 'waits for it' AS \"Relation\", login AS \"User\" "
+            "FROM (VALUES (127, 'Import'), (219, 'Benefits')) w(pid,login) "
+            "WHERE cast(:f1<char[101]> AS integer) = 84 ORDER BY pid"));
+        panel.showSession("84", "Payroll");
+        const bool loaded = waitUntil([&] { return grid->model() && grid->model()->rowCount() == 2; }, 10);
+        QPointer<toResultModel> first = grid->model();
+        const bool off = chart && chart->isHidden();
+        toLook::setTheme(toLook::Theme::Flow);
+        toLook::apply();
+        const bool active = chart && waitUntil([&] { return chart->isVisible(); }, 3);
+        const QString summary = chart ? chart->accessibleName() + chart->accessibleDescription() : QString();
+        const bool original = first && first == grid->model() && summary.contains("Payroll")
+                              && summary.contains("Import") && summary.contains("Benefits");
+        const QString pictures = qEnvironmentVariable("TORA_TEST_PICTURES");
+        if (active && !pictures.isEmpty())
+            panel.grab().save(pictures + "/flow-lock-waits.png");
+        grid->setSQL(QStringLiteral(
+            "SELECT b AS \"Blocking session\", w AS \"Waiting session\", '24 s' AS \"Waiting for\" "
+            "FROM (VALUES (84,127),(84,127),(127,219)) t(b,w) "
+            "WHERE cast(:f1<char[101]> AS integer) IN (b,w)"));
+        panel.showSession("127", "Import");
+        const bool mixed = chart && waitUntil([&] {
+            return !first && grid->model() && grid->model()->rowCount() == 3 && chart->isVisible()
+                   && (chart->accessibleName() + chart->accessibleDescription()).contains("219");
+        }, 10);
+        const QString chain = chart ? chart->accessibleName() + chart->accessibleDescription() : QString();
+        QPointer<toResultModel> second = grid->model();
+        toLook::setTheme(previous);
+        toLook::apply();
+        const bool restored = chart && waitUntil([&] { return chart->isHidden(); }, 3)
+                              && second && second == grid->model();
+        step("Flow: Lock Waits follows the session and keeps the same grid across theme changes",
+             loaded && off && active && original && mixed && chain.count("84") == 1 && chain.contains("24 s")
+             && !chain.contains("Payroll") && restored,
+             QString("loaded %1, off %2, shown %3, original %4, mixed %5, restored %6, [%7] [%8]")
+                 .arg(loaded).arg(off).arg(active).arg(original).arg(mixed).arg(restored).arg(summary, chain));
     }
     step("The main window of a new profile, with a SQL Editor that ran a query", sheet && came,
          QString("pictures in %1").arg(QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"))));

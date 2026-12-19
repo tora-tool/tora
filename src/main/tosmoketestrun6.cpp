@@ -201,6 +201,8 @@ void toSmokeTest::runPart6()
                             break;
                         }
                         QAbstractItemView *view = qobject_cast<QAbstractItemView*>(tabs->widget(i));
+                        if (!view && name == "Lock Waits")
+                            view = tabs->widget(i)->findChild<toResultTableView*>();
                         rows = view && view->model() ? view->model()->rowCount() : 0;
                         // any column: a grid may number its rows in the first
                         if (name == "History" && view && view->model())

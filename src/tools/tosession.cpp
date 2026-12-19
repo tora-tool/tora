@@ -46,6 +46,7 @@
 #include "tools/tosgastatement.h"
 #include "tools/tosgatrace.h"
 #include "tools/towaitevents.h"
+#include "tools/towaitpanel.h"
 #include "core/toeventquery.h"
 #include "core/toquery.h"
 #include "core/toconnectionsubloan.h"
@@ -971,6 +972,12 @@ toSession::toSession(QWidget *main, toConnection &connection)
 
     ResultTab = new QTabWidget(splitter);
 
+    const auto addLockWaits = [this](const toSQL &sql) {
+        LockWaits = new toWaitPanel(ResultTab);
+        LockWaits->grid()->setSQL(sql);
+        ResultTab->addTab(LockWaits, tr("Lock Waits"));
+    };
+
     if (!mysql && !pg)
     {
         CurrentStatement = new toSGAStatement(ResultTab);
@@ -1075,7 +1082,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
         {
             LockedObjects = table(SQLLockedObjectMySQL, tr("Locked Rows"));
             if (lockWaits)
-                LockWaits = table(SQLLockWaitsMySQL, tr("Lock Waits"));
+                addLockWaits(SQLLockWaitsMySQL);
         }
         if (performance)
         {
@@ -1163,7 +1170,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
             return view;
         };
         LockedObjects = table(SQLLockedObjectPg, tr("Locks"));
-        LockWaits = table(SQLLockWaitsPg, tr("Lock Waits"));
+        addLockWaits(SQLLockWaitsPg);
         ConnectAttributes = table(SQLConnectInfoPg, tr("Connect Info"));
         if (HiddenStatements)
         {
@@ -1762,7 +1769,12 @@ void toSession::slotChangeTab(int index)
         {
             MySqlPlan->refreshWithParams(toQueryParams() << connectionId);
         }
-        else if (CurrentTab && (CurrentTab == LockWaits || CurrentTab == MetadataLocks || CurrentTab == History
+        else if (LockWaits && CurrentTab == LockWaits)
+        {
+            const int user = Sessions->headers().indexOf("User");
+            LockWaits->showSession(connectionId, user < 0 ? QString() : Sessions->data(item.siblingAtColumn(user)).toString());
+        }
+        else if (CurrentTab && (CurrentTab == MetadataLocks || CurrentTab == History
                                 || CurrentTab == MySqlStatus || CurrentTab == ConnectAttributes))
         {
             static_cast<toResultTableView*>(CurrentTab)->refreshWithParams(toQueryParams() << connectionId);
@@ -1967,7 +1979,11 @@ void toSession::disconnectSelected(bool ask)
 void toSession::slotChangeItem(const QModelIndex &current, const QModelIndex &previous)
 {
     if (!current.isValid())
+    {
+        if (LockWaits)
+            LockWaits->clearSession();
         return;
+    }
 
     QString item = Sessions->data(current.siblingAtColumn(1)).toString();
     // (on a cluster a session is its SID on its instance)
