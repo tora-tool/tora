@@ -96,6 +96,7 @@ QList<QStringList> toDebugCalledNames(const QString &block, bool *complete = nul
 /** The lines of a package body (from ALL_SOURCE, line 1 its first) on
  * which the package's routines of that name are written: one per
  * overload, at the line of PROCEDURE or FUNCTION. Forward declarations
- * and routines nested in another are left out.
+ * and routines nested in another are left out. The name is as the
+ * database stores it (as toDebugCalledNames gives it), compared exactly.
  */
 QList<int> toDebugRoutineHeaders(const QString &bodySource, const QString &routine, bool *complete = nullptr);

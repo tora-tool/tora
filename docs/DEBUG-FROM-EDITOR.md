@@ -253,14 +253,27 @@ list of called units half a day; tests and help the rest.
   (`toDebugCalledNames`: calls and outermost name chains, names declared
   in the block left out; built-ins such as `NVL` are not names there),
   and the header lines of a package's routines (`toDebugRoutineHeaders`,
-  package level only: no forward declarations, no nested routines).
+  package level only: no forward declarations, no nested routines). Known
+  limit: declarations are collected over the whole block, not by scope,
+  so a name declared anywhere (an inner block's variable, a loop index)
+  hides a call of the same name elsewhere in the block; the help says so.
+  The header lookup compares the stored spelling exactly (a quoted
+  member is not normalized twice).
 - The window (`toDebugger::debugBlock`): names resolved in the run's
   schema (own object, private synonym, public synonym; `schema.unit`;
   package members through `ALL_PROCEDURES`); debug information checked
   with a positive `PLSQL_DEBUG = 'TRUE'` (the body for a package) right
-  before the run; one question for units to compile; Run Anyway / Cancel
-  when no entry is left; temporary breakpoints not listed, a user's
-  breakpoint on the same line left as it is; the missed-halt line at the
+  before the run (Oracle-maintained units are not offered for compiling;
+  they still get an entry when they have debug information); one
+  question for units to compile; Run Anyway / Cancel when no entry is
+  left; temporary breakpoints not listed, a user's breakpoint on the same
+  line left as it is, and taking the entry's place only when it halts at
+  its first hit (enabled, no later hit count; otherwise a temporary goes
+  beside it, and the DBMS_DEBUG engine counts one stop for every
+  breakpoint of the line); one run prepared at a time (lookups,
+  questions, compiles: another request, a stored routine's Run included,
+  is refused, and a step of a run no longer being prepared does nothing);
+  the missed-halt line at the
   end. An indirect call to another overload of an entry routine halts
   too: every overload's header is an entry.
 - The SQL Editor: `worksheetDebug` (F11), lit by the statement's first

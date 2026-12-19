@@ -102,8 +102,10 @@ public:
      * routines the block calls, offers to compile those without debug
      * information, and runs the block once with a temporary breakpoint on
      * each routine's header. What happens is said in the window.
+     * False, with the reason in the status line, while another run is being
+     * prepared or is under way.
      */
-    void debugBlock(const toDebugCall &call);
+    bool debugBlock(const toDebugCall &call);
 
     /** For tests: the entry points of the block run being prepared or under way */
     QList<toDebugEntry> entries() const
@@ -165,9 +167,18 @@ private:
     void nextRead();
     void readDone();
 
+    /** One run is prepared at a time: its number, kept by each step that
+     *  waits for an answer; a step whose run is no longer the one being
+     *  prepared does nothing. False, said in the status line: taken. */
+    bool beginLaunch();
+    void endLaunch();
+    bool launchCurrent(int launch) const
+    {
+        return m_launching && launch == m_launch;
+    }
     /** The block's routines looked up again; asked: the compile question was answered */
-    void planBlock(bool asked);
-    void startBlock(const QList<toDebugEntry> &entries);
+    void planBlock(const toDebugCall &call, int launch, bool asked);
+    void startBlock(const toDebugCall &call, const QList<toDebugEntry> &entries);
     /** The temporary breakpoints of m_entries set, or taken away */
     void armEntries();
     void disarmEntries();
@@ -222,6 +233,8 @@ private:
     /** The settings name another engine or address than the idle session was made with */
     bool sessionOutdated() const;
     toDebugCall m_lastCall;  // what the run in progress was started with
+    int m_launch = 0;
+    bool m_launching = false;  // a run is being prepared: lookups, questions, compiles
     bool m_blockMode = false;  // the window debugs a block of the SQL Editor, not a routine
     toDebugCall m_blockCall;
     QList<toDebugEntry> m_entries;       // where that block's run halts on entry

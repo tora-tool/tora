@@ -2588,6 +2588,8 @@ void toSmokeTest::debuggerEditorTest(const QString &owner, bool jdwpWorks)
         otherSession("drop procedure tora_dbg_smoke_en");
         otherSession("drop table tora_dbg_smoke_edt purge");
     };
+    // what a run that was killed left behind
+    dropAll();
     QStringList made;
     for (const QString &sql : {effect, procedure, spec, body, plain, QString("create table tora_dbg_smoke_edt (n number)"),
                                QString("alter function tora_dbg_smoke_edf compile debug"), QString("alter procedure tora_dbg_smoke_ed compile debug"),
@@ -2880,6 +2882,136 @@ void toSmokeTest::debuggerEditorTest(const QString &owner, bool jdwpWorks)
         step(name + ": a unit recompiled without debug information after the check: the run ends without a halt, says where it was to halt, and ran once",
              held && status.startsWith("The block ran without stopping. Expected entry points: " + owner + ".TORA_DBG_SMOKE_ED (line 1)") && times == 1 && temporaries() == 0,
              QString("held %1; status: %2; ran %3 time(s); temporaries %4").arg(held).arg(status).arg(times).arg(temporaries()));
+    }
+
+    // 8a. One run is prepared at a time: a second request, from another SQL
+    //     Editor, while the first is looked up or compiled, runs nothing, and
+    //     the first runs once with its own text, schema and binds
+    {
+        toWorksheet *other = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                other = qobject_cast<toWorksheet*>(tool->createWindow());
+        waitQuiet(15);
+        QAction *otherDebug = other ? other->findChild<QAction*>("worksheetDebug") : nullptr;
+        toResultSchema *otherSchema = other ? other->findChild<toResultSchema*>() : nullptr;
+        auto second = [&](const QString &marker) {
+            // the second request, in the other tab (its schema SYSTEM)
+            toWorkSpaceSingle::Instance().setCurrentTool(other);
+            other->editor()->setText(QString("begin\n  :s := sys_context('userenv', 'current_schema');\n  %1.tora_dbg_smoke_ed('%2', :o);\nend;").arg(owner, marker));
+            other->editor()->setCursorPosition(2, 5);
+            waitUntil([&] { return other->editor()->statementsKnown(); }, 10);
+            wait(600);
+            const bool lit = otherDebug->isEnabled();
+            otherDebug->trigger();
+            wait(1000);
+            return lit && statusText().contains("being prepared");
+        };
+        QStringList wrong;
+        if (!other || !otherDebug || !otherSchema)
+            wrong << "no second SQL Editor";
+        else
+        {
+            waitUntil([&] { return otherSchema->count() > 1; }, 20);
+            otherSchema->setCurrentIndex(otherSchema->findText("SYSTEM"));
+            QApplication::processEvents();
+            // (a) held in the lookup
+            toTestBarrier::arm("debugger.blockplanned");
+            asked.clear();
+            putText("begin\n  :s := sys_context('userenv', 'current_schema');\n  tora_dbg_smoke_ed('a8', :o);\nend;", 2, 5);
+            const int before = int(outputText().count("Debug run of the block"));
+            debug->trigger();
+            const bool held = waitUntil([&] { return toTestBarrier::reached("debugger.blockplanned"); }, 30);
+            const bool runGrey = !windowAction("debuggerRun")->isEnabled();
+            const bool refused = second("b8");
+            toTestBarrier::open("debugger.blockplanned");
+            // the run starts after the plan's answer: idle until then, with Run grey
+            auto halted = [&] { return statusText().startsWith("On entry to") || (idle() && windowAction("debuggerRun")->isEnabled()); };
+            waitUntil(halted, 60);
+            settled();
+            QString blockText;
+            if (toDebugText *shown = window->findChild<toDebugText*>("debuggerBlockSource"))
+                blockText = shown->text();
+            const QString status = statusText();
+            toEnd();
+            const QString output = outputText();
+            const int runs = int(output.count("Debug run of the block")) - before;
+            if (!held || !runGrey || !refused || !status.startsWith("On entry to " + owner + ".TORA_DBG_SMOKE_ED") || !blockText.contains("'a8'") || runs != 1
+                || output.count("ed a8") != 1 || output.contains("ed b8") || !output.contains("    O = A8") || !output.contains(QString("    S = %1").arg(owner)))
+                wrong << QString("lookup: held %1, Run grey %2, second refused %3, status %4, block shown a8 %5, runs %6, output %7")
+                             .arg(held).arg(runGrey).arg(refused).arg(status).arg(blockText.contains("'a8'")).arg(runs)
+                             .arg(QString(output.right(300)).replace('\n', " / "));
+            // (b) held again after the compile question, while it compiles and looks again
+            otherSession("alter procedure tora_dbg_smoke_ed compile plsql_debug = false plsql_optimize_level = 2");
+            compileAnswer = "compile";
+            toTestBarrier::arm("debugger.blockplanned");
+            asked.clear();
+            putText("begin\n  :s := sys_context('userenv', 'current_schema');\n  tora_dbg_smoke_ed('c8', :o);\nend;", 2, 5);
+            const int beforeCompile = int(outputText().count("Debug run of the block"));
+            debug->trigger();
+            bool first = waitUntil([&] { return toTestBarrier::reached("debugger.blockplanned"); }, 30);
+            toTestBarrier::open("debugger.blockplanned");
+            toTestBarrier::arm("debugger.blockplanned");
+            const bool again = waitUntil([&] { return toTestBarrier::reached("debugger.blockplanned"); }, 60);
+            const bool refusedCompile = second("d8");
+            toTestBarrier::open("debugger.blockplanned");
+            waitUntil(halted, 90);
+            settled();
+            const QString compiled = statusText();
+            toEnd();
+            compileAnswer = "cancel";
+            const QString after = outputText();
+            const int compiledRuns = int(after.count("Debug run of the block")) - beforeCompile;
+            if (!first || !again || !refusedCompile || !asked.contains("debuggerBlockCompileQuestion") || !compiled.startsWith("On entry to") || compiledRuns != 1
+                || after.count("ed c8") != 1 || after.contains("ed d8"))
+                wrong << QString("compile: held %1 and %2, second refused %3, asked %4, status %5, runs %6")
+                             .arg(first).arg(again).arg(refusedCompile).arg(asked.join(",")).arg(compiled).arg(compiledRuns);
+            // (c) and the next request is taken
+            const QString next = run("begin tora_dbg_smoke_ed('e8', :o); end;", 0, 3);
+            toEnd();
+            if (!next.startsWith("On entry to"))
+                wrong << "the next request: " + next;
+        }
+        if (other)
+        {
+            other->editor()->setText(QString());
+            other->editor()->setModified(false);
+            toWorkSpaceSingle::Instance().closeToolWidget(other);
+            wait(300);
+        }
+        step(name + ": a second request while the first is looked up, or compiled, runs nothing; the first runs once with its own text, schema and binds",
+             wrong.isEmpty(), wrong.join("; "));
+    }
+
+    // 8b. A breakpoint of the user's on an entry line that would not halt on
+    //     the first hit (switched off, or waiting for a later hit) does not
+    //     take the entry's place, and stays as it was
+    {
+        QStringList wrong;
+        const toDebugUnit unit{owner, "TORA_DBG_SMOKE_ED", "PROCEDURE"};
+        for (const QString &kind : {QString("switched off"), QString("halts at the 2nd hit")})
+        {
+            const int mine = kind == "switched off" ? window->session()->setBreakpoint(unit, 1) : window->session()->setBreakpoint(unit, 1, 2);
+            if (kind == "switched off")
+                window->session()->enableBreakpoint(mine, false);
+            for (int round = 1; round <= 2; ++round)
+            {
+                const QString marker = QString("h%1%2").arg(kind == "switched off" ? 1 : 2).arg(round);
+                const QString status = run(QString("begin tora_dbg_smoke_ed('%1', :o); end;").arg(marker), 0, 3);
+                const QString effects = clientInfo(marker);
+                toEnd();
+                bool kept = false;
+                for (const toDebugBreakpoint &breakpoint : window->session()->breakpoints())
+                    if (breakpoint.id == mine)
+                        kept = breakpoint.line == 1 && breakpoint.enabled == (kind != "switched off") && breakpoint.hitCount == (kind == "switched off" ? 0 : 2);
+                if (!status.startsWith("On entry to " + owner + ".TORA_DBG_SMOKE_ED") || !effects.isEmpty() || !kept || temporaries() != 1)
+                    wrong << QString("%1, run %2: status %3, client info [%4], kept %5, breakpoints on the units %6")
+                                 .arg(kind).arg(round).arg(status, effects).arg(kept).arg(temporaries());
+            }
+            window->session()->clearBreakpoint(mine);
+        }
+        step(name + ": a breakpoint of the user's on the entry line that is switched off, or waits for a later hit, does not take the entry's place, and stays as it was",
+             wrong.isEmpty(), wrong.join("; "));
     }
 
     // 9. The tab's schema: the block runs there

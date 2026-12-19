@@ -254,10 +254,30 @@ void calls()
         "  PROCEDURE other IS BEGIN NULL; END;\n"                // 12
         "END;");
     QStringList lines;
-    for (int line : toDebugRoutineHeaders(body, QStringLiteral("r"), &complete))
+    for (int line : toDebugRoutineHeaders(body, QStringLiteral("R"), &complete))
         lines.append(QString::number(line));
     check(complete && lines.join(QLatin1Char(',')) == QStringLiteral("3,8"), QStringLiteral("header lines of R: ") + lines.join(QLatin1Char(',')));
-    check(toDebugRoutineHeaders(body, QStringLiteral("missing")).isEmpty(), QStringLiteral("no line for a routine the body has not"));
+    check(toDebugRoutineHeaders(body, QStringLiteral("MISSING")).isEmpty(), QStringLiteral("no line for a routine the body has not"));
+
+    // A quoted member: the name the call gives is the stored spelling, and
+    // the header of that spelling is found, not its upper-case namesake
+    const QString mixedBody = QStringLiteral(
+        "PACKAGE BODY pkg IS\n"                                  // 1
+        "  PROCEDURE \"MiXeD\" IS BEGIN NULL; END;\n"           // 2
+        "  PROCEDURE mixed IS BEGIN NULL; END;\n"                // 3
+        "END;");
+    const QList<QStringList> quoted = toDebugCalledNames(QStringLiteral("begin pkg.\"MiXeD\"; end;"), &complete);
+    const QString member = quoted.value(0).value(1);
+    QStringList mixedLines;
+    for (int line : toDebugRoutineHeaders(mixedBody, member, &complete))
+        mixedLines.append(QString::number(line));
+    check(complete && member == QStringLiteral("MiXeD") && mixedLines.join(QLatin1Char(',')) == QStringLiteral("2"),
+          QStringLiteral("quoted member ") + member + QStringLiteral(" at lines ") + mixedLines.join(QLatin1Char(',')));
+    const QList<QStringList> plain = toDebugCalledNames(QStringLiteral("begin pkg.mixed; end;"), &complete);
+    QStringList plainLines;
+    for (int line : toDebugRoutineHeaders(mixedBody, plain.value(0).value(1), &complete))
+        plainLines.append(QString::number(line));
+    check(plainLines.join(QLatin1Char(',')) == QStringLiteral("3"), QStringLiteral("unquoted member at lines ") + plainLines.join(QLatin1Char(',')));
 }
 
 int main()

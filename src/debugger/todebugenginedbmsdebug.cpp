@@ -1086,16 +1086,28 @@ void toDebugEngineDbmsDebug::handle(const Info &info)
             const int id = m_oracle.key(info.breakpoint, 0);
             if (id)
             {
-                const toDebugBreakpoint &breakpoint = m_breakpoints[id];
-                const int count = ++m_hits[id];
-                if (breakpoint.hitCount > 0 && count != breakpoint.hitCount)
+                // The database names one breakpoint for a stop: every one of
+                // ours placed on that line counts the hit, and the run halts
+                // when any of them is due
+                const toDebugBreakpoint hit = m_breakpoints[id];
+                int due = 0;
+                for (auto each = m_breakpoints.cbegin(); each != m_breakpoints.cend(); ++each)
                 {
-                    TODEBUGLOG(Controller, QStringLiteral("breakpoint %1 passed, %2 of %3").arg(id).arg(count).arg(breakpoint.hitCount));
+                    const toDebugBreakpoint &breakpoint = each.value();
+                    if (breakpoint.id != id && !(m_oracle.contains(breakpoint.id) && breakpoint.error <= 0 && breakpoint.unit == hit.unit && breakpoint.line == hit.line))
+                        continue;
+                    const int count = ++m_hits[breakpoint.id];
+                    if (!due && (breakpoint.hitCount <= 0 || count == breakpoint.hitCount))
+                        due = breakpoint.id;
+                }
+                if (!due)
+                {
+                    TODEBUGLOG(Controller, QStringLiteral("breakpoint %1 passed, %2 of %3").arg(id).arg(m_hits[id]).arg(hit.hitCount));
                     m_next = m_flags;
                     schedulePoll();
                     return;
                 }
-                stop.breakpoint = id;
+                stop.breakpoint = due;
             }
         }
     }

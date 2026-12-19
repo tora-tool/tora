@@ -2724,7 +2724,8 @@ void toWorksheet::debugText(const QString &text)
     call.values = values;
     call.schema = schema();
     toWorkSpaceSingle::Instance().setCurrentTool(debugger);
-    debugger->debugBlock(call);
+    if (!debugger->debugBlock(call))
+        Utils::toStatusMessage(tr("The PL/SQL Debugger is preparing or running another run: the block was not run."), false, false);
 }
 
 void toWorksheet::slotExplainPlan()

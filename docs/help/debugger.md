@@ -105,7 +105,10 @@ shown. Other `CALL` forms are refused before anything runs.
 
 Not taken: queries and other statements (Debug stays grey), and SQL*Plus
 commands. A routine whose name the block builds at run time cannot be found
-before the run.
+before the run. A name the block declares anywhere in it (a variable of an
+inner block, a loop's index) is taken for that declaration everywhere in
+the block, so a stored routine of the same name called elsewhere in the
+block gets no breakpoint: set one in it yourself.
 
 ## The window {#window}
 <!-- index: breakpoints; call stack; watches; variables, debugger -->

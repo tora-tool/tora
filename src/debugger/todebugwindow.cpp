@@ -977,7 +977,7 @@ void toDebugger::updateActions()
     const toDebugSession::State state = m_session ? m_session->state() : toDebugSession::Dead;
     const bool free = m_session && m_session->busyWith().isEmpty();
     const bool paused = state == toDebugSession::Paused && free;
-    m_runAct->setEnabled(state == toDebugSession::Idle || state == toDebugSession::Dead);
+    m_runAct->setEnabled(!m_launching && (state == toDebugSession::Idle || state == toDebugSession::Dead));
     for (QAction *action : {m_stepIntoAct, m_stepOverAct, m_stepOutAct, m_runToCursorAct, m_resumeAct})
         action->setEnabled(paused);
     // The run itself is the request in progress: Pause is not held back by it
@@ -989,7 +989,7 @@ void toDebugger::updateActions()
         const QSignalBlocker quiet(m_breakExceptionsAct);
         m_breakExceptionsAct->setChecked(breakOnExceptionsSetting());
     }
-    m_testAct->setEnabled(state == toDebugSession::Idle || state == toDebugSession::Dead);
+    m_testAct->setEnabled(!m_launching && (state == toDebugSession::Idle || state == toDebugSession::Dead));
     m_stopAct->setEnabled(state == toDebugSession::Starting || state == toDebugSession::Running || state == toDebugSession::Paused
                           || state == toDebugSession::Stopping);
     m_breakpointAct->setEnabled(m_session != nullptr);
@@ -1246,6 +1246,11 @@ bool toDebugger::askCompileForDebug(QWidget *parent, toConnection &connection, c
 
 void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line, bool checkDebugInfo)
 {
+    if (m_launching)
+    {
+        setStatus(tr("Another debug run is being prepared: answer or cancel it first."));
+        return;
+    }
     m_blockMode = false;
     m_unit = unit;
     m_routine = routine;
@@ -1258,6 +1263,10 @@ void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line
         const toConnectionUse use = toConnectionUse::ifOpen(*connection);
         if (!use.held())
             return;
+        // Held while it asks and compiles; a run may go on meanwhile
+        m_launching = true;
+        const int launch = ++m_launch;
+        updateActions();
         inBackground<QStringList>(
             this,
             [connection, use, unit] {
@@ -1271,15 +1280,19 @@ void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line
                 }
                 return found;
             },
-            [this, unit, routine, line, connection, use](const QStringList &found, const QString &problem) {
+            [this, unit, routine, line, connection, use, launch](const QStringList &found, const QString &problem) {
+                if (!launchCurrent(launch))
+                    return;
                 if (!problem.isEmpty() || found.isEmpty())
                 {
+                    endLaunch();
                     debug(unit, routine, line, false);
                     return;
                 }
                 const QStringList dependents = found.mid(found.indexOf(QString()) + 1);
                 if (!askCompileForDebug(this, *connection, unit, false, dependents))
                 {
+                    endLaunch();
                     debug(unit, routine, line, false);
                     setStatus(tr("%1 has no debug information: the debugger cannot halt in it or read its variables.").arg(titleOf(unit)));
                     return;
@@ -1293,7 +1306,10 @@ void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line
                         query.eof();
                         return 0;
                     },
-                    [this, unit, routine, line](const int &, const QString &problem) {
+                    [this, unit, routine, line, launch](const int &, const QString &problem) {
+                        if (!launchCurrent(launch))
+                            return;
+                        endLaunch();
                         debug(unit, routine, line, false);
                         if (!problem.isEmpty())
                             setStatus(problem.contains(QLatin1String("ORA-24344")) ? tr("%1 compiled with errors: fix them in the PL/SQL Editor first.").arg(titleOf(unit))
@@ -1325,31 +1341,54 @@ void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line
     updateActions();
 }
 
-void toDebugger::debugBlock(const toDebugCall &call)
+bool toDebugger::beginLaunch()
 {
+    if (m_launching)
+    {
+        setStatus(tr("Another debug run is being prepared: answer or cancel it first."));
+        return false;
+    }
     if (m_session && m_session->state() != toDebugSession::Idle && m_session->state() != toDebugSession::Dead)
     {
         setStatus(tr("A debug run is not over: Stop it first."));
-        return;
+        return false;
     }
+    m_launching = true;
+    ++m_launch;
+    updateActions();
+    return true;
+}
+
+void toDebugger::endLaunch()
+{
+    m_launching = false;
+    updateActions();
+}
+
+bool toDebugger::debugBlock(const toDebugCall &call)
+{
+    if (!beginLaunch())
+        return false;
     m_blockMode = true;
     m_blockCall = call;
     m_unit = toDebugUnit();
     m_routine.clear();
     m_entries.clear();
     loadSource(toDebugUnit(), [this] { editorFor(toDebugUnit(), true); });
-    m_runAct->setEnabled(false);
     setStatus(tr("Looking up the stored routines the block calls..."));
-    planBlock(false);
+    planBlock(call, m_launch, false);
+    return true;
 }
 
-void toDebugger::planBlock(bool asked)
+void toDebugger::planBlock(const toDebugCall &call, int launch, bool asked)
 {
     toConnection *connection = &this->connection();
     const toConnectionUse use = toConnectionUse::ifOpen(*connection);
     if (!use.held())
+    {
+        endLaunch();
         return;
-    const toDebugCall call = m_blockCall;
+    }
     inBackground<BlockPlan>(
         this,
         [connection, use, call] {
@@ -1359,11 +1398,13 @@ void toDebugger::planBlock(bool asked)
             toTestBarrier::at("debugger.blockplanned");
             return plan;
         },
-        [this, asked](const BlockPlan &plan, const QString &problem) {
-            updateActions();
+        [this, call, launch, asked](const BlockPlan &plan, const QString &problem) {
+            if (!launchCurrent(launch))
+                return;
             if (!problem.isEmpty())
             {
                 // Nothing runs: the user sees why and may try again
+                endLaunch();
                 m_output->appendPlainText(tr("--- The routines the block calls could not be looked up: %1").arg(problem));
                 setStatus(tr("The routines the block calls could not be looked up: %1").arg(problem));
                 return;
@@ -1390,7 +1431,7 @@ void toDebugger::planBlock(bool asked)
                                                 .arg(this->connection().description(false)),
                                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
                 {
-                    planBlock(true);
+                    planBlock(call, launch, true);
                     return;
                 }
                 QMessageBox question(QMessageBox::Warning, tr("Compile for debugging"),
@@ -1415,20 +1456,23 @@ void toDebugger::planBlock(bool asked)
                 question.exec();
                 if (question.clickedButton() == without)
                 {
-                    planBlock(true);
+                    planBlock(call, launch, true);
                     return;
                 }
                 if (question.clickedButton() != yes)
                 {
+                    endLaunch();
                     setStatus(tr("The block was not run."));
                     return;
                 }
                 setStatus(tr("Compiling with debug information: %1...").arg(named.join(QStringLiteral(", "))));
-                m_runAct->setEnabled(false);
                 toConnection *on = &this->connection();
                 const toConnectionUse use = toConnectionUse::ifOpen(*on);
                 if (!use.held())
+                {
+                    endLaunch();
                     return;
+                }
                 inBackground<QStringList>(
                     this,
                     [on, use, compile] {
@@ -1448,10 +1492,12 @@ void toDebugger::planBlock(bool asked)
                         }
                         return failed;
                     },
-                    [this](const QStringList &failed, const QString &) {
+                    [this, call, launch](const QStringList &failed, const QString &) {
+                        if (!launchCurrent(launch))
+                            return;
                         for (const QString &line : failed)
                             m_output->appendPlainText(tr("--- Not compiled with debug information: %1").arg(line));
-                        planBlock(true);
+                        planBlock(call, launch, true);
                     });
                 return;
             }
@@ -1494,16 +1540,20 @@ void toDebugger::planBlock(bool asked)
                 question.exec();
                 if (question.clickedButton() != anyway)
                 {
+                    endLaunch();
                     setStatus(tr("The block was not run."));
                     return;
                 }
             }
-            startBlock(entries);
+            startBlock(call, entries);
         });
 }
 
-void toDebugger::startBlock(const QList<toDebugEntry> &entries)
+void toDebugger::startBlock(const toDebugCall &given, const QList<toDebugEntry> &entries)
 {
+    // From here the session holds the run, and refuses another itself
+    endLaunch();
+    m_blockCall = given;
     if (!m_session || m_session->state() == toDebugSession::Dead || sessionOutdated())
         remakeSession();
     disarmEntries();
@@ -1520,7 +1570,7 @@ void toDebugger::startBlock(const QList<toDebugEntry> &entries)
     m_stack->clear();
     m_variables->clear();
     m_valueItems.clear();
-    toDebugCall call = m_blockCall;
+    toDebugCall call = given;
     call.breakOnExceptions = breakOnExceptions();
     call.ignoredErrors = ignoredErrors();
     if (!start(call))
@@ -1533,10 +1583,13 @@ void toDebugger::armEntries()
         return;
     for (const toDebugEntry &entry : std::as_const(m_entries))
     {
-        // One of the user's own on that line halts there anyway, and stays as it is
+        // One of the user's own on that line that halts at its first hit does
+        // the entry's work and stays as it is; a disabled one, or one that
+        // waits for a later hit, gets a temporary one beside it
         bool taken = false;
         for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
-            taken = taken || (breakpoint.unit == entry.unit && breakpoint.line == entry.line && breakpoint.error <= 0);
+            taken = taken || (breakpoint.unit == entry.unit && breakpoint.line == entry.line && breakpoint.error <= 0 && breakpoint.enabled
+                              && breakpoint.hitCount <= 1);
         if (!taken)
             m_temporary.insert(m_session->setBreakpoint(entry.unit, entry.line), entry);
     }
@@ -1566,7 +1619,9 @@ void toDebugger::run()
     // given up, and when Preferences now name the other engine
     if (!m_session || m_session->state() == toDebugSession::Dead || sessionOutdated())
         remakeSession();
-    m_runAct->setEnabled(false);
+    if (!beginLaunch())
+        return;
+    const int launch = m_launch;
     setStatus(tr("Reading the parameters of %1...").arg(m_routine.isEmpty() ? titleOf(m_unit) : m_routine));
     const toDebugUnit unit = m_unit;
     QPointer<toDebugger> self(this);
@@ -1600,8 +1655,11 @@ void toDebugger::run()
             }
             return found;
         },
-        [this, unit, packaged, offered](const QPair<QStringList, QList<toDebugRoutine>> &found, const QString &problem) {
-            updateActions();
+        [this, unit, packaged, offered, launch](const QPair<QStringList, QList<toDebugRoutine>> &found, const QString &problem) {
+            if (!launchCurrent(launch))
+                return;
+            // the questions below are modal; the run starts, or nothing does
+            endLaunch();
             if (!problem.isEmpty())
             {
                 setStatus(tr("The parameters could not be read: %1").arg(problem));

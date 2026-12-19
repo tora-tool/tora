@@ -441,7 +441,7 @@ QList<QStringList> toDebugCalledNames(const QString &block, bool *complete)
 QList<int> toDebugRoutineHeaders(const QString &bodySource, const QString &routine, bool *complete)
 {
     QList<int> lines;
-    const QString wanted = toDebugNormalName(routine);
+    const QString &wanted = routine;
     std::function<void(antlr4::tree::ParseTree *)> find = [&](antlr4::tree::ParseTree *node) {
         auto *rule = dynamic_cast<Rule *>(node);
         if (!rule)
