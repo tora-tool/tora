@@ -240,6 +240,7 @@ set(TORA_HEADERS
   tools/toimportengine.h
   tools/toimportpending.h
   tools/toinvalid.h
+  tools/toflowchartpalette.h
   tools/tolinechart.h
   tools/toparamget.h
   tools/tosubstitutionask.h
