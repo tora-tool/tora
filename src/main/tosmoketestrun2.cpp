@@ -979,7 +979,7 @@ void toSmokeTest::runPart2()
                     timer.restart();
                     sheet->editor()->setText(QString("select 'small' s%1;\n").arg(dual));
                     sheet->editor()->setCursorPosition(0, 3);
-                    const toSyntaxAnalyzer::statement small = sheet->editor()->currentStatementWaited();
+                    const toSyntaxAnalyzer::statement shortOne = sheet->editor()->currentStatementWaited();
                     const qint64 replaced = timer.elapsed();
 
                     QPointer<toWorksheet> fresh;
@@ -1004,9 +1004,9 @@ void toSmokeTest::runPart2()
                     toWorkSpaceSingle::Instance().setCurrentTool(sheet);
                     QCoreApplication::processEvents();
                     times << QString("%1 ms and %2 ms").arg(replaced).arg(closed);
-                    if (known || small.none || !small.sql.contains("small") || replaced > 1000 || closed < 0 || closed > 1000 || fresh)
+                    if (known || shortOne.none || !shortOne.sql.contains("small") || replaced > 1000 || closed < 0 || closed > 1000 || fresh)
                         wrong << QString("%1 blank lines, margin %2: cut already after 500 ms: %3; the small text's statement [%4] after %5 ms; closed after %6 ms, gone: %7")
-                              .arg(big.count("\n\n")).arg(margin).arg(known).arg(small.sql).arg(replaced).arg(closed).arg(!fresh);
+                              .arg(big.count("\n\n")).arg(margin).arg(known).arg(shortOne.sql).arg(replaced).arg(closed).arg(!fresh);
                 }
             sheet->editor()->setStatementLineNumbers(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::StatementLineNumbersBool).toBool());
             sheet->editor()->setModified(false);
