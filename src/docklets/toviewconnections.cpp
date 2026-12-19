@@ -78,6 +78,7 @@ toViewConnections::toViewConnections(QWidget *parent,
     TableView->setSelectionBehavior(QAbstractItemView::SelectRows);
     TableView->setSelectionMode(QAbstractItemView::ContiguousSelection);
     TableView->setAlternatingRowColors(true);
+    toNewConnection::styleHistory(TableView);
 
     connect(TableView,
             &QAbstractItemView::activated,

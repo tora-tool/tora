@@ -36,6 +36,9 @@
 #include "core/totunnel.h"
 #include "main/tonewconnection.h"
 #include "core/toicons.h"
+#include "core/tolook.h"
+#include <QApplication>
+#include <QStyledItemDelegate>
 
 #include "core/utils.h"
 #include "core/toconnectionprovider.h"
@@ -75,11 +78,94 @@
 static toConnectionModel     *m_connectionModel = 0;
 static QSortFilterProxyModel *m_proxyModel      = 0;
 
+namespace
+{
+    // The two views share their proxy model. Keep all the presentation on
+    // each view, including the database emphasis and the original grid.
+    class HistoryLook final : public QStyledItemDelegate
+    {
+    public:
+        explicit HistoryLook(QTableView *table)
+            : QStyledItemDelegate(table), m_table(table), m_grid(table->showGrid())
+        {
+            table->installEventFilter(this);
+            apply();
+        }
+
+    protected:
+        void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override
+        {
+            QStyledItemDelegate::initStyleOption(option, index);
+            option->font.setWeight(QFont::DemiBold);
+            option->fontMetrics = QFontMetrics(option->font);
+        }
+
+        bool eventFilter(QObject *watched, QEvent *event) override
+        {
+            if (watched != m_table)
+                return QStyledItemDelegate::eventFilter(watched, event);
+            if (event->type() == QEvent::StyleChange)
+                QMetaObject::invokeMethod(this, &HistoryLook::apply, Qt::QueuedConnection);
+            return false;
+        }
+
+    private:
+        void apply()
+        {
+            const bool flow = toLook::theme() == toLook::Theme::Flow;
+            if (m_flow != flow)
+            {
+                m_flow = flow;
+                m_table->setShowGrid(flow ? false : m_grid);
+                m_table->setItemDelegateForColumn(3, flow ? this : nullptr);
+            }
+        }
+
+        QTableView *m_table;
+        const bool m_grid;
+        bool m_flow = false;
+    };
+}
+
+void toNewConnection::styleHistory(QTableView *table)
+{
+    new HistoryLook(table);
+}
+
+void toNewConnection::changeEvent(QEvent *event)
+{
+    QDialog::changeEvent(event);
+    if (event->type() == QEvent::StyleChange || event->type() == QEvent::PaletteChange)
+        QMetaObject::invokeMethod(this, &toNewConnection::applyLook, Qt::QueuedConnection);
+}
+
+void toNewConnection::applyLook()
+{
+    const bool flow = toLook::theme() == toLook::Theme::Flow;
+    const bool dark = QApplication::palette().color(QPalette::Window).lightness() < 128;
+    // The application theme supplies fields, tables, groups and default
+    // buttons. Only the hierarchy and the hints are specific to this form.
+    const QString sheet = flow ? QStringLiteral(
+        "QLabel#TextLabel2, QLabel#ProviderLabel { font-weight: bold; }"
+        "QLabel#tnsnamesLabel { color: %1; }"
+        "QLabel#waitingPasswordsLabel { color: %2; }"
+        "QLineEdit#searchEdit { padding: 4px 8px; }"
+        "toNewConnection > QComboBox, QSpinBox#Port {"
+        " border: 1px solid %3; border-radius: 4px; padding: 3px 6px; }"
+        "toNewConnection > QComboBox:focus, QSpinBox#Port:focus { border-color: %4; }"
+        "QDialogButtonBox#ButtonBox QPushButton:default:enabled { font-weight: bold; padding: 4px 16px; }")
+        .arg(dark ? "#a0b4ca" : "#516881", dark ? "#ffbd59" : "#945000",
+             dark ? "#354a62" : "#b5c6d7", dark ? "#58e6cc" : "#006f65") : QString();
+    if (styleSheet() != sheet)
+        setStyleSheet(sheet);
+}
+
 toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
     : QDialog(parent, fl)
     , toHelpContext(QString::fromLatin1("newconnection.html"))
 {
     setupUi(this);
+    applyLook();
 
     // Which tnsnames.ora the names of this dialog and of the client come
     // from, and how it was found: a line under everything else
@@ -128,6 +214,7 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
     toHelp::connectDialog(this);
 
     Previous->setModel(proxyModel());
+    styleHistory(Previous);
     proxyModel()->setFilterWildcard("*");
 
     QList<QString> lst = toConnectionProviderRegistrySing::Instance().providers();

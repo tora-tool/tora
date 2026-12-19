@@ -18,6 +18,7 @@
 #include <QtWidgets/QWidget>
 
 class toAssistantConversation;
+class QFrame;
 class QMessageBox;
 class QPlainTextEdit;
 class QProcess;
@@ -113,6 +114,7 @@ class toAssistantChat : public QWidget
         void terminalWanted();
 
     protected:
+        void changeEvent(QEvent *event) override;
         bool eventFilter(QObject *watched, QEvent *event) override;
 
     private:
@@ -120,6 +122,8 @@ class toAssistantChat : public QWidget
         void setBusy(bool busy);
         void clearPermission();
         void fitInput();
+        void applyLook();
+        void styleSend();
 
         void store();
 
@@ -127,6 +131,8 @@ class toAssistantChat : public QWidget
         // the conversation in TOra's store: agent and folder from keep(), the rest when the agent has named the session
         toAssistantChatStore::Chat m_kept;
         toAssistantChatView *m_view;
+        QFrame *m_composer;
+        bool m_flow = false;
         QPlainTextEdit *m_input;
         // one button: sends, or stops the turn that is running
         QToolButton *m_send;
