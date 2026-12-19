@@ -359,7 +359,7 @@ void toSmokeTest::runPart5()
             {
                 if (QPushButton *b = button("resultFetchRead"))
                     b->click();
-                const QString whole = QString("200,000 rows").replace(",", QLocale().groupSeparator());
+                const QString whole = QString("%L1 rows").arg(200000);  // as the line writes it, in any locale
                 waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText().startsWith(whole); }, 60);
                 const QString line = grid() ? grid()->fetchLineText() : QString();
                 if (!line.startsWith(whole))
@@ -629,7 +629,7 @@ void toSmokeTest::runPart5()
                     const QString early = otherSession(counted);
                     if (QPushButton *b = button("resultFetchRead"))
                         b->click();
-                    const QString whole = QString("200,000 rows").replace(",", QLocale().groupSeparator());
+                    const QString whole = QString("%L1 rows").arg(200000);  // as the line writes it, in any locale
                     waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText().startsWith(whole); }, 60);
                     waitUntil([&] { return otherSession(counted) == "200000"; }, 15);
                     const QString after = otherSession(counted);
