@@ -251,7 +251,7 @@ sudo dnf install ./tora-*.fc45.x86_64.rpm       # Fedora
 ```
 
 TOra then appears in the applications menu. It starts without an Oracle
-client, and MySQL and MariaDB connections work without one; Oracle
+client, and MySQL, MariaDB and PostgreSQL connections work without one; Oracle
 connections need [Oracle Instant
 Client](https://www.oracle.com/database/technologies/instant-client/linux-x86-64-downloads.html)
 (Basic or Basic Light), or a full client found through `ORACLE_HOME`.
