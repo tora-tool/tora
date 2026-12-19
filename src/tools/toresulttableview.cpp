@@ -1648,15 +1648,22 @@ bool toResultTableView::copyOrExport(bool toFile)
 {
     try
     {
-        // the dialog is a child of the grid: it is gone before anything
-        // below runs an event loop in which the grid may go
-        auto exp = std::make_unique<toResultListFormat>(this, toFile ? toResultListFormat::TypeExport : toResultListFormat::TypeCopy);
-        if (!exp->exec())
+        // The dialog is a child of the grid: the grid may go while it is
+        // open, taking the dialog with it. It is gone before anything below
+        // runs an event loop.
+        QPointer<toResultTableView> self(this);
+        QPointer<toResultListFormat> exp = new toResultListFormat(this, toFile ? toResultListFormat::TypeExport : toResultListFormat::TypeCopy);
+        const bool accepted = exp->exec();
+        if (!self || !exp)
             return false;
+        if (!accepted)
+        {
+            delete exp.data();
+            return false;
+        }
         toExportSettings settings = exp->exportSettings();
         const int destination = exp->destination();
-        exp.reset();
-        QPointer<toResultTableView> self(this);
+        delete exp.data();
         const toResultStorePtr store = exportStore(settings);
         const bool fromStore = bool(store);
 

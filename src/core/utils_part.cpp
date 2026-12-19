@@ -34,6 +34,7 @@
 
 #include "core/utils.h"
 #include "core/totextfile.h"
+#include <QtCore/QPointer>
 #include <QtCore/QSaveFile>
 #include <QtCore/QEventLoop>
 #include <QtCore/QTimer>
@@ -253,6 +254,23 @@ namespace Utils
         return toOpenFilename(QDir::currentPath(), filter, parent);
     }
 
+    // Made on the heap: the parent may go while the question is open, and
+    // takes the box with it. A box gone that way is a No.
+    static bool confirmOverwrite(const QString &path, QWidget *parent)
+    {
+        QPointer<QMessageBox> prompt = new QMessageBox(QMessageBox::Question,
+            QObject::tr("Save File", "utils/toSaveFilename"),
+            QObject::tr("%1 already exists.\nDo you want to replace it?", "utils/toSaveFilename")
+                .arg(QDir::toNativeSeparators(path)),
+            QMessageBox::Yes | QMessageBox::No, parent);
+        prompt->setDefaultButton(QMessageBox::No);
+        const int result = prompt->exec();
+        if (!prompt)
+            return false;
+        delete prompt.data();
+        return result == QMessageBox::Yes;
+    }
+
     QString toSaveFilename(const QString &filename, const QString &filter, QWidget *parent)
     {
         QString t = filter;
@@ -270,6 +288,7 @@ namespace Utils
         // only with --smoke-test: the name as if typed into the dialog
         // ("<cancel>": Cancel; Windows removes a variable set to nothing)
         const bool asTest = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_SAVE_FILE_AS");
+        const QPointer<QWidget> owner(parent);
         QString typed = asTest ? qEnvironmentVariable("TORA_TEST_SAVE_FILE_AS")
                         : TOFileDialog::getSaveFileName(parent, QObject::tr("Save File", "utils/toSaveFilename"), dir, t, &chosen);
         if (asTest && qEnvironmentVariableIntValue("TORA_TEST_SAVE_DIALOG_MS") > 0)
@@ -279,6 +298,8 @@ namespace Utils
             QTimer::singleShot(qEnvironmentVariableIntValue("TORA_TEST_SAVE_DIALOG_MS"), &open, &QEventLoop::quit);
             open.exec();
         }
+        if (parent && !owner)
+            return QString();
         if (asTest && typed == QLatin1String("<cancel>"))
             typed.clear();
         if (typed.isEmpty())
@@ -292,9 +313,7 @@ namespace Utils
         // the extension added the name is another one, whose file was
         // replaced without a word.
         if (toSaveReplacesUnasked(typed, file)
-                && QMessageBox::question(parent, QObject::tr("Save File", "utils/toSaveFilename"),
-                                         QObject::tr("%1 already exists.\nDo you want to replace it?", "utils/toSaveFilename").arg(QDir::toNativeSeparators(file)),
-                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+                && !confirmOverwrite(file, parent))
             return QString();
         return file;
     }
@@ -308,9 +327,7 @@ namespace Utils
             return given;
         const QString file = given + extension;
         if (QFile::exists(file)
-                && QMessageBox::question(parent, QObject::tr("Save File", "utils/toSaveFilename"),
-                                         QObject::tr("%1 already exists.\nDo you want to replace it?", "utils/toSaveFilename").arg(QDir::toNativeSeparators(file)),
-                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+                && !confirmOverwrite(file, parent))
             return QString();
         return file;
     }

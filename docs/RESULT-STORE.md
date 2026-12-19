@@ -656,7 +656,11 @@ Written after stage 1 was accepted, for review before the code.
   writes, and the store chosen with the format is the one written: when
   the grid shows another result by then, the export is refused. Smoke
   steps for the three, each seen failing without its fix (the dialog kept
-  through the wait ended the program when the tab closed).
+  through the wait ended the program when the tab closed). A second round:
+  the format dialog and the question whether to replace a file are made on
+  the heap and watched, since the grid that owns them may go while they are
+  open; a dialog gone that way ends the export, and the file chooser's
+  owner is checked before any question follows it.
 - **Tests.** `tests/exportsinktest.cpp` (ctest `exportsink`): 420 cases of
   text written in pieces against `toWriteFile`'s bytes (four line-end
   rules, UTF-8, Latin-1, the system's; pieces cut inside `\r\n` and

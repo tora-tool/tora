@@ -220,7 +220,10 @@ void toSmokeTest::storeExportTest()
         const int shownBefore = view && view->model() ? view->model()->rowCount() : -1;
         if (!store || !store->onDisk() || store->rows() != rows)
             wrong << QString("the kept rows: %1, on disk %2").arg(store ? store->rows() : -1).arg(store && store->onDisk());
-        const QStringList names = { "all.txt", "all.tab", "all.csv", "all.html", "all.sql", "all.xml", "all.xlsx" };
+        const QStringList extensions = { "txt", "tab", "csv", "html", "sql", "xml", "xlsx" };
+        QStringList names;
+        for (const auto &extension : extensions)
+            names << QStringLiteral("all.") + extension;
         for (int format = 0; format < names.size() && view && wrong.isEmpty(); ++format)
         {
             if (format == 6 && !toXlsxWriter::available())
@@ -666,10 +669,95 @@ void toSmokeTest::storeExportTest()
         }
         else
             wrong << "no second SQL Editor opened";
+        // The tab closed while the format dialog is open, and while the
+        // question whether to replace a file is open: each ends the export
+        for (const bool atQuestion : { false, true })
+        {
+            toWorksheet *other = nullptr;
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                    other = qobject_cast<toWorksheet*>(tool->createWindow());
+            if (!other)
+            {
+                wrong << "no further SQL Editor opened";
+                break;
+            }
+            toWorkSpaceSingle::Instance().setCurrentTool(other);
+            QPointer<toWorksheet> closing(other);
+            sheet = other;
+            const bool ran = run(QString("select id, txt from %1 order by id limit 50").arg(t)) && complete();
+            toResultTableView *view = grid();
+            sheet = first;
+            const QString what = atQuestion ? "the question whether to replace the file" : "the Copy or Export window";
+            if (!ran || !view)
+                wrong << "the result for closing the tab at " + what + " was not read";
+            else
+            {
+                // without its extension: the name with it is asked about
+                const QString typed = folder.filePath(atQuestion ? "asked" : "formatting");
+                const QString file = typed + ".csv";
+                plant(file);
+                bool closed = false;
+                QTimer watch;
+                connect(&watch, &QTimer::timeout, this, [&]()
+                {
+                    if (!closing)
+                        return;
+                    bool open = false;
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                    {
+                        if (!top->isVisible())
+                            continue;
+                        if (atQuestion)
+                        {
+                            QMessageBox *box = qobject_cast<QMessageBox*>(top);
+                            open = open || (box && box->text().contains("already exists"));
+                        }
+                        else
+                            open = open || qobject_cast<toResultListFormat*>(top);
+                    }
+                    if (atQuestion)
+                        for (toResultListFormat *format : view->findChildren<toResultListFormat*>())
+                            if (format->isVisible())
+                            {
+                                format->fileRadio->setChecked(true);
+                                format->formatCombo->setCurrentIndex(Choice().format);
+                                format->allRowsRadio->setChecked(true);
+                                format->accept();
+                            }
+                    if (!open)
+                        return;
+                    watch.stop();
+                    closing->editor()->setModified(false);
+                    toWorkSpaceSingle::Instance().closeToolWidget(closing);
+                    closed = true;
+                });
+                watch.start(200);
+                qputenv("TORA_TEST_SAVE_FILE_AS", typed.toUtf8());
+                m_answersFormat = true;
+                m_answersOwn = true;
+                const bool went = view->editSave(false);
+                m_answersOwn = false;
+                m_answersFormat = false;
+                qunsetenv("TORA_TEST_SAVE_FILE_AS");
+                watch.stop();
+                waitUntil([&] { return !closing; }, 10);
+                if (!closed || went || closing || bytesOf(file) != sentinel)
+                    wrong << QString("tab closed at %1: closed %2, written %3, the tab %4, the file holds %5 bytes")
+                             .arg(what).arg(closed).arg(went).arg(closing ? "is still there" : "is gone").arg(bytesOf(file).size());
+                QFile::remove(file);
+            }
+            if (closing)
+            {
+                closing->editor()->setModified(false);
+                toWorkSpaceSingle::Instance().closeToolWidget(closing);
+            }
+            toWorkSpaceSingle::Instance().setCurrentTool(first);
+        }
         if (!leftOver({}).isEmpty())
             wrong << "left in the folder: " + leftOver({}).join(' ');
         step("Export of all rows (PostgreSQL): Cancel with the last row writes nothing; another result shown while the file is chosen "
-             "is not written in its place; a tab closed while the export waits ends it",
+             "is not written in its place; a tab closed while the export waits, or while its window or question is open, ends it",
              wrong.isEmpty(), wrong.join(" | "));
     }
 
