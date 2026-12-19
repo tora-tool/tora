@@ -534,6 +534,54 @@ stage 1 on is the fetch, and from stage 2 the export of a plain result.
   keeps what it had.
 - Results that never left memory, and other databases: the present path.
 
+### Stage 2 as it is to be built
+
+Written after stage 1 was accepted, for review before the code.
+
+- **When the store is used.** An export or copy of "all rows" from a grid
+  whose model is a kept result (`toEventQuery::fetch()` is not `None`),
+  shown unsorted (`toResultModel::unsorted()`), and not an editable model
+  (`toResultModelEdit`). Every other case, and "selected" or "shown" rows,
+  takes the present path unchanged.
+- **Waiting.** `Reading`: a progress window with Cancel waits for the
+  fetch to end, as Read All does, but pulls nothing into the model.
+  `Complete` goes on. `Stopped`, `Failed`, `Paused` or a store with gaps
+  (rows skipped) is refused with the text above; Cancel writes nothing.
+- **A model over the store.** `toResultStoreModel`, read only: the grid's
+  columns and headings, and rows read in order from a reader of its own.
+  Each value is made a `toQValue` (`toQValue::fromVariant`, as the fetch
+  does) and presented by the same code as the grid's model: that code
+  moves out of `toResultModel::data` into one function both call. Column
+  0 is the row number as the grid shows it. A row that does not read or
+  check fails the export; the count read must equal the store's rows.
+  The formatters and the workbook writer take it as they take the grid's
+  model, so what is written is what the grid would show.
+- **Writing as it goes.** `toListViewFormatter` gets
+  `write(settings, model, sink)`; `getFormattedString` becomes that with a
+  sink that collects a string (the clipboard and every present caller).
+  The file sink writes to a `QSaveFile` in pieces of about 1 MiB: line
+  ends set as `toWriteFile` sets them (a `\r` at a piece's end is held
+  for the next), the encoding through one `QStringEncoder` for the whole
+  file. When the encoding cannot hold a character the file is begun again
+  from the first row as UTF-8 with a byte order mark (the store is read a
+  second time), which is what `toWriteFile` does for a text in one piece.
+  Committed only when every row was written and the count checked; any
+  failure or Cancel gives up the staged file and the old file stays.
+- **Workbook.** `toXlsxWriter::write` with the store's model: it already
+  writes row by row in constant memory and stages its file.
+- **Clipboard.** "All rows" of a stored result: an estimate from the
+  store's size first; above 256 MiB of text it refuses and the clipboard
+  keeps what it had. Below, the present path.
+- **Tests.** On PostgreSQL, a result past the memory limit (on disk):
+  each text format and the workbook, every row and the count checked
+  against the server, while the grid's model holds only the rows it
+  showed (the point of stage 2); the store read while `Reading` (waits),
+  Cancel while waiting (nothing written); `Stopped` and a corrupted middle
+  record (refused, the old file and the clipboard as they were); a sorted
+  grid and the Data tab (present path); a value the file encoding cannot
+  hold (begun again as UTF-8, the whole file checked); a write that fails
+  half way (old file kept).
+
 ### The model reads from the store (stage 3)
 
 - A kept result's model knows the store's row count and keeps a window of
