@@ -80,8 +80,14 @@ part you have. The file takes the place of one of that name only when
 every row was written; **Cancel**, a full disk or a row that cannot be read
 leave the old file as it was. A copy of all rows to the clipboard stops at
 256 MiB of text and leaves the clipboard as it was: export to a file
-instead. A grid you sorted is exported in its own order, by reading every
-row into it first, as for the other databases.
+instead.
+
+A grid you sorted is exported in its own order, by reading every row into
+it first, and is then written as for the other databases, without the
+promises above: a copy to the clipboard has no size limit, a workbook
+changes a value that does not fit and says so, and where no file can be
+made in the folder beside the old one, the old file is written over
+directly.
 
 The **SQL** format writes `INSERT` statements with every value as a
 literal the database reads back. From the Data tab they name the table,
@@ -108,9 +114,9 @@ A sheet cannot hold everything a database can:
 - A binary value is written as at most its first 16,383 bytes.
 
 When a value was changed to fit, the status bar says how many cells and
-names the first of them. An export of all rows of a PostgreSQL result is
-not written at all when a value would have to change: export it as CSV,
-which keeps every value whole.
+names the first of them. An export of all rows of a PostgreSQL result,
+from a grid you have not sorted, is not written at all when a value would
+have to change: export it as CSV, which keeps every value whole.
 
 To read an Excel or CSV file into a table, see
 [Import Table Data](importdata.html).

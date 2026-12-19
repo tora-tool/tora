@@ -1523,12 +1523,17 @@ toResultStorePtr toResultTableView::exportStore(const toExportSettings &settings
     return Model->keptStore();
 }
 
-bool toResultTableView::exportFromStore(toExportSettings settings, int destination, const QString &file)
+bool toResultTableView::exportFromStore(toExportSettings settings, int destination, const QString &file, const toResultStorePtr &chosen)
 {
     using toResultStoreExport::Kind;
     const Kind kind = destination != toResultListFormat::TypeExport ? Kind::Clipboard
                       : settings.type == toListViewFormatterIdentifier::XLSX_BOOK ? Kind::Workbook : Kind::File;
     const QString nothing = kind == Kind::Clipboard ? tr("nothing was copied") : tr("no file was written");
+    if (!chosen || exportStore(settings) != chosen)
+    {
+        Utils::toStatusMessage(tr("The grid shows another result than when the export was chosen: %1.").arg(nothing));
+        return false;
+    }
 
     // the grid as it is now: its columns, the columns chosen and hidden
     if (settings.requireSelection())
@@ -1560,6 +1565,12 @@ bool toResultTableView::exportFromStore(toExportSettings settings, int destinati
             }
             progress.setLabelText(tr("Waiting for the rest of the rows: %L1 read").arg(model->fetchInfo().received));
             qApp->processEvents(QEventLoop::AllEvents, 50);
+        }
+        // Cancel pressed in the same moment the last row came
+        if (progress.wasCanceled())
+        {
+            Utils::toStatusMessage(tr("Export canceled while the rows were being read: %1.").arg(nothing), false, false);
+            return false;
         }
         if (!self)
             return false;
@@ -1637,17 +1648,22 @@ bool toResultTableView::copyOrExport(bool toFile)
 {
     try
     {
-        toResultListFormat exp(this, toFile ? toResultListFormat::TypeExport : toResultListFormat::TypeCopy);
-        if (!exp.exec())
+        // the dialog is a child of the grid: it is gone before anything
+        // below runs an event loop in which the grid may go
+        auto exp = std::make_unique<toResultListFormat>(this, toFile ? toResultListFormat::TypeExport : toResultListFormat::TypeCopy);
+        if (!exp->exec())
             return false;
+        toExportSettings settings = exp->exportSettings();
+        const int destination = exp->destination();
+        exp.reset();
+        QPointer<toResultTableView> self(this);
+        const toResultStorePtr store = exportStore(settings);
+        const bool fromStore = bool(store);
 
-        toExportSettings settings = exp.exportSettings();
-        const bool fromStore = bool(exportStore(settings));
-
-        if (exp.destination() != toResultListFormat::TypeExport)
+        if (destination != toResultListFormat::TypeExport)
         {
             if (fromStore)
-                return exportFromStore(settings, exp.destination(), QString());
+                return exportFromStore(settings, destination, QString(), store);
             bool whole = true;
             QString why;
             const QString text = exportAsText(settings, &whole, &why);
@@ -1662,17 +1678,17 @@ bool toResultTableView::copyOrExport(bool toFile)
         }
 
         QString filename = Utils::toSaveFilename(QString(), settings.extension, this);
-        if (filename.isEmpty())
+        if (!self || filename.isEmpty())
             return false;
 
         // a workbook is not a text: it is written to its file as it is made
         if (settings.type == toListViewFormatterIdentifier::XLSX_BOOK)
         {
             filename = Utils::toExportFilename(filename, QStringLiteral(".xlsx"), this);
-            if (filename.isEmpty())
+            if (!self || filename.isEmpty())
                 return false;
             if (fromStore)
-                return exportFromStore(settings, exp.destination(), filename);
+                return exportFromStore(settings, destination, filename, store);
             QString notes;
             const QString problem = exportWorkbook(filename, settings, &notes);
             if (!problem.isEmpty())
@@ -1685,7 +1701,7 @@ bool toResultTableView::copyOrExport(bool toFile)
             return problem.isEmpty();
         }
         if (fromStore)
-            return exportFromStore(settings, exp.destination(), filename);
+            return exportFromStore(settings, destination, filename, store);
         bool whole = true;
         QString why;
         const QString text = exportAsText(settings, &whole, &why);

@@ -129,6 +129,9 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   The Schema Browser's code list has Debug on its right-click menu too.
 - Oracle: a bind written `:name<char[n],inout>` is passed in and read back.
   Before, the statement was refused with "invalid BindPar".
+- Excel workbooks: a row whose cells are all empty is a row of the sheet.
+  Before, it was left out, so a sheet read back had fewer rows, and an
+  empty last row was lost.
 
 - PostgreSQL: a query's result is read to its end in the background as soon
   as it runs, so the statement and its transaction end on the server while

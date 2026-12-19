@@ -491,8 +491,10 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         toResultStorePtr exportStore(const toExportSettings &settings) const;
         /** An export of all rows from the store: waits for the reading to
          * end (pulling nothing into the grid), then writes. False when
-         * nothing was written; the status line says why. */
-        bool exportFromStore(toExportSettings settings, int destination, const QString &file);
+         * nothing was written; the status line says why. The store is the
+         * one chosen with the format: another result shown since is not
+         * written in its place. */
+        bool exportFromStore(toExportSettings settings, int destination, const QString &file, const toResultStorePtr &chosen);
 
         /**
          * context menu items. may be null

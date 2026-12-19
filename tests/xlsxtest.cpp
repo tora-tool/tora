@@ -178,6 +178,29 @@ int main(int argc, char **argv)
         check(chosenTexts.contains("4714448086") && chosenTexts.contains("<v>-3</v>") && !chosenTexts.contains("0012345678")
               && !chosenTexts.contains("NAME") && !chosenTexts.contains("<row r=\"3\""),
               "the selected rows and columns, and no other");
+
+        // a row whose cells are all empty is still a row of the sheet, inside and at the end
+        QStandardItemModel gaps(5, 2);
+        gaps.setHorizontalHeaderLabels({ "#", "NOTE" });
+        const QVariant notes[5] = { QString("one"), QVariant(), QString(""), QString("two"), QVariant() };
+        for (int row = 0; row < 5; ++row)
+        {
+            gaps.setData(gaps.index(row, 0), QString::number(row + 1), Qt::EditRole);
+            gaps.setData(gaps.index(row, 1), notes[row], Qt::EditRole);
+        }
+        for (bool exactly : { false, true })
+        {
+            const QString gapsFile = folder.path() + (exactly ? "/gaps-exact.xlsx" : "/gaps.xlsx");
+            check(toXlsxWriter::write(gapsFile, whole, &gaps, QString(), nullptr, {}, exactly).isEmpty(), "a workbook with empty rows is written");
+            QProcess rows;
+            rows.start(unzip, { "-p", gapsFile, "xl/worksheets/sheet1.xml" });
+            rows.waitForFinished(10000);
+            const QString gapsSheet = QString::fromUtf8(rows.readAllStandardOutput());
+            bool every = gapsSheet.count("<row ") == 6;
+            for (int row = 1; row <= 6; ++row)
+                every = every && gapsSheet.contains(QString("<row r=\"%1\"").arg(row));
+            check(every && !gapsSheet.contains("<row r=\"7\""), exactly ? "every empty row is in the sheet (exact)" : "every empty row is in the sheet");
+        }
     }
     else
         std::cout << "(no unzip here: the content of the sheet was not looked at)\n";

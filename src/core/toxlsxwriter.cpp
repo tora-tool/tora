@@ -168,6 +168,10 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         return dropped(QCoreApplication::translate("toXlsxWriter", "The sheet could not be made"));
     lxw_format *bold = workbook_add_format(book);
     format_set_bold(bold);
+    // A row whose cells are all empty still has to be in the sheet: the
+    // library writes no row without a cell, and leaves out a blank cell
+    // without a format.
+    lxw_format *blankFormat = workbook_add_format(book);
 
     // The columns as wide as what they hold, by the headings and the first
     // rows: written row by row, the widths have to be set before the rows.
@@ -283,6 +287,7 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
     for (qsizetype n = 0; n < rowsWritten; ++n)
     {
         const int row = rowAt(n);
+        bool wrote = false;
         for (int i = 0; i < columns.size(); ++i)
         {
             bool plain = false;
@@ -305,6 +310,13 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
                 return dropped(refused(error, i));
             if (!inexact.isEmpty())
                 return dropped(inexact);
+            wrote = true;
+        }
+        if (!wrote && !columns.isEmpty())
+        {
+            const lxw_error error = worksheet_write_blank(sheet, line, 0, blankFormat);
+            if (error != LXW_NO_ERROR)
+                return dropped(refused(error, 0));
         }
         ++line;
         if (check)

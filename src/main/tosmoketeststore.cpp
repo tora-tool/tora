@@ -543,6 +543,136 @@ void toSmokeTest::storeExportTest()
              wrong.isEmpty(), wrong.join(" | "));
     }
 
+    // 2b. Cancel pressed in the moment the last row comes; another result
+    // shown while the file is being chosen; the tab closed while the export
+    // waits for its rows
+    {
+        QStringList wrong;
+        const QString slow = "select g as id, md5(g::text) as m from generate_series(1, %1) g, lateral (select pg_sleep(0.0005 + 0 * g)) s";
+        const auto waitDialog = []() -> QProgressDialog *
+        {
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (QProgressDialog *progress = qobject_cast<QProgressDialog*>(top))
+                    if (progress->objectName() == "storeExportWait" && progress->isVisible())
+                        return progress;
+            return nullptr;
+        };
+        if (run(slow.arg(4000)) && stateOf() == toEventQuery::Fetch::Reading)
+        {
+            toResultTableView *view = grid();
+            const QString file = folder.filePath("canceled-at-end.csv");
+            plant(file);
+            bool pressed = false;
+            const QMetaObject::Connection atEnd = connect(view->model(), &toResultModel::fetchChanged, this, [&]()
+            {
+                if (pressed || view->model()->fetchInfo().state != toEventQuery::Fetch::Complete)
+                    return;
+                if (QProgressDialog *progress = waitDialog())
+                    if (QPushButton *button = progress->findChild<QPushButton*>())
+                    {
+                        button->click();
+                        pressed = true;
+                    }
+            });
+            quiet();
+            const bool went = exportAll(view, Choice(), file);
+            disconnect(atEnd);
+            const QString status = said();
+            if (!pressed || went || bytesOf(file) != sentinel || !status.contains("canceled"))
+                wrong << QString("Cancel with the last row: pressed %1, written %2, the file holds %3 bytes; said [%4]")
+                         .arg(pressed).arg(went).arg(bytesOf(file).size()).arg(status.left(100));
+            QFile::remove(file);
+        }
+        else
+            wrong << "the slow statement was not still being read";
+
+        if (run(QString("select id, txt from %1 order by id limit 50").arg(t)) && complete())
+        {
+            toResultTableView *view = grid();
+            const QString file = folder.filePath("replaced.csv");
+            plant(file);
+            bool replaced = false;
+            QTimer::singleShot(800, this, [&]()
+            {
+                sheet->editor()->setText("select 'another' as other");
+                sheet->editor()->setCursorPosition(0, 3);
+                replaced = trigger(sheet, "Execute current statement");
+            });
+            qputenv("TORA_TEST_SAVE_DIALOG_MS", "3000");
+            quiet();
+            const bool went = exportAll(view, Choice(), file);
+            qunsetenv("TORA_TEST_SAVE_DIALOG_MS");
+            // the statement run meanwhile says its own line too
+            QString status;
+            waitUntil([&] { status += read(); return status.contains("another result"); }, 5);
+            status = status.simplified();
+            if (!replaced || went || bytesOf(file) != sentinel || !status.contains("another result"))
+                wrong << QString("another result while choosing the file: run %1, written %2, the file holds %3 bytes [%4]; said [%5]")
+                         .arg(replaced).arg(went).arg(bytesOf(file).size()).arg(QString::fromLatin1(bytesOf(file).left(40)), status.left(100));
+            QFile::remove(file);
+        }
+        else
+            wrong << "the short result was not read";
+
+        toWorksheet *first = sheet;
+        toWorksheet *second = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                second = qobject_cast<toWorksheet*>(tool->createWindow());
+        QPointer<toWorksheet> secondLeft(second);
+        if (second)
+        {
+            toWorkSpaceSingle::Instance().setCurrentTool(second);
+            sheet = second;
+            const QString busy = "select count(*) from pg_stat_activity where pid <> pg_backend_pid() "
+                                 "and query like '%generate_series(1, 100001) g, lateral%' and state <> 'idle'";
+            if (run(slow.arg(100001)) && stateOf() == toEventQuery::Fetch::Reading)
+            {
+                const QString file = folder.filePath("tab-closed.csv");
+                plant(file);
+                QPointer<toWorksheet> closing(second);
+                bool closed = false;
+                QTimer watch;
+                connect(&watch, &QTimer::timeout, this, [&]()
+                {
+                    if (!closing || !waitDialog())
+                        return;
+                    watch.stop();
+                    closing->editor()->setModified(false);
+                    toWorkSpaceSingle::Instance().closeToolWidget(closing);
+                    closed = true;
+                });
+                watch.start(300);
+                quiet();
+                const bool went = exportAll(grid(), Choice(), file);
+                watch.stop();
+                waitUntil([&] { return !closing; }, 10);
+                if (!closed || went || closing || bytesOf(file) != sentinel)
+                    wrong << QString("tab closed while waiting: closed %1, written %2, the tab %3, the file holds %4 bytes")
+                             .arg(closed).arg(went).arg(closing ? "is still there" : "is gone").arg(bytesOf(file).size());
+                if (!waitUntil([&] { return otherSession(busy) == "0"; }, 30))
+                    wrong << "after the tab closed its statement still runs";
+                QFile::remove(file);
+            }
+            else
+                wrong << "the statement of the second tab was not still being read";
+            sheet = first;
+            if (secondLeft)
+            {
+                secondLeft->editor()->setModified(false);
+                toWorkSpaceSingle::Instance().closeToolWidget(secondLeft);
+            }
+            toWorkSpaceSingle::Instance().setCurrentTool(first);
+        }
+        else
+            wrong << "no second SQL Editor opened";
+        if (!leftOver({}).isEmpty())
+            wrong << "left in the folder: " + leftOver({}).join(' ');
+        step("Export of all rows (PostgreSQL): Cancel with the last row writes nothing; another result shown while the file is chosen "
+             "is not written in its place; a tab closed while the export waits ends it",
+             wrong.isEmpty(), wrong.join(" | "));
+    }
+
     // 3. A kept row that does not read back as it was written (its record
     // damaged on disk): refused, the file that was there stays
     {

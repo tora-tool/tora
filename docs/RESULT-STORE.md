@@ -649,6 +649,14 @@ Written after stage 1 was accepted, for review before the code.
   grid read on to that row and wrote the rows before it as the whole
   result. Such a read now sets the model's failure, as an error from the
   server already did.
+- **After review.** A workbook left out a row whose cells were all empty
+  (the library writes no row without a cell): such a row gets one blank
+  cell. Cancel pressed in the moment the last row came is honored. The
+  format dialog, a child of the grid, ends before the export waits or
+  writes, and the store chosen with the format is the one written: when
+  the grid shows another result by then, the export is refused. Smoke
+  steps for the three, each seen failing without its fix (the dialog kept
+  through the wait ended the program when the tab closed).
 - **Tests.** `tests/exportsinktest.cpp` (ctest `exportsink`): 420 cases of
   text written in pieces against `toWriteFile`'s bytes (four line-end
   rules, UTF-8, Latin-1, the system's; pieces cut inside `\r\n` and

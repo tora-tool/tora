@@ -35,6 +35,8 @@
 #include "core/utils.h"
 #include "core/totextfile.h"
 #include <QtCore/QSaveFile>
+#include <QtCore/QEventLoop>
+#include <QtCore/QTimer>
 #include <QtCore/QRegularExpression>
 #include "core/toconfiguration.h"
 #include "core/toglobalevent.h"
@@ -270,6 +272,13 @@ namespace Utils
         const bool asTest = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_SAVE_FILE_AS");
         QString typed = asTest ? qEnvironmentVariable("TORA_TEST_SAVE_FILE_AS")
                         : TOFileDialog::getSaveFileName(parent, QObject::tr("Save File", "utils/toSaveFilename"), dir, t, &chosen);
+        if (asTest && qEnvironmentVariableIntValue("TORA_TEST_SAVE_DIALOG_MS") > 0)
+        {
+            // the dialog's own event loop: the rest of the program goes on meanwhile
+            QEventLoop open;
+            QTimer::singleShot(qEnvironmentVariableIntValue("TORA_TEST_SAVE_DIALOG_MS"), &open, &QEventLoop::quit);
+            open.exec();
+        }
         if (asTest && typed == QLatin1String("<cancel>"))
             typed.clear();
         if (typed.isEmpty())
