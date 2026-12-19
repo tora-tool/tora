@@ -499,6 +499,7 @@ void toWorksheet::labelToolbarButtons()
         }
     };
     label(executeAct, QStringLiteral("worksheetRun"), QStringLiteral("▶  ") + tr("Run"));
+    label(debugAct, QStringLiteral("worksheetDebugButton"), tr("Debug"));
     label(executeAllAct, QStringLiteral("worksheetRunScript"), tr("Run script"));
     label(explainAct, QStringLiteral("worksheetExplain"), tr("Explain"));
     label(m_focusAction, QStringLiteral("worksheetFocus"), tr("Focus"));
@@ -640,7 +641,7 @@ void toWorksheet::setup(bool autoLoad)
     workToolbar->setObjectName(QStringLiteral("worksheetToolbar"));
     // QToolButton copies the action's icon text again on every change,
     // including when the transaction buttons become enabled or disabled.
-    for (QAction *action : { executeAct, executeAllAct, explainAct, commitAct, rollbackAct })
+    for (QAction *action : { executeAct, debugAct, executeAllAct, explainAct, commitAct, rollbackAct })
         connect(action, &QAction::changed, this, [this]()
         {
             if (m_flowToolbar)

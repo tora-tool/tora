@@ -1354,9 +1354,15 @@ void toSmokeTest::lookPictures()
                 const QString key = button->defaultAction()->shortcut().toString(QKeySequence::NativeText);
                 return !key.isEmpty() && button->text().contains(key);
             };
+            // Run first, Debug (shown on Oracle) right after it, then Run
+            // script and Explain side by side: the same actions as before.
+            auto *debug = bar->findChild<QToolButton*>("worksheetDebugButton");
+            const QList<QAction*> now = bar->actions();
+            auto at = [&](QToolButton *button) { return button ? int(now.indexOf(button->defaultAction())) : -1; };
             controls = caption(run) && caption(script) && caption(explain)
-                       && run->defaultAction() == original.value(0) && script->defaultAction() == original.value(2)
-                       && bar->actions().value(2) == explain->defaultAction();
+                       && run->defaultAction() == original.value(0) && at(run) == 0
+                       && debug && at(debug) == 1 && (!debug->defaultAction()->isVisible() || caption(debug))
+                       && at(script) > at(debug) && at(explain) == at(script) + 1;
             QWidget *flowPage = sheet->findChild<QWidget*>("worksheetFlow");
             if (flowPage && tabs->indexOf(flowPage) == tabs->indexOf(grid) + 1 && tabs->currentWidget() == grid)
             {
@@ -1481,6 +1487,37 @@ void toSmokeTest::lookPictures()
                     step("Flow: Focus preserves the worksheet and follows the last PostgreSQL plan", kept,
                          panel ? panel->accessibleDescription() : QString());
                 }
+            }
+            // For the design review only: a result of 30 columns at the
+            // window's size, and the same window narrowed with the Assistant open.
+            if (controls && qEnvironmentVariableIsSet("TORA_TEST_FLOW_SCREENS"))
+            {
+                QStringList columns;
+                for (int i = 1; i <= 30; i++)
+                    columns << QString("n * %1 as col_%2").arg(i).arg(i, 2, 10, QLatin1Char('0'));
+                const QString rows12 = m_pg ? "generate_series(1, 12) n"
+                                       : m_oracle ? "(select level n from dual connect by level <= 12)"
+                                       : "(with recursive s(n) as (select 1 union all select n + 1 from s where n < 12) select n from s) t";
+                if (auto *focus = sheet->findChild<QAction*>("worksheetFocusAction"); focus && focus->isChecked())
+                    focus->trigger();
+                sheet->editor()->setText("select " + columns.join(", ") + "\nfrom " + rows12 + ";");
+                sheet->editor()->setCursorPosition(0, 2);
+                sheet->editor()->setFocus();
+                wait(300);
+                run->click();
+                if (waitUntil([&] { return grid->model() && grid->model()->columnCount() >= 30; }, 20))
+                {
+                    tabs->setCurrentWidget(grid);
+                    wait(250);
+                    picture("flow-wide-grid");
+                    const QSize before = m_window->size();
+                    m_window->resize(1024, 768);
+                    wait(300);
+                    picture("flow-narrow-assistant");
+                    m_window->resize(before);
+                    wait(200);
+                }
+                sheet->editor()->setModified(false);
             }
             theme->setCurrentIndex(previous);
             page.saveSetting();
