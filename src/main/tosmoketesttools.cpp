@@ -923,22 +923,39 @@ void toSmokeTest::lookTest()
 
         // the choice in Preferences, Global Settings: open to the user, and kept
         QString chosen;
-        bool usable = false, toSystem = false, toModern = false;
+        bool usable = false, toSystem = false, toModern = false, flowKept = false;
+        const bool compactBefore = toLook::compactTools();
+        const bool queryBefore = toLook::queryModelOpens();
         {
             toGlobalSetting page(nullptr);
             QComboBox *theme = page.findChild<QComboBox*>("Theme");
             usable = theme && theme->isEnabled() && theme->currentIndex() == 0;
             if (theme)
             {
+                const int flow = theme->findData(int(toLook::Theme::Flow));
+                if (flow >= 0)
+                {
+                    theme->setCurrentIndex(flow);
+                    page.saveSetting();
+                    toGlobalSetting reopened(nullptr);
+                    QComboBox *saved = reopened.findChild<QComboBox*>("Theme");
+                    flowKept = saved && saved->currentIndex() == flow && toLook::theme() == toLook::Theme::Flow
+                               && QSettings().value("Look/Theme").toString() == "flow"
+                               && !qApp->styleSheet().isEmpty() && qApp->styleSheet() != modern
+                               && qApp->styleSheet() == toLook::styleSheet()
+                               && toLook::compactTools() == compactBefore && toLook::queryModelOpens() == queryBefore;
+                }
                 theme->setCurrentIndex(1);
                 page.saveSetting();
-                toSystem = !toLook::modern() && qApp->styleSheet().isEmpty();
+                toSystem = toLook::theme() == toLook::Theme::System && qApp->styleSheet().isEmpty();
                 theme->setCurrentIndex(0);
                 page.saveSetting();
                 toModern = toLook::modern() && qApp->styleSheet() == modern;
                 chosen = theme->currentText();
             }
         }
+        step("Preferences, Global Settings: Flow reopens as selected and preserves the layout",
+             flowKept, QString("Flow kept: %1").arg(flowKept));
         step("Preferences, Global Settings: the Theme list can be changed, and the choice is the theme",
              usable && toSystem && toModern,
              QString("list enabled and on Modern: %1; System chosen and saved: %2; Modern again: %3 (%4)")
@@ -1209,6 +1226,25 @@ void toSmokeTest::lookPictures()
         sheet->editor()->setModified(false);
     }
     picture("main-window");
+    // Compare the same worksheet and results under both themes.
+    if (sheet && came && !qEnvironmentVariableIsEmpty("TORA_TEST_PICTURES"))
+    {
+        toGlobalSetting page(nullptr);
+        if (QComboBox *theme = page.findChild<QComboBox*>("Theme"))
+        {
+            const int previous = theme->currentIndex();
+            const int flow = theme->findData(int(toLook::Theme::Flow));
+            if (flow >= 0)
+            {
+                theme->setCurrentIndex(flow);
+                page.saveSetting();
+                wait(300);
+                picture("main-window-flow");
+                theme->setCurrentIndex(previous);
+                page.saveSetting();
+            }
+        }
+    }
     step("The main window of a new profile, with a SQL Editor that ran a query", sheet && came,
          QString("pictures in %1").arg(QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"))));
 }

@@ -33,6 +33,7 @@ namespace
             explicit toIconSizeProxy(const QString &key)
                 : QProxyStyle(key)
                 , m_extent(toIconSizeStyle::toolbarIconExtent())
+                , m_theme(toLook::theme())
             {
                 static const Qt::ToolButtonStyle styles[] = { Qt::ToolButtonIconOnly, Qt::ToolButtonTextBesideIcon, Qt::ToolButtonTextUnderIcon };
                 m_buttons = styles[qBound(0, toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ToolbarTextInt).toInt(), 2)];
@@ -43,6 +44,8 @@ namespace
             void polish(QWidget *widget) override
             {
                 QProxyStyle::polish(widget);
+                if (m_theme == toLook::Theme::Flow && qobject_cast<QMainWindow*>(widget))
+                    widget->installEventFilter(this);
                 if (QToolBar *toolbar = qobject_cast<QToolBar*>(widget))
                 {
                     if (toolbar->toolButtonStyle() != m_buttons)
@@ -59,6 +62,11 @@ namespace
 
             bool eventFilter(QObject *watched, QEvent *event) override
             {
+                // Recompute the shell colors after a desktop switch. A sheet
+                // change can itself send palette events, so defer repolishing.
+                if (event->type() == QEvent::ApplicationPaletteChange && m_theme == toLook::Theme::Flow
+                        && qobject_cast<QMainWindow*>(watched))
+                    QMetaObject::invokeMethod(this, &toLook::apply, Qt::QueuedConnection);
                 if (event->type() == QEvent::ActionAdded && qobject_cast<QToolBar*>(watched))
                     shorten(static_cast<QActionEvent*>(event)->action());
                 return QProxyStyle::eventFilter(watched, event);
@@ -83,9 +91,9 @@ namespace
                 switch (metric)
                 {
                     case PM_TabBarTabHSpace:
-                        return toLook::modern() ? 26 : 22;
+                        return m_theme == toLook::Theme::System ? 22 : 26;
                     case PM_TabBarTabVSpace:
-                        return toLook::modern() ? 13 : 10;
+                        return m_theme == toLook::Theme::System ? 10 : 13;
                     case PM_TabBarTabShiftHorizontal:
                     case PM_TabBarTabShiftVertical:
                     case PM_TabBarTabOverlap:
@@ -148,7 +156,9 @@ namespace
                 if (element == CE_TabBarTabShape && tab)
                 {
                     const bool chosen = tab->state & State_Selected;
-                    const QColor accent = tab->palette.color(QPalette::Active, QPalette::Highlight);
+                    QColor accent = tab->palette.color(QPalette::Active, QPalette::Highlight);
+                    if (m_theme == toLook::Theme::Flow)
+                        accent = tab->palette.color(QPalette::Window).lightness() < 128 ? QColor(0xff, 0xb5, 0x36) : QColor(0xae, 0x59, 0x00);
                     if (!chosen && (tab->state & State_MouseOver) && (tab->state & State_Enabled))
                     {
                         QColor hover = accent;
@@ -259,6 +269,7 @@ namespace
             }
 
             const int m_extent;
+            const toLook::Theme m_theme;
             Qt::ToolButtonStyle m_buttons;
     };
 }
@@ -268,7 +279,7 @@ int toIconSizeStyle::toolbarIconExtent()
     // (the Modern theme's medium is 20: one size for every toolbar, with room around it)
     static const int extents[] = { 16, 24, 32 }, modern[] = { 16, 20, 32 };
     const int index = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::ToolbarIconSizeInt).toInt();
-    return (toLook::modern() ? modern : extents)[qBound(0, index, 2)];
+    return (toLook::theme() == toLook::Theme::System ? extents : modern)[qBound(0, index, 2)];
 }
 
 bool toIconSizeStyle::setStyle(const QString &name)

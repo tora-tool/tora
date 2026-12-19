@@ -43,9 +43,9 @@ Some settings take effect only at the next start; their labels say so.
 | **Size Unit** | MB | The unit of sizes in the tools. |
 | **Refresh** | None | The automatic refresh of tools that offer it. |
 | **Default list format** | Text | The format of copied grid cells. |
-| **Theme and style** | Modern | **Modern** is TOra's own look: flat toolbars with room around their buttons, thin lines between the panels, light or dark as your system is (on Windows it is Qt's Windows 11 style). **System** leaves the look to the style chosen beside it, your desktop's unless you choose another. A TOra that was in use before the themes came stays on System until you choose. |
+| **Theme and style** | Modern | **Modern** uses flat toolbars and thin panel dividers. It follows the desktop's light or dark appearance and uses Qt's Windows 11 style on Windows. **System** uses the style chosen beside it. **Flow** adds teal controls and an amber marker on the active tab, with pale blue or navy toolbars to match your desktop. Switching themes keeps your layout and editor colors. Profiles created before themes were added keep System until you choose another theme. |
 | **Translation** | your language | TOra's language (next start). |
-| **Toolbar icons** | Medium | The size of toolbar icons: Small (16), Medium (24; 20 in the Modern theme) or Large (32). |
+| **Toolbar icons** | Medium | Small icons are 16 pixels and Large icons are 32. Medium icons are 20 pixels in Modern and Flow, and 24 in System. |
 | **Toolbar buttons** | Icons only | Icons only, or with text beside or under them. |
 | **Icon set** | Modern | **Modern** or **Classic** icons (next start). |
 | **Licensed for Oracle Diagnostics Pack** | off | Offers the [AWR Report](simplequery.html#awr) and plan history, which need Oracle's Diagnostics Pack license (next start). |

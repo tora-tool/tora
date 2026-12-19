@@ -8,12 +8,13 @@
 #include "core/tolook.h"
 
 #include <QtCore/QSettings>
+#include <QtGui/QPalette>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QStyleFactory>
 
 namespace
 {
-    const char Theme[] = "Look/Theme";                  // "modern" or "system"
+    const char ThemeKey[] = "Look/Theme";               // "modern", "system" or "flow"
     const char Tools[] = "Look/ToolsToolbar";           // "compact" or "all"
     const char QueryModel[] = "Look/QueryModelOpens";   // true or false
 }
@@ -21,22 +22,35 @@ namespace
 void toLook::settle(bool inUse)
 {
     QSettings settings;
-    if (!settings.contains(Theme))
-        settings.setValue(Theme, inUse ? "system" : "modern");
+    if (!settings.contains(ThemeKey))
+        settings.setValue(ThemeKey, inUse ? "system" : "modern");
     if (!settings.contains(Tools))
         settings.setValue(Tools, inUse ? "all" : "compact");
     if (!settings.contains(QueryModel))
         settings.setValue(QueryModel, !inUse);
 }
 
+toLook::Theme toLook::theme()
+{
+    const QString saved = QSettings().value(ThemeKey, "modern").toString();
+    if (saved == QLatin1String("flow"))
+        return Theme::Flow;
+    return saved == QLatin1String("modern") ? Theme::Modern : Theme::System;
+}
+
+void toLook::setTheme(Theme choice)
+{
+    QSettings().setValue(ThemeKey, choice == Theme::Flow ? "flow" : choice == Theme::Modern ? "modern" : "system");
+}
+
 bool toLook::modern()
 {
-    return QSettings().value(Theme, "modern").toString() == QLatin1String("modern");
+    return theme() == Theme::Modern;
 }
 
 void toLook::setModern(bool on)
 {
-    QSettings().setValue(Theme, on ? "modern" : "system");
+    setTheme(on ? Theme::Modern : Theme::System);
 }
 
 bool toLook::compactTools()
@@ -100,13 +114,42 @@ QString toLook::modernStyleSheet()
 
 QString toLook::styleSheet()
 {
-    if (!modern() || !modernStyle().isEmpty())
+    const Theme choice = theme();
+    if (choice == Theme::Flow)
+    {
+        // Follow the desktop for contrast. Scope the colors to the shell so
+        // syntax colors, cells and the user's connection colors stay intact.
+        const bool dark = QApplication::palette().color(QPalette::Window).lightness() < 128;
+        const QString surface = dark ? QStringLiteral("#0b1625") : QStringLiteral("#eef4fa");
+        const QString divider = dark ? QStringLiteral("#31465d") : QStringLiteral("#becedd");
+        const QString hover = dark ? QStringLiteral("#143344") : QStringLiteral("#d5f2ef");
+        const QString teal = dark ? QStringLiteral("#58e6cc") : QStringLiteral("#007468");
+        const QString text = dark ? QStringLiteral("#edf3fc") : QStringLiteral("#162d45");
+        return modernStyleSheet() + QStringLiteral(
+            "QMenuBar, QToolBar, QStatusBar, QTabBar { background: %1; color: %5; }\n"
+            "QMenuBar, QToolBar { border-bottom: 1px solid %2; }\n"
+            "QMenuBar::item { background: transparent; }\n"
+            "QMenuBar::item:selected, QToolBar QToolButton:enabled:hover, QToolBar QToolButton:checked { background: %3; }\n"
+            "QToolBar QToolButton:enabled { color: %5; }\n"
+            "QToolBar QToolButton:enabled:hover, QToolBar QToolButton:checked { border-color: %4; }\n"
+            "QToolBar::separator:horizontal, QMainWindow::separator { background: %2; }\n"
+            "QMainWindow::separator:hover, QSplitter::handle:hover { background: %4; }\n"
+            "QDockWidget::title { background: %1; color: %5; border-bottom: 1px solid %2; }\n"
+            "QHeaderView::section { background: %1; color: %5; border: none; border-bottom: 1px solid %2; }\n"
+            "QHeaderView::section:horizontal:hover { background: %3; }\n"
+            "QStatusBar { border-top: 1px solid %2; }\n").arg(surface, divider, hover, teal, text);
+    }
+    if (choice == Theme::System || !modernStyle().isEmpty())
         return QString();
     return modernStyleSheet();
 }
 
 void toLook::apply()
 {
-    if (qApp && qApp->styleSheet() != styleSheet())
-        qApp->setStyleSheet(styleSheet());
+    if (qApp)
+    {
+        const QString sheet = styleSheet();
+        if (qApp->styleSheet() != sheet)
+            qApp->setStyleSheet(sheet);
+    }
 }
