@@ -1670,6 +1670,60 @@ void toSmokeTest::lookPictures()
                 continue;
             }
             save(toolWindow, name);
+            if (auto *browser = qobject_cast<toBrowser*>(toolWindow.data()))
+            {
+                auto *hint = browser->findChild<QLabel*>("browserColumnsHint");
+                auto *action = browser->findChild<QAction*>("browserImportData");
+                QToolButton *button = nullptr;
+                for (auto *candidate : browser->findChildren<QToolButton*>())
+                    if (action && candidate->defaultAction() == action)
+                        button = candidate;
+                auto *toolbar = button ? qobject_cast<QToolBar*>(button->parentWidget()) : nullptr;
+                auto *grid = hint ? qobject_cast<toResultTableView*>(hint->parentWidget()) : nullptr;
+                bool empty = grid && hint->isVisible() && hint->geometry() == grid->viewport()->geometry();
+                if (empty)
+                {
+                    // A visible widget can still be covered by the loading surface.
+                    const QImage shown = grid->grab().toImage();
+                    hint->hide();
+                    empty = shown != grid->grab().toImage();
+                    hint->show();
+                }
+                bool labels = false;
+                if (toolbar && empty)
+                {
+                    const auto before = toolbar->toolButtonStyle();
+                    toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+                    wait(100);
+                    const bool beside = button->toolButtonStyle() == Qt::ToolButtonTextBesideIcon;
+                    choose(toLook::Theme::Modern);
+                    const bool plain = !hint->isVisible() && button->toolButtonStyle() == Qt::ToolButtonIconOnly;
+                    choose(toLook::Theme::System);
+                    const bool system = !hint->isVisible() && button->toolButtonStyle() == Qt::ToolButtonIconOnly;
+                    choose(toLook::Theme::Flow);
+                    toolbar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+                    wait(100);
+                    labels = beside && plain && system && hint->isVisible() && button->defaultAction() == action
+                             && button->toolButtonStyle() == Qt::ToolButtonTextUnderIcon;
+                    toolbar->setToolButtonStyle(before);
+                    wait(100);
+                }
+                step("Flow: empty Columns hint and Import Data caption follow theme and toolbar settings",
+                     empty && labels, QString("empty %1, toolbar %2, labels %3").arg(empty).arg(bool(toolbar)).arg(labels));
+                QTableView *list = nullptr;
+                for (auto *view : browser->findChildren<QTableView*>())
+                    if (view->isVisible() && view->model() && view->model()->rowCount() > 0 && !list)
+                        list = view;
+                if (list && hint)
+                {
+                    list->setCurrentIndex(list->model()->index(0, 1));
+                    list->selectRow(0);
+                    const bool loaded = grid && waitUntil([&] {
+                        return grid->model() && grid->model()->rowCount() && !hint->isVisible();
+                    }, 10);
+                    step("Flow: choosing a table replaces the hint with its columns", loaded);
+                }
+            }
             QPointer<QToolBar> bar = toolWindow->findChild<QToolBar*>();
             const auto actions = bar ? bar->actions() : QList<QAction*>();
             choose(previous);
