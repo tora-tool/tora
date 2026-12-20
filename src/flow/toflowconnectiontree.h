@@ -22,8 +22,9 @@ class toViewConnections;
  *
  * It owns no function. The rows are the Connections panel's and a saved one
  * is opened by that panel; the objects come from the local index, so showing
- * them never holds the window. Where the index lacks a schema it has it read,
- * in the background. An object is worked on in the Schema Browser. */
+ * them never holds the window and asks the database nothing. Showing the tree
+ * never makes or widens an index: that takes the user's double click on the
+ * row that says so. An object is worked on in the Schema Browser. */
 class toFlowConnectionTree : public QWidget
 {
         Q_OBJECT;
@@ -56,8 +57,6 @@ class toFlowConnectionTree : public QWidget
         QLineEdit *Filter;
         QTreeWidget *Tree;
         QString Schema;
-        // a reading that started by itself: once each, so that a schema that cannot be read is not asked for over and over
-        QSet<QString> Tried;
         // rows the user has closed or opened, by connection and kind
         QSet<QString> Open, Closed;
         bool Filling = false;

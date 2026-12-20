@@ -73,6 +73,12 @@ namespace
     {
         return connection->description(false);
     }
+
+    // Two sessions may show the same name: a row is known by the connection itself
+    QString keyOf(toConnection *connection)
+    {
+        return QStringLiteral("open/%1").arg(quintptr(connection), 0, 16);
+    }
 }
 
 toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *browser, QWidget *parent)
@@ -147,12 +153,14 @@ void toFlowConnectionTree::setSchema(const QString &schema)
 
 void toFlowConnectionTree::reload()
 {
+    // brings an index that is there up to date; it does not make one
     try
     {
         if (!toConnectionRegistrySing::Instance().isEmpty())
         {
-            toConnection &front = toConnectionRegistrySing::Instance().currentConnection();
-            read(&front, schemaOf(&front));
+            toMetadataIndexer &indexer = toMetadataIndexer::of(toConnectionRegistrySing::Instance().currentConnection());
+            if (indexer.index() && !indexer.busy())
+                indexer.refresh();
         }
     }
     catch (...)
@@ -195,10 +203,11 @@ toConnection *toFlowConnectionTree::connectionOf(QTreeWidgetItem *item) const
         item = item->parent();
     if (!item || item->data(0, What).toInt() != OpenConnection)
         return nullptr;
-    const QString name = item->data(0, Key).toString();
+    // only one that is still open
+    const QString key = item->data(0, Key).toString();
     const QList<toConnection*> open = toConnectionRegistrySing::Instance().connections();
     for (toConnection *connection : open)
-        if (nameOf(connection) == name)
+        if (keyOf(connection) == key)
             return connection;
     return nullptr;
 }
@@ -257,13 +266,14 @@ void toFlowConnectionTree::fill()
         row->setText(0, name);
         row->setFont(0, strong);
         row->setData(0, What, OpenConnection);
-        row->setData(0, Key, name);
+        const QString key = keyOf(connection);
+        row->setData(0, Key, key);
         row->setIcon(0, QIcon(toFlowIcons::pixmap("db", t.live, 17)));
         row->setToolTip(0, tr("%1, connected. Schema %2").arg(connection->description(true), schemaOf(connection)));
         if (connection == front)
             row->setForeground(0, t.mint);
         // the one in front is open unless the user closed it; the others when the user opened them
-        const bool shown = connection == front ? !Closed.contains(name) : Open.contains(name);
+        const bool shown = connection == front ? !Closed.contains(key) : Open.contains(key);
         if (shown)
             fillObjects(row, connection);
         else
@@ -314,8 +324,8 @@ void toFlowConnectionTree::fill()
 void toFlowConnectionTree::fillObjects(QTreeWidgetItem *row, toConnection *connection)
 {
     const toLookTokens &t = toLook::tokens();
-    const QString name = nameOf(connection);
-    QString schema = schemaOf(connection), why;
+    const QString name = keyOf(connection);
+    QString schema = schemaOf(connection), why, more;
     bool reading = false;
     QList<toMetadataIndex::Object> objects;
     try
@@ -335,25 +345,18 @@ void toFlowConnectionTree::fillObjects(QTreeWidgetItem *row, toConnection *conne
         }
         else if (indexer.busy())
             reading = true;
+        else if (!index)
+            // An index is a file kept on this computer, and the user may have
+            // said never to make one for this connection: only their own act makes it
+        {
+            why = tr("Double click to list the objects");
+            more = tr("The objects of %1 are listed from a local index: its structure only, no data, kept in a file on this computer. "
+                      "There is none yet. A double click builds it.").arg(schema);
+        }
         else
         {
-            // shown and never read: read it, once
-            const QString key = name + QLatin1Char('/') + schema;
-            if (isVisible() && !Tried.contains(key))
-            {
-                Tried << key;
-                QPointer<toConnection> target(connection);
-                QTimer::singleShot(0, this, [this, target, schema]()
-                {
-                    if (target)
-                        read(target, schema);
-                    fill();
-                });
-                reading = true;
-            }
-            else
-                why = indexer.lastResult().isEmpty() ? tr("The objects of %1 have not been read: double click to read them").arg(schema)
-                                                     : indexer.lastResult();
+            why = tr("Double click to list the objects");
+            more = tr("The local index does not hold the schema %1. A double click adds it.").arg(schema);
         }
     }
     catch (...)
@@ -366,7 +369,7 @@ void toFlowConnectionTree::fillObjects(QTreeWidgetItem *row, toConnection *conne
     {
         QTreeWidgetItem *note = new QTreeWidgetItem(row);
         note->setText(0, why);
-        note->setToolTip(0, why);
+        note->setToolTip(0, more.isEmpty() ? why : more);
         note->setForeground(0, t.soft);
         note->setData(0, What, NoteRow);
         note->setData(0, Row, reading);
@@ -464,6 +467,7 @@ void toFlowConnectionTree::activated(QTreeWidgetItem *item)
             }
             break;
         case NoteRow:
+            // the user's own act: the index is built, or this schema added to it
             if (toConnection *connection = connectionOf(item))
             {
                 read(connection, schemaOf(connection));
