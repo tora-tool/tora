@@ -69,6 +69,7 @@ class toGlobalSetting : public QWidget
         Q_OBJECT;
 
     public:
+        QComboBox *Appearance = nullptr;   // System, Light or Dark
         QComboBox *Theme = nullptr;   // Modern or System; beside the style
 
     public:

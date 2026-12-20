@@ -33,8 +33,14 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include <QtCore/QSettings>
+#include <QtCore/QBuffer>
+#include <QtWidgets/QApplication>
+#include <QtWidgets/QFrame>
+#include <QtWidgets/QMenu>
+#include <QtWidgets/QToolButton>
 #include <QtGui/QDesktopServices>
 #include "core/tolook.h"
+#include "flow/toflowshell.h"
 #include "core/tobugreport.h"
 #include "core/topasswordmask.h"
 #include "widgets/toresultschema.h"
@@ -62,6 +68,7 @@
 #include "core/toconfiguration.h"
 #include "core/toglobalevent.h"
 #include "core/toglobalconfiguration.h"
+#include "core/todatabaseconfig.h"
 #include "core/utils.h"
 #include "core/tologger.h"
 #include "core/toconf.h"
@@ -194,6 +201,7 @@ toMain::toMain()
     show();
 
     createDockbars();           // keep after restoreState() and show(); the bars themselves come with createDocklets()
+    applyFrame();
 
     if (savedState.isEmpty())
         // (when the window has its size and its layout: a panel's width is a part of the window's)
@@ -550,8 +558,32 @@ void toMain::showStartPanels()
         resizeDocks(sized, widths, Qt::Horizontal);
 }
 
+void toMain::applyFrame()
+{
+    if (!Shell)
+    {
+        toFlowShell::Parts parts;
+        parts.window = this;
+        parts.classicBars = { editToolbar, connectionToolbar, toolsToolbar };
+        parts.sideBars = { leftDockbar, rightDockbar };
+        parts.connection = ConnectionSelection;
+        parts.schema = SchemaSelection;
+        parts.commit = fileMenu.commitAct;
+        parts.rollback = fileMenu.rollbackAct;
+        parts.newConnection = fileMenu.newConnAct;
+        parts.open = fileMenu.openAct;
+        parts.save = fileMenu.saveAct;
+        parts.search = editMenu.searchReplaceAct;
+        parts.memory = MemoryLabel;
+        parts.showDocklet = [this](toDocklet *let, bool shown) { setDockletShown(let, shown); };
+        Shell = new toFlowShell(parts, this);
+    }
+    Shell->apply();
+}
+
 void toMain::lookChanged()
 {
+    applyFrame();
     if (!editToolbar || !connectionToolbar || toolBarArea(editToolbar) != Qt::TopToolBarArea
             || toolBarArea(connectionToolbar) != Qt::TopToolBarArea || toolBarBreak(connectionToolbar)
             || editToolbar->isHidden() || connectionToolbar->isHidden())
@@ -1513,6 +1545,8 @@ void toMain::updateMemory()
 {
     QString usage("Memory: %1 M ");
     MemoryLabel->setText(usage.arg(QString::number((qulonglong)getCurrentRSS())));
+    if (Shell)
+        Shell->refresh();   // (the schema of the tab in front and the auto commit choice have no signal of their own)
 }
 
 #ifdef QT_DEBUG

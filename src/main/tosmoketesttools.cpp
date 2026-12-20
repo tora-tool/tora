@@ -1313,6 +1313,41 @@ SELECT E'it\'s $fake$', $real$x$real$;
     editor->setModified(false);
 }
 
+// The SQL Editor workspace at the size TORA_TEST_SHOT_SIZE names ("1680x960"):
+// "shot-blank" with an empty worksheet, "shot-query" with a join that ran
+void toSmokeTest::shot()
+{
+    m_doing = "shot";
+    const QStringList size = qEnvironmentVariable("TORA_TEST_SHOT_SIZE", "1680x960").split('x');
+    if (size.size() == 2)
+        m_window->resize(size.at(0).toInt(), size.at(1).toInt());
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    wait(2500);
+    picture("shot-blank");
+    if (!sheet)
+        return;
+    sheet->editor()->setText("SELECT d.department_name,\n"
+                             "       COUNT(*) AS people,\n"
+                             "       SUM(e.salary) AS payroll\n"
+                             "  FROM employees e\n"
+                             "  JOIN departments d\n"
+                             "    ON d.department_id = e.department_id\n"
+                             " WHERE e.salary > 5000\n"
+                             " GROUP BY d.department_name\n"
+                             " ORDER BY payroll DESC;\n");
+    sheet->editor()->setCursorPosition(4, 20);
+    sheet->editor()->setFocus();
+    QCoreApplication::processEvents();
+    trigger(sheet, "Execute current statement");
+    waitForRows(sheet, 20);
+    wait(1500);
+    sheet->editor()->setModified(false);
+    picture("shot-query");
+}
+
 void toSmokeTest::lookPictures()
 {
     m_doing = "look";

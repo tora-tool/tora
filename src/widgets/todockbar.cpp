@@ -64,6 +64,19 @@ toDockbar::toDockbar(Qt::ToolBarArea area,
 }
 
 
+void toDockbar::setSuppressed(bool on)
+{
+    if (Suppressed == on)
+        return;
+    Suppressed = on;
+    setVisible(!on && !Docklets.isEmpty());
+}
+
+void toDockbar::setVisible(bool visible)
+{
+    QToolBar::setVisible(visible && !Suppressed);
+}
+
 void toDockbar::addDocklet(toDocklet *let, bool show)
 {
     if (Docklets.contains(let->name()))

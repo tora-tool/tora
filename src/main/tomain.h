@@ -376,6 +376,10 @@ class toMain : public toMainWindow
 
         /** Current column/row label - diplayed in bottom right,  updated by worksheet widget*/
         QLabel *ColumnLabel, *RowLabel, *MemoryLabel;
+
+        // the Flow workspace arranges the window when it is chosen (src/flow)
+        void applyFrame();
+        class toFlowShell *Shell = nullptr;
         // Shown while the session of the current tool has a transaction open
         QLabel *PendingLabel;
         // the tools that said they hold uncommitted work

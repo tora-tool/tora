@@ -65,6 +65,7 @@ class toDockbar : public QToolBar
 
         // docklets managed by this dockbar
         QMap<QString, toDockbarButton *> Docklets;
+        bool Suppressed = false;
 
     public:
         toDockbar(Qt::ToolBarArea area,
@@ -76,6 +77,10 @@ class toDockbar : public QToolBar
          *
          */
         void addDocklet(toDocklet *let, bool show = true);
+
+        /** Kept out of sight whatever it holds (a look without side tabs) */
+        void setSuppressed(bool on);
+        void setVisible(bool visible) override;
 
 
         /**

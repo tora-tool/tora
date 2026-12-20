@@ -1,0 +1,736 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+#include "flow/toflowshell.h"
+
+#include "flow/toflowicons.h"
+#include "core/tolook.h"
+#include "core/tolooktokens.h"
+#include "core/todocklet.h"
+#include "core/totool.h"
+#include "core/toconfiguration.h"
+#include "core/todatabaseconfig.h"
+#include "core/toconnectionregistry.h"
+#include "core/tomainwindow.h"
+#include "widgets/todockbar.h"
+
+#include <QtCore/QSettings>
+#include <QtGui/QPainter>
+#include <QtWidgets/QApplication>
+#include <QtWidgets/QButtonGroup>
+#include <QtWidgets/QComboBox>
+#include <QtWidgets/QDockWidget>
+#include <QtWidgets/QFrame>
+#include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QLabel>
+#include <QtWidgets/QMainWindow>
+#include <QtWidgets/QMenu>
+#include <QtWidgets/QMenuBar>
+#include <QtWidgets/QStackedWidget>
+#include <QtWidgets/QStatusBar>
+#include <QtWidgets/QToolBar>
+#include <QtWidgets/QToolButton>
+#include <QtWidgets/QVBoxLayout>
+
+namespace
+{
+    const char Framed[] = "Look/FlowFrame";
+    enum Role { OnBar, OnHead, OnTop, OnRow };
+
+    QFrame *rule(QWidget *parent, const char *name)
+    {
+        QFrame *line = new QFrame(parent);
+        line->setObjectName(name);
+        line->setFixedSize(1, 20);
+        return line;
+    }
+}
+
+/** A choice drawn as the study draws it: an outlined field with a dot or an
+ * icon, the name, a quieter second part and the mark of a menu. */
+class toFlowChip : public QToolButton
+{
+    public:
+        explicit toFlowChip(QWidget *parent) : QToolButton(parent)
+        {
+            setPopupMode(QToolButton::InstantPopup);
+            setCursor(Qt::PointingHandCursor);
+            setFocusPolicy(Qt::TabFocus);
+        }
+        void set(const QString &strong, const QString &dim, const QString &icon, bool dot)
+        {
+            Strong = strong;
+            Dim = dim;
+            Icon = icon;
+            Dot = dot;
+            updateGeometry();
+            update();
+        }
+        QSize sizeHint() const override
+        {
+            QFont bold = font();
+            bold.setWeight(QFont::DemiBold);
+            int wide = 11 + (Dot ? 8 + 8 : Icon.isEmpty() ? 0 : 17 + 7) + QFontMetrics(bold).horizontalAdvance(Strong);
+            if (!Dim.isEmpty())
+                wide += 8 + fontMetrics().horizontalAdvance(Dim);
+            return QSize(wide + 8 + 17 + 9, 30);
+        }
+        QSize minimumSizeHint() const override
+        {
+            return sizeHint();
+        }
+    protected:
+        void paintEvent(QPaintEvent *) override
+        {
+            const toLookTokens &t = toLook::tokens();
+            QPainter p(this);
+            p.setRenderHint(QPainter::Antialiasing);
+            const QRectF box = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+            p.setPen(hasFocus() ? t.blue : t.line);
+            p.setBrush(underMouse() || isDown() ? t.hover : t.paper);
+            p.drawRoundedRect(box, 5.5, 5.5);
+            int x = 11;
+            const int middle = height() / 2;
+            if (Dot)
+            {
+                p.setPen(Qt::NoPen);
+                p.setBrush(isEnabled() ? t.live : t.faint);
+                p.drawEllipse(QPointF(x + 4, middle), 4, 4);
+                x += 16;
+            }
+            else if (!Icon.isEmpty())
+            {
+                p.drawPixmap(x, middle - 8, toFlowIcons::pixmap(Icon, t.ink, 17));
+                x += 24;
+            }
+            QFont bold = font();
+            bold.setWeight(QFont::DemiBold);
+            p.setFont(bold);
+            p.setPen(isEnabled() ? t.ink : t.faint);
+            const int strong = QFontMetrics(bold).horizontalAdvance(Strong);
+            p.drawText(QRect(x, 0, strong + 2, height()), Qt::AlignVCenter | Qt::AlignLeft, Strong);
+            x += strong;
+            if (!Dim.isEmpty())
+            {
+                x += 8;
+                p.setFont(font());
+                p.setPen(t.soft);
+                const int dim = fontMetrics().horizontalAdvance(Dim);
+                p.drawText(QRect(x, 0, dim + 2, height()), Qt::AlignVCenter | Qt::AlignLeft, Dim);
+            }
+            p.drawPixmap(width() - 9 - 17, middle - 8, toFlowIcons::pixmap("down", t.ink, 17));
+        }
+    private:
+        QString Strong, Dim, Icon;
+        bool Dot = false;
+};
+
+toFlowShell::toFlowShell(const Parts &parts, QObject *parent)
+    : QObject(parent)
+    , P(parts)
+{
+}
+
+QToolButton *toFlowShell::barButton(QWidget *parent, const QString &icon, const QString &text, QAction *action)
+{
+    QToolButton *button = new QToolButton(parent);
+    button->setObjectName("flowBarButton");
+    button->setAutoRaise(true);
+    button->setToolButtonStyle(text.isEmpty() ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+    button->setText(text.isEmpty() ? text : QStringLiteral(" ") + text);
+    button->setIconSize(QSize(17, 17));
+    button->setFocusPolicy(Qt::TabFocus);
+    Icons << Tinted { button, icon, OnBar };
+    if (action)
+    {
+        // the action stays the one thing that acts and that knows when it can
+        button->setToolTip(action->toolTip());
+        button->setEnabled(action->isEnabled());
+        connect(button, &QToolButton::clicked, action, &QAction::trigger);
+        connect(action, &QAction::changed, button, [button, action]()
+        {
+            button->setEnabled(action->isEnabled());
+            button->setToolTip(action->toolTip());
+        });
+    }
+    return button;
+}
+
+void toFlowShell::build()
+{
+    Built = true;
+    QMainWindow *window = P.window;
+
+    // ---- the top row: the mark beside the menus, the appearance and the two columns at the right
+    Brand = new QWidget(window->menuBar());
+    Brand->setObjectName("flowBrand");
+    {
+        QHBoxLayout *line = new QHBoxLayout(Brand);
+        line->setContentsMargins(14, 0, 6, 0);
+        line->setSpacing(6);
+        BrandMark = new QLabel(Brand);
+        line->addWidget(BrandMark);
+        QLabel *name = new QLabel(QStringLiteral("TOra"), Brand);
+        name->setObjectName("flowBrandName");
+        line->addWidget(name);
+        line->addSpacing(8);
+        line->addWidget(rule(Brand, "flowTopRule"));
+    }
+    TopRight = new QWidget(window->menuBar());
+    TopRight->setObjectName("flowTopRight");
+    {
+        QHBoxLayout *line = new QHBoxLayout(TopRight);
+        line->setContentsMargins(6, 0, 12, 0);
+        line->setSpacing(4);
+        Look = new QToolButton(TopRight);
+        Look->setObjectName("flowLook");
+        Look->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        Look->setPopupMode(QToolButton::InstantPopup);
+        Look->setIconSize(QSize(17, 17));
+        Look->setToolTip(tr("Light or dark for all of TOra"));
+        QMenu *choices = new QMenu(Look);
+        const auto offer = [this, choices](const QString &text, toLook::Appearance choice)
+        {
+            QAction *one = choices->addAction(text);
+            one->setCheckable(true);
+            one->setData(int(choice));
+            connect(one, &QAction::triggered, this, [choice]()
+            {
+                toLook::setAppearance(choice);
+                toLook::apply();
+                if (toMainWindow *main = toMainWindow::lookup())
+                    main->lookChanged();
+            });
+        };
+        offer(tr("Dark"), toLook::Appearance::Dark);
+        offer(tr("Light"), toLook::Appearance::Light);
+        offer(tr("As the system"), toLook::Appearance::System);
+        connect(choices, &QMenu::aboutToShow, this, [choices]()
+        {
+            for (QAction *one : choices->actions())
+                one->setChecked(one->data().toInt() == int(toLook::appearance()));
+        });
+        Look->setMenu(choices);
+        line->addWidget(Look);
+        line->addSpacing(8);
+        line->addWidget(rule(TopRight, "flowTopRule"));
+        line->addSpacing(6);
+        LeftToggle = new QToolButton(TopRight);
+        LeftToggle->setObjectName("flowTopToggle");
+        LeftToggle->setCheckable(true);
+        LeftToggle->setChecked(true);
+        LeftToggle->setAutoRaise(true);
+        LeftToggle->setIconSize(QSize(18, 18));
+        LeftToggle->setToolTip(tr("Show or hide the column at the left"));
+        line->addWidget(LeftToggle);
+        RightToggle = new QToolButton(TopRight);
+        RightToggle->setObjectName("flowTopToggle");
+        RightToggle->setCheckable(true);
+        RightToggle->setAutoRaise(true);
+        RightToggle->setIconSize(QSize(18, 18));
+        RightToggle->setToolTip(tr("Show or hide the Assistant"));
+        line->addWidget(RightToggle);
+        Icons << Tinted { LeftToggle, "leftdock", OnTop } << Tinted { RightToggle, "rightdock", OnTop };
+    }
+
+    // ---- the command row
+    Bar = new QToolBar(tr("Commands"), window);
+    Bar->setObjectName("flowCommandBar");
+    Bar->setMovable(false);
+    Bar->setFloatable(false);
+    Bar->toggleViewAction()->setVisible(false);
+    {
+        QWidget *inner = new QWidget(Bar);
+        inner->setObjectName("flowCommands");
+        inner->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        QHBoxLayout *line = new QHBoxLayout(inner);
+        line->setContentsMargins(14, 0, 14, 0);
+        line->setSpacing(3);
+        const auto gap = [inner, line]()
+        {
+            line->addSpacing(9);
+            line->addWidget(rule(inner, "flowBarRule"));
+            line->addSpacing(9);
+        };
+        ConnectionChip = new toFlowChip(inner);
+        ConnectionChip->setToolTip(P.connection->toolTip());
+        QMenu *connections = new QMenu(ConnectionChip);
+        connect(connections, &QMenu::aboutToShow, this, [this, connections]()
+        {
+            connections->clear();
+            for (int i = 0; i < P.connection->count(); ++i)
+            {
+                QAction *one = connections->addAction(P.connection->itemText(i));
+                one->setCheckable(true);
+                one->setChecked(i == P.connection->currentIndex());
+                connect(one, &QAction::triggered, this, [this, i]() { P.connection->setCurrentIndex(i); });
+            }
+            if (connections->isEmpty())
+                connections->addAction(P.newConnection);
+        });
+        ConnectionChip->setMenu(connections);
+        line->addWidget(ConnectionChip);
+        gap();
+        QLabel *schemaLabel = new QLabel(tr("Schema"), inner);
+        schemaLabel->setObjectName("flowBarLabel");
+        line->addWidget(schemaLabel);
+        line->addSpacing(6);
+        SchemaChip = new toFlowChip(inner);
+        SchemaChip->setToolTip(P.schema->toolTip());
+        QMenu *schemas = new QMenu(SchemaChip);
+        connect(schemas, &QMenu::aboutToShow, this, [this, schemas]()
+        {
+            schemas->clear();
+            for (int i = 0; i < P.schema->count(); ++i)
+            {
+                const QString text = P.schema->itemText(i);
+                QAction *one = schemas->addAction(text);
+                one->setCheckable(true);
+                one->setChecked(i == P.schema->currentIndex());
+                // as a choice in the box itself: tools listen to its signals
+                connect(one, &QAction::triggered, this, [this, i, text]()
+                {
+                    P.schema->setCurrentIndex(i);
+                    emit P.schema->textActivated(text);
+                });
+            }
+        });
+        SchemaChip->setMenu(schemas);
+        line->addWidget(SchemaChip);
+        gap();
+        line->addWidget(barButton(inner, "tick", tr("Commit"), P.commit));
+        line->addWidget(barButton(inner, "back", tr("Rollback"), P.rollback));
+        gap();
+        // the three tools of the row; every other one is under "..."
+        const auto tool = [](const char *name) -> QAction*
+        {
+            for (toTool *one : ToolsRegistrySing::Instance())
+                if (one->name() == QLatin1String(name) && one->offered())
+                    return one->getAction();
+            return nullptr;
+        };
+        if (QAction *editor = tool("SQL Editor"))
+            line->addWidget(barButton(inner, "plus", tr("SQL Editor"), editor));
+        if (QAction *browser = tool("Schema Browser"))
+            line->addWidget(barButton(inner, "tables", tr("Schema Browser"), browser));
+        if (QAction *sessions = tool("Sessions"))
+            line->addWidget(barButton(inner, "clock", tr("Sessions"), sessions));
+        QToolButton *all = barButton(inner, "more", QString(), nullptr);
+        all->setToolTip(tr("All tools"));
+        all->setPopupMode(QToolButton::InstantPopup);
+        QMenu *tools = new QMenu(all);
+        QMenu *utilities = new QMenu(tr("&Utilities"), tools);
+        ToolsRegistrySing::Instance().toolsMenu(tools, utilities);
+        if (!utilities->isEmpty())
+        {
+            tools->addSeparator();
+            tools->addMenu(utilities);
+        }
+        tools->setToolTipsVisible(true);
+        all->setMenu(tools);
+        line->addWidget(all);
+        line->addStretch(1);
+        line->addWidget(barButton(inner, "folder", QString(), P.open));
+        line->addWidget(barButton(inner, "save", QString(), P.save));
+        gap();
+        line->addWidget(barButton(inner, "search", QString(), P.search));
+        Bar->addWidget(inner);
+    }
+    window->addToolBar(Qt::TopToolBarArea, Bar);
+    Bar->hide();
+
+    // ---- the column at the left: one tool above, the rows that choose it below
+    Side = new QDockWidget(window);
+    Side->setObjectName("flowSidebar");
+    Side->setFeatures(QDockWidget::NoDockWidgetFeatures);
+    Side->setTitleBarWidget(new QWidget(Side));
+    Side->toggleViewAction()->setVisible(false);
+    {
+        QWidget *column = new QWidget(Side);
+        column->setObjectName("flowSide");
+        QVBoxLayout *down = new QVBoxLayout(column);
+        down->setContentsMargins(0, 0, 0, 0);
+        down->setSpacing(0);
+        QWidget *head = new QWidget(column);
+        head->setObjectName("flowSideHead");
+        head->setFixedHeight(45);
+        QHBoxLayout *line = new QHBoxLayout(head);
+        line->setContentsMargins(16, 0, 8, 0);
+        line->setSpacing(0);
+        SideName = new QLabel(head);
+        SideName->setObjectName("flowSideName");
+        line->addWidget(SideName, 1);
+        SideAdd = new QToolButton(head);
+        SideAdd->setObjectName("flowHeadButton");
+        SideAdd->setAutoRaise(true);
+        SideAdd->setIconSize(QSize(17, 17));
+        SideAdd->setToolTip(tr("New connection"));
+        connect(SideAdd, &QToolButton::clicked, P.newConnection, &QAction::trigger);
+        Icons << Tinted { SideAdd, "plus", OnHead };
+        line->addWidget(SideAdd);
+        down->addWidget(head);
+        Pages = new QStackedWidget(column);
+        Pages->setObjectName("flowSidePages");
+        down->addWidget(Pages, 1);
+        QWidget *nav = new QWidget(column);
+        nav->setObjectName("flowNav");
+        QVBoxLayout *rows = new QVBoxLayout(nav);
+        rows->setContentsMargins(0, 0, 0, 0);
+        rows->setSpacing(0);
+        Rows = new QButtonGroup(this);
+        Rows->setExclusive(true);
+        const auto row = [this, nav, rows](const QString &icon, const QString &text)
+        {
+            QToolButton *one = new QToolButton(nav);
+            one->setObjectName("flowNavRow");
+            one->setCheckable(true);
+            one->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            one->setText(QStringLiteral("  ") + text);
+            one->setIconSize(QSize(17, 17));
+            one->setFixedHeight(42);
+            one->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+            one->setProperty("flowName", text);
+            Rows->addButton(one, Rows->buttons().size());
+            rows->addWidget(one);
+            Icons << Tinted { one, icon, OnRow };
+        };
+        row("db", tr("Connections"));
+        row("tables", tr("Schema Browser"));
+        row("plan", tr("Query Model"));
+        connect(Rows, &QButtonGroup::idClicked, this, &toFlowShell::choosePage);
+        down->addWidget(nav);
+        Side->setWidget(column);
+    }
+    window->addDockWidget(Qt::LeftDockWidgetArea, Side);
+    Side->hide();
+    connect(LeftToggle, &QToolButton::toggled, Side, &QWidget::setVisible);
+
+    // ---- the status bar: the connection at its left, the message beside it
+    Status = new QWidget(window->statusBar());
+    Status->setObjectName("flowStatus");
+    {
+        QHBoxLayout *line = new QHBoxLayout(Status);
+        line->setContentsMargins(12, 0, 0, 0);
+        line->setSpacing(0);
+        const auto gap = [this, line]()
+        {
+            line->addSpacing(12);
+            QFrame *bar = rule(Status, "flowStatusRule");
+            bar->setFixedHeight(14);
+            line->addWidget(bar);
+            line->addSpacing(12);
+        };
+        State = new QLabel(Status);
+        State->setTextFormat(Qt::RichText);
+        line->addWidget(State);
+        gap();
+        StatusConnection = new QLabel(Status);
+        line->addWidget(StatusConnection);
+        gap();
+        Commit = new QLabel(Status);
+        Commit->setObjectName("flowStatusCommit");
+        line->addWidget(Commit);
+        line->addSpacing(20);
+        Message = new QLabel(Status);
+        Message->setObjectName("flowStatusMessage");
+        Message->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        line->addWidget(Message, 1);
+    }
+    // first of the permanent ones and wide: the bar's own message has no room left, the label shows it
+    window->statusBar()->insertPermanentWidget(0, Status, 1);
+    Status->hide();
+    connect(window->statusBar(), &QStatusBar::messageChanged, Message, &QLabel::setText);
+    connect(P.connection, &QComboBox::currentIndexChanged, this, &toFlowShell::refresh);
+    connect(&toConnectionRegistrySing::Instance(), &QAbstractItemModel::rowsInserted, this, &toFlowShell::refresh);
+    connect(&toConnectionRegistrySing::Instance(), &QAbstractItemModel::rowsRemoved, this, &toFlowShell::refresh);
+
+    for (const auto docklets = toDocklet::docklets(); toDocklet *let : docklets)
+    {
+        if (let->inherits("toViewConnections"))
+            ConnectionsLet = let;
+        else if (let->inherits("toQueryModel"))
+            ModelLet = let;
+        else if (let->inherits("toAssistantDock"))
+            AssistantLet = let;
+    }
+    if (AssistantLet)
+    {
+        connect(RightToggle, &QToolButton::clicked, this, [this](bool on) { if (AssistantLet) P.showDocklet(AssistantLet, on); });
+        connect(AssistantLet, &QDockWidget::visibilityChanged, this, [this](bool) { if (AssistantLet) RightToggle->setChecked(!AssistantLet->isHidden()); });
+    }
+    // the panels of the column are pages of it here: their own windows stay away
+    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data() })
+        if (let)
+            connect(let, &QDockWidget::visibilityChanged, this, [this, let](bool shown)
+            {
+                if (In && shown)
+                {
+                    let->hide();
+                    choosePage(let == ConnectionsLet ? 0 : 2);
+                }
+            });
+}
+
+void toFlowShell::choosePage(int index)
+{
+    if (!Pages || index < 0 || index >= Pages->count())
+        return;
+    Pages->setCurrentIndex(index);
+    if (QAbstractButton *row = Rows->button(index))
+    {
+        row->setChecked(true);
+        SideName->setText(row->property("flowName").toString());
+    }
+    SideAdd->setVisible(index == 0);
+    QSettings().setValue("Look/FlowSidePage", index);
+}
+
+void toFlowShell::enter()
+{
+    QSettings settings;
+    QMainWindow *window = P.window;
+    if (!settings.value(Framed, false).toBool())
+    {
+        // the arrangement that was there comes back when Flow is left
+        settings.setValue("Look/BeforeFlow/Window", window->saveState());
+        for (int i = 0; i < P.sideBars.size(); ++i)
+            settings.setValue(QStringLiteral("Look/BeforeFlow/Side%1").arg(i), P.sideBars.at(i)->saveState());
+        settings.setValue(Framed, true);
+        for (const auto docklets = toDocklet::docklets(); toDocklet *let : docklets)
+        {
+            P.showDocklet(let, false);
+            let->setFloating(false);
+        }
+        if (AssistantLet)
+            P.showDocklet(AssistantLet, true);
+    }
+    In = true;
+    for (QToolBar *bar : P.classicBars)
+        bar->hide();
+    for (toDockbar *bar : P.sideBars)
+        bar->setSuppressed(true);
+    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data() })
+        if (let)
+            let->hide();
+    window->menuBar()->setCornerWidget(Brand, Qt::TopLeftCorner);
+    window->menuBar()->setCornerWidget(TopRight, Qt::TopRightCorner);
+    Brand->show();
+    TopRight->show();
+    Bar->show();
+    // the panels' own contents, as pages; the unfinished one says so
+    if (Pages->count() == 0)
+    {
+        ConnectionsPage = ConnectionsLet ? ConnectionsLet->widget() : nullptr;
+        ModelPage = ModelLet ? ModelLet->widget() : nullptr;
+        const auto page = [this](QWidget *content, const QString &missing)
+        {
+            if (content)
+            {
+                Pages->addWidget(content);
+                return;
+            }
+            QLabel *note = new QLabel(missing, Pages);
+            note->setObjectName("flowSideNote");
+            note->setAlignment(Qt::AlignCenter);
+            note->setWordWrap(true);
+            Pages->addWidget(note);
+        };
+        page(ConnectionsPage, tr("No connections panel"));
+        page(nullptr, tr("The objects of the schema come here.\n(not built yet)"));
+        page(ModelPage, tr("No Query Model panel"));
+    }
+    Side->show();
+    window->resizeDocks({ Side }, { 302 }, Qt::Horizontal);
+    if (AssistantLet && !AssistantLet->isHidden())
+        window->resizeDocks({ AssistantLet }, { 378 }, Qt::Horizontal);
+    LeftToggle->setChecked(true);
+    RightToggle->setChecked(AssistantLet && !AssistantLet->isHidden());
+    choosePage(qBound(0, settings.value("Look/FlowSidePage", 0).toInt(), 2));
+    Status->show();
+    Message->setText(window->statusBar()->currentMessage());
+    if (P.memory)
+        P.memory->hide();
+}
+
+void toFlowShell::leave()
+{
+    QSettings settings;
+    QMainWindow *window = P.window;
+    In = false;
+    settings.setValue(Framed, false);
+    Bar->hide();
+    Side->hide();
+    Status->hide();
+    Brand->hide();
+    TopRight->hide();
+    window->menuBar()->setStyleSheet(QString());
+    // the pages go back into their panels
+    if (ConnectionsLet && ConnectionsPage)
+        ConnectionsLet->setWidget(ConnectionsPage);
+    if (ModelLet && ModelPage)
+        ModelLet->setWidget(ModelPage);
+    while (Pages->count())
+    {
+        QWidget *left = Pages->widget(0);
+        Pages->removeWidget(left);
+        if (left != ConnectionsPage && left != ModelPage)
+            left->deleteLater();
+    }
+    if (P.memory)
+        P.memory->show();
+    for (toDockbar *bar : P.sideBars)
+        bar->setSuppressed(false);
+    const QByteArray before = settings.value("Look/BeforeFlow/Window").toByteArray();
+    if (!before.isEmpty())
+    {
+        window->restoreState(before);
+        for (int i = 0; i < P.sideBars.size(); ++i)
+            P.sideBars.at(i)->restoreState(settings.value(QStringLiteral("Look/BeforeFlow/Side%1").arg(i)).toByteArray());
+    }
+    else
+        for (QToolBar *bar : P.classicBars)
+            bar->show();
+    Bar->hide();
+    Side->hide();
+}
+
+void toFlowShell::apply()
+{
+    const bool flow = toLook::theme() == toLook::Theme::Flow;
+    if (flow && !Built)
+        build();
+    if (!Built)
+        return;
+    if (flow && !In)
+        enter();
+    else if (!flow && In)
+        leave();
+    if (In)
+    {
+        restyle();
+        refresh();
+    }
+}
+
+void toFlowShell::restyle()
+{
+    const toLookTokens &t = toLook::tokens();
+    const auto c = [](const QColor &color) { return color.name(); };
+    QMenuBar *menus = P.window->menuBar();
+    menus->setStyleSheet(QStringLiteral(
+        "QMenuBar { background: %1; color: %2; border: none; border-bottom: 1px solid %3; padding: 8px 2px; }"
+        "QMenuBar::item { background: transparent; color: %2; padding: 7px 10px; border-radius: 5px; }"
+        "QMenuBar::item:selected, QMenuBar::item:pressed { background: %4; }"
+        "QWidget#flowBrand, QWidget#flowTopRight { background: %1; }"
+        "QLabel#flowBrandName { color: %2; font-size: 23px; font-weight: 700; background: transparent; }"
+        "QFrame#flowTopRule { background: #3a4f64; border: none; }"
+        "QToolButton#flowLook { background: %5; color: #ffffff; border: 1px solid %6; border-radius: 5px;"
+        " padding: 6px 12px; min-width: 62px; font-weight: 600; }"
+        "QToolButton#flowLook:hover { background: #2b465f; }"
+        "QToolButton#flowLook::menu-indicator { image: none; }"
+        "QToolButton#flowTopToggle { background: transparent; border: none; border-radius: 5px; padding: 6px 8px; }"
+        "QToolButton#flowTopToggle:hover { background: %4; }")
+        .arg(c(t.top), c(t.topInk), c(t.topLine), c(t.topHover), c(t.lookFill), c(t.lookLine)));
+    BrandMark->setPixmap(toFlowIcons::mark(t.brand, 30));
+    const bool dark = toLook::dark();
+    Look->setIcon(QIcon(toFlowIcons::pixmap(dark ? "moon" : "sun", t.lookIcon, 17)));
+    Look->setText(dark ? tr("Dark") : tr("Light"));
+
+    Bar->setStyleSheet(QStringLiteral(
+        "QToolBar#flowCommandBar { background: %1; border: none; border-bottom: 1px solid %2; padding: 0; spacing: 0; min-height: 48px; }"
+        "QWidget#flowCommands { background: %1; }"
+        "QFrame#flowBarRule { background: %2; border: none; }"
+        "QLabel#flowBarLabel { color: %3; font-size: 12px; background: transparent; }"
+        "QToolButton#flowBarButton { background: transparent; color: %4; border: none; border-radius: 5px; padding: 7px 9px; }"
+        "QToolButton#flowBarButton:hover:enabled { background: %5; }"
+        "QToolButton#flowBarButton:disabled { color: %6; }"
+        "QToolButton#flowBarButton:focus { border: 1px solid %7; padding: 6px 8px; }"
+        "QToolButton#flowBarButton::menu-indicator { image: none; }")
+        .arg(c(t.panel), c(t.line), c(t.soft), c(t.ink), c(t.hover), c(t.faint), c(t.blue)));
+
+    Side->setStyleSheet(QStringLiteral(
+        "QWidget#flowSide, QStackedWidget#flowSidePages { background: %1; }"
+        "QWidget#flowSideHead { background: %1; border-bottom: 1px solid %2; }"
+        "QLabel#flowSideName { color: %3; font-size: 15px; font-weight: 650; background: transparent; }"
+        "QLabel#flowSideNote { color: %4; background: %1; padding: 24px; }"
+        "QToolButton#flowHeadButton { background: transparent; border: none; border-radius: 5px; padding: 6px; }"
+        "QToolButton#flowHeadButton:hover { background: %5; }"
+        "QWidget#flowNav { background: %6; border-top: 1px solid %2; }"
+        "QToolButton#flowNavRow { background: %6; color: %3; border: none; border-bottom: 1px solid %2; border-radius: 0;"
+        " padding: 0 0 0 17px; font-weight: 570; text-align: left; }"
+        "QToolButton#flowNavRow:hover { background: %5; }"
+        "QToolButton#flowNavRow:checked { background: %7; color: %8; border-left: 3px solid %8; padding-left: 14px; font-weight: 690; }"
+        "QToolButton#flowNavRow:focus { border-top: 1px solid %9; }")
+        .arg(c(t.panel), c(t.line), c(t.ink), c(t.soft), c(t.hover), c(t.sub), c(t.on), c(t.mint), c(t.blue)));
+
+    P.window->statusBar()->setStyleSheet(QStringLiteral(
+        "QStatusBar { background: %1; color: %2; border-top: 1px solid %3; min-height: 26px; font-size: 12px; }"
+        "QStatusBar::item { border: none; }"
+        "QStatusBar QLabel { color: %2; background: transparent; font-size: 12px; }"
+        "QFrame#flowStatusRule { background: %3; border: none; }"
+        "QLabel#flowStatusCommit { color: %4; }"
+        "QLabel#flowStatusCommit[on=\"true\"] { color: %2; }")
+        .arg(c(t.panel), c(t.soft), c(t.line), c(t.gold)));
+
+    for (const Tinted &one : std::as_const(Icons))
+    {
+        if (!one.button)
+            continue;
+        const int extent = one.button->iconSize().width();
+        if (one.role == OnTop)
+        {
+            QIcon both;
+            both.addPixmap(toFlowIcons::pixmap(one.icon, t.topSoft, extent), QIcon::Normal, QIcon::Off);
+            both.addPixmap(toFlowIcons::pixmap(one.icon, t.topInk, extent), QIcon::Normal, QIcon::On);
+            one.button->setIcon(both);
+        }
+        else if (one.role == OnRow)
+        {
+            QIcon both;
+            both.addPixmap(toFlowIcons::pixmap(one.icon, t.soft, extent), QIcon::Normal, QIcon::Off);
+            both.addPixmap(toFlowIcons::pixmap(one.icon, t.mint, extent), QIcon::Normal, QIcon::On);
+            one.button->setIcon(both);
+        }
+        else
+            one.button->setIcon(toFlowIcons::icon(one.icon, one.role == OnHead ? t.soft : t.ink, t.faint, extent));
+    }
+    ConnectionChip->update();
+    SchemaChip->update();
+}
+
+void toFlowShell::refresh()
+{
+    if (!In)
+        return;
+    const toLookTokens &t = toLook::tokens();
+    const bool connected = P.connection->count() > 0;
+    // "user@database [version]": the name, and the rest quieter
+    QString name = P.connection->currentText(), detail;
+    if (const int at = name.indexOf(QLatin1String(" [")); at > 0)
+    {
+        detail = name.mid(at + 2).chopped(name.endsWith(']') ? 1 : 0);
+        name = name.left(at);
+    }
+    ConnectionChip->set(connected ? name : tr("Not connected"), connected ? detail : QString(), QString(), true);
+    ConnectionChip->setEnabled(true);
+    const QString schema = P.schema->currentText();
+    SchemaChip->set(schema.isEmpty() ? tr("none") : schema, QString(), "user", false);
+    SchemaChip->setEnabled(connected && P.schema->count() > 0);
+    State->setText(QStringLiteral("<span style='color:%1'>&#9679;</span>&nbsp;&nbsp;%2")
+                   .arg(connected ? t.live.name() : t.faint.name(), connected ? tr("Connected") : tr("Not connected")));
+    StatusConnection->setVisible(connected);
+    StatusConnection->setText(name);
+    const bool autoCommit = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool();
+    if (Commit->property("on").toBool() != autoCommit || Commit->text().isEmpty())
+    {
+        Commit->setText(autoCommit ? tr("Auto commit on") : tr("Auto commit off"));
+        Commit->setProperty("on", autoCommit);
+        Commit->style()->unpolish(Commit);
+        Commit->style()->polish(Commit);
+    }
+    Commit->setVisible(connected);
+}

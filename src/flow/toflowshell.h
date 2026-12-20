@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+#pragma once
+
+#include <QtCore/QList>
+#include <QtCore/QObject>
+#include <QtCore/QPointer>
+#include <functional>
+
+class QAction;
+class QButtonGroup;
+class QComboBox;
+class QDockWidget;
+class QLabel;
+class QMainWindow;
+class QMenu;
+class QStackedWidget;
+class QToolBar;
+class QToolButton;
+class QWidget;
+class toDockbar;
+class toDocklet;
+class toFlowChip;
+
+/** The Flow workspace: another arrangement of the main window around the
+ * functions that are there. It owns none: each control triggers the QAction,
+ * reads the model or shows the widget the classic window uses. Nothing
+ * outside the look asks whether it is in effect.
+ *
+ * In effect: one command row in place of the icon rows, a column at the left
+ * whose tool is chosen by rows at its bottom, the connection in the status
+ * bar. Leaving gives back the arrangement that was there. */
+class toFlowShell : public QObject
+{
+        Q_OBJECT;
+    public:
+        struct Parts
+        {
+            QMainWindow *window = nullptr;
+            QList<QToolBar*> classicBars;       // hidden while Flow is in effect
+            QList<toDockbar*> sideBars;         // the strips of vertical tabs
+            QComboBox *connection = nullptr, *schema = nullptr;
+            QAction *commit = nullptr, *rollback = nullptr, *newConnection = nullptr;
+            QAction *open = nullptr, *save = nullptr, *search = nullptr;
+            QLabel *memory = nullptr;           // a diagnostic: not shown in Flow
+            std::function<void(toDocklet*, bool)> showDocklet;
+            std::function<void()> showStartPanels;
+        };
+        toFlowShell(const Parts &parts, QObject *parent);
+
+        /** Brings the window in line with the workspace and appearance chosen */
+        void apply();
+        /** What has no signal of its own: the schema of the tab in front, auto commit */
+        void refresh();
+
+    private:
+        void enter();
+        void leave();
+        void build();
+        void restyle();
+        void choosePage(int index);
+        QToolButton *barButton(QWidget *parent, const QString &icon, const QString &text, QAction *action);
+
+        Parts P;
+        bool Built = false, In = false;
+        // top row
+        QWidget *Brand = nullptr, *TopRight = nullptr;
+        QLabel *BrandMark = nullptr;
+        QToolButton *Look = nullptr, *LeftToggle = nullptr, *RightToggle = nullptr;
+        // command row
+        QToolBar *Bar = nullptr;
+        toFlowChip *ConnectionChip = nullptr, *SchemaChip = nullptr;
+        // the column at the left
+        QDockWidget *Side = nullptr;
+        QLabel *SideName = nullptr;
+        QToolButton *SideAdd = nullptr;
+        QStackedWidget *Pages = nullptr;
+        QButtonGroup *Rows = nullptr;
+        QPointer<toDocklet> ConnectionsLet, ModelLet, AssistantLet;
+        QPointer<QWidget> ConnectionsPage, ModelPage;
+        // status bar
+        QWidget *Status = nullptr;
+        QLabel *State = nullptr, *StatusConnection = nullptr, *Commit = nullptr, *Message = nullptr;
+        // (icon name, button): tinted again when the appearance changes
+        struct Tinted { QPointer<QToolButton> button; QString icon; int role; };
+        QList<Tinted> Icons;
+};

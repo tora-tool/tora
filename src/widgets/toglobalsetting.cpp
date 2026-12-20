@@ -158,6 +158,14 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
     Theme->addItem(tr("System"), int(toLook::Theme::System));
     Theme->addItem(tr("Flow"), int(toLook::Theme::Flow));
     Theme->setCurrentIndex(Theme->findData(int(toLook::theme())));
+    Appearance = new QComboBox(this);
+    Appearance->setObjectName("Appearance");
+    Appearance->setProperty(toSettingTab::OwnSetting, true);
+    Appearance->addItem(tr("System"), int(toLook::Appearance::System));
+    Appearance->addItem(tr("Light"), int(toLook::Appearance::Light));
+    Appearance->addItem(tr("Dark"), int(toLook::Appearance::Dark));
+    Appearance->setCurrentIndex(Appearance->findData(int(toLook::appearance())));
+    Appearance->setToolTip(tr("Light or dark for all of TOra: as the system has it, or TOra's own Light or Dark."));
     Theme->setToolTip(tr("Modern: flat toolbars with room around their buttons, thin lines between the panels, "
                          "light or dark as the system is.\nSystem: the look of the style chosen beside it.\n"
                          "Flow: navy or pale blue panels with teal controls and an amber tab marker."));
@@ -170,6 +178,7 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
         QHBoxLayout *line = new QHBoxLayout(both);
         line->setContentsMargins(0, 0, 0, 0);
         line->addWidget(Theme);
+        line->addWidget(Appearance);
         line->addWidget(Style, 1);
         grid->addWidget(both, row, column, rows, columns);
         StyleLabel->setText(tr("Theme and &style"));
@@ -347,6 +356,7 @@ void toGlobalSetting::saveSetting(void)
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DisplaySamplesInt, DisplaySamplesInt->value());
 
     toLook::setTheme(static_cast<toLook::Theme>(Theme->currentData().toInt()));
+    toLook::setAppearance(static_cast<toLook::Appearance>(Appearance->currentData().toInt()));
     Utils::toSetSessionType(Style->currentText());
     toLook::apply();
     if (toMainWindow *window = toMainWindow::lookup())

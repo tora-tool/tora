@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 #include "core/tolook.h"
+#include "core/tolooktokens.h"
 
 #include <QtCore/QSettings>
 #include <QtGui/QPalette>
@@ -18,6 +19,57 @@ namespace
     const char ThemeKey[] = "Look/Theme";               // "modern", "system" or "flow"
     const char Tools[] = "Look/ToolsToolbar";           // "compact" or "all"
     const char QueryModel[] = "Look/QueryModelOpens";   // true or false
+    const char AppearanceKey[] = "Look/Appearance";     // "system", "light" or "dark"
+
+    QPalette ownPalette(bool dark)
+    {
+        const toLookTokens &t = toLook::tokens(dark);
+        QPalette p;
+        p.setColor(QPalette::Window, t.panel);
+        p.setColor(QPalette::WindowText, t.ink);
+        p.setColor(QPalette::Base, t.paper);
+        p.setColor(QPalette::AlternateBase, t.sub);
+        p.setColor(QPalette::Text, t.ink);
+        p.setColor(QPalette::Button, t.panel);
+        p.setColor(QPalette::ButtonText, t.ink);
+        p.setColor(QPalette::BrightText, dark ? QColor(Qt::white) : QColor(Qt::black));
+        p.setColor(QPalette::ToolTipBase, dark ? QColor("#192f46") : t.paper);
+        p.setColor(QPalette::ToolTipText, dark ? QColor(Qt::white) : t.ink);
+        p.setColor(QPalette::Light, dark ? t.hover : QColor(Qt::white));
+        p.setColor(QPalette::Midlight, t.sub);
+        p.setColor(QPalette::Mid, t.line);
+        p.setColor(QPalette::Dark, dark ? QColor("#050c15") : t.faint);
+        p.setColor(QPalette::Shadow, dark ? QColor("#02060c") : t.soft);
+        p.setColor(QPalette::Highlight, dark ? QColor("#1f4f7d") : QColor("#bcd9f5"));
+        p.setColor(QPalette::HighlightedText, dark ? QColor(Qt::white) : t.ink);
+        p.setColor(QPalette::PlaceholderText, t.soft);
+        p.setColor(QPalette::Link, t.mint);
+        p.setColor(QPalette::LinkVisited, t.mint);
+        for (QPalette::ColorRole role : { QPalette::Text, QPalette::WindowText, QPalette::ButtonText })
+            p.setColor(QPalette::Disabled, role, t.faint);
+        return p;
+    }
+}
+
+const toLookTokens &toLook::tokens(bool dark)
+{
+    static const toLookTokens light {
+        "#ffffff", "#f6f9fc", "#eef3f8", "#d5dfe9", "#152a42", "#546b82", "#e6eef7", "#788b9d", "#d8f2ee", "#007569",
+        "#ffffff", "#a55900", "#225eac", "#9045ac", "#eef5fc", "#f8a22b", "#049689", "#528ae2", "#102236" };
+    static const toLookTokens night {
+        "#091523", "#0e1d2e", "#102337", "#293c51", "#eaf2fc", "#a7bbd2", "#1a3048", "#849cb6", "#113e44", "#56e5c9",
+        "#062227", "#ffc067", "#86bfff", "#d6a2f9", "#112841", "#ffb33e", "#51f5d2", "#89baff", "#091421" };
+    return dark ? night : light;
+}
+
+bool toLook::dark()
+{
+    return QApplication::palette().color(QPalette::Window).lightness() < 128;
+}
+
+const toLookTokens &toLook::tokens()
+{
+    return tokens(dark());
 }
 
 void toLook::settle(bool inUse)
@@ -52,6 +104,23 @@ bool toLook::modern()
 void toLook::setModern(bool on)
 {
     setTheme(on ? Theme::Modern : Theme::System);
+}
+
+toLook::Appearance toLook::appearance()
+{
+    const QString saved = QSettings().value(AppearanceKey).toString();
+    if (saved == QLatin1String("light"))
+        return Appearance::Light;
+    if (saved == QLatin1String("dark"))
+        return Appearance::Dark;
+    if (saved == QLatin1String("system"))
+        return Appearance::System;
+    return theme() == Theme::Flow ? Appearance::Dark : Appearance::System;   // not chosen yet
+}
+
+void toLook::setAppearance(Appearance choice)
+{
+    QSettings().setValue(AppearanceKey, choice == Appearance::Light ? "light" : choice == Appearance::Dark ? "dark" : "system");
 }
 
 bool toLook::compactTools()
@@ -202,11 +271,9 @@ QString toLook::styleSheet()
         // Follow the desktop for contrast. Scope the colors to the shell so
         // syntax colors, cells and the user's connection colors stay intact.
         const bool dark = QApplication::palette().color(QPalette::Window).lightness() < 128;
-        const QString surface = dark ? QStringLiteral("#0b1625") : QStringLiteral("#eef4fa");
-        const QString divider = dark ? QStringLiteral("#31465d") : QStringLiteral("#becedd");
-        const QString hover = dark ? QStringLiteral("#143344") : QStringLiteral("#d5f2ef");
-        const QString teal = dark ? QStringLiteral("#58e6cc") : QStringLiteral("#007468");
-        const QString text = dark ? QStringLiteral("#edf3fc") : QStringLiteral("#162d45");
+        const toLookTokens &t = tokens(dark);
+        const QString surface = t.panel.name(), divider = t.line.name(), hover = t.hover.name(), teal = t.mint.name(),
+                      text = t.ink.name();
         return modernStyleSheet() + QStringLiteral(
             "QMenuBar, QToolBar, QStatusBar, QTabBar { background: %1; color: %5; }\n"
             "QMenuBar, QToolBar { border-bottom: 1px solid %2; }\n"
@@ -261,47 +328,38 @@ QString toLook::styleSheet()
 
 void toLook::apply()
 {
-    if (qApp)
+    if (!qApp)
+        return;
+    // TOra's own Light or Dark; the system's choice gives back the palette
+    // that was there. First, so that the sheet is made from the right colors.
+    static bool ours = false;
+    static QPalette before;
+    if (appearance() != Appearance::System)
     {
-        const QString sheet = styleSheet();
-        if (qApp->styleSheet() != sheet)
-            qApp->setStyleSheet(sheet);
-        // Rich-text links draw in the palette's link color, which style sheets
-        // do not reach: Flow's teal; leaving Flow gives back what was there
-        static bool changed = false;
-        static QColor before, beforeVisited;
-        QPalette palette = QApplication::palette();
-        QColor link, visited;
-        if (theme() == Theme::Flow)
-        {
-            if (!changed)
-            {
-                before = palette.color(QPalette::Link);
-                beforeVisited = palette.color(QPalette::LinkVisited);
-            }
-            const bool dark = palette.color(QPalette::Window).lightness() < 128;
-            link = visited = dark ? QColor(0x58, 0xe6, 0xcc) : QColor(0x00, 0x74, 0x68);
-            changed = true;
-        }
-        else if (changed)
-        {
-            link = before;
-            visited = beforeVisited;
-            changed = false;
-        }
-        if (link.isValid() && (palette.color(QPalette::Link) != link || palette.color(QPalette::LinkVisited) != visited))
-        {
-            palette.setColor(QPalette::Link, link);
-            palette.setColor(QPalette::LinkVisited, visited);
-            QApplication::setPalette(palette);
-            // a label takes the link color when its text is read: read again
-            for (QWidget *widget : QApplication::allWidgets())
-                if (QLabel *label = qobject_cast<QLabel*>(widget); label && label->text().contains(QLatin1String("<a ")))
-                {
-                    const QString text = label->text();
-                    label->clear();
-                    label->setText(text);
-                }
-        }
+        if (!ours)
+            before = QApplication::palette();
+        ours = true;
+        const QPalette wanted = ownPalette(appearance() == Appearance::Dark);
+        if (QApplication::palette() != wanted)
+            QApplication::setPalette(wanted);
     }
+    else if (ours)
+    {
+        ours = false;
+        QApplication::setPalette(before);
+    }
+    const QString sheet = styleSheet();
+    if (qApp->styleSheet() != sheet)
+        qApp->setStyleSheet(sheet);
+    // a label takes the link color when its text is read: read again
+    static bool linksOurs = false;
+    if (ours || linksOurs)
+        for (QWidget *widget : QApplication::allWidgets())
+            if (QLabel *label = qobject_cast<QLabel*>(widget); label && label->text().contains(QLatin1String("<a ")))
+            {
+                const QString text = label->text();
+                label->clear();
+                label->setText(text);
+            }
+    linksOurs = ours;
 }

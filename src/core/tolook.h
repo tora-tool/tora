@@ -34,6 +34,12 @@ namespace toLook
     bool modern();
     void setModern(bool on);
 
+    /** Light or dark, for the whole application whatever the theme: the
+     * system's, or TOra's own Light or Dark. Flow starts with Dark. */
+    enum class Appearance { System, Light, Dark };
+    Appearance appearance();
+    void setAppearance(Appearance choice);
+
     /** The toolbar of tools is the short one */
     bool compactTools();
     void setCompactTools(bool on);

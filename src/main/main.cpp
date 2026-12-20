@@ -283,6 +283,13 @@ int main(int argc, char **argv)
             toLook::setTheme(theme == QLatin1String("flow") ? toLook::Theme::Flow
                              : theme == QLatin1String("modern") ? toLook::Theme::Modern : toLook::Theme::System);
         }
+        // TORA_TEST_APPEARANCE=system|light|dark, with the smoke test alone
+        if (QCoreApplication::arguments().contains("--smoke-test"))
+        {
+            const QString wanted = qEnvironmentVariable("TORA_TEST_APPEARANCE", "system");
+            toLook::setAppearance(wanted == QLatin1String("dark") ? toLook::Appearance::Dark
+                                  : wanted == QLatin1String("light") ? toLook::Appearance::Light : toLook::Appearance::System);
+        }
         QString style(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::Style).toString());
         if (!toIconSizeStyle::setStyle(style))
             toIconSizeStyle::setStyle();  // no such style: keep the default one, with TOra's icon sizes

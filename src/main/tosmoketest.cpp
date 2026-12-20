@@ -1150,6 +1150,14 @@ void toSmokeTest::run()
     // TORA_SMOKE_ONLY=look: what a new user sees, and nothing else: the main
     // window of a new profile with a connection and a SQL Editor that has
     // run a query, as a picture in the folder TORA_TEST_PICTURES names
+    // TORA_SMOKE_ONLY=shot: no step at all, pictures of the SQL Editor workspace
+    // for the comparison with its design
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("shot"))
+    {
+        shot();
+        leave(0);
+        return;
+    }
     // what a new profile looks like, and the ways back and forth
     lookTest();
     connectionsPanelTest();
