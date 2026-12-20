@@ -850,14 +850,14 @@ void toSmokeTest::debuggerTest()
                 // a new sheet saved to a file, one line
                 QMetaObject::invokeMethod(editor, "newSheet");
                 wait(200);
-                toPLSQLWidget *notes = editor->currentEditor();
+                QPointer<toPLSQLWidget> notes = editor->currentEditor();
                 notes->editor()->setText("select 1 from dual");
                 notes->editor()->setFilename(folder.filePath("notes.sql"));
                 const bool notesSaved = static_cast<toScintilla*>(notes->editor())->editSave(false);
                 const int before = tabs->count();
                 editor->openObject(me, "TORA_PLS_P", "PROCEDURE", false);
                 wait(300);
-                toPLSQLWidget *proc = tabOf("TORA_PLS_P");
+                QPointer<toPLSQLWidget> proc = tabOf("TORA_PLS_P");
                 const bool own = proc && proc != notes && tabs->count() == before + 1 && proc->editor()->filename().isEmpty()
                                  && proc->editor()->text().contains("TORA_PLS_P", Qt::CaseInsensitive);
                 // changed there, and Save: the notes are not what is written
@@ -892,7 +892,7 @@ void toSmokeTest::debuggerTest()
                 const int beforePackage = tabs->count();
                 editor->openObject(me, "TORA_PLS_K", "PACKAGE", true);
                 wait(300);
-                toPLSQLWidget *spec = tabOf("TORA_PLS_K");
+                QPointer<toPLSQLWidget> spec = tabOf("TORA_PLS_K");
                 bool bogus = false;
                 for (int i = 0; i < tabs->count(); ++i)
                     if (toPLSQLWidget *each = qobject_cast<toPLSQLWidget*>(tabs->widget(i)))
@@ -913,7 +913,9 @@ void toSmokeTest::debuggerTest()
 
                 // closing the tab with the draft
                 QStringList closeWrong;
-                const auto has = [&](toPLSQLWidget *tab) { return tabs->indexOf(tab) >= 0; };
+                // (the variables are guarded pointers: a closed tab reads as gone even when
+                // a new sheet takes its address)
+                const auto has = [&](toPLSQLWidget *tab) { return tab && tabs->indexOf(tab) >= 0; };
                 if (proc)
                 {
                     tabs->setCurrentWidget(proc);
@@ -984,7 +986,7 @@ void toSmokeTest::debuggerTest()
                                              + ddl("create package body TORA_PLS_B as\n  procedure p is\n  begin\n    null;\n  end;\nend;");
                     editor->openObject(me, "TORA_PLS_B", "PACKAGE", true);
                     wait(500);
-                    toPLSQLWidget *head = nullptr, *body = nullptr;
+                    QPointer<toPLSQLWidget> head, body;
                     for (int i = 0; i < tabs->count(); ++i)
                         if (toPLSQLWidget *each = qobject_cast<toPLSQLWidget*>(tabs->widget(i)); each && each->editor()->object() == "TORA_PLS_B")
                             (each->editor()->type() == "PACKAGE" ? head : body) = each;
@@ -1005,7 +1007,7 @@ void toSmokeTest::debuggerTest()
                         // a sheet behind them whose question is answered with Cancel
                         QMetaObject::invokeMethod(editor, "newSheet");
                         wait(200);
-                        toPLSQLWidget *last = editor->currentEditor();
+                        QPointer<toPLSQLWidget> last = editor->currentEditor();
                         const auto edit = [&](const QString &mark)
                         {
                             head->editor()->setText(headText + "\n-- S" + mark);
@@ -1118,7 +1120,7 @@ void toSmokeTest::debuggerTest()
                             qunsetenv("TORA_TEST_SAVE_FILE_AS");
                             return saved;
                         };
-                        const auto parts = [&](const QString &object, const QString &specType, toPLSQLWidget *&spec, toPLSQLWidget *&body)
+                        const auto parts = [&](const QString &object, const QString &specType, QPointer<toPLSQLWidget> &spec, QPointer<toPLSQLWidget> &body)
                         {
                             spec = body = nullptr;
                             for (int i = 0; i < tabs->count(); ++i)
@@ -1130,10 +1132,10 @@ void toSmokeTest::debuggerTest()
                         closeAll({ "Discard", "Discard", "Discard", "Discard" });
 
                         // 1. two sheets saved under one name, the second changed after: its text is what Save writes
-                        toPLSQLWidget *one = editor->currentEditor();
+                        QPointer<toPLSQLWidget> one = editor->currentEditor();
                         QMetaObject::invokeMethod(editor, "newSheet");
                         wait(200);
-                        toPLSQLWidget *two = editor->currentEditor();
+                        QPointer<toPLSQLWidget> two = editor->currentEditor();
                         if (!one || !two || one == two)
                             wrong << "no two sheets";
                         else
@@ -1142,11 +1144,14 @@ void toSmokeTest::debuggerTest()
                             two->editor()->setText("draft two");
                             const bool both = saveAs(one, "same.pls") && saveAs(two, "same.pls");
                             two->editor()->setText("draft two, edited");
+                            // (a guarded pointer: the empty sheet made after the last close may
+                            // take the deleted tab's address)
+                            const QPointer<toPLSQLWidget> changed = two;
                             const QString asked = closeAll({ "Save" });
-                            waitUntil([&] { return !has(two); }, 5);   // the tab goes after its Save
-                            if (!both || asked != "Save" || fileOf("same.pls") != "draft two, edited" || has(two))
+                            waitUntil([&] { return !changed; }, 5);   // the tab goes after its Save
+                            if (!both || asked != "Save" || fileOf("same.pls") != "draft two, edited" || changed)
                                 wrong << QString("two sheets with one file name: saved %1, answered [%2], the file holds [%3], the changed tab closed %4")
-                                         .arg(both).arg(asked, fileOf("same.pls").left(40)).arg(!has(two));
+                                         .arg(both).arg(asked, fileOf("same.pls").left(40)).arg(!changed);
                         }
                         closeAll({ "Discard", "Discard" });
 
@@ -1154,7 +1159,7 @@ void toSmokeTest::debuggerTest()
                         //    specification writes neither file, and both tabs stay as they are
                         editor->openObject(me, "TORA_PLS_B", "PACKAGE", true);
                         wait(500);
-                        toPLSQLWidget *spec = nullptr, *body = nullptr;
+                        QPointer<toPLSQLWidget> spec, body;
                         if (!parts("TORA_PLS_B", "PACKAGE", spec, body))
                             wrong << "the package's two tabs did not open";
                         else
@@ -1221,7 +1226,7 @@ void toSmokeTest::debuggerTest()
                                 break;
                             }
                             const QString name = side == "PACKAGE" ? "fromspec.pls" : "frombody.pls";
-                            toPLSQLWidget *closed = side == "PACKAGE" ? spec : body, *stays = side == "PACKAGE" ? body : spec;
+                            QPointer<toPLSQLWidget> closed = side == "PACKAGE" ? spec : body, stays = side == "PACKAGE" ? body : spec;
                             const bool together = saveAs(spec, name);
                             const QString was = fileOf(name);
                             spec->editor()->setText(spec->editor()->text() + "\n-- S4");
