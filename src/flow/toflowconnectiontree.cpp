@@ -8,6 +8,8 @@
 #include "flow/toflowconnectiontree.h"
 #include "tools/tobrowser.h"
 #include "tools/todescribe.h"
+#include "widgets/toconnectionwidget.h"
+#include "core/utils.h"
 #include "tools/toworksheet.h"
 #include "tools/toimportdata.h"
 #include "editor/toworksheettext.h"
@@ -605,6 +607,26 @@ void toFlowConnectionTree::restyle()
     fill();
 }
 
+namespace
+{
+    // Stands between the main window and a Describe dialog opened from the
+    // tree: the dialog belongs to the connection of the row, whichever is in
+    // front, and goes when that connection closes
+    class DescribeHost : public QWidget, public toConnectionWidget
+    {
+        public:
+            DescribeHost(toConnection &connection, QWidget *parent)
+                : QWidget(parent)
+                , toConnectionWidget(connection, this)
+            {
+                hide();
+                // not one of the connection's tools: it is not asked to close, it is taken away
+                connection.delWidget(this);
+                connect(&connection, &toConnection::closing, this, [this]() { delete this; });
+            }
+    };
+}
+
 void toFlowConnectionTree::browse(QTreeWidgetItem *item)
 {
     toConnection *connection = connectionOf(item);
@@ -641,8 +663,19 @@ void toFlowConnectionTree::menu(const QPoint &where)
             object.first = schemaOf(connection);
             object.second = name;
             object.context = object.first;
-            toDescribe *shown = new toDescribe(this->window());
-            shown->changeParams(object);
+            // the dialog and what it shows ask their parents for the connection
+            DescribeHost *host = new DescribeHost(*connection, this->window());
+            toDescribe *shown = new toDescribe(host);
+            connect(shown, &QDialog::finished, host, &QObject::deleteLater);
+            try
+            {
+                shown->changeParams(object);
+            }
+            catch (const QString &why)
+            {
+                delete host;
+                Utils::toStatusMessage(why, false, false);
+            }
         })->setObjectName("flowTreeDescribe");
         if (rows)
         {
