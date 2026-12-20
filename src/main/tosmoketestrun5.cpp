@@ -172,6 +172,18 @@ void toSmokeTest::runPart5()
             if (sheet->hasTransaction())
                 wrong << QString("%1 rows: the worksheet says a transaction is open").arg(rows);
         }
+        // one row is "1 row"
+        {
+            sheet->editor()->setText("select 1 as one;");
+            sheet->editor()->setCursorPosition(0, 2);
+            trigger(sheet, "Execute current statement");
+            waitForRows(sheet, 20, nullptr);
+            waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText() == "1 row"; }, 10);
+            toResultTableView *v = grid();
+            if (!v || v->fetchLineText() != "1 row")
+                wrong << QString("one row: the line says \"%1\"").arg(v ? v->fetchLineText() : QString());
+            sheet->editor()->setModified(false);
+        }
         step("SQL Editor (PostgreSQL): a result's rows are read to the end in the background; no transaction waits for the grid",
              wrong.isEmpty(), wrong.join(" | "));
 
