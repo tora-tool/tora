@@ -12,8 +12,7 @@
 #include "docklets/toviewdirectory.h"
 
 #include <QtCore/QDir>
-#include <QtCore/QElapsedTimer>
-#include <QtCore/QIdentityProxyModel>
+#include <QtCore/QSortFilterProxyModel>
 #include <QtGui/QPainter>
 #include <QtWidgets/QFileDialog>
 #include <QtGui/QFileSystemModel>
@@ -27,14 +26,28 @@
 namespace
 {
     // The panel's files with the workspace's own marks for a folder and a file
-    class Marked : public QIdentityProxyModel
+    // and without the rows for the folder above: the button beside the path goes there
+    class Marked : public QSortFilterProxyModel
     {
         public:
             explicit Marked(QFileSystemModel *files, QObject *parent)
-                : QIdentityProxyModel(parent)
+                : QSortFilterProxyModel(parent)
                 , Files(files)
             {
                 setSourceModel(files);
+            }
+
+            bool hasChildren(const QModelIndex &parent) const override
+            {
+                // a folder shows its arrow before it has been read
+                return !parent.isValid() || Files->isDir(mapToSource(parent));
+            }
+
+        protected:
+            bool filterAcceptsRow(int row, const QModelIndex &parent) const override
+            {
+                const QString name = Files->fileName(Files->index(row, 0, parent));
+                return name != QLatin1String("..") && name != QLatin1String(".");
             }
 
             QVariant data(const QModelIndex &index, int role) const override
@@ -45,7 +58,7 @@ namespace
                     const bool folder = Files->isDir(mapToSource(index));
                     return QIcon(toFlowIcons::pixmap(folder ? "folder" : "file", folder ? t.soft : t.blue, 17));
                 }
-                return QIdentityProxyModel::data(index, role);
+                return QSortFilterProxyModel::data(index, role);
             }
 
         private:
@@ -61,8 +74,7 @@ namespace
             void drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const override
             {
                 QTreeView::drawBranches(painter, rect, index);
-                // the row for the folder above is a way up, not a folder to open here
-                if (!model()->hasChildren(index) || index.data().toString() == QLatin1String(".."))
+                if (!model()->hasChildren(index))
                     return;
                 const int extent = 13;
                 const QPixmap arrow = toFlowIcons::pixmap(isExpanded(index) ? "down" : "next", toLook::tokens().soft, extent);
@@ -84,7 +96,7 @@ toFlowFiles::toFlowFiles(toViewDirectory *panel, QWidget *parent)
     top->setSpacing(4);
     Path = new QLineEdit(this);
     Path->setObjectName("flowFilesPath");
-    Path->setToolTip(tr("The folder shown. Type a path and press Enter to go there."));
+    Path->setToolTip(tr("The folder of the row chosen. Type a path and press Enter to show that folder alone."));
     top->addWidget(Path, 1);
     const auto button = [&](const QString &tip)
     {
@@ -117,8 +129,8 @@ toFlowFiles::toFlowFiles(toViewDirectory *panel, QWidget *parent)
     Tree->setFrameShape(QFrame::NoFrame);
     Tree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     Tree->setExpandsOnDoubleClick(false);
-    Tree->setSortingEnabled(true);
-    Tree->sortByColumn(0, Qt::AscendingOrder);
+    // the files' own order: folders first, by name
+    panel->files()->sort(0, Qt::AscendingOrder);
     down->addWidget(Tree, 1);
 
     connect(Path, &QLineEdit::returnPressed, this, [this]()
@@ -147,34 +159,19 @@ toFlowFiles::toFlowFiles(toViewDirectory *panel, QWidget *parent)
     connect(Tree, &QAbstractItemView::activated, this, [this, files](const QModelIndex &index)
     {
         const QModelIndex source = files->mapToSource(index);
-        if (Panel->files()->fileName(source) == QLatin1String(".."))
-        {
-            // one step for a click, a double click, or the arrow: whichever tells first
-            static QElapsedTimer last;
-            if (last.isValid() && last.elapsed() < 500)
-                return;
-            last.start();
-            QDir above(Panel->files()->rootPath());
-            if (above.cdUp())
-                Panel->findRoot(QFileInfo(above.absolutePath()));
-        }
-        else if (Panel->files()->isDir(source))
+        if (Panel->files()->isDir(source))
             Tree->setExpanded(index, !Tree->isExpanded(index));
         else
             Panel->handleActivated(source);
     });
-    connect(Tree, &QAbstractItemView::clicked, this, [this](const QModelIndex &index)
+    // the field says where the row chosen is: its folder, or the folder of the file
+    connect(Tree->selectionModel(), &QItemSelectionModel::currentChanged, this, [this, files](const QModelIndex &index)
     {
-        if (index.data().toString() == QLatin1String(".."))
-            emit Tree->activated(index);
-    });
-    connect(Tree, &QTreeView::expanded, this, [this](const QModelIndex &index)
-    {
-        if (index.data().toString() == QLatin1String(".."))
-        {
-            Tree->collapse(index);
-            emit Tree->activated(index);
-        }
+        if (!index.isValid())
+            return;
+        const QFileInfo chosen = Panel->files()->fileInfo(files->mapToSource(index));
+        Path->setText(QDir::toNativeSeparators(chosen.isDir() ? chosen.absoluteFilePath() : chosen.absolutePath()));
+        Path->setCursorPosition(0);
     });
     root(panel->files()->rootPath());
     restyle();
@@ -182,7 +179,7 @@ toFlowFiles::toFlowFiles(toViewDirectory *panel, QWidget *parent)
 
 void toFlowFiles::root(const QString &folder)
 {
-    QIdentityProxyModel *files = static_cast<QIdentityProxyModel*>(Tree->model());
+    QSortFilterProxyModel *files = static_cast<QSortFilterProxyModel*>(Tree->model());
     Tree->setRootIndex(files->mapFromSource(Panel->files()->index(folder)));
     Path->setText(QDir::toNativeSeparators(folder));
     Path->setCursorPosition(0);
