@@ -3397,6 +3397,11 @@ void toWorksheet::slotEraseLogButton()
 
 void toWorksheet::slotQueryDone(void)
 {
+    // the Information page was asked when the statement was sent: the database
+    // did not know the statement yet, so its figures are read now
+    if (CurrentTab == ResourceSplitter && !m_lastQuery.sql.isEmpty())
+        viewResources();
+
     // (an action that waits for the statements keeps Stop for itself)
     m_stopBeforeWait = false;
     stopAct->setEnabled(Editor->waitsForStatements());
