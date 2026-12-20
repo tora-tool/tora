@@ -258,8 +258,8 @@ void toWorksheet::viewResources(void)
 		{
 			toQueryParams sidserial = (*LockedConnection)->sessionId();
 			QString sql = toSQL::string("toSGATrace:LongOps", connection());
-			sql += " AND b.SID = :sid<int> && b.SERIAL# = :serial<int> \n";
-			sql += " AND b.SQL_ID :sqlid<char[100]>                    \n";
+			sql += " AND b.SID = :sid<int> AND b.SERIAL# = :serial<int> \n";
+			sql += " AND b.SQL_ID = :sqlid<char[100]>                   \n";
 			LongOps->setSQL(sql);
 			LongOps->clearParams();
 			LongOps->refreshWithParams(toQueryParams() << sidserial << sql_id);
