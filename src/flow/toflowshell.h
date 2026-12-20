@@ -10,6 +10,9 @@
 #include <QtCore/QList>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
+
+class QTabBar;
+class QTimer;
 #include <functional>
 
 class QAction;
@@ -66,6 +69,9 @@ class toFlowShell : public QObject
         void build();
         void restyle();
         void choosePage(int index);
+        /** The tabs of the tools and the rows of the SQL editors, as this workspace draws them */
+        void dress();
+        void undress();
         QToolButton *barButton(QWidget *parent, const QString &icon, const QString &text, QAction *action);
 
         Parts P;
@@ -86,6 +92,12 @@ class toFlowShell : public QObject
         QButtonGroup *Rows = nullptr;
         QPointer<toDocklet> ConnectionsLet, ModelLet, AssistantLet, FilesLet;
         QPointer<QWidget> ModelPage, FilesPage;
+        // the tabs of the tools
+        QPointer<QTabBar> Tabs;
+        QPointer<QToolButton> NewTab;
+        QTimer *Tick = nullptr;
+        // the appearance the tabs' marks were drawn for
+        QString Tone;
         // status bar
         QWidget *Status = nullptr;
         QLabel *State = nullptr, *StatusConnection = nullptr, *Commit = nullptr, *Message = nullptr;

@@ -9,6 +9,7 @@
 
 #include "flow/toflowicons.h"
 #include "flow/toflowconnectiontree.h"
+#include "flow/toflowsheetbar.h"
 #include "core/tolook.h"
 #include "core/toicons.h"
 #include "core/tolooktokens.h"
@@ -18,10 +19,14 @@
 #include "core/toconfiguration.h"
 #include "core/todatabaseconfig.h"
 #include "core/toconnectionregistry.h"
+#include "core/toconnection.h"
 #include "core/tomainwindow.h"
 #include "widgets/todockbar.h"
 
 #include <QtCore/QSettings>
+#include <QtCore/QTimer>
+#include <QtWidgets/QTabBar>
+#include <QtWidgets/QLayout>
 #include <QtGui/QPainter>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QButtonGroup>
@@ -489,6 +494,129 @@ void toFlowShell::build()
             });
 }
 
+void toFlowShell::dress()
+{
+    if (!In)
+        return;
+    const toLookTokens &t = toLook::tokens();
+    // every SQL editor's own row stays out of sight; ours stands in its place
+    for (QToolBar *own : P.window->findChildren<QToolBar*>("worksheetToolbar"))
+    {
+        QWidget *tool = own->parentWidget();
+        if (!tool || !tool->layout())
+            continue;
+        if (!tool->findChild<toFlowSheetBar*>(QString(), Qt::FindDirectChildrenOnly))
+        {
+            toFlowSheetBar *row = new toFlowSheetBar(own, tool);
+            if (QBoxLayout *box = qobject_cast<QBoxLayout*>(tool->layout()))
+                box->insertWidget(qMax(0, box->indexOf(own)), row);
+            else
+                tool->layout()->addWidget(row);
+        }
+        if (!own->isHidden())
+            own->hide();
+    }
+    // the tabs of the tools
+    if (!Tabs)
+    {
+        // the workspace's own bar, not a tool's
+        for (QTabBar *bar : P.window->findChildren<QTabBar*>())
+            if (bar->parent() && bar->parent()->inherits("toWorkSpace"))
+                Tabs = bar;
+        if (Tabs)
+        {
+            NewTab = new QToolButton(Tabs);
+            NewTab->setObjectName("flowNewTab");
+            NewTab->setAutoRaise(true);
+            NewTab->setToolTip(tr("New SQL Editor tab"));
+            NewTab->setFixedSize(30, 30);
+            NewTab->setIconSize(QSize(17, 17));
+            connect(NewTab, &QToolButton::clicked, this, [this]()
+            {
+                for (toTool *tool : ToolsRegistrySing::Instance())
+                    if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->getAction())
+                    {
+                        tool->getAction()->trigger();
+                        break;
+                    }
+            });
+            restyle();
+        }
+    }
+    if (!Tabs)
+        return;
+    for (int i = 0; i < Tabs->count(); ++i)
+    {
+        const bool front = i == Tabs->currentIndex();
+        const QString wanted = front ? QStringLiteral("front") : QStringLiteral("back");
+        // an outline close mark in place of the style's
+        QToolButton *close = qobject_cast<QToolButton*>(Tabs->tabButton(i, QTabBar::RightSide));
+        if (!close || close->objectName() != QLatin1String("flowTabClose"))
+        {
+            close = new QToolButton(Tabs);
+            close->setObjectName("flowTabClose");
+            close->setAutoRaise(true);
+            close->setFixedSize(20, 20);
+            close->setIconSize(QSize(13, 13));
+            close->setToolTip(tr("Close this tab"));
+            QTabBar *bar = Tabs;
+            connect(close, &QToolButton::clicked, bar, [bar, close]()
+            {
+                for (int at = 0; at < bar->count(); ++at)
+                    if (bar->tabButton(at, QTabBar::RightSide) == close)
+                    {
+                        emit bar->tabCloseRequested(at);
+                        break;
+                    }
+            });
+            Tabs->setTabButton(i, QTabBar::RightSide, close);
+            close->setProperty("flowTone", QString());
+        }
+        if (close->property("flowTone").toString() != wanted + Tone)
+        {
+            close->setProperty("flowTone", wanted + Tone);
+            close->setIcon(QIcon(toFlowIcons::pixmap("x", front ? t.soft : t.faint, 13)));
+            Tabs->setTabIcon(i, QIcon(toFlowIcons::pixmap("file", front ? t.mint : t.soft, 17)));
+        }
+    }
+    if (NewTab)
+    {
+        const int after = Tabs->count() ? Tabs->tabRect(Tabs->count() - 1).right() + 8 : 8;
+        NewTab->move(after, (Tabs->height() - NewTab->height()) / 2);
+        NewTab->setVisible(after + NewTab->width() <= Tabs->width());
+    }
+}
+
+void toFlowShell::undress()
+{
+    if (Tick)
+        Tick->stop();
+    for (toFlowSheetBar *row : P.window->findChildren<toFlowSheetBar*>())
+    {
+        if (QWidget *tool = row->parentWidget())
+            if (QToolBar *own = tool->findChild<QToolBar*>("worksheetToolbar", Qt::FindDirectChildrenOnly))
+                own->show();
+        row->hide();
+        row->deleteLater();
+    }
+    if (Tabs)
+    {
+        Tabs->setStyleSheet(QString());
+        // the style's own close buttons come back with the property
+        for (int i = 0; i < Tabs->count(); ++i)
+            if (QWidget *close = Tabs->tabButton(i, QTabBar::RightSide); close && close->objectName() == QLatin1String("flowTabClose"))
+            {
+                Tabs->setTabButton(i, QTabBar::RightSide, nullptr);
+                close->deleteLater();
+            }
+        Tabs->setTabsClosable(false);
+        Tabs->setTabsClosable(true);
+        Tabs->setMinimumHeight(0);
+    }
+    delete NewTab;
+    Tabs = nullptr;
+}
+
 void toFlowShell::choosePage(int index)
 {
     if (!Pages || index < 0 || index >= Pages->count())
@@ -567,6 +695,15 @@ void toFlowShell::enter()
     LeftToggle->setChecked(true);
     RightToggle->setChecked(AssistantLet && !AssistantLet->isHidden());
     choosePage(qBound(0, settings.value("Look/FlowSidePage", 0).toInt(), Pages->count() - 1));
+    // tools come and go: what is new is dressed as it shows up
+    if (!Tick)
+    {
+        Tick = new QTimer(this);
+        Tick->setInterval(300);
+        connect(Tick, &QTimer::timeout, this, &toFlowShell::dress);
+    }
+    Tick->start();
+    dress();
     Status->show();
     Message->setText(window->statusBar()->currentMessage());
     if (P.memory)
@@ -584,6 +721,7 @@ void toFlowShell::leave()
     Status->hide();
     Brand->hide();
     TopRight->hide();
+    undress();
     window->menuBar()->setStyleSheet(QString());
     // the pages go back into their panels
     if (ModelLet && ModelPage)
@@ -685,6 +823,25 @@ void toFlowShell::restyle()
         "QToolButton#flowNavRow:focus { border-top: 1px solid %9; }")
         .arg(c(t.panel), c(t.line), c(t.ink), c(t.soft), c(t.hover), c(t.sub), c(t.on), c(t.mint), c(t.blue)));
 
+    Tone = dark ? QStringLiteral("dark") : QStringLiteral("light");
+    for (toFlowSheetBar *row : P.window->findChildren<toFlowSheetBar*>())
+        row->restyle();
+    if (Tabs)
+    {
+        Tabs->setStyleSheet(QStringLiteral(
+            "QTabBar { background: %1; border: none; border-bottom: 1px solid %2; }"
+            "QTabBar::tab { background: %1; color: %3; height: 44px; padding: 0 12px 0 14px; margin: 0;"
+            " border: none; border-right: 1px solid %2; border-bottom: 1px solid %2; }"
+            "QTabBar::tab:hover { color: %4; }"
+            "QTabBar::tab:selected { background: %5; color: %4; font-weight: 630; border-bottom: 3px solid %6; }"
+            "QToolButton#flowTabClose, QToolButton#flowNewTab { background: transparent; border: none; border-radius: 4px; }"
+            "QToolButton#flowTabClose:hover, QToolButton#flowNewTab:hover { background: %7; }")
+            .arg(c(t.sub), c(t.line), c(t.soft), c(t.ink), c(t.paper), c(t.mark), c(t.hover)));
+        Tabs->setMinimumHeight(45);
+        if (NewTab)
+            NewTab->setIcon(QIcon(toFlowIcons::pixmap("plus", t.soft, 17)));
+    }
+
     P.window->statusBar()->setStyleSheet(QStringLiteral(
         "QStatusBar { background: %1; color: %2; border-top: 1px solid %3; min-height: 26px; font-size: 12px; }"
         "QStatusBar::item { border: none; }"
@@ -735,7 +892,23 @@ void toFlowShell::refresh()
         detail = name.mid(at + 2).chopped(name.endsWith(']') ? 1 : 0);
         name = name.left(at);
     }
-    ConnectionChip->set(connected ? name : tr("Not connected"), connected ? detail : QString(), QString(), true);
+    // who and which database; the whole address is in the tooltip and in the tree
+    QString brief = name;
+    if (connected)
+        try
+        {
+            toConnection &front = toConnectionRegistrySing::Instance().currentConnection();
+            QString database = front.database();
+            if (const int at = database.lastIndexOf('/'); at >= 0)
+                database = database.mid(at + 1);
+            if (!front.user().isEmpty() && !database.isEmpty())
+                brief = tr("%1 · %2").arg(front.user(), database);
+        }
+        catch (...)
+        {
+        }
+    ConnectionChip->set(connected ? brief : tr("Not connected"), connected ? detail : QString(), QString(), true);
+    ConnectionChip->setToolTip(connected ? name : QString());
     ConnectionChip->setEnabled(true);
     const QString schema = P.schema->currentText();
     SchemaChip->set(schema.isEmpty() ? tr("none") : schema, QString(), "user", false);

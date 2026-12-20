@@ -442,75 +442,6 @@ void toWorksheet::changeEvent(QEvent *event)
 
 void toWorksheet::updateToolbar()
 {
-    const bool flow = toLook::theme() == toLook::Theme::Flow;
-    if (!flow && !m_flowToolbar)
-        return;
-
-    if (m_flowToolbar != flow)
-    {
-        // Keep the same actions in the toolbar, menus and native overflow.
-        // Run, Run script, Explain and Stop come first when space is tight.
-        m_flowToolbar = flow;
-        // Focus is in the SQL Editor menu in every look; Flow also puts it
-        // on the toolbar
-        if (flow)
-            m_worksheetToolbar->insertAction(lockConnectionAct, m_focusAction);
-        else
-            m_worksheetToolbar->removeAction(m_focusAction);
-        m_worksheetToolbar->insertAction(flow ? lockConnectionAct : executeAllAct, executeStepAct);
-        m_worksheetToolbar->insertAction(flow ? stopAct : m_afterExplain, explainAct);
-        if (flow)
-        {
-            if (!m_flowPair)
-            {
-                auto *spacer = new QWidget(m_worksheetToolbar);
-                spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-                spacer->setObjectName("worksheetFlowSpacer");
-                auto *pair = new QWidget(m_worksheetToolbar);
-                pair->setObjectName("worksheetTransaction");
-                auto *row = new QHBoxLayout(pair);
-                row->setContentsMargins(0, 0, 0, 0);
-                row->setSpacing(5);
-                m_flowCommit = new QToolButton(pair);
-                m_flowRollback = new QToolButton(pair);
-                for (QToolButton *button : { m_flowCommit, m_flowRollback })
-                {
-                    button->setDefaultAction(button == m_flowCommit ? commitAct : rollbackAct);
-                    button->setFocusPolicy(Qt::TabFocus);
-                    row->addWidget(button);
-                }
-                m_flowSpacer = m_worksheetToolbar->insertWidget(executeStepAct, spacer);
-                m_flowPair = m_worksheetToolbar->insertWidget(executeStepAct, pair);
-                // Qt makes the overflow menu as a child of the row's
-                // overflow button, on the first overflow
-                if (auto *more = m_worksheetToolbar->findChild<QToolButton*>("qt_toolbar_ext_button", Qt::FindDirectChildrenOnly))
-                {
-                    more->installEventFilter(this);
-                    for (QMenu *menu : more->findChildren<QMenu*>(QString(), Qt::FindDirectChildrenOnly))
-                        watchOverflow(menu);
-                }
-            }
-            else
-            {
-                m_worksheetToolbar->insertAction(executeStepAct, m_flowSpacer);
-                m_worksheetToolbar->insertAction(executeStepAct, m_flowPair);
-            }
-            m_flowSpacer->setVisible(true);
-            m_flowPair->setVisible(true);
-            m_worksheetToolbar->removeAction(commitAct);
-            m_worksheetToolbar->removeAction(rollbackAct);
-        }
-        else
-        {
-            if (m_flowPair)
-            {
-                m_worksheetToolbar->removeAction(m_flowSpacer);
-                m_worksheetToolbar->removeAction(m_flowPair);
-            }
-            m_worksheetToolbar->insertAction(m_afterRollback, commitAct);
-            m_worksheetToolbar->insertAction(m_afterRollback, rollbackAct);
-        }
-    }
     labelToolbarButtons();
 }
 
@@ -730,6 +661,16 @@ void toWorksheet::setup(bool autoLoad)
     m_focusAction->setToolTip(tr("Show the last plan beside the editor without running SQL"));
     m_worksheetToolbar = workToolbar;
     workToolbar->setObjectName(QStringLiteral("worksheetToolbar"));
+    // What each of the main actions is for: a look that draws this row its
+    // own way finds them by it
+    executeAct->setProperty("barRole", "run");
+    debugAct->setProperty("barRole", "debug");
+    executeAllAct->setProperty("barRole", "script");
+    explainAct->setProperty("barRole", "explain");
+    stopAct->setProperty("barRole", "stop");
+    m_focusAction->setProperty("barRole", "focus");
+    commitAct->setProperty("barRole", "commit");
+    rollbackAct->setProperty("barRole", "rollback");
     // QToolButton copies the action's icon text again on every change,
     // including when the transaction buttons become enabled or disabled.
     for (QAction *action : { executeAct, debugAct, executeAllAct, explainAct, commitAct, rollbackAct })
