@@ -18,6 +18,13 @@
 
 namespace
 {
+    // the command tag's first word: INSERT 0 5, UPDATE 3, DELETE 1, MERGE 2
+    bool changes(PGresult *result)
+    {
+        const QByteArray tag = QByteArray(PQcmdStatus(result)).split(' ').value(0);
+        return tag == "INSERT" || tag == "UPDATE" || tag == "DELETE" || tag == "MERGE";
+    }
+
     // the types whose values Qt's driver turns into something other than text
     enum Oid : unsigned
     {
@@ -105,6 +112,7 @@ bool toPgRows::send(const QString &sql, const QVector<QByteArray> &values, QStri
     Read = 0;
     Described = false;
     Affected = 0;
+    Changed = false;
     Message.clear();
     SqlState.clear();
     const QByteArray text = sql.toUtf8();
@@ -209,12 +217,14 @@ toPgRows::Next toPgRows::next()
         case PGRES_TUPLES_OK:
             take(result);
             Affected = std::atoll(PQcmdTuples(result));
+            Changed = changes(result);
             PQclear(result);
             finish();
             return End;
         case PGRES_COMMAND_OK:
         case PGRES_EMPTY_QUERY:
             Affected = std::atoll(PQcmdTuples(result));
+            Changed = changes(result);
             PQclear(result);
             finish();
             return End;

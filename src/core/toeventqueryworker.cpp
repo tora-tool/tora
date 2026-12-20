@@ -44,11 +44,13 @@
 #include "core/toqvalue.h"
 #include "core/todatabaseconfig.h"
 #include "core/toconnectiontraits.h"
+#include "core/torowsmessage.h"
 
 #include "widgets/toworkspace.h"
 #include "widgets/totoolwidget.h"
 
 #include <QApplication>
+#include <algorithm>
 #include <QtCore/QMutexLocker>
 #include <QtCore/QTimer>
 
@@ -304,6 +306,14 @@ void toEventQueryWorker::close()
 
 namespace
 {
+    // a nonzero size never reads as 0 MiB
+    QString sizeOf(qint64 bytes)
+    {
+        if (bytes < (qint64(1) << 20))
+            return QObject::tr("%L1 KiB").arg(std::max<qint64>(1, (bytes + 1023) >> 10));
+        return QObject::tr("%L1 MiB").arg(bytes >> 20);
+    }
+
     QString stoppedAt(toResultStore::Added added, const toResultStore &store)
     {
         const QString rows = QObject::tr("%1 received; the result is not complete. The statement was canceled; "
@@ -311,8 +321,8 @@ namespace
         switch (added)
         {
             case toResultStore::Added::ResultLimit:
-                return QObject::tr("Stopped at %L1 MiB of stored rows: %2 To read more, raise \"Disk space for one result\" in "
-                                   "Preferences, Database, and run the statement again.").arg(store.diskBytes() >> 20).arg(rows);
+                return QObject::tr("Stopped at %1 of stored rows: %2 To read more, raise \"Disk space for one result\" in "
+                                   "Preferences, Database, and run the statement again.").arg(sizeOf(store.diskBytes())).arg(rows);
             case toResultStore::Added::TotalLimit:
                 return QObject::tr("Stopped at the disk space for all results: %1 Close other results, or raise \"Disk space for "
                                    "all results\" in Preferences, Database, and run the statement again.").arg(rows);
@@ -398,16 +408,19 @@ void toEventQueryWorker::stopAt(toResultStore::Added added, const QVector<QVaria
     Held = row;
     Paused = true;
     emit stored(Store->rows());
+    // what happened on the first line, why TOra waits on the second
     const QString where = added == toResultStore::Added::ResultLimit
-                          ? tr("Paused at %L1 MiB of stored rows").arg(Store->diskBytes() >> 20)
+                          ? tr("Paused at the limit for one result (%1 stored)").arg(sizeOf(Store->diskBytes()))
                           : added == toResultStore::Added::TotalLimit
                           ? tr("Paused at the disk space for all results")
                           : added == toResultStore::Added::Reserve
                           ? tr("Paused: the disk holding the results is nearly full")
                           : tr("Paused: %1").arg(Store->failure());
-    emit fetchPaused(tr("%1: %2 received. The statement may have changed data (%3), so TOra does not cancel it "
-                        "without you. Rows still being read; this keeps a transaction open on the server.")
-                     .arg(where).arg(Utils::toRows(Store->rows())).arg(why),
+    const QString verb = toRowsVerb(SQL);
+    const QString what = verb.isEmpty() ? tr("This statement") : tr("This %1").arg(verb);
+    emit fetchPaused(tr("%1 · %2 received\n%3 may have changed data (%4). The transaction remains open. TOra will wait "
+                        "for your choice before canceling.")
+                     .arg(where).arg(Utils::toRows(Store->rows())).arg(what).arg(why),
                      added == toResultStore::Added::ResultLimit);
 }
 
@@ -423,8 +436,8 @@ void toEventQueryWorker::slotChoose(int choice)
         Skipping = false;
         Paused = true;
         emit skipping(Skipped);
-        emit fetchPaused(tr("Skipping paused: %1 kept, %L2 read and not kept. The statement still runs on the "
-                            "server; its transaction stays open.").arg(Utils::toRows(Store->rows())).arg(Skipped), false);
+        emit fetchPaused(tr("Skipping paused · %1 kept, %L2 read and not kept\nThe statement still runs on the server; "
+                            "its transaction remains open. TOra will wait for your choice.").arg(Utils::toRows(Store->rows())).arg(Skipped), false);
         return;
     }
     // Stop of a statement that may have written ends as Cancel and Undo
@@ -537,7 +550,7 @@ void toEventQueryWorker::endFetch(int end, toResultStore::Added why, const QStri
     const QString said = !sealed ? Store->failure() : !own.isEmpty() ? own
                          : why == toResultStore::Added::Stored ? QString() : stoppedAt(why, *Store);
     emit stored(Store->rows());
-    emit fetchEnded(end, said, Undone);
+    emit fetchEnded(end, said, Undone, Query.rowsProcessed());
     Stopped = true;
     // a Partial end is a statement that worked: only its result is short
     if (end != int(toEventQuery::Fetch::Complete) && end != int(toEventQuery::Fetch::Partial))

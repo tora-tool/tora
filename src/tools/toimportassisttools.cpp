@@ -80,7 +80,7 @@ QJsonObject begun(toImportSession &session, const QString &folder)
     const QDir dir(folder);
     const QStringList names = dir.entryList(QStringList() << "*.xlsx" << "*.csv" << "*.txt" << "*.tsv" << "*.tab" << "*.tora-recipe.json",
                                             QDir::Files | QDir::Readable, QDir::Name);
-    int listed = 0;
+    int listed = 0, opened = 0;
     for (const QString &name : names)
     {
         if (name.endsWith(QLatin1String(".tora-recipe.json")))
@@ -91,7 +91,11 @@ QJsonObject begun(toImportSession &session, const QString &folder)
         if (++listed > 100)
             break;
         QJsonObject file { { "file", name }, { "bytes", QFileInfo(dir.filePath(name)).size() } };
-        if (name.endsWith(QLatin1String(".xlsx"), Qt::CaseInsensitive) && listed <= 20)
+        // each workbook is opened to name its sheets: the first 20, and the
+        // others say that they were not
+        if (name.endsWith(QLatin1String(".xlsx"), Qt::CaseInsensitive) && ++opened > 20)
+            file.insert("sheets_not_listed", QStringLiteral("only the first 20 workbooks are opened here; import_add_file reads this one"));
+        else if (name.endsWith(QLatin1String(".xlsx"), Qt::CaseInsensitive))
         {
             toXlsxReader reader;
             if (reader.open(dir.filePath(name)))

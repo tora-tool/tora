@@ -439,9 +439,10 @@ unsigned long psqlQuery::rowsProcessed(void)
     {
         LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock, true);
 #ifdef TORA_HAVE_LIBPQ
-        // as Qt's driver: the rows a change touched, nothing for a query
+        // the rows a change touched, also one that returns them (RETURNING);
+        // nothing for a query, as Qt's driver
         if (Pg)
-            return Pg->columns() ? 0L : (unsigned long)Pg->affected();
+            return Pg->columns() && !Pg->changedRows() ? 0L : (unsigned long)Pg->affected();
 #endif
         if (!Query)
             return 0L;

@@ -498,10 +498,14 @@ void toEventQuery::slotStored(qint64 rows)
         emit dataAvailable(this);
 }
 
-void toEventQuery::slotFetchEnded(int end, const QString &text, bool undone)
+void toEventQuery::slotFetchEnded(int end, const QString &text, bool undone, qulonglong processed)
 {
     if (FetchState == Fetch::Reading || FetchState == Fetch::Paused || FetchState == Fetch::Skipping)
+    {
         Undone = undone;
+        // the count is told with the end: what the statement came to
+        Processed = processed;
+    }
     fetchEnds(Fetch(end), text);
 }
 
@@ -512,6 +516,7 @@ void toEventQuery::slotFetchPaused(const QString &text, bool offerRead)
     if (FetchState != Fetch::Reading && FetchState != Fetch::Skipping)
         return;
     FetchState = Fetch::Paused;
+    EverPaused = true;
     FetchText = text;
     // a dropped row never comes back: once skipping began, reading on
     // would leave a hole in the result

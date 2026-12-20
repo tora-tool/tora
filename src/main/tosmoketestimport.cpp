@@ -1397,6 +1397,46 @@ void toSmokeTest::importTest()
             return;
         }
 
+        // a folder of many files: each workbook among the first 20 names its
+        // sheets, the files of text before them not counted; one beyond says
+        // why it names none
+        if (toXlsxWriter::available())
+        {
+            QDir(project.path()).mkdir("many");
+            for (int i = 0; i < 22; ++i)
+            {
+                QFile csv(project.filePath(QString("many/a%1.csv").arg(i, 2, 10, QChar('0'))));
+                if (csv.open(QIODevice::WriteOnly))
+                    csv.write("n\n1\n");
+            }
+            // the first column of a grid's model is its row number, not written
+            QStandardItemModel rows(1, 2);
+            rows.setHorizontalHeaderLabels({ "#", "n" });
+            rows.setItem(0, 0, new QStandardItem("1"));
+            rows.setItem(0, 1, new QStandardItem("1"));
+            const QString book = project.filePath("many/b00.xlsx");
+            const QString wrote = toXlsxWriter::write(book, toExportSettings(toExportSettings::RowsAll, toExportSettings::ColumnsAll,
+                                                                                toListViewFormatterIdentifier::XLSX_BOOK, false, true, QString(), QString()),
+                                                      &rows, "Result");
+            for (int i = 1; i < 21; ++i)
+                QFile::copy(book, project.filePath(QString("many/b%1.xlsx").arg(i, 2, 10, QChar('0'))));
+            const QJsonObject many = tool("import_begin", QJsonObject { { "folder", "many" } });
+            QString first, last;
+            for (const QJsonValue &each : many.value("files").toArray())
+            {
+                const QJsonObject file = each.toObject();
+                if (file.value("file").toString() == "b00.xlsx")
+                    first = text(file);
+                if (file.value("file").toString() == "b20.xlsx")
+                    last = text(file);
+            }
+            step("Assistant, import: a folder of many files names the sheets of its first 20 workbooks, and says why a later one names none",
+                 wrote.isEmpty() && first.contains("\"sheets\":[\"Result\"]") && last.contains("sheets_not_listed") && !last.contains("\"sheets\""),
+                 wrote + " | " + first + " | " + last);
+            // back to the folder the steps below work in
+            tool("import_begin", QJsonObject { { "folder", "monthly" } });
+        }
+
         const QJsonObject added = tool("import_add_file", QJsonObject { { "id", "orders" }, { "file", "orders.csv" } });
         const QJsonObject away = tool("import_add_file", QJsonObject { { "id", "other" }, { "file", "../orders.csv" } });
         const QJsonObject block = tool("import_set_block", QJsonObject { { "id", "orders" }, { "header_row", 3 }, { "first_row", 4 } });

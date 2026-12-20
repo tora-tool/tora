@@ -84,7 +84,13 @@ class toResultModel : public QAbstractTableModel
             bool offersRead = false;
             qint64 skipped = 0;
             bool undone = false;  // Cancel and Undo, confirmed
+            // rows the statement processed, known once it completed
+            qint64 processed = -1;
+            bool mayWrite = false;  // the statement may have changed data
         };
+        /** The status line's few words on a kept result that ended short;
+         * the whole story is on the line under its rows. */
+        QString fetchSummary() const;
         /** The statement may have changed data (toEventQuery::setMayWrite). */
         void setMayWrite()
         {

@@ -95,10 +95,14 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         class QPushButton *FetchClose = nullptr;
         class QPushButton *FetchRequestCancel = nullptr;
         class QPushButton *FetchExport = nullptr;
+        // the choices go on a line of their own, side by side or stacked
+        class QBoxLayout *FetchChoices = nullptr;
+        void arrangeFetchChoices(int width);
         QString RequestText;
         QString Duration;
         bool FetchLineWanted = false;
         bool PlacingFetchLine = false;
+        int FetchBottom = 0;
         void showFetchLine();
         void placeFetchLine();
         int fetchLineHeight() const;
@@ -339,6 +343,9 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         /** The background reading of a kept result ended: its statement is
          * over, though the grid may not have read all its rows. */
         void fetchEnded(void);
+        /** The reading of the current kept result changed state: told
+         * before fetchPaused, fetchSkipping and fetchEnded. */
+        void fetchStateChanged(void);
         // the reading waits for the user's choice on the line under the rows
         void fetchPaused(void);
         /** The remaining rows are read and dropped; Stop pauses that. */

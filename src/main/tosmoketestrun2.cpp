@@ -15,6 +15,61 @@
 #include <chrono>
 #include <thread>
 
+// TORA_SMOKE_ONLY=package: what can break between a build and an installed
+// copy and the earlier steps do not reach: a query in the SQL Editor and an
+// export of its rows written to a file
+void toSmokeTest::packageTest()
+{
+    m_doing = "package check";
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+        {
+            tool->createWindow();
+            break;
+        }
+    waitQuiet(15);
+    toWorksheet *sheet = nullptr;
+    for (toToolWidget *window : toWorkSpaceSingle::Instance().toolWindowList())
+        if (toWorksheet *found = qobject_cast<toWorksheet*>(window))
+            sheet = found;
+    if (!sheet)
+    {
+        step("Package check: the SQL Editor opens", false);
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    sheet->editor()->setText(m_mysql ? "select 1 n, 'one' t union all select 2, 'two'"
+                             : m_pg ? "select 1 n, 'one' t union all select 2, 'two'"
+                             : "select 1 n, 'one' t from dual union all select 2, 'two' from dual");
+    sheet->editor()->setCursorPosition(0, 5);
+    sheet->editor()->setFocus();
+    QStringList row;
+    const bool triggered = trigger(sheet, "Execute current statement");
+    const bool rows = triggered && waitForRows(sheet, 20, &row);
+    step("Package check: the SQL Editor runs a query", rows, triggered ? row.join(" | ") : QString("Execute not found or disabled"));
+    if (!rows)
+        return;
+
+    toResultTableView *grid = nullptr;
+    for (toResultTableView *view : sheet->findChildren<toResultTableView*>())
+        if (view->isVisible() && view->model() && view->model()->rowCount() == 2)
+            grid = view;
+    QTemporaryDir folder;
+    const QString file = folder.path() + "/rows.xlsx";
+    const QString csv = grid ? grid->exportAsText(toExportSettings(toExportSettings::RowsAll, toExportSettings::ColumnsAll,
+                                                                   toListViewFormatterIdentifier::CSV, false, true, ",", "\""))
+                             : QString();
+    const QString refused = grid && toXlsxWriter::available()
+        ? grid->exportWorkbook(file, toExportSettings(toExportSettings::RowsAll, toExportSettings::ColumnsAll,
+                                                      toListViewFormatterIdentifier::XLSX_BOOK, false, true, QString(), QString()))
+        : QString("no grid, or this TOra writes no workbook");
+    step("Package check: the rows are exported as CSV and written as an Excel workbook",
+         csv.contains("two") && refused.isEmpty() && QFileInfo(file).size() > 0,
+         QString("CSV: %1; workbook: %2, %3 bytes").arg(csv.simplified().left(80), refused.isEmpty() ? "written" : refused)
+             .arg(QFileInfo(file).size()));
+    sheet->editor()->setModified(false);
+}
+
 void toSmokeTest::runPart2()
 {
     bool &alive = m_alive;

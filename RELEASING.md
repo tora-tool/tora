@@ -144,8 +144,11 @@ each platform: both installers and the zip on Windows, the notarized zip on
 a Mac, each Linux package in a fresh container of its system
 ([utils/linux/test-package.sh](utils/linux/test-package.sh) installs one
 and runs the smoke test from it; `-i` sets up Instant Client as a user
-would). From the installed copy, not from a build tree, run the smoke test
-against Oracle, MySQL and PostgreSQL:
+would). Which file gets the full suites and which the shorter packaging
+check is set by the release test rule in
+[docs/BETA-CHECKLIST.md](docs/BETA-CHECKLIST.md), where each release
+records what it ran. From the installed copy, not from a build tree, run
+the smoke test against Oracle, MySQL, MariaDB and PostgreSQL:
 
 ```sh
 tora --smoke-test            # Oracle; logins are read from TORA_TEST_*

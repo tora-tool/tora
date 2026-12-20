@@ -90,6 +90,7 @@ class toSmokeTest : public QObject
          * halted, and a run after it in the same session. Skipped without
          * DEBUG CONNECT SESSION. */
         void debuggerTest();
+        void packageTest();
         void lookTest();
         void connectionsPanelTest();
         void auditTools();

@@ -94,6 +94,12 @@ class toPgRows
         {
             return Affected;
         }
+        /** The statement changed rows (INSERT, UPDATE, DELETE, MERGE by its
+         * command tag), also when it returns them with RETURNING. */
+        bool changedRows() const
+        {
+            return Changed;
+        }
         QString message() const
         {
             return Message;
@@ -132,6 +138,7 @@ class toPgRows
         bool Described = false;
         bool Over = true;
         qint64 Affected = 0;
+        bool Changed = false;
         QString Message;
         QString SqlState;
 };

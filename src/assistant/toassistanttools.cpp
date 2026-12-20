@@ -1232,12 +1232,19 @@ QJsonObject inputSchema(std::initializer_list<std::array<const char*, 3> > prope
     for (const std::array<const char*, 3> &property : properties)
     {
         QString name = QString::fromLatin1(property[0]);
+        // "name!" is required; "name!0" is required and may be given empty
+        const bool mayBeEmpty = name.endsWith("!0");
+        if (mayBeEmpty)
+            name.chop(1);
         if (name.endsWith('!'))
         {
             name.chop(1);
             required << name;
         }
-        fields.insert(name, QJsonObject { { "type", QString::fromLatin1(property[1]) }, { "description", QString::fromLatin1(property[2]) } });
+        QJsonObject field { { "type", QString::fromLatin1(property[1]) }, { "description", QString::fromLatin1(property[2]) } };
+        if (mayBeEmpty)
+            field.insert("minLength", 0);
+        fields.insert(name, field);
     }
     QJsonObject schema { { "type", "object" }, { "properties", fields } };
     if (!required.isEmpty())
@@ -2875,7 +2882,7 @@ QList<toAssistantTool> makeTools()
         "Write SQL or PL/SQL into the editor tab that is in front. Nothing is run. "
         "mode append (the default) adds it as a new block at the end; replace puts it in place of the whole text of the tab; "
         "insert puts it at the cursor; replace_selection puts it in place of what the user has selected.",
-        inputSchema({ { "sql!", "string", "The code." },
+        inputSchema({ { "sql!0", "string", "The code. Empty only with mode replace, which then empties the tab." },
                       { "mode", "string", "append, replace, insert or replace_selection. append if left out." },
                       { "note", "string", "With append: one line saying what it does, shown above it as a comment." } }),
         true, {},

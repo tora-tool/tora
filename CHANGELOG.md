@@ -141,6 +141,25 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   the formatter is found by the word "format"; the Run current saved SQL menu
   is not for the assistant, as its entries were not; import_add_file gives
   the number of the sheet's last row beside the count of rows with values.
+- Assistant: import_begin names the sheets of each of the first 20
+  workbooks in a folder; files of text before them took their places, and
+  a workbook past them now says why it names none.
+- Copying from a long text with the Native highlighter (a package body in
+  the Schema Browser) no longer holds TOra for seconds: the copy with
+  colors restyled the whole text every time, now only what was not styled
+  yet (issue #173).
+- PostgreSQL: a statement paused at the result limit says "INSERT paused ·
+  Awaiting your choice" (or the statement's kind) in the status line and in
+  Messages, and no row count until its end is known; before, Messages said
+  "0 rows inserted" while it waited. When it ends the same Messages row says
+  what happened: the rows inserted, canceled with the changes undone, or
+  stopped with the result incomplete.
+- PostgreSQL: an INSERT, UPDATE or DELETE with RETURNING reports the rows it
+  changed; before, it said 0.
+- The choices of a paused result sit below its message and stack when the
+  grid is narrow; before, they could be cut off, and the first time the
+  line showed it could lie below the grid. Sizes under 1 MiB are given in
+  KiB.
 
 ## 4.0.0-alpha.13 (2026-12-19)
 

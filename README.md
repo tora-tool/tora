@@ -167,6 +167,35 @@ after a CALL on MySQL TOra cannot tell whether the procedure committed.
 Import Table Data is under Database > Import, and on a table's page in
 the Schema Browser.
 
+### Large PostgreSQL results: designed around how PostgreSQL works
+
+TOra's handling of large results starts from how PostgreSQL runs a
+statement. A statement keeps running until the server has sent its last
+row. If a client reads only the first rows and leaves the rest waiting,
+the statement and its transaction stay open on the server. Other
+sessions' ALTER TABLE, DROP, TRUNCATE and VACUUM FULL on the tables it
+reads must wait, and vacuum cannot clean up rows changed since the
+statement began.
+
+TOra therefore reads every result to its end in the background, through
+libpq's single-row mode, while you look at the first rows. Up to 16 MiB
+of rows stay in memory; the rest go to a temporary file that only your
+user account can read, deleted when you close the result. When the last
+row has arrived, TOra ends the transaction it opened for the statement,
+unless the statement changed data or you began the transaction yourself.
+Locks are held for as long as the server takes to send the result, not
+for as long as you spend looking at it.
+
+One result may use up to 1 GiB of disk; the limit is in Preferences,
+Database. A query that only reads is stopped at that limit and keeps the
+rows it received, marked as incomplete. A statement that may have changed
+data is never canceled without asking. TOra pauses it and offers to read
+the remaining rows (at the limit for one result), keep the changes and
+skip the rest, or cancel the statement and undo what it did.
+
+The design and the reasons for it are in
+[docs/RESULT-STORE.md](docs/RESULT-STORE.md).
+
 ## Saved passwords
 
 With "Remember passwords" ticked in the connection dialog, TOra keeps the

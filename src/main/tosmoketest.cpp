@@ -1580,6 +1580,63 @@ void toSmokeTest::run()
     }
     if (alive)
     {
+        // a copy from the top of a long package body: the rich copy styles
+        // what it writes, not the whole text (with the native lexer that took
+        // seconds per thousand lines, on every Ctrl+C)
+        m_doing = "Editor copy from a long text";
+        toSqlText editor(nullptr);
+        editor.resize(700, 400);
+        editor.show();
+        wait(100);
+        // after the first showing, which picks the highlighter of the connection
+        editor.setHighlighter(toSqlText::Oracle);
+        QString body = "create or replace package body p is\n  /* a comment\n     over lines */\n  l_total number;\n";
+        for (int i = 0; i < 4000; ++i)
+            body += QString("  procedure p%1 is begin l_total := l_total + %1; end;\n").arg(i);
+        body += "end p;\n";
+        editor.setText(body);
+        editor.setReadOnly(true);
+        wait(300);
+        const QString lexer = editor.lexer() ? editor.lexer()->metaObject()->className() : "none";
+        const long length = editor.SendScintilla(QsciScintilla::SCI_GETLENGTH);
+        const long before = editor.SendScintilla(QsciScintilla::SCI_GETENDSTYLED);
+        editor.setSelection(3, 2, 3, 9);
+        // how far the copy asks the lexer to style: the furthest position
+        // Scintilla asks styling for, none when all it copies is styled
+        long asked = 0;
+        const QMetaObject::Connection counting = QObject::connect(&editor, &QsciScintillaBase::SCN_STYLENEEDED, &editor, [&](int position)
+        {
+            asked = std::max<long>(asked, position);
+        });
+        editor.copy();
+        QObject::disconnect(counting);
+        const long after = editor.SendScintilla(QsciScintilla::SCI_GETENDSTYLED);
+        const QMimeData *copied = QApplication::clipboard()->mimeData();
+        const bool rich = copied && (copied->hasHtml() || copied->hasFormat("text/rtf"));
+        step("Editor: a copy from the top of a 4,000-line package styles what it copies, not the whole text, and keeps its colors",
+             lexer == "toLexerOracle" && asked < length / 10 && rich && QApplication::clipboard()->text() == "l_total"
+                 && (!copied->hasHtml() || copied->html().contains("l_total")),
+             QString("%7: styling asked up to %1 of %2 for the copy (styled through %3 before, %4 after); text \"%5\", %6")
+                 .arg(asked).arg(length).arg(before).arg(after).arg(QApplication::clipboard()->text(), rich ? "with colors" : "no colors", lexer));
+        // a selection far below what is shown is styled before it is copied:
+        // the word carries the color of its style, a keyword's, not the text's
+        editor.setSelection(4003, 2, 4003, 11);
+        editor.copy();
+        const QMimeData *below = QApplication::clipboard()->mimeData();
+        const QString html = below && below->hasHtml() ? below->html() : QString();
+        const long at = editor.SendScintilla(QsciScintilla::SCI_GETSELECTIONSTART);
+        const int style = int(editor.SendScintilla(QsciScintilla::SCI_GETSTYLEAT, at)) & 0x1f;
+        const QColor color = editor.lexer() ? editor.lexer()->color(style) : QColor();
+        const QString rgb = QString("rgb(%1,%2,%3)").arg(color.red()).arg(color.green()).arg(color.blue());
+        step("Editor: a copy far below what is shown is styled first, so its words keep their colors",
+             QApplication::clipboard()->text() == "procedure" && style != 0 && (!below || !below->hasHtml() || html.contains("color: " + rgb)),
+             QString("text \"%1\", style %2 (%3), styled through %4 of %5")
+                 .arg(QApplication::clipboard()->text()).arg(style).arg(rgb)
+                 .arg(editor.SendScintilla(QsciScintilla::SCI_GETENDSTYLED)).arg(length));
+        editor.hide();
+    }
+    if (alive)
+    {
         // the editor's colors and font: a word of each kind, the cursor on line 3
         m_doing = "Editor colors";
         QSet<toToolWidget*> known;
@@ -1743,12 +1800,23 @@ void toSmokeTest::run()
         return;
     }
 
-    if (alive && m_oracle)
+    if (alive && m_oracle && qEnvironmentVariable("TORA_SMOKE_ONLY") != QLatin1String("package"))
         debuggerTest();
     // TORA_SMOKE_ONLY=import: the import of table data alone, to work on it
     if (alive && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("import"))
     {
         importTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
+    // TORA_SMOKE_ONLY=package: the steps up to here (start, saved passwords,
+    // connect, the look) and a query with an export: the release's
+    // packaging check
+    if (alive && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("package"))
+    {
+        packageTest();
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);
         leave(m_failed ? 1 : 0);

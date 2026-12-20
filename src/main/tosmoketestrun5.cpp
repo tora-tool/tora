@@ -267,7 +267,8 @@ void toSmokeTest::runPart5()
                     wrong << QString("the line does not name the %1 rows kept").arg(received);
                 // the rows after those shown are kept, not lost
                 const QString status = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
-                if (status.contains("could not be read"))
+                // a short summary there; the whole story stays on the line
+                if (status != QString("Stopped · %1 received · Result incomplete").arg(Utils::toRows(received)))
                     wrong << QString("the status line says \"%1\"").arg(status.left(200));
                 if (!waitUntil([&] { return otherSession(busy.section(" where id <=", 0, 0) + " order by id%' and state <> 'idle'") == "0"; }, 20))
                     wrong << "the session still runs the statement";
@@ -324,6 +325,97 @@ void toSmokeTest::runPart5()
                 QPushButton *b = v ? v->findChild<QPushButton*>(name) : nullptr;
                 return b && b->isVisible() ? b : nullptr;
             };
+            // the Result column of the worksheet's Messages, one per row
+            const auto messages = [&](const QString &sql = QString())
+            {
+                QStringList texts;
+                auto *tabs = grid() ? qobject_cast<QTabWidget*>(grid()->parentWidget()->parentWidget()) : nullptr;
+                for (int i = 0; tabs && i < tabs->count(); ++i)
+                    if (auto *log = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                        if (tabs->tabText(i).remove('&') == "Messages")
+                            for (int row = 0; row < log->topLevelItemCount(); ++row)
+                                if (sql.isEmpty() || log->topLevelItem(row)->text(0) == sql)
+                                    texts << log->topLevelItem(row)->text(1);
+                return texts;
+            };
+            const auto statusLine = [&]()
+            {
+                return m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+            };
+            // While the statement waits, the status line and its Messages row
+            // say so: what it changed is not known before its end.
+            const auto waitsSaid = [&](const QString &what, const QString &sql, const QString &words)
+            {
+                const QString status = statusLine();
+                const QStringList log = messages(sql);
+                if (!status.startsWith(words + " paused · Awaiting your choice"))
+                    wrong << QString("%1: while paused the status line says \"%2\"").arg(what, status.left(120));
+                if (log.filter(words + " paused · Awaiting your choice").size() != 1)
+                    wrong << QString("%1: while paused, Messages has %2 rows saying it waits").arg(what)
+                                 .arg(log.filter(words + " paused · Awaiting your choice").size());
+                for (const QString &text : log)
+                    if (text.startsWith("0 rows "))
+                        wrong << QString("%1: Messages says \"%2\" before the statement ended").arg(what, text);
+            };
+            // The choices are below the text, whole and inside the line: at
+            // the window's width, a narrow one and with a larger font.
+            bool layoutChecked = false;
+            const auto choicesFit = [&](const QString &when)
+            {
+                toResultTableView *v = grid();
+                QWidget *line = v ? v->findChild<QWidget*>("resultFetchLine") : nullptr;
+                QLabel *text = v ? v->findChild<QLabel*>("resultFetchText") : nullptr;
+                if (!line || !text)
+                {
+                    wrong << when + ": no line under the rows";
+                    return;
+                }
+                QStringList bad;
+                int shown = 0;
+                for (const char *name : { "resultFetchRead", "resultFetchSkip", "resultFetchUndo" })
+                {
+                    QPushButton *b = v->findChild<QPushButton*>(name);
+                    if (!b || b->isHidden())
+                        continue;
+                    ++shown;
+                    const QRect at(b->mapTo(line, QPoint(0, 0)), b->size());
+                    if (!line->rect().contains(at) || b->width() < b->sizeHint().width() || b->height() < b->sizeHint().height()
+                            || at.top() < text->mapTo(line, QPoint(0, 0)).y() + text->height())
+                        bad << QString("%1 at %2,%3 %4x%5").arg(name).arg(at.x()).arg(at.y()).arg(at.width()).arg(at.height());
+                }
+                const QRect whole(line->mapTo(v, QPoint(0, 0)), line->size());
+                if (!QRect(QPoint(0, 0), v->size()).contains(whole))
+                    bad << QString("the line itself at %1,%2 %3x%4 in a grid of %5x%6").arg(whole.x()).arg(whole.y())
+                               .arg(whole.width()).arg(whole.height()).arg(v->width()).arg(v->height());
+                if (shown != 3 || !bad.isEmpty())
+                    wrong << QString("%1: %2 choices shown, cut or beside the text: %3 (line %4x%5)")
+                             .arg(when).arg(shown).arg(bad.join(", ")).arg(line->width()).arg(line->height());
+            };
+            const auto checkLayout = [&]()
+            {
+                if (std::exchange(layoutChecked, true))
+                    return;
+                choicesFit("at the window's width");
+                const QSize before = m_window->size();
+                m_window->resize(720, before.height());
+                wait(300);
+                choicesFit("at 720 pixels");
+                QWidget *line = grid() ? grid()->findChild<QWidget*>("resultFetchLine") : nullptr;
+                const QFont font = line ? line->font() : QFont();
+                if (line)
+                {
+                    QFont larger = font;
+                    larger.setPointSizeF(font.pointSizeF() * 1.5);
+                    line->setFont(larger);
+                    grid()->updateGeometry();
+                    m_window->resize(721, before.height());
+                    wait(300);
+                    choicesFit("at 720 pixels with a font half as large again");
+                    line->setFont(font);
+                }
+                m_window->resize(before);
+                wait(300);
+            };
             // runs it, waits for the pause, checks its reason and its choices
             const auto paused = [&](const QString &what, const QString &sql, const QString &reason) -> bool
             {
@@ -341,17 +433,27 @@ void toSmokeTest::runPart5()
                 }
                 if (!button("resultFetchRead") || !button("resultFetchUndo") || !button("resultFetchSkip"))
                     wrong << what + ": the line does not offer Read Remaining Rows, Keep Changes, Skip Remaining Rows and Cancel and Undo";
+                waitsSaid(what, sql, sql.startsWith("insert") ? "INSERT" : "Statement");
+                checkLayout();
                 said << what + ": " + reason;
                 return true;
             };
             const auto undo = [&](const QString &what)
             {
+                const int undoneBefore = messages().filter("· Changes undone").size();
                 if (QPushButton *b = button("resultFetchUndo"))
                     b->click();
                 waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText().startsWith("Canceled and undone"); }, 30);
                 const QString line = grid() ? grid()->fetchLineText() : QString();
                 if (!line.startsWith("Canceled and undone at your choice: "))
                     wrong << QString("%1: after Cancel and Undo the line says \"%2\"").arg(what, line.left(200));
+                // its Messages row says what it came to, as the status line
+                waitUntil([&] { return messages().filter("· Changes undone").size() > undoneBefore; }, 10);
+                const QStringList log = messages();
+                if (log.filter(" paused · Awaiting your choice").size() != 0 || log.filter("· Changes undone").size() != undoneBefore + 1
+                        || !statusLine().contains("· Changes undone"))
+                    wrong << QString("%1: after Cancel and Undo Messages says \"%2\", the status line \"%3\"")
+                             .arg(what, log.join(" | ").right(200), statusLine().left(120));
             };
 
             // its text: INSERT ... RETURNING, undone
@@ -376,6 +478,10 @@ void toSmokeTest::runPart5()
                 const QString line = grid() ? grid()->fetchLineText() : QString();
                 if (!line.startsWith(whole))
                     wrong << QString("Read Remaining Rows: the line says \"%1\"").arg(line.left(200));
+                // the count of the statement itself, once it has ended
+                waitUntil([&] { return messages().contains("200000 rows inserted."); }, 10);
+                if (!messages().contains("200000 rows inserted.") || messages().filter(" paused · Awaiting your choice").size() != 0)
+                    wrong << QString("Read Remaining Rows: Messages says \"%1\"").arg(messages().join(" | ").right(200));
                 const QString count = own("select count(*) from " + copy);
                 if (count != "200000")
                     wrong << "Read Remaining Rows: the worksheet counts " + count + " rows inserted, not 200000";
@@ -449,7 +555,7 @@ void toSmokeTest::runPart5()
                     }
                     // one row in: said in the singular
                     const QString pausedLine = grid() ? grid()->fetchLineText() : QString();
-                    if (c.rows == 2 && !pausedLine.contains(": 1 row received."))
+                    if (c.rows == 2 && !pausedLine.contains(" · 1 row received\n"))
                         wrong << c.what + ": the paused line does not say \"1 row received\": " + pausedLine.left(120);
                     if (QPushButton *b = button(c.choice.toLatin1().constData()))
                         b->click();
@@ -770,7 +876,7 @@ void toSmokeTest::runPart5()
                     wrong << QString("Stop while skipping: %1 rows skipped at the pause, %2 a moment later").arg(atPause).arg(fetchOf().skipped);
                 const toResultModel::FetchInfo fetch = fetchOf();
                 const QString line = grid() ? grid()->fetchLineText() : QString();
-                if (!stopped || fetch.state != toEventQuery::Fetch::Paused || !line.startsWith("Skipping paused: ") || before <= 1000)
+                if (!stopped || fetch.state != toEventQuery::Fetch::Paused || !line.startsWith("Skipping paused · ") || before <= 1000)
                     wrong << QString("Stop while skipping: Stop pressed %1, %2 rows skipped before it; the line says \"%3\"")
                              .arg(stopped).arg(before).arg(line.left(200));
                 if (!button("resultFetchSkip") || button("resultFetchSkip")->text() != "Continue Skipping" || !button("resultFetchUndo")
