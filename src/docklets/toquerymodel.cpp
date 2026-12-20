@@ -175,7 +175,10 @@ void toQueryModel::timerEvent(QTimerEvent *e)
 
     // Closed, it opens for a query that joins tables, if the user has it so
     // (it is theirs to close: closing it by hand ends that)
-    const bool closed = !isVisible();
+    // (on screen is where the drawing is, whatever holds it: a workspace may
+    // show it as a page of its own)
+    const auto onScreen = [this]() { return m_widget && m_widget->isVisible(); };
+    const bool closed = !onScreen();
     if (closed && !toLook::queryModelOpens())
         return;
 
@@ -185,8 +188,10 @@ void toQueryModel::timerEvent(QTimerEvent *e)
 
     if (toWorksheetText *t = dynamic_cast<toWorksheetText*>(m_currentEditor))
     {
-        QWidget *widget = t->parentWidget()->parentWidget();
-        toWorksheet *w = dynamic_cast<toWorksheet*>(widget);
+        // the worksheet that holds the editor, however deep in its panes
+        toWorksheet *w = nullptr;
+        for (QWidget *above = t->parentWidget(); above && !w; above = above->parentWidget())
+            w = dynamic_cast<toWorksheet*>(above);
         if (w)
         {
             const toSyntaxAnalyzer::statement statement = w->editor()->currentStatement();
@@ -210,7 +215,7 @@ void toQueryModel::timerEvent(QTimerEvent *e)
             return;
         if (toMainWindow *window = toMainWindow::lookup())
             window->showDocklet(this, true);
-        if (!isVisible())
+        if (!onScreen())
             return;
     }
 

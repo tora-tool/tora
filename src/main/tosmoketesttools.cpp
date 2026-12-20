@@ -1394,6 +1394,13 @@ void toSmokeTest::shot()
     trigger(sheet, "Execute current statement");
     waitForRows(sheet, 20);
     wait(1500);
+    // TORA_TEST_SHOT_WAIT=ms: for what follows the editor on a timer of its own
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_WAIT"))
+    {
+        m_window->activateWindow();
+        sheet->editor()->setFocus();
+        wait(qEnvironmentVariableIntValue("TORA_TEST_SHOT_WAIT"));
+    }
     sheet->editor()->setModified(false);
     picture("shot-query");
 }
