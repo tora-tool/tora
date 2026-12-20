@@ -451,14 +451,12 @@ void toWorksheet::updateToolbar()
         // Keep the same actions in the toolbar, menus and native overflow.
         // Run, Run script, Explain and Stop come first when space is tight.
         m_flowToolbar = flow;
-        m_focusAction->setVisible(flow);
+        // Focus is in the SQL Editor menu in every look; Flow also puts it
+        // on the toolbar
         if (flow)
             m_worksheetToolbar->insertAction(lockConnectionAct, m_focusAction);
         else
-        {
-            m_focusAction->setChecked(false);
             m_worksheetToolbar->removeAction(m_focusAction);
-        }
         m_worksheetToolbar->insertAction(flow ? lockConnectionAct : executeAllAct, executeStepAct);
         m_worksheetToolbar->insertAction(flow ? stopAct : m_afterExplain, explainAct);
         if (flow)
@@ -728,7 +726,6 @@ void toWorksheet::setup(bool autoLoad)
 
     m_focusAction = new QAction(tr("Focus"), this);
     m_focusAction->setCheckable(true);
-    m_focusAction->setVisible(false);
     m_focusAction->setObjectName("worksheetFocusAction");
     m_focusAction->setToolTip(tr("Show the last plan beside the editor without running SQL"));
     m_worksheetToolbar = workToolbar;

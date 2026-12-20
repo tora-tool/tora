@@ -1153,6 +1153,7 @@ void toSmokeTest::run()
     // what a new profile looks like, and the ways back and forth
     lookTest();
     connectionsPanelTest();
+    everyLookViewsTest();
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("look"))
     {
         lookPictures();

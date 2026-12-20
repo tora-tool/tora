@@ -7,7 +7,6 @@
 // executable aside from Oracle client libraries.
 #include "tools/toresultflow.h"
 
-#include "core/tolook.h"
 #include "tools/toresulttableview.h"
 
 #include <QComboBox>
@@ -405,56 +404,17 @@ private:
     int m_first = 0;
 };
 
-// Only the Flow theme owns a chart. Defer page changes until Qt has
-// finished walking the widget tree during a style change.
+// The chart of the rows is a page beside the grid in every look; what a
+// user can do does not depend on the look.
 class FlowTab final : public QObject
 {
 public:
     FlowTab(QTabWidget *tabs, toResultTableView *grid)
-        : QObject(tabs), m_tabs(tabs), m_grid(grid)
+        : QObject(tabs)
     {
-        tabs->installEventFilter(this);
-        sync();
+        auto *page = new FlowPage(tabs, grid);
+        tabs->insertTab(tabs->indexOf(grid) + 1, page, tr("Chart"));
     }
-
-protected:
-    bool eventFilter(QObject *, QEvent *event) override
-    {
-        if (event->type() == QEvent::StyleChange && !m_queued)
-        {
-            m_queued = true;
-            QTimer::singleShot(0, this, [this] { m_queued = false; sync(); });
-        }
-        return false;
-    }
-
-private:
-    void sync()
-    {
-        if (!m_grid)
-            return;
-        if (toLook::theme() == toLook::Theme::Flow)
-        {
-            if (!m_page)
-            {
-                m_page = new FlowPage(m_tabs, m_grid);
-                m_tabs->insertTab(m_tabs->indexOf(m_grid) + 1, m_page, tr("Flow"));
-            }
-        }
-        else if (m_page)
-        {
-            if (m_tabs->currentWidget() == m_page)
-                m_tabs->setCurrentWidget(m_grid);
-            m_tabs->removeTab(m_tabs->indexOf(m_page));
-            m_page->deleteLater();
-            m_page = nullptr;
-        }
-    }
-
-    QTabWidget *m_tabs;
-    QPointer<toResultTableView> m_grid;
-    FlowPage *m_page = nullptr;
-    bool m_queued = false;
 };
 }
 

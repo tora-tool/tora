@@ -7,7 +7,6 @@
 // executable aside from Oracle client libraries.
 #include "tools/towaitpanel.h"
 
-#include "core/tolook.h"
 #include "tools/toresulttableview.h"
 #include "tools/towaitflow.h"
 
@@ -72,7 +71,7 @@ void toWaitPanel::schedule()
 void toWaitPanel::updateChain()
 {
     const auto *model = m_grid->model();
-    if (toLook::theme() != toLook::Theme::Flow || !model || m_id.isEmpty()
+    if (!model || m_id.isEmpty()
         || !model->failure().isEmpty() || model->rowCount() == 0
         || m_grid->params().isEmpty() || QString(m_grid->params().first()) != m_id)
     {

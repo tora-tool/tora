@@ -1956,7 +1956,8 @@ void toSmokeTest::lookPictures()
         panel.showSession("84", "Payroll");
         const bool loaded = waitUntil([&] { return grid->model() && grid->model()->rowCount() == 2; }, 10);
         QPointer<toResultModel> first = grid->model();
-        const bool off = chart && chart->isHidden();
+        // the diagram is there in every look
+        const bool off = chart && waitUntil([&] { return chart->isVisible(); }, 3);
         toLook::setTheme(toLook::Theme::Flow);
         toLook::apply();
         const bool active = chart && waitUntil([&] { return chart->isVisible(); }, 3);
@@ -1979,9 +1980,9 @@ void toSmokeTest::lookPictures()
         QPointer<toResultModel> second = grid->model();
         toLook::setTheme(previous);
         toLook::apply();
-        const bool restored = chart && waitUntil([&] { return chart->isHidden(); }, 3)
-                              && second && second == grid->model();
-        step("Flow: Lock Waits follows the session and keeps the same grid across theme changes",
+        wait(200);
+        const bool restored = chart && chart->isVisible() && second && second == grid->model();
+        step("Lock Waits: the diagram follows the session in every look and keeps the same grid across theme changes",
              loaded && off && active && original && mixed && chain.count("84") == 1 && chain.contains("24 s")
              && !chain.contains("Payroll") && restored,
              QString("loaded %1, off %2, shown %3, original %4, mixed %5, restored %6, [%7] [%8]")
@@ -2509,6 +2510,81 @@ void toSmokeTest::catalogRoleTest()
 // own: the connection dialog's search changes nothing in it, a row stands
 // for the connection it shows, and the keyboard connects with it. Run in
 // whatever look the suite runs in; pictures of Flow's list on request.
+void toSmokeTest::everyLookViewsTest()
+{
+    // The chart of a result and Focus on its plan are there whatever the
+    // look, and opening either reads nothing again
+    m_doing = "every look";
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    if (!sheet)
+    {
+        step("Every look: a SQL Editor opens", false);
+        return;
+    }
+    wait(500);
+    sheet->editor()->setText(m_oracle ? "select level as id, level * 1.5 as amount from dual connect by level <= 8;\n"
+                             : m_pg ? "select n as id, n * 1.5 as amount from generate_series(1, 8) n;\n"
+                             : "with recursive r(n) as (select 1 union all select n + 1 from r where n < 8) select n as id, n * 1.5 as amount from r;\n");
+    sheet->editor()->setCursorPosition(0, 2);
+    sheet->editor()->setFocus();
+    QCoreApplication::processEvents();
+    const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
+    wait(300);
+    auto *grid = sheet->findChild<toResultTableView*>("ResultTab");
+    QTabWidget *tabs = nullptr;
+    for (auto *candidate : sheet->findChildren<QTabWidget*>())
+        if (grid && candidate->indexOf(grid) >= 0)
+            tabs = candidate;
+    QPointer<toResultModel> first = grid ? grid->model() : nullptr;
+    const int rows = first ? first->rowCount() : -1;
+    const auto same = [&] { return first && grid->model() == first && first->rowCount() == rows; };
+
+    QWidget *page = sheet->findChild<QWidget*>("worksheetFlow");
+    bool chart = false;
+    QString title;
+    if (came && tabs && page && tabs->indexOf(page) == tabs->indexOf(grid) + 1)
+    {
+        title = tabs->tabText(tabs->indexOf(page));
+        tabs->setCurrentWidget(page);
+        wait(300);
+        auto *canvas = page->findChild<QWidget*>("flowChart");
+        chart = canvas && canvas->isVisible() && same();
+        tabs->setCurrentWidget(grid);
+        wait(100);
+    }
+    step("Every look: the chart of a result is a page beside the grid, and opening it reads nothing again",
+         came && chart && rows == 8 && same(),
+         QString("look %1; ran %2, page \"%3\", chart %4, rows %5, same result %6")
+         .arg(int(toLook::theme())).arg(came).arg(title).arg(chart).arg(rows).arg(same()));
+
+    auto *focus = sheet->findChild<QAction*>("worksheetFocusAction");
+    auto *panel = sheet->findChild<QWidget*>("worksheetPlanFlow");
+    bool inMenu = false;
+    if (focus)
+        for (QObject *object : focus->associatedObjects())
+            inMenu = inMenu || qobject_cast<QMenu*>(object);
+    bool opened = false, closed = false;
+    if (came && focus && panel && focus->isVisible() && focus->isEnabled())
+    {
+        focus->trigger();
+        wait(300);
+        opened = panel->isVisible() && same() && tabs->currentWidget() == grid;
+        focus->trigger();
+        wait(100);
+        closed = panel->isHidden() && same();
+    }
+    step("Every look: Focus is in the SQL Editor menu, opens and closes the plan beside the result, and reads nothing again",
+         inMenu && opened && closed,
+         QString("action %1, visible %2, in a menu %3, opened %4, closed %5")
+         .arg(bool(focus)).arg(focus && focus->isVisible()).arg(inMenu).arg(opened).arg(closed));
+    sheet->editor()->setModified(false);
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    wait(300);
+}
+
 void toSmokeTest::connectionsPanelTest()
 {
     m_doing = "connections panel";
