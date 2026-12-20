@@ -169,6 +169,11 @@ class toBrowser : public toToolWidget
          * @param name as the dictionary has it */
         void showObject(const QString &kind, const QString &name);
 
+        /** What the Code page does with the code chosen in its list, for a
+         * unit named from outside (a menu of another list of objects) */
+        enum class CodeAct { Compile, Load, Debug };
+        void actOnCode(CodeAct what, const QString &kind, const QString &name);
+
         /*! \brief Add a page to the m_mainTab widget;
         \see changeConnection().
         \param page a QSplitter main widget (tableSplitter etc.)
@@ -272,6 +277,11 @@ class toBrowser : public toToolWidget
         /** The Code tab: show what is chosen in the PL/SQL Editor of the connection */
         void loadCode(void);
         void debugCode(void);
+    private:
+        // the unit named from outside while one of the three above runs for it
+        QString m_forName, m_forType;
+        bool chosenCode(QString &name, QString &type, bool &whole);
+    private slots:
         void importData(void);
     signals:
         void filterChanged(toViewFilter*);

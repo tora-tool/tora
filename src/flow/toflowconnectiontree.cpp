@@ -10,6 +10,11 @@
 #include "tools/todescribe.h"
 #include "widgets/toconnectionwidget.h"
 #include "core/utils.h"
+#include "core/toconnectionsubloan.h"
+#include "core/toquery.h"
+#include "core/toextract.h"
+#include "core/toconfiguration.h"
+#include "core/todatabaseconfig.h"
 #include "tools/toworksheet.h"
 #include "tools/toimportdata.h"
 #include "editor/toworksheettext.h"
@@ -647,6 +652,36 @@ void toFlowConnectionTree::browse(QTreeWidgetItem *item)
         browser->showObject(kind, item->text(0));
 }
 
+namespace
+{
+    // The statements that make an object, as the Schema Browser's own DDL pages write them
+    QString ddlOf(toConnection &connection, const QString &owner, const QString &kind, const QString &name)
+    {
+        Utils::toBusy busy;
+        const toCache::ObjectRef object(owner, name, kind);
+        toExtract::ObjectList objects;
+        if (kind == "TABLE")
+        {
+            objects.append({ "TABLE FAMILY", object });
+            objects.append({ "TABLE REFERENCES", object });
+        }
+        else if (kind == "PACKAGE" || kind == "TYPE")
+        {
+            objects.append({ kind, object });
+            objects.append({ kind + " BODY", object });
+        }
+        else
+            objects.append({ kind, object });
+        toExtract extract(connection, nullptr);
+        extract.setCode(true);
+        extract.setHeading(false);
+        extract.setPrompt(false);
+        extract.setReplace(true);
+        extract.setParallel(toConfigurationNewSingle::Instance().option(ToConfiguration::Database::IncludeParallelBool).toBool());
+        return extract.create(objects);
+    }
+}
+
 void toFlowConnectionTree::menu(const QPoint &where)
 {
     QTreeWidgetItem *item = Tree->itemAt(where);
@@ -700,6 +735,41 @@ void toFlowConnectionTree::menu(const QPoint &where)
                         }
             })->setObjectName("flowTreeQuery");
         }
+        if (rows)
+            menu.addAction(tr("Count &Rows"), this, [this, connection, full]()
+            {
+                // on a session of its own, as the browser's own small questions are asked
+                try
+                {
+                    Utils::toBusy busy;
+                    toConnectionSubLoan session(*connection);
+                    toQuery count(session, QStringLiteral("select count(*) from %1").arg(full), toQueryParams());
+                    const QString rows = (QString) count.readValue();
+                    Utils::toStatusMessage(tr("%1 has %L2 rows").arg(full).arg(rows.toLongLong()), false, false);
+                }
+                catch (const QString &why)
+                {
+                    Utils::toStatusMessage(why, false, false);
+                }
+            })->setObjectName("flowTreeCount");
+        const bool code = kind == "PACKAGE" || kind == "PROCEDURE" || kind == "FUNCTION" || kind == "TYPE";
+        if (code && connection->providerIs("Oracle"))
+        {
+            const auto act = [this, item, connection, kind, name](toBrowser::CodeAct what)
+            {
+                // the Code page's own compile, load and debug, for this unit
+                toConnectionRegistrySing::Instance().changeConnection(*connection);
+                if (!Browser)
+                    return;
+                Browser->trigger();
+                if (toBrowser *browser = qobject_cast<toBrowser*>(toWorkSpaceSingle::Instance().currentTool()))
+                    browser->actOnCode(what, kind, name);
+            };
+            menu.addAction(tr("Co&mpile"), this, [act]() { act(toBrowser::CodeAct::Compile); })->setObjectName("flowTreeCompile");
+            menu.addAction(tr("Open in &PL/SQL Editor"), this, [act]() { act(toBrowser::CodeAct::Load); })->setObjectName("flowTreeLoad");
+            if (kind != "TYPE")
+                menu.addAction(tr("De&bug..."), this, [act]() { act(toBrowser::CodeAct::Debug); })->setObjectName("flowTreeDebug");
+        }
         if (kind == "TABLE")
             menu.addAction(tr("&Import Data..."), this, [connection, full]()
             {
@@ -709,6 +779,60 @@ void toFlowConnectionTree::menu(const QPoint &where)
                         if (toImportData *window = qobject_cast<toImportData*>(tool->createWindow()))
                             window->setTable(full);
             })->setObjectName("flowTreeImport");
+        if (connection->providerIs("Oracle"))
+        {
+            // made when asked for: reading it takes a moment on a large table
+            const QString owner = schemaOf(connection);
+            const auto made = [connection, owner, kind, name](QString &text) -> bool
+            {
+                try
+                {
+                    text = ddlOf(*connection, owner, kind, name);
+                }
+                catch (const QString &why)
+                {
+                    Utils::toStatusMessage(why, false, false);
+                    return false;
+                }
+                if (!text.trimmed().isEmpty())
+                    return true;
+                Utils::toStatusMessage(tr("No DDL came back for %1").arg(name), false, false);
+                return false;
+            };
+            QMenu *ddl = menu.addMenu(tr("Quick DD&L"));
+            ddl->setObjectName("flowTreeDdl");
+            ddl->addAction(tr("To the &Clipboard"), this, [made, name]()
+            {
+                QString text;
+                if (!made(text))
+                    return;
+                QGuiApplication::clipboard()->setText(text);
+                Utils::toStatusMessage(tr("The DDL of %1 is on the clipboard").arg(name), false, false);
+            })->setObjectName("flowTreeDdlCopy");
+            ddl->addAction(tr("To a New &Editor Tab"), this, [made, connection]()
+            {
+                QString text;
+                if (!made(text))
+                    return;
+                toConnectionRegistrySing::Instance().changeConnection(*connection);
+                for (toTool *tool : ToolsRegistrySing::Instance())
+                    if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*connection))
+                        if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool->createWindow()))
+                        {
+                            sheet->editor()->setText(text);
+                            sheet->editor()->setFocus();
+                        }
+            })->setObjectName("flowTreeDdlEditor");
+            ddl->addAction(tr("Save to a &File..."), this, [this, made, name]()
+            {
+                const QString file = Utils::toSaveFilename(name.toLower() + ".sql", QStringLiteral("*.sql"), this);
+                if (file.isEmpty())
+                    return;
+                QString text;
+                if (made(text) && Utils::toWriteFile(file, text))
+                    Utils::toStatusMessage(tr("The DDL of %1 is in %2").arg(name, file), false, false);
+            })->setObjectName("flowTreeDdlFile");
+        }
         menu.addSeparator();
         menu.addAction(tr("&Copy Name"), this, [name]() { QGuiApplication::clipboard()->setText(name); })->setObjectName("flowTreeCopy");
         menu.addAction(tr("Copy Name with &Schema"), this, [full]() { QGuiApplication::clipboard()->setText(full); })->setObjectName("flowTreeCopyFull");

@@ -1929,11 +1929,45 @@ void toBrowser::changeItem(const QModelIndex &)
         m_browsersMap[ix]->setCurrentIndex(toBrowserCodeWidget::BodyTab);
 }
 
+bool toBrowser::chosenCode(QString &name, QString &type, bool &whole)
+{
+    if (m_forName.isEmpty())
+        return codeView->chosenCode(name, type, whole);
+    name = m_forName;
+    type = m_forType;
+    // a package or a type named as a whole: its specification and its body
+    whole = type == "PACKAGE" || type == "TYPE";
+    return true;
+}
+
+void toBrowser::actOnCode(CodeAct what, const QString &kind, const QString &name)
+{
+    m_forName = name;
+    m_forType = kind;
+    try
+    {
+        if (what == CodeAct::Compile)
+            compileCode();
+        else if (what == CodeAct::Load)
+            loadCode();
+        else
+            debugCode();
+    }
+    catch (...)
+    {
+        m_forName.clear();
+        m_forType.clear();
+        throw;
+    }
+    m_forName.clear();
+    m_forType.clear();
+}
+
 void toBrowser::compileCode(void)
 {
     QString name, type;
     bool whole = false;
-    if (!codeView->chosenCode(name, type, whole))
+    if (!chosenCode(name, type, whole))
     {
         Utils::toStatusMessage(tr("Choose a package, procedure, function or type to compile"));
         return;
@@ -1996,7 +2030,8 @@ void toBrowser::compileCode(void)
         Utils::toStatusMessage(tr("%1 %2.%3 was not compiled: %4").arg(type, owner, name, QString::fromUtf8(problem.what())));
         return;
     }
-    codeView->setChosenStatus(status);
+    if (m_forName.isEmpty())
+        codeView->setChosenStatus(status);
     if (errors == 0)
     {
         Utils::toStatusMessage(tr("%1 %2.%3 compiled, valid").arg(whole ? kind : type, owner, name), false, false);
@@ -2061,7 +2096,7 @@ void toBrowser::debugCode(void)
 {
     QString name, type;
     bool whole = false;
-    if (!codeView->chosenCode(name, type, whole) || !connection().providerIs("Oracle"))
+    if (!chosenCode(name, type, whole) || !connection().providerIs("Oracle"))
         return;
     if (type.startsWith("TYPE"))
     {
@@ -2079,7 +2114,7 @@ void toBrowser::loadCode(void)
 {
     QString name, type;
     bool whole = false;
-    if (!codeView->chosenCode(name, type, whole))
+    if (!chosenCode(name, type, whole))
         return; // a heading: a double click opens or closes it
     toConnection &conn = connection();
     if (!conn.providerIs("Oracle"))
