@@ -584,6 +584,20 @@ void toMain::applyFrame()
 void toMain::lookChanged()
 {
     applyFrame();
+    // what took its colors when it was made takes them again
+    for (toSqlText *editor : findChildren<toSqlText*>())
+        editor->applyTheme();
+    for (QWidget *widget : QApplication::allWidgets())
+        if (widget->inherits("toAssistantChat") || widget->inherits("toAssistantChatView"))
+        {
+            QEvent changed(QEvent::PaletteChange);
+            QCoreApplication::sendEvent(widget, &changed);
+            for (QWidget *inner : widget->findChildren<QWidget*>())
+            {
+                QEvent again(QEvent::PaletteChange);
+                QCoreApplication::sendEvent(inner, &again);
+            }
+        }
     if (!editToolbar || !connectionToolbar || toolBarArea(editToolbar) != Qt::TopToolBarArea
             || toolBarArea(connectionToolbar) != Qt::TopToolBarArea || toolBarBreak(connectionToolbar)
             || editToolbar->isHidden() || connectionToolbar->isHidden())
