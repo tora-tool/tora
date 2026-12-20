@@ -169,6 +169,19 @@ toMain::toMain()
             this, &toMain::addCustomMenu);
     connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_setCoordinates,
             this, &toMain::setCoordinates);
+    // A connection that was made outside the connection dialog (a saved one
+    // opened from the Connections panel) becomes one of the open ones
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_addConnection, this, [this](toConnection *made, bool tool)
+    {
+        try
+        {
+            // refuses one that is open already, and ends it
+            Connections.addConnection(made);
+            if (tool)
+                createDefault();
+        }
+        TOCATCH
+    });
     connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_createDefaultTool,
             this, &toMain::createDefault);
     connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_setNeedCommit,

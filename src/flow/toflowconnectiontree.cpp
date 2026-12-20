@@ -74,6 +74,13 @@ namespace
         return connection->description(false);
     }
 
+    // What tells one saved connection from every other
+    QString keyOf(const toConnectionOptions &saved)
+    {
+        return QStringLiteral("saved/%1/%2/%3/%4/%5/%6").arg(saved.provider, saved.host).arg(saved.port)
+               .arg(saved.database, saved.username, saved.schema);
+    }
+
     // Two sessions may show the same name: a row is known by the connection itself
     QString keyOf(toConnection *connection)
     {
@@ -294,6 +301,12 @@ void toFlowConnectionTree::fill()
         row->setFont(0, strong);
         row->setData(0, What, OpenConnection);
         const QString key = keyOf(connection);
+        if (Wanted && connection == front && !Known.contains(key))
+        {
+            Wanted = false;
+            Asked << key;
+        }
+        Known << key;
         row->setData(0, Key, key);
         row->setIcon(0, QIcon(toFlowIcons::pixmap("db", t.live, 17)));
         row->setToolTip(0, tr("%1, connected. Schema %2").arg(connection->description(true), schemaOf(connection)));
@@ -325,8 +338,7 @@ void toFlowConnectionTree::fill()
             row->setText(0, lines.join(tr(" · ")));
             row->setToolTip(0, lines.join(QLatin1Char('\n')) + QLatin1Char('\n') + tr("Double click to connect"));
             row->setData(0, What, SavedConnection);
-            row->setData(0, Key, QStringLiteral("saved/") + saved.toString());
-            row->setData(0, Row, QVariant::fromValue(QPersistentModelIndex(index)));
+            row->setData(0, Key, keyOf(saved));
             row->setIcon(0, QIcon(toFlowIcons::pixmap("db", t.soft, 17)));
             // it can be opened like the others: opening it connects
             QTreeWidgetItem *below = new QTreeWidgetItem(row);
@@ -376,10 +388,10 @@ void toFlowConnectionTree::fillObjects(QTreeWidgetItem *row, toConnection *conne
         }
         else if (indexer.busy())
             reading = true;
-        // An index is a file kept on this computer: showing the tree makes
-        // none. The user's opening of the row asks for it, once, unless they
-        // have said never for this connection; then only the row below does.
-        else if (Asked.contains(name) && !indexer.neverAsk() && !Tried.contains(name + QLatin1Char('/') + schema))
+        // The objects of an open row are read, once, and kept in the local
+        // index. Not where the user has said never to build one for this
+        // connection: there only their click on the row below does it.
+        else if (isVisible() && !indexer.neverAsk() && !Tried.contains(name + QLatin1Char('/') + schema))
         {
             Tried << name + QLatin1Char('/') + schema;
             QPointer<toConnection> target(connection);
@@ -476,8 +488,23 @@ void toFlowConnectionTree::activated(QTreeWidgetItem *item)
     {
         case SavedConnection:
             // the panel opens it, with the saved password, as a double click there does
-            if (Panel)
-                Panel->handleActivated(item->data(0, Row).value<QPersistentModelIndex>());
+            // The row is looked up when it is wanted: the panel's list may have been read anew since
+            if (Panel && Panel->rows())
+            {
+                const QString key = item->data(0, Key).toString();
+                QAbstractItemModel *rows = Panel->rows();
+                for (int i = 0; i < rows->rowCount(); ++i)
+                {
+                    const QModelIndex index = rows->index(i, 0);
+                    if (keyOf(Panel->optionsAt(index)) == key)
+                    {
+                        // a connection opened here is opened to see its objects
+                        Wanted = true;
+                        Panel->handleActivated(index);
+                        break;
+                    }
+                }
+            }
             break;
         case OpenConnection:
             if (toConnection *connection = connectionOf(item))

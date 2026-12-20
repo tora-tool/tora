@@ -1325,6 +1325,23 @@ void toSmokeTest::shot()
     for (toTool *tool : ToolsRegistrySing::Instance())
         if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
             sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    // TORA_TEST_SHOT_SAVED="provider|host|port|database|user": a saved
+    // connection to another database than the test's own, its password in
+    // TORA_TEST_SHOT_SAVED_PASS
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_SAVED"))
+    {
+        const QStringList given = qEnvironmentVariable("TORA_TEST_SHOT_SAVED").split('|');
+        const toConnectionOptions saved(given.value(0), given.value(1), given.value(3), given.value(4), QString(),
+                                        QString(), QString(), given.value(2).toInt(), QSet<QString>());
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::SavePasswordBool, true);
+        bool kept = false;
+        toPasswordStore::instance().write(toSavedPasswords::key(saved.provider, saved.username, saved.host, saved.port, saved.database),
+                                          qEnvironmentVariable("TORA_TEST_SHOT_SAVED_PASS"), [&kept](const toPasswordStore::Outcome &) { kept = true; });
+        for (int i = 0; i < 50 && !kept; ++i)
+            wait(100);
+        toNewConnection::connectionModel()->append(saved);
+        wait(300);
+    }
     // TORA_TEST_SHOT_PAGE=n: that row of the column at the left
     if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_PAGE"))
     {
@@ -1333,6 +1350,31 @@ void toSmokeTest::shot()
         if (at >= 0 && at < rows.size())
             rows.at(at)->click();
     }
+    // TORA_TEST_SHOT_OPEN=text: the arrow of the row of the connections tree that holds it
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_OPEN"))
+        if (QTreeWidget *tree = m_window->findChild<QTreeWidget*>("flowConnectionsTree"))
+        {
+            wait(500);
+            const QString text = qEnvironmentVariable("TORA_TEST_SHOT_OPEN");
+            for (int i = 0; i < tree->topLevelItemCount(); ++i)
+                if (tree->topLevelItem(i)->text(0).contains(text))
+                {
+                    // closed and opened again where it was open: the user's own opening is what is tried
+                    for (int press = 0; press < 2; ++press)
+                    {
+                        if (press && tree->topLevelItem(i)->isExpanded())
+                            break;
+                        const QPoint at(9, tree->visualItemRect(tree->topLevelItem(i)).center().y());
+                        QMouseEvent down(QEvent::MouseButtonPress, at, tree->viewport()->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                        QApplication::sendEvent(tree->viewport(), &down);
+                        QMouseEvent up(QEvent::MouseButtonRelease, at, tree->viewport()->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+                        QApplication::sendEvent(tree->viewport(), &up);
+                        wait(300);
+                    }
+                    break;
+                }
+            wait(4000);
+        }
     wait(2500);
     picture("shot-blank");
     if (!sheet)

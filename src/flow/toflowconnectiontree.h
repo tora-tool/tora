@@ -59,6 +59,9 @@ class toFlowConnectionTree : public QWidget
         QString Schema;
         // connections whose row the user opened, and what was read for that: once each
         QSet<QString> Asked, Tried;
+        // open connections seen so far; a saved one was opened from here and has not shown up yet
+        QSet<QString> Known;
+        bool Wanted = false;
         // rows the user has closed or opened, by connection and kind
         QSet<QString> Open, Closed;
         bool Filling = false;
