@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+#pragma once
+
+#include <QtCore/QSet>
+#include <QtWidgets/QWidget>
+
+class QAction;
+class QLineEdit;
+class QTreeWidget;
+class QTreeWidgetItem;
+class toConnection;
+class toViewConnections;
+
+/** The connections and, under each open one, the objects of its schema by
+ * kind: the column at the left of the Flow workspace.
+ *
+ * It owns no function. The rows are the Connections panel's and a saved one
+ * is opened by that panel; the objects come from the local index, so showing
+ * them never holds the window. Where the index lacks a schema it has it read,
+ * in the background. An object is worked on in the Schema Browser. */
+class toFlowConnectionTree : public QWidget
+{
+        Q_OBJECT;
+    public:
+        /** @param panel the Connections panel @param browser the action that opens the Schema Browser tool */
+        toFlowConnectionTree(toViewConnections *panel, QAction *browser, QWidget *parent);
+
+        /** The schema that the connection in front works in */
+        void setSchema(const QString &schema);
+        /** Reads the objects of the connection in front again */
+        void reload();
+        /** Colors of the appearance in effect */
+        void restyle();
+
+    private:
+        void fill();
+        /** The kinds and objects under an open connection's row */
+        void fillObjects(QTreeWidgetItem *row, toConnection *connection);
+        void filter(const QString &text);
+        void activated(QTreeWidgetItem *item);
+        /** Has the index built, or the schema added to it */
+        void read(toConnection *connection, const QString &schema);
+        void progressed(int done, int total, const QString &what);
+        QString schemaOf(toConnection *connection) const;
+        toConnection *connectionOf(QTreeWidgetItem *item) const;
+        void showEvent(QShowEvent *event) override;
+
+        toViewConnections *Panel;
+        QAction *Browser;
+        QLineEdit *Filter;
+        QTreeWidget *Tree;
+        QString Schema;
+        // a reading that started by itself: once each, so that a schema that cannot be read is not asked for over and over
+        QSet<QString> Tried;
+        // rows the user has closed or opened, by connection and kind
+        QSet<QString> Open, Closed;
+        bool Filling = false;
+};

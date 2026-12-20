@@ -8,11 +8,12 @@
 #include "flow/toflowshell.h"
 
 #include "flow/toflowicons.h"
-#include "flow/toflowschematree.h"
+#include "flow/toflowconnectiontree.h"
 #include "core/tolook.h"
 #include "core/toicons.h"
 #include "core/tolooktokens.h"
 #include "core/todocklet.h"
+#include "docklets/toviewconnections.h"
 #include "core/totool.h"
 #include "core/toconfiguration.h"
 #include "core/todatabaseconfig.h"
@@ -410,7 +411,6 @@ void toFlowShell::build()
             Icons << Tinted { one, icon, OnRow };
         };
         row("db", tr("Connections"));
-        row("tables", tr("Schema Browser"));
         row("plan", tr("Query Model"));
         row("folder", tr("Files"));
         connect(Rows, &QButtonGroup::idClicked, this, &toFlowShell::choosePage);
@@ -484,7 +484,7 @@ void toFlowShell::build()
                 if (In && shown)
                 {
                     let->hide();
-                    choosePage(let == ConnectionsLet ? 0 : let == ModelLet ? 2 : 3);
+                    choosePage(let == ConnectionsLet ? 0 : let == ModelLet ? 1 : 2);
                 }
             });
 }
@@ -500,7 +500,7 @@ void toFlowShell::choosePage(int index)
         SideName->setText(row->property("flowName").toString());
     }
     SideAdd->setVisible(index == 0);
-    SideRefresh->setVisible(index == 1);
+    SideRefresh->setVisible(index == 0);
     QSettings().setValue("Look/FlowSidePage", index);
 }
 
@@ -539,7 +539,6 @@ void toFlowShell::enter()
     // the panels' own contents, as pages; the unfinished one says so
     if (Pages->count() == 0)
     {
-        ConnectionsPage = ConnectionsLet ? ConnectionsLet->widget() : nullptr;
         ModelPage = ModelLet ? ModelLet->widget() : nullptr;
         const auto page = [this](QWidget *content, const QString &missing)
         {
@@ -555,8 +554,8 @@ void toFlowShell::enter()
             Pages->addWidget(note);
         };
         FilesPage = FilesLet ? FilesLet->widget() : nullptr;
-        Schema = new toFlowSchemaTree(P.browser, Pages);
-        page(ConnectionsPage, tr("No connections panel"));
+        // the connections with their objects under them: the panel's rows, drawn as a tree
+        Schema = new toFlowConnectionTree(qobject_cast<toViewConnections*>(ConnectionsLet.data()), P.browser, Pages);
         Pages->addWidget(Schema);
         page(ModelPage, tr("No Query Model panel"));
         page(FilesPage, tr("No panel of files"));
@@ -587,8 +586,6 @@ void toFlowShell::leave()
     TopRight->hide();
     window->menuBar()->setStyleSheet(QString());
     // the pages go back into their panels
-    if (ConnectionsLet && ConnectionsPage)
-        ConnectionsLet->setWidget(ConnectionsPage);
     if (ModelLet && ModelPage)
         ModelLet->setWidget(ModelPage);
     if (FilesLet && FilesPage)
@@ -598,7 +595,7 @@ void toFlowShell::leave()
     {
         QWidget *left = Pages->widget(0);
         Pages->removeWidget(left);
-        if (left != ConnectionsPage && left != ModelPage && left != FilesPage)
+        if (left != ModelPage && left != FilesPage)
             left->deleteLater();
     }
     if (P.memory)
@@ -744,7 +741,7 @@ void toFlowShell::refresh()
     SchemaChip->set(schema.isEmpty() ? tr("none") : schema, QString(), "user", false);
     SchemaChip->setEnabled(connected && P.schema->count() > 0);
     if (Schema)
-        Schema->show(connected ? name : QString(), schema);
+        Schema->setSchema(connected ? schema : QString());
     State->setText(QStringLiteral("<span style='color:%1'>&#9679;</span>&nbsp;&nbsp;%2")
                    .arg(connected ? t.live.name() : t.faint.name(), connected ? tr("Connected") : tr("Not connected")));
     StatusConnection->setVisible(connected);

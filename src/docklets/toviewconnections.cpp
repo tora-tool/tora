@@ -417,6 +417,53 @@ QString toViewConnections::name() const
 }
 
 
+namespace
+{
+    // What a saved connection is opened with: the provider, host and database as toConnection names them
+    void target(const toConnectionOptions &opt, QString &provider, QString &host, QString &database)
+    {
+        database = opt.database;
+        host = opt.host;
+        provider = opt.provider;
+        if (opt.port)
+            host += ":" + QString::number(opt.port);
+        if (provider == ORACLE_INSTANTCLIENT)
+        {
+            // the whole connect string: this works without an ORACLE_HOME
+            database = "//" + host + "/" + database;
+            host = "";
+        }
+        if (opt.provider.startsWith("Oracle"))
+            provider = "Oracle";
+    }
+}
+
+QAbstractItemModel *toViewConnections::rows() const
+{
+    return Model;
+}
+
+toConnection *toViewConnections::openOne(const toConnectionOptions &opt)
+{
+    QString database, host, provider;
+    target(opt, provider, host, database);
+    const QList<toConnection*> connections = toConnectionRegistrySing::Instance().connections();
+    for (toConnection *conn : connections)
+    {
+        try
+        {
+            if (conn->user() == opt.username &&
+                    conn->provider() == provider &&
+                    conn->host() == host &&
+                    conn->database() == database &&
+                    (opt.schema.isEmpty() || (conn->defaultSchema() == opt.schema)))
+                return conn;
+        }
+        catch (...) {}
+    }
+    return nullptr;
+}
+
 toConnectionOptions toViewConnections::optionsAt(const QModelIndex &index) const
 {
     if (!index.isValid() || index.model() != Model)
@@ -433,43 +480,14 @@ void toViewConnections::handleActivated(const QModelIndex &index)
     // the row as this panel lists it, whatever the dialog's search
     const toConnectionOptions opt = optionsAt(index);
 
-    QString database = opt.database;
-    QString host     = opt.host;
-    QString provider = opt.provider;
+    QString database, host, provider;
+    target(opt, provider, host, database);
 
-    if (opt.port)
-        host += ":" + QString::number(opt.port);
-
-    if (provider == ORACLE_INSTANTCLIENT)
+    if (openOne(opt))
     {
-        // create the rest of the connect string. this will work
-        // without an ORACLE_HOME.
-
-        database = "//" + host + "/" + database;
-        host = "";
-    }
-
-    if (opt.provider.startsWith("Oracle"))
-        provider = "Oracle";
-
-    // checks for existing connection
-    QList<toConnection*> const& connections = toConnectionRegistrySing::Instance().connections();
-    for (toConnection *conn : std::as_const(connections))
-    {
-        try
-        {
-            if (conn->user() == opt.username &&
-                    conn->provider() == provider &&
-                    conn->host() == host &&
-                    conn->database() == database &&
-                    (opt.schema.isEmpty() || (conn->defaultSchema() == opt.schema)))
-            {
-                toGlobalEventSingle::Instance().createDefaultTool();
-                emit activated();
-                return;
-            }
-        }
-        catch (...) {}
+        toGlobalEventSingle::Instance().createDefaultTool();
+        emit activated();
+        return;
     }
 
     // with the password the keychain holds for it, which answers later (it

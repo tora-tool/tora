@@ -26,7 +26,7 @@ class QWidget;
 class toDockbar;
 class toDocklet;
 class toFlowChip;
-class toFlowSchemaTree;
+class toFlowConnectionTree;
 
 /** The Flow workspace: another arrangement of the main window around the
  * functions that are there. It owns none: each control triggers the QAction,
@@ -81,11 +81,11 @@ class toFlowShell : public QObject
         QDockWidget *Side = nullptr;
         QLabel *SideName = nullptr;
         QToolButton *SideAdd = nullptr, *SideRefresh = nullptr;
-        toFlowSchemaTree *Schema = nullptr;
+        toFlowConnectionTree *Schema = nullptr;
         QStackedWidget *Pages = nullptr;
         QButtonGroup *Rows = nullptr;
         QPointer<toDocklet> ConnectionsLet, ModelLet, AssistantLet, FilesLet;
-        QPointer<QWidget> ConnectionsPage, ModelPage, FilesPage;
+        QPointer<QWidget> ModelPage, FilesPage;
         // status bar
         QWidget *Status = nullptr;
         QLabel *State = nullptr, *StatusConnection = nullptr, *Commit = nullptr, *Message = nullptr;

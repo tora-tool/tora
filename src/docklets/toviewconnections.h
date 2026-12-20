@@ -48,6 +48,8 @@ class QSortFilterProxyModel;
 class toToolWidget;
 class toConnectionModel;
 class QModelIndex;
+class QAbstractItemModel;
+class toConnection;
 
 /** The saved connections, with a filter of their own: the connection
  * dialog's search never changes what the panel lists, nor the reverse.
@@ -89,6 +91,11 @@ class toViewConnections : public toDocklet
          *
          */
         virtual QString name() const;
+
+        /** The rows of the panel, as it lists them. */
+        QAbstractItemModel *rows() const;
+        /** The open connection that a saved one stands for, if it is open. */
+        static toConnection *openOne(const toConnectionOptions &options);
 
         /** The saved connection a row of the panel stands for. */
         toConnectionOptions optionsAt(const QModelIndex &index) const;

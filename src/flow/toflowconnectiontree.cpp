@@ -1,0 +1,523 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+#include "flow/toflowconnectiontree.h"
+
+#include "flow/toflowicons.h"
+#include "core/tolooktokens.h"
+#include "core/toconnection.h"
+#include "core/toconnectionoptions.h"
+#include "core/toconnectionregistry.h"
+#include "core/tometadataindex.h"
+#include "core/tometadataindexer.h"
+#include "docklets/toviewconnections.h"
+
+#include <QtCore/QAbstractItemModel>
+#include <QtCore/QMap>
+#include <QtCore/QPersistentModelIndex>
+#include <QtCore/QPointer>
+#include <QtCore/QTimer>
+#include <QtGui/QAction>
+#include <QtGui/QPainter>
+#include <QtWidgets/QHeaderView>
+#include <QtWidgets/QLineEdit>
+#include <QtWidgets/QTreeWidget>
+#include <QtWidgets/QVBoxLayout>
+
+namespace
+{
+    struct Kind { const char *type; const char *label; const char *icon; };
+    // in the order they are listed; a type that is not here follows, under its own name
+    const Kind Kinds[] = {
+        { "TABLE", QT_TRANSLATE_NOOP("toFlowConnectionTree", "Tables"), "tables" },
+        { "VIEW", QT_TRANSLATE_NOOP("toFlowConnectionTree", "Views"), "view" },
+        { "INDEX", QT_TRANSLATE_NOOP("toFlowConnectionTree", "Indexes"), "index" },
+        { "PACKAGE", QT_TRANSLATE_NOOP("toFlowConnectionTree", "Packages"), "box" },
+        { "PROCEDURE", QT_TRANSLATE_NOOP("toFlowConnectionTree", "Procedures"), "proc" },
+        { "FUNCTION", QT_TRANSLATE_NOOP("toFlowConnectionTree", "Functions"), "func" },
+        { "TRIGGER", QT_TRANSLATE_NOOP("toFlowConnectionTree", "Triggers"), "trigger" },
+        { "TYPE", QT_TRANSLATE_NOOP("toFlowConnectionTree", "Types"), "type" },
+        { "SEQUENCE", QT_TRANSLATE_NOOP("toFlowConnectionTree", "Sequences"), "sequence" },
+        { "MATERIALIZED VIEW", QT_TRANSLATE_NOOP("toFlowConnectionTree", "Materialized views"), "matview" },
+        { "SYNONYM", QT_TRANSLATE_NOOP("toFlowConnectionTree", "Synonyms"), "synonym" },
+    };
+
+    // what a row is
+    enum Role { What = Qt::UserRole, Key, IconName, Row };
+    enum { OpenConnection = 1, SavedConnection, KindRow, ObjectRow, NoteRow };
+
+    // The sheet's own branch background takes the style's arrows away: a row
+    // that can be opened gets the workspace's chevron
+    class Branches : public QTreeWidget
+    {
+        public:
+            using QTreeWidget::QTreeWidget;
+        protected:
+            void drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const override
+            {
+                QTreeWidget::drawBranches(painter, rect, index);
+                if (!model()->hasChildren(index))
+                    return;
+                const int extent = 13;
+                const QPixmap arrow = toFlowIcons::pixmap(isExpanded(index) ? "down" : "next", toLook::tokens().soft, extent);
+                painter->drawPixmap(QRect(rect.right() - indentation() + (indentation() - extent) / 2 + 1,
+                                          rect.center().y() - extent / 2, extent, extent), arrow);
+            }
+    };
+
+    QString nameOf(toConnection *connection)
+    {
+        return connection->description(false);
+    }
+}
+
+toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *browser, QWidget *parent)
+    : QWidget(parent)
+    , Panel(panel)
+    , Browser(browser)
+{
+    setObjectName("flowConnections");
+    QVBoxLayout *down = new QVBoxLayout(this);
+    down->setContentsMargins(11, 13, 11, 8);
+    down->setSpacing(9);
+    Filter = new QLineEdit(this);
+    Filter->setObjectName("flowConnectionsFilter");
+    Filter->setPlaceholderText(tr("Filter connections and objects"));
+    Filter->setClearButtonEnabled(true);
+    down->addWidget(Filter);
+    Tree = new Branches(this);
+    Tree->setObjectName("flowConnectionsTree");
+    Tree->setHeaderHidden(true);
+    Tree->setColumnCount(2);
+    Tree->header()->setStretchLastSection(false);
+    Tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    Tree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    Tree->setIndentation(18);
+    Tree->setIconSize(QSize(17, 17));
+    Tree->setUniformRowHeights(true);
+    Tree->setFrameShape(QFrame::NoFrame);
+    Tree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    Tree->setExpandsOnDoubleClick(false);
+    down->addWidget(Tree, 1);
+    connect(Filter, &QLineEdit::textChanged, this, &toFlowConnectionTree::filter);
+    connect(Tree, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item, int) { activated(item); });
+    const auto noted = [this](QTreeWidgetItem *item, bool open)
+    {
+        if (Filling || !Filter->text().trimmed().isEmpty())
+            return;
+        const QString key = item->data(0, Key).toString();
+        (open ? Open : Closed) << key;
+        (open ? Closed : Open).remove(key);
+        // an open connection's objects are looked for when its row is first opened
+        if (open && item->data(0, What).toInt() == OpenConnection && item->childCount() == 1
+                && item->child(0)->data(0, What).toInt() == NoteRow)
+            QTimer::singleShot(0, this, &toFlowConnectionTree::fill);
+    };
+    connect(Tree, &QTreeWidget::itemExpanded, this, [noted](QTreeWidgetItem *item) { noted(item, true); });
+    connect(Tree, &QTreeWidget::itemCollapsed, this, [noted](QTreeWidgetItem *item) { noted(item, false); });
+
+    // the same rows as the panel, and the connections that are open
+    if (Panel && Panel->rows())
+    {
+        QAbstractItemModel *rows = Panel->rows();
+        connect(rows, &QAbstractItemModel::modelReset, this, &toFlowConnectionTree::fill);
+        connect(rows, &QAbstractItemModel::rowsInserted, this, &toFlowConnectionTree::fill);
+        connect(rows, &QAbstractItemModel::rowsRemoved, this, &toFlowConnectionTree::fill);
+        connect(rows, &QAbstractItemModel::layoutChanged, this, &toFlowConnectionTree::fill);
+        connect(rows, &QAbstractItemModel::dataChanged, this, &toFlowConnectionTree::fill);
+    }
+    toConnectionRegistry *open = &toConnectionRegistrySing::Instance();
+    connect(open, &QAbstractItemModel::rowsInserted, this, &toFlowConnectionTree::fill, Qt::QueuedConnection);
+    connect(open, &QAbstractItemModel::rowsRemoved, this, &toFlowConnectionTree::fill, Qt::QueuedConnection);
+    connect(open, qOverload<int>(&toConnectionRegistry::activeConnectionChanged), this, &toFlowConnectionTree::fill, Qt::QueuedConnection);
+    restyle();
+}
+
+void toFlowConnectionTree::setSchema(const QString &schema)
+{
+    if (schema == Schema)
+        return;
+    Schema = schema;
+    fill();
+}
+
+void toFlowConnectionTree::reload()
+{
+    try
+    {
+        if (!toConnectionRegistrySing::Instance().isEmpty())
+        {
+            toConnection &front = toConnectionRegistrySing::Instance().currentConnection();
+            read(&front, schemaOf(&front));
+        }
+    }
+    catch (...)
+    {
+    }
+    fill();
+}
+
+void toFlowConnectionTree::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    fill();
+}
+
+void toFlowConnectionTree::progressed(int, int, const QString &what)
+{
+    // the row that says a schema is being read says what of it
+    for (QTreeWidgetItemIterator it(Tree); *it; ++it)
+        if ((*it)->data(0, What).toInt() == NoteRow && (*it)->data(0, Row).toBool())
+            (*it)->setText(0, what);
+}
+
+QString toFlowConnectionTree::schemaOf(toConnection *connection) const
+{
+    try
+    {
+        if (!Schema.isEmpty() && connection == &toConnectionRegistrySing::Instance().currentConnection())
+            return Schema;
+    }
+    catch (...)
+    {
+    }
+    const QString own = toMetadataIndexer::of(*connection).ownSchema();
+    return own.isEmpty() ? connection->defaultSchema() : own;
+}
+
+toConnection *toFlowConnectionTree::connectionOf(QTreeWidgetItem *item) const
+{
+    while (item && item->parent())
+        item = item->parent();
+    if (!item || item->data(0, What).toInt() != OpenConnection)
+        return nullptr;
+    const QString name = item->data(0, Key).toString();
+    const QList<toConnection*> open = toConnectionRegistrySing::Instance().connections();
+    for (toConnection *connection : open)
+        if (nameOf(connection) == name)
+            return connection;
+    return nullptr;
+}
+
+void toFlowConnectionTree::read(toConnection *connection, const QString &schema)
+{
+    try
+    {
+        toMetadataIndexer &indexer = toMetadataIndexer::of(*connection);
+        if (indexer.busy())
+            return;
+        if (!indexer.index())
+            indexer.build();
+        else
+        {
+            QStringList extra = indexer.extraSchemas();
+            if (!schema.isEmpty() && !extra.contains(schema, Qt::CaseInsensitive)
+                    && schema.compare(indexer.ownSchema(), Qt::CaseInsensitive))
+            {
+                extra << schema;
+                indexer.setExtraSchemas(extra);
+            }
+            indexer.refresh();
+        }
+    }
+    catch (...)
+    {
+    }
+}
+
+void toFlowConnectionTree::fill()
+{
+    if (Filling)
+        return;
+    Filling = true;
+    const toLookTokens &t = toLook::tokens();
+    const QString selected = Tree->currentItem() ? Tree->currentItem()->data(0, Key).toString() : QString();
+    Tree->clear();
+
+    toConnection *front = nullptr;
+    const QList<toConnection*> open = toConnectionRegistrySing::Instance().connections();
+    try
+    {
+        if (!open.isEmpty())
+            front = &toConnectionRegistrySing::Instance().currentConnection();
+    }
+    catch (...)
+    {
+    }
+    QFont strong = Tree->font();
+    strong.setWeight(QFont::DemiBold);
+    for (toConnection *connection : open)
+    {
+        QTreeWidgetItem *row = new QTreeWidgetItem(Tree);
+        const QString name = nameOf(connection);
+        row->setText(0, name);
+        row->setFont(0, strong);
+        row->setData(0, What, OpenConnection);
+        row->setData(0, Key, name);
+        row->setIcon(0, QIcon(toFlowIcons::pixmap("db", t.live, 17)));
+        row->setToolTip(0, tr("%1, connected. Schema %2").arg(connection->description(true), schemaOf(connection)));
+        if (connection == front)
+            row->setForeground(0, t.mint);
+        // the one in front is open unless the user closed it; the others when the user opened them
+        const bool shown = connection == front ? !Closed.contains(name) : Open.contains(name);
+        if (shown)
+            fillObjects(row, connection);
+        else
+        {
+            QTreeWidgetItem *note = new QTreeWidgetItem(row);
+            note->setData(0, What, NoteRow);
+        }
+        row->setExpanded(shown);
+    }
+    if (Panel && Panel->rows())
+    {
+        QAbstractItemModel *rows = Panel->rows();
+        for (int i = 0; i < rows->rowCount(); ++i)
+        {
+            const QModelIndex index = rows->index(i, 0);
+            const toConnectionOptions saved = Panel->optionsAt(index);
+            if (toViewConnections::openOne(saved))
+                continue;
+            QTreeWidgetItem *row = new QTreeWidgetItem(Tree);
+            const QStringList lines = toViewConnections::compactLines(saved, Tree->font(), 4000);
+            row->setText(0, lines.value(0));
+            row->setToolTip(0, lines.join(QLatin1Char('\n')) + QLatin1Char('\n') + tr("Double click to connect"));
+            row->setData(0, What, SavedConnection);
+            row->setData(0, Key, QStringLiteral("saved/") + saved.toString());
+            row->setData(0, Row, QVariant::fromValue(QPersistentModelIndex(index)));
+            row->setIcon(0, QIcon(toFlowIcons::pixmap("db", t.soft, 17)));
+        }
+    }
+    if (Tree->topLevelItemCount() == 0)
+    {
+        QTreeWidgetItem *note = new QTreeWidgetItem(Tree);
+        note->setText(0, tr("No connections yet: + above makes one"));
+        note->setForeground(0, t.soft);
+        note->setData(0, What, NoteRow);
+    }
+    if (!selected.isEmpty())
+        for (QTreeWidgetItemIterator it(Tree); *it; ++it)
+            if ((*it)->data(0, Key).toString() == selected)
+            {
+                Tree->setCurrentItem(*it);
+                break;
+            }
+    Filling = false;
+    if (!Filter->text().isEmpty())
+        filter(Filter->text());
+}
+
+void toFlowConnectionTree::fillObjects(QTreeWidgetItem *row, toConnection *connection)
+{
+    const toLookTokens &t = toLook::tokens();
+    const QString name = nameOf(connection);
+    QString schema = schemaOf(connection), why;
+    bool reading = false;
+    QList<toMetadataIndex::Object> objects;
+    try
+    {
+        toMetadataIndexer &indexer = toMetadataIndexer::of(*connection);
+        connect(&indexer, &toMetadataIndexer::changed, this, &toFlowConnectionTree::fill, Qt::UniqueConnection);
+        connect(&indexer, &toMetadataIndexer::finished, this, &toFlowConnectionTree::fill, Qt::UniqueConnection);
+        connect(&indexer, &toMetadataIndexer::progress, this, &toFlowConnectionTree::progressed, Qt::UniqueConnection);
+        toMetadataIndex *index = indexer.index();
+        if (index && !index->covers(schema) && index->covers(schema.toUpper()))
+            schema = schema.toUpper();
+        if (index && index->covers(schema))
+        {
+            objects = index->objects(schema);
+            if (objects.isEmpty())
+                why = tr("The schema %1 has no objects").arg(schema);
+        }
+        else if (indexer.busy())
+            reading = true;
+        else
+        {
+            // shown and never read: read it, once
+            const QString key = name + QLatin1Char('/') + schema;
+            if (isVisible() && !Tried.contains(key))
+            {
+                Tried << key;
+                QPointer<toConnection> target(connection);
+                QTimer::singleShot(0, this, [this, target, schema]()
+                {
+                    if (target)
+                        read(target, schema);
+                    fill();
+                });
+                reading = true;
+            }
+            else
+                why = indexer.lastResult().isEmpty() ? tr("The objects of %1 have not been read: double click to read them").arg(schema)
+                                                     : indexer.lastResult();
+        }
+    }
+    catch (...)
+    {
+        why = tr("The objects of this schema cannot be read now");
+    }
+    if (reading)
+        why = tr("Reading the objects of %1...").arg(schema);
+    if (!why.isEmpty())
+    {
+        QTreeWidgetItem *note = new QTreeWidgetItem(row);
+        note->setText(0, why);
+        note->setToolTip(0, why);
+        note->setForeground(0, t.soft);
+        note->setData(0, What, NoteRow);
+        note->setData(0, Row, reading);
+        return;
+    }
+    QMap<QString, QTreeWidgetItem*> kinds;
+    const auto kind = [&](const QString &type, const QString &label, const QString &icon)
+    {
+        QTreeWidgetItem *item = new QTreeWidgetItem(row);
+        item->setText(0, label);
+        item->setIcon(0, QIcon(toFlowIcons::pixmap(icon, t.soft, 17)));
+        item->setData(0, What, KindRow);
+        item->setData(0, Key, name + QLatin1Char('/') + type);
+        item->setData(0, IconName, icon);
+        item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+        item->setForeground(1, t.soft);
+        kinds.insert(type, item);
+        return item;
+    };
+    for (const Kind &one : Kinds)
+        for (const toMetadataIndex::Object &object : std::as_const(objects))
+            if (object.type == QLatin1String(one.type))
+            {
+                kind(object.type, tr(one.label), one.icon);
+                break;
+            }
+    for (const toMetadataIndex::Object &object : std::as_const(objects))
+    {
+        if (object.type.endsWith(QLatin1String(" BODY")))
+            continue;
+        QTreeWidgetItem *parent = kinds.value(object.type);
+        if (!parent)
+            parent = kind(object.type, object.type.left(1) + object.type.mid(1).toLower(), "file");
+        QTreeWidgetItem *item = new QTreeWidgetItem(parent);
+        item->setText(0, object.name);
+        item->setData(0, What, ObjectRow);
+        item->setData(0, Key, parent->data(0, Key).toString() + QLatin1Char('/') + object.name);
+        item->setIcon(0, QIcon(toFlowIcons::pixmap(parent->data(0, IconName).toString(), t.blue, 17)));
+        if (object.status == QLatin1String("INVALID"))
+        {
+            item->setForeground(0, t.gold);
+            item->setToolTip(0, tr("Invalid"));
+        }
+        else if (!object.comment.isEmpty())
+            item->setToolTip(0, object.comment);
+    }
+    for (int i = 0; i < row->childCount(); ++i)
+    {
+        QTreeWidgetItem *item = row->child(i);
+        item->setText(1, QString::number(item->childCount()));
+        item->setExpanded(Open.contains(item->data(0, Key).toString()));
+    }
+}
+
+void toFlowConnectionTree::activated(QTreeWidgetItem *item)
+{
+    if (!item)
+        return;
+    switch (item->data(0, What).toInt())
+    {
+        case SavedConnection:
+            // the panel opens it, with the saved password, as a double click there does
+            if (Panel)
+                Panel->handleActivated(item->data(0, Row).value<QPersistentModelIndex>());
+            break;
+        case OpenConnection:
+            if (toConnection *connection = connectionOf(item))
+            {
+                bool front = false;
+                try
+                {
+                    front = connection == &toConnectionRegistrySing::Instance().currentConnection();
+                }
+                catch (...)
+                {
+                }
+                if (front)
+                    item->setExpanded(!item->isExpanded());
+                else
+                {
+                    Open << item->data(0, Key).toString();
+                    toConnectionRegistrySing::Instance().changeConnection(*connection);
+                }
+            }
+            break;
+        case KindRow:
+            item->setExpanded(!item->isExpanded());
+            break;
+        case ObjectRow:
+            if (toConnection *connection = connectionOf(item))
+            {
+                toConnectionRegistrySing::Instance().changeConnection(*connection);
+                if (Browser)
+                    Browser->trigger();
+            }
+            break;
+        case NoteRow:
+            if (toConnection *connection = connectionOf(item))
+            {
+                read(connection, schemaOf(connection));
+                fill();
+            }
+            break;
+    }
+}
+
+void toFlowConnectionTree::filter(const QString &text)
+{
+    const QString wanted = text.trimmed();
+    Filling = true;
+    for (int i = 0; i < Tree->topLevelItemCount(); ++i)
+    {
+        QTreeWidgetItem *row = Tree->topLevelItem(i);
+        const bool rowFits = wanted.isEmpty() || row->text(0).contains(wanted, Qt::CaseInsensitive);
+        int below = 0;
+        for (int j = 0; j < row->childCount(); ++j)
+        {
+            QTreeWidgetItem *kind = row->child(j);
+            if (kind->data(0, What).toInt() != KindRow)
+                continue;
+            int shown = 0;
+            for (int k = 0; k < kind->childCount(); ++k)
+            {
+                QTreeWidgetItem *item = kind->child(k);
+                const bool fits = wanted.isEmpty() || item->text(0).contains(wanted, Qt::CaseInsensitive);
+                item->setHidden(!fits);
+                shown += fits ? 1 : 0;
+            }
+            kind->setHidden(shown == 0);
+            kind->setText(1, QString::number(shown));
+            kind->setExpanded(wanted.isEmpty() ? Open.contains(kind->data(0, Key).toString()) : shown > 0);
+            below += shown;
+        }
+        row->setHidden(!rowFits && below == 0);
+    }
+    Filling = false;
+}
+
+void toFlowConnectionTree::restyle()
+{
+    const toLookTokens &t = toLook::tokens();
+    const auto c = [](const QColor &color) { return color.name(); };
+    setStyleSheet(QStringLiteral(
+        "QWidget#flowConnections { background: %1; }"
+        "QLineEdit#flowConnectionsFilter { background: %2; color: %3; border: 1px solid %4; border-radius: 6px; padding: 7px 9px; }"
+        "QLineEdit#flowConnectionsFilter:focus { border-color: %5; }"
+        "QTreeWidget#flowConnectionsTree { background: %1; color: %3; border: none; outline: none; show-decoration-selected: 1; }"
+        "QTreeWidget#flowConnectionsTree::item { height: 29px; border: none; padding-left: 2px; }"
+        "QTreeWidget#flowConnectionsTree::item:hover { background: %6; }"
+        "QTreeWidget#flowConnectionsTree::item:selected { background: %7; color: %8; }"
+        "QTreeWidget#flowConnectionsTree::branch { background: %1; }")
+        .arg(c(t.panel), c(t.paper), c(t.ink), c(t.line), c(t.blue), c(t.hover), c(t.on), c(t.mint)));
+    fill();
+}
