@@ -3817,6 +3817,34 @@ void toWorksheet::slotExecutePreviousLog(void)
     }
 }
 
+// A row of Messages shows its statement and its answer on one line; the
+// whole of both is what the row gives for the editor, a copy or a drag
+namespace
+{
+    struct toLoggedText
+    {
+        QString Whole[2];
+        virtual ~toLoggedText() = default;
+    };
+    template <class Row> class toLoggedRow : public Row, public toLoggedText
+    {
+        public:
+            using Row::Row;
+            QString allText(int col) const override
+            {
+                return col >= 0 && col < 2 && !Whole[col].isNull() ? Whole[col] : Row::allText(col);
+            }
+    };
+    QString loggedWhole(toTreeWidgetItem *item, int col)
+    {
+        if (toLoggedText *logged = dynamic_cast<toLoggedText*>(item))
+            if (!logged->Whole[col].isNull())
+                return logged->Whole[col];
+        toResultViewItem *row = dynamic_cast<toResultViewItem*>(item);
+        return row ? row->allText(col) : QString();
+    }
+}
+
 void toWorksheet::slotExecuteLog(void)
 {
     if (sayHeld())
@@ -3829,13 +3857,14 @@ void toWorksheet::slotExecuteLog(void)
     toResultViewItem *item = dynamic_cast<toResultViewItem *>(ci);
     if (item)
     {
-        insertStatement(item->allText(0));
+        const QString logged = loggedWhole(item, 0);
+        insertStatement(logged);
 
         if (item->text(4).isEmpty())
         {
             if (toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::ExecLogBool).toBool())
             {
-                query(item->allText(0), Normal);
+                query(logged, Normal);
             }
         }
         else
@@ -4231,14 +4260,14 @@ void toWorksheet::addLog(const QString &result, const QString &statement)
     if (!toConfigurationNewSingle::Instance().option(Worksheet::LogMultiBool).toBool())
     {
         if (!toConfigurationNewSingle::Instance().option(Worksheet::LogAtEndBool).toBool())
-            item = new toResultViewItem(Logging, NULL);
+            item = new toLoggedRow<toResultViewItem>(Logging, nullptr);
         else
-            item = new toResultViewItem(Logging, LastLogItem);
+            item = new toLoggedRow<toResultViewItem>(Logging, LastLogItem);
     }
     else if (!toConfigurationNewSingle::Instance().option(Worksheet::LogAtEndBool).toBool())
-        item = new toResultViewMLine(Logging, NULL);
+        item = new toLoggedRow<toResultViewMLine>(Logging, nullptr);
     else
-        item = new toResultViewMLine(Logging, LastLogItem);
+        item = new toLoggedRow<toResultViewMLine>(Logging, LastLogItem);
 
     LastLogItem = item;
     // the list is read by whoever stands behind the user: no password in it
@@ -4249,9 +4278,16 @@ void toWorksheet::addLog(const QString &result, const QString &statement)
     // shown on one line as far as the column goes, not its first line alone;
     // the whole of both when the pointer rests on the row
     const QString whole = toPasswordMask::mask(sql), said = toPasswordMask::mask(result.trimmed());
+    // what is shown is not the statement: that is kept whole beside it, for the editor
+    if (toLoggedText *logged = dynamic_cast<toLoggedText*>(item))
+    {
+        logged->Whole[0] = whole;
+        logged->Whole[1] = said;
+    }
     item->toTreeWidgetItem::setText(0, whole.simplified().left(2000));
     item->toTreeWidgetItem::setText(1, said.simplified().left(2000));
     item->setToolTip(0, whole.size() > 6000 ? whole.left(6000) + QStringLiteral("\n...") : whole);
+    // the list cuts what it shows; the row is not the place to read a long statement
     item->setToolTip(1, said);
     item->setText(2, now);
     item->setText(3, dur);
@@ -4259,7 +4295,7 @@ void toWorksheet::addLog(const QString &result, const QString &statement)
         item->setText(4, QString::number(LastID));
 
     toResultViewItem *citem= dynamic_cast<toResultViewItem *>(Logging->currentItem());
-    if (!citem || citem->allText(0) != sql)
+    if (!citem || loggedWhole(citem, 0) != whole)
     {
         bool oldState = Logging->blockSignals(true);
         Logging->setSelected(item, true);
