@@ -4246,6 +4246,13 @@ void toWorksheet::addLog(const QString &result, const QString &statement)
     // the error's own words: it starts with a line break, and the list shows
     // the first line, so a failed statement read "..."
     item->setText(1, toPasswordMask::mask(result.trimmed()));
+    // shown on one line as far as the column goes, not its first line alone;
+    // the whole of both when the pointer rests on the row
+    const QString whole = toPasswordMask::mask(sql), said = toPasswordMask::mask(result.trimmed());
+    item->toTreeWidgetItem::setText(0, whole.simplified().left(2000));
+    item->toTreeWidgetItem::setText(1, said.simplified().left(2000));
+    item->setToolTip(0, whole.size() > 6000 ? whole.left(6000) + QStringLiteral("\n...") : whole);
+    item->setToolTip(1, said);
     item->setText(2, now);
     item->setText(3, dur);
     if (toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::HistoryErrorBool).toBool())
