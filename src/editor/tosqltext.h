@@ -133,6 +133,7 @@ class toSqlText : public toScintilla
         virtual ~toSqlText();
 
         virtual void setHighlighter(toSqlText::HighlighterTypeEnum);
+        void setPostgreSqlHighlighting(bool enabled);
         /** The highlighter in use */
         HighlighterTypeEnum highlighter() const
         {
@@ -180,6 +181,12 @@ class toSqlText : public toScintilla
         /** Whether the statements of the text as it stands, read as the
          * tab's session reads it now, are known */
         bool statementsKnown() const;
+        /** Mark the lines of the statement Run would take at the caret
+         * (in the Flow look): only from the published statements, never
+         * with a selection, and not where it shares a line with another */
+        void setShowsRunTarget(bool shows);
+        /** The lines marked now: from, to, or -1, -1 */
+        QPair<int, int> runTargetLines() const;
         /** The statements, when known: as the cutter of scripts gives them */
         const QList<toScriptSplit::Statement> &statements() const { return m_cut; }
 
@@ -205,7 +212,7 @@ class toSqlText : public toScintilla
         void indentCurrentSql();
         void indentAtCursor();
         void setHighlighter(int);
-        void highlightBindVariables();
+        void highlightSqlIndicators();
         void process();
     public:
         /** How the session of the tab this editor stands in reads text
@@ -262,6 +269,7 @@ class toSqlText : public toScintilla
 #endif
     private:
         HighlighterTypeEnum highlighterType;
+        bool m_postgreSqlHighlighting = false;
         /** What the "Syntax highlighting" preference means for this
          * editor: its Native choice is the Oracle lexer, the only native
          * one, and only in a window of an Oracle connection
@@ -278,6 +286,10 @@ class toSqlText : public toScintilla
         QThread *m_parserThread;
         toSqlTextWorker *m_worker;
         bool m_statementNumbers = false;
+        // the bar beside the statement Run takes (Flow, the SQL Editor)
+        bool m_runTarget = false;
+        int m_targetMarker = -1;
+        void markRunTarget();
         int m_parseSerial = 0; // of the last request; older answers are dropped
         // the text's revision: counted up at every change
         int m_revision = 0;

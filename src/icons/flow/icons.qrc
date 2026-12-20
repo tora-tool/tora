@@ -1,0 +1,8 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <!-- What the Flow theme draws itself: the toolbar overflow in the theme's text color. -->
+    <qresource prefix="/icons-flow">
+        <file>overflow-light.svg</file>
+        <file>overflow-dark.svg</file>
+    </qresource>
+</RCC>

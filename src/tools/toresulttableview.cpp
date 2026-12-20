@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/tolook.h"
 #include "core/toxlsxwriter.h"
 #include "tools/toresultstoreexport.h"
 #include "widgets/toresultstoremodel.h"
@@ -404,6 +405,7 @@ void toResultTableView::freeModel()
         delete old;
         emit modelChanged(NULL);
     }
+    Duration.clear();
     showFetchLine();
 }
 
@@ -420,8 +422,12 @@ namespace
         return Utils::toRows(rows);
     }
 
-    QString fetchLineOf(const toResultModel::FetchInfo &fetch, qint64 shown)
+    QString fetchLineOf(const toResultModel::FetchInfo &fetch, qint64 shown, const QString &duration)
     {
+        // Flow says the same in a line of short parts
+        if (toLook::theme() == toLook::Theme::Flow && fetch.state == toEventQuery::Fetch::Complete && shown >= fetch.received)
+            return duration.isEmpty() ? QObject::tr("%1 · all rows read").arg(rowsOf(fetch.received))
+                                      : QObject::tr("%1 · %2 · all rows read").arg(rowsOf(fetch.received), duration);
         switch (fetch.state)
         {
             case toEventQuery::Fetch::Reading:
@@ -467,6 +473,19 @@ bool toResultTableView::fetchUndone() const
     return Model && Model->fetchInfo().undone;
 }
 
+void toResultTableView::changeEvent(QEvent *event)
+{
+    super::changeEvent(event);
+    if (event->type() == QEvent::StyleChange && FetchLine)
+        showFetchLine();
+}
+
+void toResultTableView::setDuration(const QString &text)
+{
+    Duration = text;
+    showFetchLine();
+}
+
 void toResultTableView::setWaitingRequest(const QString &text)
 {
     RequestText = text;
@@ -485,7 +504,20 @@ QString toResultTableView::fetchLineText() const
 
 void toResultTableView::showFetchLine()
 {
-    const QString text = FetchLineWanted && Model ? fetchLineOf(Model->fetchInfo(), Model->rowCount()) : QString();
+    QString text = FetchLineWanted && Model ? fetchLineOf(Model->fetchInfo(), Model->rowCount(), Duration) : QString();
+    // Flow gives the line to rows read into memory too (no store behind them)
+    const bool inMemory = text.isEmpty() && FetchLineWanted && Model && toLook::theme() == toLook::Theme::Flow
+                          && Model->fetchInfo().state == toEventQuery::Fetch::None && Model->hasResult()
+                          && Model->columnCount() > 1;
+    if (inMemory)
+    {
+        const QString rows = rowsOf(Model->rowCount());
+        const bool more = Model->canFetchMore(QModelIndex());
+        text = Duration.isEmpty()
+               ? (more ? tr("%1 · more rows as you scroll").arg(rows) : tr("%1 · all rows read").arg(rows))
+               : (more ? tr("%1 · %2 · more rows as you scroll").arg(rows, Duration)
+                       : tr("%1 · %2 · all rows read").arg(rows, Duration));
+    }
     if (text.isEmpty() && !FetchLine)
         return;
     if (!FetchLine)
@@ -548,6 +580,12 @@ void toResultTableView::showFetchLine()
         });
         request->addWidget(FetchRequest, 1);
         request->addWidget(FetchRequestCancel);
+        // in Flow the rows can be exported from here (the grid's menu has it too)
+        FetchExport = new QPushButton(tr("Export..."), FetchLine);
+        FetchExport->setObjectName("resultFetchExport");
+        FetchExport->setToolTip(tr("Export the rows of this result to a file"));
+        connect(FetchExport, &QPushButton::clicked, exportAct, &QAction::trigger);
+        layout->addWidget(FetchExport, 0, Qt::AlignTop);
         layout->addWidget(FetchClose, 0, Qt::AlignTop);
         connect(FetchSkip, &QPushButton::clicked, this, [this]()
         {
@@ -574,7 +612,12 @@ void toResultTableView::showFetchLine()
     FetchSkip->setVisible(paused);
     FetchUndo->setVisible(paused);
     // a choice that waits, or rows being skipped, come first
-    FetchClose->setVisible(!text.isEmpty() && !paused && Model->fetchInfo().state != toEventQuery::Fetch::Skipping);
+    // Close Result lets go of what the store keeps; rows in memory go with the next statement
+    FetchClose->setVisible(!text.isEmpty() && !paused && !inMemory && Model->fetchInfo().state != toEventQuery::Fetch::Skipping);
+    const toEventQuery::Fetch state = Model ? Model->fetchInfo().state : toEventQuery::Fetch::None;
+    FetchExport->setVisible(!text.isEmpty() && toLook::theme() == toLook::Theme::Flow && Model->rowCount() > 0
+                            && (inMemory || state == toEventQuery::Fetch::Complete || state == toEventQuery::Fetch::Stopped
+                                || state == toEventQuery::Fetch::Partial));
     const bool requestShown = !text.isEmpty() && !RequestText.isEmpty();
     const bool requestChange = FetchRequest->text() != RequestText || FetchRequest->isHidden() == requestShown;
     FetchRequest->setText(RequestText);
@@ -1466,6 +1509,7 @@ void toResultTableView::setModel(toResultModel *model)
                 emit fetchEnded();
         });
         connect(model, &QAbstractItemModel::rowsInserted, this, &toResultTableView::showFetchLine);
+        connect(model, &toResultModel::done, this, &toResultTableView::showFetchLine);
     }
     showFetchLine();
     // After data model is set we need to connect to it's signal dataChanged. This signal

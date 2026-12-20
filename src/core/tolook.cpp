@@ -8,12 +8,14 @@
 #include "core/tolook.h"
 
 #include <QtCore/QSettings>
+#include <QtGui/QPalette>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QLabel>
 #include <QtWidgets/QStyleFactory>
 
 namespace
 {
-    const char Theme[] = "Look/Theme";                  // "modern" or "system"
+    const char ThemeKey[] = "Look/Theme";               // "modern", "system" or "flow"
     const char Tools[] = "Look/ToolsToolbar";           // "compact" or "all"
     const char QueryModel[] = "Look/QueryModelOpens";   // true or false
 }
@@ -21,22 +23,35 @@ namespace
 void toLook::settle(bool inUse)
 {
     QSettings settings;
-    if (!settings.contains(Theme))
-        settings.setValue(Theme, inUse ? "system" : "modern");
+    if (!settings.contains(ThemeKey))
+        settings.setValue(ThemeKey, inUse ? "system" : "modern");
     if (!settings.contains(Tools))
         settings.setValue(Tools, inUse ? "all" : "compact");
     if (!settings.contains(QueryModel))
         settings.setValue(QueryModel, !inUse);
 }
 
+toLook::Theme toLook::theme()
+{
+    const QString saved = QSettings().value(ThemeKey, "modern").toString();
+    if (saved == QLatin1String("flow"))
+        return Theme::Flow;
+    return saved == QLatin1String("modern") ? Theme::Modern : Theme::System;
+}
+
+void toLook::setTheme(Theme choice)
+{
+    QSettings().setValue(ThemeKey, choice == Theme::Flow ? "flow" : choice == Theme::Modern ? "modern" : "system");
+}
+
 bool toLook::modern()
 {
-    return QSettings().value(Theme, "modern").toString() == QLatin1String("modern");
+    return theme() == Theme::Modern;
 }
 
 void toLook::setModern(bool on)
 {
-    QSettings().setValue(Theme, on ? "modern" : "system");
+    setTheme(on ? Theme::Modern : Theme::System);
 }
 
 bool toLook::compactTools()
@@ -98,15 +113,195 @@ QString toLook::modernStyleSheet()
                "QStatusBar { border-top: 1px solid palette(mid); }\n");
 }
 
+// Flow changes the shared controls. Leave syntax editors, item delegates,
+// warning labels, connection colors and native checkbox indicators alone.
+static QString flowControls(bool dark)
+{
+    const QString paper = dark ? QStringLiteral("#091523") : QStringLiteral("#ffffff");
+    const QString panel = dark ? QStringLiteral("#0e1d2e") : QStringLiteral("#f2f6fa");
+    const QString border = dark ? QStringLiteral("#354a62") : QStringLiteral("#b5c6d7");
+    const QString ink = dark ? QStringLiteral("#edf4ff") : QStringLiteral("#132b43");
+    const QString soft = dark ? QStringLiteral("#a0b4ca") : QStringLiteral("#516881");
+    const QString accent = dark ? QStringLiteral("#58e6cc") : QStringLiteral("#006f65");
+    const QString selected = dark ? QStringLiteral("#17414d") : QStringLiteral("#d5f3ef");
+    const QString accentText = dark ? QStringLiteral("#072127") : QStringLiteral("#ffffff");
+    const QString amber = dark ? QStringLiteral("#ffbd59") : QStringLiteral("#945000");
+
+    return QStringLiteral(R"QSS(
+        QMainWindow, QDialog, toToolWidget, QDockWidget, QTabWidget, QStackedWidget {
+            background-color: %2; color: %4;
+        }
+        QDialog, toToolWidget, QDockWidget { selection-background-color: %7; selection-color: %4; }
+        QMenu { background: %2; color: %4; border: 1px solid %3; padding: 4px; }
+        QMenu::item { padding: 5px 24px 5px 27px; border-radius: 3px; }
+        QMenu::item:selected:enabled { background: %7; color: %4; }
+        QMenu::item:disabled { color: %5; }
+        QMenu::separator { height: 1px; margin: 4px 8px; background: %3; }
+        QToolTip { background: %2; color: %4; border: 1px solid %3; padding: 4px; }
+        QDialog QGroupBox, toToolWidget QGroupBox {
+            background-color: %2; color: %4; margin-top: 0.8em;
+            border: 1px solid %3; border-radius: 6px; padding: 6px 3px 3px 3px;
+        }
+        QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left;
+                           left: 7px; padding: 0 5px; color: %4; }
+        QGroupBox::title:disabled { color: %5; }
+        QTableView, QTreeView, QListView {
+            background-color: %1; alternate-background-color: %2; color: %4;
+            border: 1px solid %3; selection-background-color: %7; selection-color: %4;
+        }
+        QTableView { gridline-color: %3; }
+        QTableCornerButton::section { background: %2; border: none; border-bottom: 1px solid %3; }
+        QTreeView:focus, QListView:focus, QTableView:focus { border-color: %6; }
+        QTreeView:disabled, QListView:disabled, QTableView:disabled { color: %5; }
+        QTableView QLineEdit, QTreeView QLineEdit { padding: 0; border: 1px solid %6; }
+        QDialog QLineEdit, QToolBar QLineEdit, toToolWidget QLineEdit, QDockWidget QLineEdit {
+            background-color: %1; color: %4; padding: 3px 6px; border-radius: 4px; border: 1px solid %3;
+        }
+        QComboBox QLineEdit, QAbstractSpinBox QLineEdit, QAbstractItemView QLineEdit {
+            padding: 0; border: none; background: transparent; color: %4;
+        }
+        QLineEdit:enabled:focus { border-color: %6; }
+        QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled { color: %5; }
+        QComboBox, QAbstractSpinBox { color: %4; background-color: %1; selection-background-color: %7; selection-color: %4; }
+        QComboBox QAbstractItemView { background-color: %1; color: %4; selection-background-color: %7; selection-color: %4; }
+        QToolBar#worksheetToolbar QToolButton#worksheetFocus:checked { background: %7; color: %6; border-color: %6; }
+        QWidget#worksheetPlanFlow QLabel { color: %4; font-weight: 600; }
+        QComboBox#browserObjectType { font-weight: 600; }
+        QLineEdit#browserQuickFilter, QLineEdit#sessionFilter { padding: 4px 8px; }
+        QDialog QPushButton, toToolWidget QPushButton, QDockWidget QPushButton {
+            border: 1px solid %3; background: %2; color: %4; border-radius: 5px; padding: 4px 10px;
+        }
+        QPushButton:hover:enabled, QPushButton:checked:enabled { background: %7; border-color: %6; }
+        QPushButton:focus:enabled { border-color: %6; }
+        QPushButton:disabled { color: %5; }
+        QDialogButtonBox QPushButton:default:enabled, QPushButton#importCheck:enabled {
+            color: %8; background: %6; border-color: %6;
+        }
+        QDialogButtonBox QPushButton:default:enabled:focus, QPushButton#importCheck:enabled:focus { border-color: %4; }
+        QPushButton:pressed:enabled, QDialogButtonBox QPushButton:default:enabled:pressed,
+        QPushButton#importCheck:enabled:pressed { background: %7; color: %4; }
+        QToolBar QToolButton[flowLabel="true"] { padding: 4px 8px; border-color: %3; }
+        QToolBar#debuggerToolbar QToolButton[flowLabel="true"]:enabled { border-color: %9; }
+        QToolBar QToolButton:enabled:focus, QToolBar#debuggerToolbar QToolButton:enabled:focus { border-color: %6; }
+        QToolBar QToolButton:disabled { color: %5; }
+        QListWidget#TabSelection { background: %1; border: none; padding: 4px; }
+        QListWidget#TabSelection::item { padding: 6px 8px; border-left: 3px solid transparent; }
+        QListWidget#TabSelection::item:hover { background: %2; }
+        QListWidget#TabSelection::item:selected { border-left-color: %6; background: %7; color: %4; }
+        QTabBar::tab:disabled { color: %5; }
+        QProgressBar { background: %1; color: %4; border: 1px solid %3; border-radius: 4px; text-align: center; }
+        QProgressBar::chunk { background-color: %7; border-right: 2px solid %6; }
+    )QSS").arg(paper, panel, border, ink, soft, accent, selected, accentText, amber);
+}
+
 QString toLook::styleSheet()
 {
-    if (!modern() || !modernStyle().isEmpty())
+    const Theme choice = theme();
+    if (choice == Theme::Flow)
+    {
+        // Follow the desktop for contrast. Scope the colors to the shell so
+        // syntax colors, cells and the user's connection colors stay intact.
+        const bool dark = QApplication::palette().color(QPalette::Window).lightness() < 128;
+        const QString surface = dark ? QStringLiteral("#0b1625") : QStringLiteral("#eef4fa");
+        const QString divider = dark ? QStringLiteral("#31465d") : QStringLiteral("#becedd");
+        const QString hover = dark ? QStringLiteral("#143344") : QStringLiteral("#d5f2ef");
+        const QString teal = dark ? QStringLiteral("#58e6cc") : QStringLiteral("#007468");
+        const QString text = dark ? QStringLiteral("#edf3fc") : QStringLiteral("#162d45");
+        return modernStyleSheet() + QStringLiteral(
+            "QMenuBar, QToolBar, QStatusBar, QTabBar { background: %1; color: %5; }\n"
+            "QMenuBar, QToolBar { border-bottom: 1px solid %2; }\n"
+            "QMenuBar::item { background: transparent; }\n"
+            "QMenuBar::item:selected, QToolBar QToolButton:enabled:hover, QToolBar QToolButton:checked { background: %3; }\n"
+            "QToolBar QToolButton:enabled { color: %5; }\n"
+            "QToolBar QToolButton:enabled:hover, QToolBar QToolButton:checked { border-color: %4; }\n"
+            "QToolBar::separator:horizontal, QMainWindow::separator { background: %2; }\n"
+            "QMainWindow::separator:hover, QSplitter::handle:hover { background: %4; }\n"
+            // as high as the document tabs beside it, so the lines under them meet
+            "QDockWidget::title { background: %1; color: %5; border-bottom: 1px solid %2; padding: 8px 8px; }\n"
+            "QHeaderView::section { background: %1; color: %5; border: none; border-bottom: 1px solid %2; }\n"
+            "QHeaderView::section:horizontal:hover { background: %3; }\n"
+            "QStatusBar { border-top: 1px solid %2; }\n"
+            "QToolBar#worksheetToolbar { padding: 5px 8px; spacing: 5px; }\n"
+            "QToolBar#worksheetToolbar QToolButton#worksheetRun, QToolButton#worksheetRunScript,"
+            "QToolButton#worksheetExplain, QToolButton#worksheetFocus, QToolButton#worksheetCommit, QToolButton#worksheetRollback,"
+            "QToolButton#worksheetDebugButton {"
+            " padding: 5px 10px; border: 1px solid %2; border-radius: 5px; }\n"
+            // Debug: a quiet amber outline while it can run; focus still shows
+            "QToolBar#worksheetToolbar QToolButton#worksheetDebugButton:enabled { border-color: %8; }\n"
+            "QToolBar#worksheetToolbar QToolButton#worksheetDebugButton:enabled:hover { background: %3; }\n"
+            "QToolBar#worksheetToolbar QToolButton#worksheetDebugButton:enabled:focus { border: 1px solid %5; }\n"
+            // the toolbar overflow, drawn in the text color: the style's own is faint on dark
+            "QToolButton#qt_toolbar_ext_button { qproperty-icon: url(%9); }\n"
+            "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled { background: %4; color: %6; border-color: %4; font-weight: 600; }\n"
+            "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled:hover { background: %7; border-color: %7; }\n"
+            "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled:pressed { background: %3; color: %5; }\n"
+            "QToolBar#worksheetToolbar QToolButton:enabled:focus { border: 1px solid %5; }\n"
+            // the line under a result: one quiet bar, its buttons outlined
+            "QWidget#resultFetchLine { background: %1; border-top: 1px solid %2; }\n"
+            "QWidget#resultFetchLine QLabel { background: transparent; color: %5; }\n"
+            "QWidget#resultFetchLine QPushButton { background: transparent; color: %5; border: 1px solid %2;"
+            " border-radius: 4px; padding: 2px 10px; }\n"
+            "QWidget#resultFetchLine QPushButton:hover, QWidget#resultFetchLine QPushButton:focus { background: %3; border-color: %4; }\n"
+            "QWidget#worksheetFlow, QWidget#worksheetFlow QLabel { background: %1; color: %5; }\n"
+            "QWidget#worksheetFlow QComboBox, QWidget#worksheetFlow QToolButton {"
+            " background: %1; border: 1px solid %2; border-radius: 4px; padding: 3px 6px; }\n"
+            "QWidget#worksheetFlow QComboBox:focus, QWidget#worksheetFlow QToolButton:focus,"
+            "QWidget#worksheetFlow QComboBox:hover, QWidget#worksheetFlow QToolButton:enabled:hover {"
+            " background: %3; border-color: %4; }\n")
+            .arg(surface, divider, hover, teal, text, dark ? QStringLiteral("#04242b") : QStringLiteral("#ffffff"),
+                 dark ? QStringLiteral("#82f2da") : QStringLiteral("#005d55"),
+                 dark ? QStringLiteral("#ffbd59") : QStringLiteral("#945000"),
+                 dark ? QStringLiteral(":/icons-flow/overflow-dark.svg") : QStringLiteral(":/icons-flow/overflow-light.svg"))
+               + flowControls(dark);
+    }
+    if (choice == Theme::System || !modernStyle().isEmpty())
         return QString();
     return modernStyleSheet();
 }
 
 void toLook::apply()
 {
-    if (qApp && qApp->styleSheet() != styleSheet())
-        qApp->setStyleSheet(styleSheet());
+    if (qApp)
+    {
+        const QString sheet = styleSheet();
+        if (qApp->styleSheet() != sheet)
+            qApp->setStyleSheet(sheet);
+        // Rich-text links draw in the palette's link color, which style sheets
+        // do not reach: Flow's teal; leaving Flow gives back what was there
+        static bool changed = false;
+        static QColor before, beforeVisited;
+        QPalette palette = QApplication::palette();
+        QColor link, visited;
+        if (theme() == Theme::Flow)
+        {
+            if (!changed)
+            {
+                before = palette.color(QPalette::Link);
+                beforeVisited = palette.color(QPalette::LinkVisited);
+            }
+            const bool dark = palette.color(QPalette::Window).lightness() < 128;
+            link = visited = dark ? QColor(0x58, 0xe6, 0xcc) : QColor(0x00, 0x74, 0x68);
+            changed = true;
+        }
+        else if (changed)
+        {
+            link = before;
+            visited = beforeVisited;
+            changed = false;
+        }
+        if (link.isValid() && (palette.color(QPalette::Link) != link || palette.color(QPalette::LinkVisited) != visited))
+        {
+            palette.setColor(QPalette::Link, link);
+            palette.setColor(QPalette::LinkVisited, visited);
+            QApplication::setPalette(palette);
+            // a label takes the link color when its text is read: read again
+            for (QWidget *widget : QApplication::allWidgets())
+                if (QLabel *label = qobject_cast<QLabel*>(widget); label && label->text().contains(QLatin1String("<a ")))
+                {
+                    const QString text = label->text();
+                    label->clear();
+                    label->setText(text);
+                }
+        }
+    }
 }

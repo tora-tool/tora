@@ -275,10 +275,14 @@ int main(int argc, char **argv)
         // A new profile has the Modern theme and the compact layout; one
         // that has been in use keeps its look until its user says otherwise
         toLook::settle(!toConfigurationNewSingle::Instance().option(ToConfiguration::Main::MainWindowState).toByteArray().isEmpty());
-        // TORA_TEST_THEME=modern|system: the whole smoke test under that
+        // TORA_TEST_THEME=modern|system|flow: the whole smoke test under that
         // look. The suites run under each one; their results must not differ.
         if (QCoreApplication::arguments().contains("--smoke-test") && qEnvironmentVariableIsSet("TORA_TEST_THEME"))
-            toLook::setModern(qEnvironmentVariable("TORA_TEST_THEME") == QLatin1String("modern"));
+        {
+            const QString theme = qEnvironmentVariable("TORA_TEST_THEME");
+            toLook::setTheme(theme == QLatin1String("flow") ? toLook::Theme::Flow
+                             : theme == QLatin1String("modern") ? toLook::Theme::Modern : toLook::Theme::System);
+        }
         QString style(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::Style).toString());
         if (!toIconSizeStyle::setStyle(style))
             toIconSizeStyle::setStyle();  // no such style: keep the default one, with TOra's icon sizes

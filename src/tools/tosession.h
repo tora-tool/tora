@@ -68,6 +68,7 @@ class toSGAStatement;
 class toSessionFilter;
 class toTreeWidgetItem;
 class toWaitEvents;
+class toWaitPanel;
 class toRefreshCombo;
 
 #define TO_SESSION_WAIT "toSession:SessionWait"
@@ -240,7 +241,7 @@ class toSession : public toToolWidget
         QComboBox *PgSelect = nullptr;  // PostgreSQL: which sessions to show
         toResultSql *MySqlStatement = nullptr;
         toResultPlanConnection *MySqlPlan = nullptr;
-        toResultTableView *LockWaits = nullptr;
+        toWaitPanel *LockWaits = nullptr;
         toResultTableView *MetadataLocks = nullptr;
         toResultTableView *History = nullptr;
         toResultTableView *MySqlStatus = nullptr;

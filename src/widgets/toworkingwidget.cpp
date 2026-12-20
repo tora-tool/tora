@@ -34,6 +34,8 @@
 
 #include "widgets/toworkingwidget.h"
 #include "core/toicons.h"
+#include "core/tolook.h"
+#include <QApplication>
 #include "core/tologger.h"
 
 #include <QPushButton>
@@ -42,6 +44,57 @@
 #include <QtCore/QEvent>
 #include <QtCore/QTimer>
 
+
+namespace
+{
+    // Before there is a model, the waiting widget covers the whole result
+    // viewport. Color that surface as well as its delayed status banner.
+    class WorkingLook final : public QObject
+    {
+    public:
+        WorkingLook(QWidget *cover, QWidget *banner)
+            : QObject(cover), m_cover(cover), m_banner(banner),
+              m_original(cover->palette()), m_originalBanner(banner->palette())
+        {
+            cover->installEventFilter(this);
+            apply();
+        }
+
+    private:
+        bool eventFilter(QObject *, QEvent *event) override
+        {
+            if (event->type() == QEvent::StyleChange || event->type() == QEvent::PaletteChange)
+                QMetaObject::invokeMethod(this, &WorkingLook::apply, Qt::QueuedConnection);
+            return false;
+        }
+
+        void apply()
+        {
+            const bool flow = toLook::theme() == toLook::Theme::Flow;
+            const bool dark = QApplication::palette().color(QPalette::Window).lightness() < 128;
+            if (flow == m_flow && (!flow || m_dark == dark))
+                return;
+            m_flow = flow;
+            m_dark = dark;
+            QPalette cover = m_original, banner = m_originalBanner;
+            if (flow)
+            {
+                cover = QApplication::palette();
+                cover.setColor(QPalette::Window, QColor(dark ? "#091523" : "#ffffff"));
+                cover.setColor(QPalette::Base, cover.color(QPalette::Window));
+                banner = cover;
+                banner.setColor(QPalette::Window, QColor(dark ? "#182b40" : "#e6f0f8"));
+                banner.setColor(QPalette::WindowText, QColor(dark ? "#ffbd59" : "#945000"));
+            }
+            m_cover->setPalette(cover);
+            m_banner->setPalette(banner);
+        }
+
+        QWidget *m_cover, *m_banner;
+        const QPalette m_original, m_originalBanner;
+        bool m_flow = false, m_dark = false;
+    };
+}
 
 toWorkingWidget::toWorkingWidget(QWidget * parent)
     : QWidget(parent)
@@ -54,6 +107,7 @@ toWorkingWidget::toWorkingWidget(QWidget * parent)
     HWorking = new QWidget(this);
     HWorking->setAutoFillBackground(true);
     HWorking->setPalette(QPalette(QColor(241, 241, 169)));
+    new WorkingLook(this, HWorking);
 
     QVBoxLayout *vbox = new QVBoxLayout;
     vbox->setSpacing(0);
@@ -127,6 +181,7 @@ toWorkingWidgetNew::toWorkingWidgetNew(QWidget * parent)
     HWorking = new QWidget(this);
     HWorking->setAutoFillBackground(true);
     HWorking->setPalette(QPalette(QColor(241, 241, 169)));
+    new WorkingLook(this, HWorking);
 
     QVBoxLayout *vbox = new QVBoxLayout;
     vbox->setSpacing(0);

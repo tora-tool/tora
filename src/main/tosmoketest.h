@@ -92,9 +92,13 @@ class toSmokeTest : public QObject
         void debuggerTest();
         void packageTest();
         void lookTest();
+        void connectionsPanelTest();
+        void everyLookViewsTest();
         void auditTools();
         void oldToolsTest(class toBrowser *browser);
         void lookPictures();
+        void postgresBodyTest(class toBrowser *browser);
+        void postgresEditorTest(class toWorksheet *sheet);
         void catalogRoleTest();
         void pgTransactionTest();
         void storeExportTest();

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/toresultextent.h"
+#include "tools/toflowchartpalette.h"
 
 #include "core/tosql.h"
 #include "core/utils.h"
@@ -254,6 +255,7 @@ toStorageExtent::toStorageExtent(QWidget *parent, const char *name)
     QPalette pal = palette();
     pal.setColor(backgroundRole(), Qt::white);
     setPalette(pal);
+    toFlowChartPalette::watch(this);
 }
 
 void toStorageExtent::highlight(const QString &owner, const QString &table,
@@ -382,6 +384,8 @@ void toStorageExtent::setFile(const QString &tablespace, int file)
 void toStorageExtent::paintEvent(QPaintEvent *)
 {
     QPainter paint(this);
+    const toFlowChartPalette flow(this, &paint);
+    flow.prepare(&paint, rect());
     if ( FileOffset.empty() )
         return ;
     QFontMetrics fm = paint.fontMetrics();
@@ -397,7 +401,8 @@ void toStorageExtent::paintEvent(QPaintEvent *)
     if (!(lineblocks > 0))
         return;
 
-    paint.fillRect(0, 0, width(), offset, palette().window());
+    if (!flow.active)
+        paint.fillRect(0, 0, width(), offset, palette().window());
     paint.drawText(0, 0, width(), offset, Qt::AlignLeft | Qt::AlignTop, tr("Files: %1").arg(FileOffset.size()));
     paint.drawText(0, 0, width(), offset, Qt::AlignRight | Qt::AlignTop, tr("Extents: %1").arg(Extents.size()));
     if (!Tablespace.isNull())
@@ -405,11 +410,12 @@ void toStorageExtent::paintEvent(QPaintEvent *)
     paint.drawText(0, 0, width(), offset, Qt::AlignLeft | Qt::AlignBottom, tr("Blocks: %1").arg(Total));
     paint.drawText(0, 0, width(), offset, Qt::AlignRight | Qt::AlignBottom, tr("Blocks/line: %1").arg(int(lineblocks)));
 
+    QBrush allocated(QColor("#469446")), selected(Qt::red);
+    flow.tint(allocated, 0);
+    flow.tint(selected, 6);
     for (std::list<extent>::iterator i = Extents.begin(); i != Extents.end(); i++)
     {
-        QColor col("#469446"); //= Qt::darkGreen;
-        if (extentName(*i) == Highlight)
-            col = Qt::red;
+        const QColor col = (extentName(*i) == Highlight ? selected : allocated).color();
         int fileo = 0;
         for (std::map<int, int>::iterator j = FileOffset.begin(); j != FileOffset.end(); j++, fileo++)
             if ((*j).first == (*i).File)
@@ -434,7 +440,7 @@ void toStorageExtent::paintEvent(QPaintEvent *)
     }
     std::map<int, int>::iterator j = FileOffset.begin();
     j++;
-    paint.setPen(Qt::black);
+    paint.setPen(flow.active ? flow.label() : QColor(Qt::black));
     int fileo = offset;
     while (j != FileOffset.end())
     {

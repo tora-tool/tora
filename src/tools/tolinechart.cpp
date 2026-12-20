@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/tolinechart.h"
+#include "tools/toflowchartpalette.h"
 #include "core/toicons.h"
 #include <QtCore/QRegularExpression>
 
@@ -105,6 +106,7 @@ toLineChart::toLineChart(QWidget *parent, const char *name, toWFlags f)
     if (name)
         setObjectName(name);
 
+    toFlowChartPalette::watch(this);
     setWindowIcon(toIcons::icon("chart"));
     Menu = NULL;
     MinAuto = MaxAuto = true;
@@ -237,6 +239,7 @@ void toLineChart::paintTitle(QPainter *p, QRect &rect)
 
 void toLineChart::paintLegend(QPainter *p, QRect &rect)
 {
+    const toFlowChartPalette flow(this, p);
     QFontMetrics fm = p->fontMetrics();
     if (Legend)
     {
@@ -271,7 +274,13 @@ void toLineChart::paintLegend(QPainter *p, QRect &rect)
         if (lx < 50)
             lx = 50;
         p->save();
-        p->setBrush(Qt::white);
+        if (flow.active)
+        {
+            p->setPen(flow.border());
+            p->setBrush(flow.paper());
+        }
+        else
+            p->setBrush(Qt::white);
         p->drawRect(lx, ly, lwidth, lheight);
         p->restore();
         rect.setRight(lx - 2);
@@ -288,11 +297,14 @@ void toLineChart::paintLegend(QPainter *p, QRect &rect)
                 p->drawText(bounds, FONT_ALIGN, t);
                 p->save();
                 QBrush brush(Utils::toChartBrush(cp));
+                flow.tint(brush, cp);
+                if (flow.active)
+                    p->setPen(Qt::NoPen);
                 p->setBrush(brush.color());
                 p->drawRect(lx - 10, ly + bounds.height() / 2 - fm.ascent() / 2, 8, fm.ascent());
                 if (brush.style() != Qt::SolidPattern)
                 {
-                    p->setBrush(QBrush(Qt::white, brush.style()));
+                    p->setBrush(QBrush(flow.hatch(), brush.style()));
                     p->drawRect(lx - 10, ly + bounds.height() / 2 - fm.ascent() / 2, 8, fm.ascent());
                 }
                 p->restore();
@@ -307,6 +319,9 @@ void toLineChart::paintLegend(QPainter *p, QRect &rect)
 
 void toLineChart::paintAxis(QPainter *p, QRect &rect)
 {
+    const toFlowChartPalette flow(this, p);
+    if (flow.active)
+        p->setPen(flow.label());
     QFontMetrics fm = p->fontMetrics();
 
     bool leftAxis = true;
@@ -434,14 +449,23 @@ void toLineChart::paintAxis(QPainter *p, QRect &rect)
     }
 
     p->save();
-    p->setBrush(Qt::white);
+    if (flow.active)
+    {
+        p->setPen(flow.border());
+        p->setBrush(flow.paper());
+    }
+    else
+        p->setBrush(Qt::white);
     Chart = QRect(rect.left() + 2, rect.top() + 2, rect.width() - 3, rect.height() - 3);
     p->drawRect(2, 2, rect.width() - 3, rect.height() - 3);
     p->restore();
     if (Grid > 1)
     {
         p->save();
-        p->setPen(Qt::gray);
+        if (flow.active)
+            p->setPen(QPen(flow.grid(), 0));
+        else
+            p->setPen(Qt::gray);
         for (int i = 1; i < Grid; i++)
         {
             int ypos = (rect.height() - 4) * i / Grid + 2;
@@ -455,6 +479,8 @@ void toLineChart::paintAxis(QPainter *p, QRect &rect)
 
 void toLineChart::paintChart(QPainter *p, QRect &rect)
 {
+    const toFlowChartPalette flow(this, p);
+    flow.prepare(p, rect);
     if (!Zooming)
     {
         if (MinAuto || MaxAuto)
@@ -540,7 +566,15 @@ void toLineChart::paintChart(QPainter *p, QRect &rect)
                         pens = Qt::SolidLine;
                         break;
                 }
-                p->setPen(QPen(brush.color(), pens));
+                QPolygon points;
+                if (flow.active)
+                {
+                    flow.tint(brush, cp);
+                    p->setRenderHint(QPainter::Antialiasing);
+                    p->setPen(QPen(brush.color(), 2, pens, Qt::RoundCap, Qt::RoundJoin));
+                }
+                else
+                    p->setPen(QPen(brush.color(), pens));
                 std::list<double> &val = *i;
                 int count = 0;
                 bool first = true;
@@ -560,7 +594,16 @@ void toLineChart::paintChart(QPainter *p, QRect &rect)
                         {
                             int x = lx;
                             x = rect.width() - 2 - (count + 1) * (rect.width() - 4) / samples;
-                            p->drawLine(x, val, lx, lval);
+                            if (flow.active)
+                            {
+                                // A single stroke keeps dashes continuous
+                                // across short sample intervals.
+                                if (points.isEmpty())
+                                    points << QPoint(lx, lval);
+                                points << QPoint(x, val);
+                            }
+                            else
+                                p->drawLine(x, val, lx, lval);
                             lx = x;
                         }
                         else
@@ -571,6 +614,8 @@ void toLineChart::paintChart(QPainter *p, QRect &rect)
                             break;
                     }
                 }
+                if (!points.isEmpty())
+                    p->drawPolyline(points);
                 p->restore();
             }
             cp++;
@@ -844,6 +889,7 @@ toLineChart::toLineChart (toLineChart *chart, QWidget *parent, const char *name,
     Enabled = chart->Enabled;
 
     setWindowTitle(Title);
+    toFlowChartPalette::watch(this);
     setWindowIcon(toIcons::icon("chart"));
 
     clearZoom();

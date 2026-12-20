@@ -45,7 +45,12 @@
 #include "tools/tosubstitutionask.h"
 #include "core/torowsmessage.h"
 #include "core/toicons.h"
+#include "core/tolook.h"
 #include <QtCore/QScopedValueRollback>
+#include <QtCore/QEvent>
+#include <QtWidgets/QMenu>
+#include <QtWidgets/QHBoxLayout>
+#include <QtWidgets/QStyle>
 #include <QtWidgets/QToolButton>
 #include <QtCore/QRegularExpression>
 #include "ui_toworksheetsetupui.h"
@@ -66,7 +71,9 @@
 #include <QPushButton>
 #include "tools/toresultbar.h"
 #include "tools/toresultcols.h"
+#include "tools/toresultflow.h"
 #include "tools/toresultplan.h"
+#include "tools/toplanflow.h"
 #include "tools/toresultstats.h"
 #include "tools/toresulttableview.h"
 #include "tools/toresultview.h"
@@ -424,6 +431,174 @@ void toWorksheet::createActions()
 }
 
 
+void toWorksheet::changeEvent(QEvent *event)
+{
+    toToolWidget::changeEvent(event);
+    // Wait until Qt has finished polishing the existing toolbar buttons
+    // before moving actions (which replaces their buttons).
+    if (event->type() == QEvent::StyleChange && m_worksheetToolbar)
+        QMetaObject::invokeMethod(this, &toWorksheet::updateToolbar, Qt::QueuedConnection);
+}
+
+void toWorksheet::updateToolbar()
+{
+    const bool flow = toLook::theme() == toLook::Theme::Flow;
+    if (!flow && !m_flowToolbar)
+        return;
+
+    if (m_flowToolbar != flow)
+    {
+        // Keep the same actions in the toolbar, menus and native overflow.
+        // Run, Run script, Explain and Stop come first when space is tight.
+        m_flowToolbar = flow;
+        // Focus is in the SQL Editor menu in every look; Flow also puts it
+        // on the toolbar
+        if (flow)
+            m_worksheetToolbar->insertAction(lockConnectionAct, m_focusAction);
+        else
+            m_worksheetToolbar->removeAction(m_focusAction);
+        m_worksheetToolbar->insertAction(flow ? lockConnectionAct : executeAllAct, executeStepAct);
+        m_worksheetToolbar->insertAction(flow ? stopAct : m_afterExplain, explainAct);
+        if (flow)
+        {
+            if (!m_flowPair)
+            {
+                auto *spacer = new QWidget(m_worksheetToolbar);
+                spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+                spacer->setObjectName("worksheetFlowSpacer");
+                auto *pair = new QWidget(m_worksheetToolbar);
+                pair->setObjectName("worksheetTransaction");
+                auto *row = new QHBoxLayout(pair);
+                row->setContentsMargins(0, 0, 0, 0);
+                row->setSpacing(5);
+                m_flowCommit = new QToolButton(pair);
+                m_flowRollback = new QToolButton(pair);
+                for (QToolButton *button : { m_flowCommit, m_flowRollback })
+                {
+                    button->setDefaultAction(button == m_flowCommit ? commitAct : rollbackAct);
+                    button->setFocusPolicy(Qt::TabFocus);
+                    row->addWidget(button);
+                }
+                m_flowSpacer = m_worksheetToolbar->insertWidget(executeStepAct, spacer);
+                m_flowPair = m_worksheetToolbar->insertWidget(executeStepAct, pair);
+                // Qt makes the overflow menu as a child of the row's
+                // overflow button, on the first overflow
+                if (auto *more = m_worksheetToolbar->findChild<QToolButton*>("qt_toolbar_ext_button", Qt::FindDirectChildrenOnly))
+                {
+                    more->installEventFilter(this);
+                    for (QMenu *menu : more->findChildren<QMenu*>(QString(), Qt::FindDirectChildrenOnly))
+                        watchOverflow(menu);
+                }
+            }
+            else
+            {
+                m_worksheetToolbar->insertAction(executeStepAct, m_flowSpacer);
+                m_worksheetToolbar->insertAction(executeStepAct, m_flowPair);
+            }
+            m_flowSpacer->setVisible(true);
+            m_flowPair->setVisible(true);
+            m_worksheetToolbar->removeAction(commitAct);
+            m_worksheetToolbar->removeAction(rollbackAct);
+        }
+        else
+        {
+            if (m_flowPair)
+            {
+                m_worksheetToolbar->removeAction(m_flowSpacer);
+                m_worksheetToolbar->removeAction(m_flowPair);
+            }
+            m_worksheetToolbar->insertAction(m_afterRollback, commitAct);
+            m_worksheetToolbar->insertAction(m_afterRollback, rollbackAct);
+        }
+    }
+    labelToolbarButtons();
+}
+
+bool toWorksheet::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() == QEvent::ChildAdded && watched->objectName() == QLatin1String("qt_toolbar_ext_button")
+        && watched->parent() == m_worksheetToolbar)
+        if (auto *menu = qobject_cast<QMenu*>(static_cast<QChildEvent*>(event)->child()))
+            watchOverflow(menu);
+    return QWidget::eventFilter(watched, event);
+}
+
+void toWorksheet::watchOverflow(QMenu *menu)
+{
+    connect(menu, &QMenu::aboutToShow, this, &toWorksheet::fillOverflow, Qt::UniqueConnection);
+}
+
+void toWorksheet::fillOverflow()
+{
+    auto *menu = qobject_cast<QMenu*>(sender());
+    if (!menu)
+        return;
+    auto *more = m_worksheetToolbar->findChild<QToolButton*>("qt_toolbar_ext_button", Qt::FindDirectChildrenOnly);
+    // outside Flow the two are ordinary items, which Qt lists itself
+    if (!more || more->menu() != menu || !m_flowToolbar)
+        return;
+    menu->removeAction(commitAct);
+    menu->removeAction(rollbackAct);
+    QWidget *pair = m_flowPair ? m_worksheetToolbar->widgetForAction(m_flowPair) : nullptr;
+    if (!pair || pair->isVisible())
+        return;
+    // in the row's order: before the first listed action that follows the pair
+    const QList<QAction*> row = m_worksheetToolbar->actions();
+    const qsizetype at = row.indexOf(m_flowPair);
+    QAction *before = nullptr;
+    for (QAction *listed : menu->actions())
+        if (row.indexOf(listed) > at && (!before || row.indexOf(listed) < row.indexOf(before)))
+            before = listed;
+    menu->insertActions(before, { commitAct, rollbackAct });
+}
+
+void toWorksheet::labelToolbarButtons()
+{
+    const auto label = [this](QAction *action, const QString &name, QString caption)
+    {
+        auto *button = qobject_cast<QToolButton*>(m_worksheetToolbar->widgetForAction(action));
+        // in Flow the transaction pair is one item of its own
+        if (!button && m_flowToolbar && (action == commitAct || action == rollbackAct))
+            button = action == commitAct ? m_flowCommit : m_flowRollback;
+        if (!button)
+            return;
+        if (button->objectName() != name)
+        {
+            button->setObjectName(name);
+            if (button->testAttribute(Qt::WA_WState_Polished))
+            {
+                button->style()->unpolish(button);
+                button->style()->polish(button);
+            }
+        }
+        if (m_flowToolbar)
+        {
+            const QString key = action->shortcut().toString(QKeySequence::NativeText);
+            if (!key.isEmpty())
+                caption += QStringLiteral("  ") + key;
+            button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+            button->setText(caption);
+        }
+        else
+        {
+            // Restore the ordinary toolbar preference and the worksheet's
+            // existing exception for Commit and Rollback in icons-only mode.
+            Qt::ToolButtonStyle style = m_worksheetToolbar->toolButtonStyle();
+            if (style == Qt::ToolButtonIconOnly && (action == commitAct || action == rollbackAct))
+                style = Qt::ToolButtonTextBesideIcon;
+            button->setToolButtonStyle(style);
+            button->setText(action->iconText());
+        }
+    };
+    label(executeAct, QStringLiteral("worksheetRun"), QStringLiteral("▶  ") + tr("Run"));
+    label(debugAct, QStringLiteral("worksheetDebugButton"), tr("Debug"));
+    label(executeAllAct, QStringLiteral("worksheetRunScript"), tr("Run script"));
+    label(explainAct, QStringLiteral("worksheetExplain"), tr("Explain"));
+    label(m_focusAction, QStringLiteral("worksheetFocus"), tr("Focus"));
+    label(commitAct, QStringLiteral("worksheetCommit"), tr("Commit"));
+    label(rollbackAct, QStringLiteral("worksheetRollback"), tr("Rollback"));
+}
+
 void toWorksheet::setup(bool autoLoad)
 {
     QToolBar *workToolbar = Utils::toAllocBar(this, tr("SQL worksheet"));
@@ -443,7 +618,7 @@ void toWorksheet::setup(bool autoLoad)
         if (QToolButton *button = qobject_cast<QToolButton*>(workToolbar->widgetForAction(action)))
             button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 
-    workToolbar->addSeparator();
+    m_afterRollback = workToolbar->addSeparator();
     workToolbar->addAction(outputAct);
 
     workToolbar->addSeparator();
@@ -454,7 +629,7 @@ void toWorksheet::setup(bool autoLoad)
     workToolbar->addAction(describeActNew);
     workToolbar->addAction(explainAct);
 
-    workToolbar->addSeparator();
+    m_afterExplain = workToolbar->addSeparator();
     workToolbar->addAction(eraseAct);
 
     workToolbar->addSeparator();
@@ -549,6 +724,24 @@ void toWorksheet::setup(bool autoLoad)
 
     new toChangeConnection(workToolbar);
 
+    m_focusAction = new QAction(tr("Focus"), this);
+    m_focusAction->setCheckable(true);
+    m_focusAction->setObjectName("worksheetFocusAction");
+    m_focusAction->setToolTip(tr("Show the last plan beside the editor without running SQL"));
+    m_worksheetToolbar = workToolbar;
+    workToolbar->setObjectName(QStringLiteral("worksheetToolbar"));
+    // QToolButton copies the action's icon text again on every change,
+    // including when the transaction buttons become enabled or disabled.
+    for (QAction *action : { executeAct, debugAct, executeAllAct, explainAct, commitAct, rollbackAct })
+        connect(action, &QAction::changed, this, [this]()
+        {
+            if (m_flowToolbar)
+                labelToolbarButtons();
+        });
+    connect(workToolbar, &QToolBar::toolButtonStyleChanged,
+            this, &toWorksheet::updateToolbar, Qt::QueuedConnection);
+    updateToolbar();
+
     RefreshSeconds = 60;
     connect(&RefreshTimer, &QTimer::timeout, this, &toWorksheet::slotRefresh);
 
@@ -558,7 +751,10 @@ void toWorksheet::setup(bool autoLoad)
     layout()->addWidget(EditSplitter);
 
     //Editor = new toWorksheetEditor(this, EditSplitter);
-	Editor = new toWorksheetText(this, EditSplitter);
+    auto *focusSplit = new QSplitter(Qt::Horizontal, EditSplitter);
+    focusSplit->setChildrenCollapsible(false);
+    Editor = new toWorksheetText(this, focusSplit);
+    Editor->setPostgreSqlHighlighting(connection().providerIs("QPSQL"));
     // stop any running query when a file is loaded
     connect(Editor, qOverload<>(&toWorksheetText::fileOpened), this, &toWorksheet::slotStop);
     connect(Editor, &QsciScintilla::modificationChanged, this, &toWorksheet::slotSetCaption);
@@ -707,6 +903,18 @@ void toWorksheet::setup(bool autoLoad)
 
     Plan = new toResultPlanExplain(ResultTab);
     Plan->setRelatedAction(explainAct);
+    auto *planFlow = new toPlanFlow(focusSplit);
+    planFlow->hide();
+    connect(Plan, &toResultPlanAbstr::planChanged, planFlow, &toPlanFlow::attach);
+    connect(m_focusAction, &QAction::toggled, this, [focusSplit, planFlow, first = true](bool show) mutable {
+        planFlow->setVisible(show);
+        if (show && first)
+        {
+            const int half = focusSplit->width() / 2;
+            focusSplit->setSizes({half, half});
+            first = false;
+        }
+    });
     ResultTab->addTab(Plan, tr("E&xecution plan"));
 
     ResourceSplitter = new QSplitter(Qt::Vertical, ResultTab);
@@ -810,6 +1018,7 @@ void toWorksheet::setup(bool autoLoad)
     ScriptOutput->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     ScriptOutput->setPlaceholderText(tr("Run Script (%1) writes here what each statement gave").arg(QStringLiteral("F5")));
     ResultTab->addTab(ScriptOutput, tr("Script Output"));
+    toResultFlow::attach(ResultTab, Result);
 
     connect(ResultTab, &QTabWidget::currentChanged,
             this, &toWorksheet::slotChangeResult);
@@ -929,6 +1138,7 @@ void toWorksheet::slotWindowActivated(toToolWidget *widget)
             ToolMenu->addAction(describeAct);
             ToolMenu->addAction(describeActNew);
             ToolMenu->addAction(explainAct);
+            ToolMenu->addAction(m_focusAction);
             ToolMenu->addAction(statisticAct);
 
             ToolMenu->addSeparator();
@@ -2530,6 +2740,8 @@ void toWorksheet::slotFirstResult(const QString &sql,
 
         QString str = pending.isEmpty() ? QString(result) : pending;
         str += "\n" + tr("(Duration ") + duration(Time.elapsed()) + ")";
+        if (sql == m_lastQuery.sql)
+            Result->setDuration(duration(Time.elapsed()));
         Utils::toStatusMessage(str, false, false);
     }
 
@@ -3880,6 +4092,7 @@ void toWorksheet::stoppedWaiting(void)
 
 void toWorksheet::slotChangeConnection(void)
 {
+    Editor->setPostgreSqlHighlighting(connection().providerIs("QPSQL"));
     dropPending();
     if (!lockConnectionActClicked)
         unlockConnection();

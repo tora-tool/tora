@@ -18,6 +18,20 @@
 #include <QtSql/QSqlDriver>
 #include <QtSql/QSqlQuery>
 
+namespace
+{
+    // The line under a whole result: "N rows"; Flow adds the time and that
+    // every row is in ("N rows · 0:00.01 · all rows read"). The count is
+    // the same in every look.
+    bool wholeLine(const QString &line, const QString &rows)
+    {
+        if (line == rows)
+            return true;
+        return toLook::theme() == toLook::Theme::Flow && line.startsWith(rows + QStringLiteral(" · "))
+               && line.endsWith(QStringLiteral(" · all rows read"));
+    }
+}
+
 void toSmokeTest::runPart5()
 {
     bool &alive = m_alive;
@@ -138,10 +152,10 @@ void toSmokeTest::runPart5()
             // the line under the rows says the result is whole and how much is shown
             const auto lineSays = [&](const QString &want)
             {
-                waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText() == want; }, 10);
+                waitUntil([&] { toResultTableView *v = grid(); return v && wholeLine(v->fetchLineText(), want); }, 10);
                 toResultTableView *v = grid();
                 const QString line = v ? v->fetchLineText() : QString();
-                if (line != want)
+                if (!wholeLine(line, want))
                     wrong << QString("%1 rows: the line under the result says \"%2\", not \"%3\"").arg(rows).arg(line, want);
             };
             lineSays(QString("%1 rows; %2 shown").arg(QLocale().toString(rows), QLocale().toString(shown)));
@@ -178,9 +192,9 @@ void toSmokeTest::runPart5()
             sheet->editor()->setCursorPosition(0, 2);
             trigger(sheet, "Execute current statement");
             waitForRows(sheet, 20, nullptr);
-            waitUntil([&] { toResultTableView *v = grid(); return v && v->fetchLineText() == "1 row"; }, 10);
+            waitUntil([&] { toResultTableView *v = grid(); return v && wholeLine(v->fetchLineText(), "1 row"); }, 10);
             toResultTableView *v = grid();
-            if (!v || v->fetchLineText() != "1 row")
+            if (!v || !wholeLine(v->fetchLineText(), "1 row"))
                 wrong << QString("one row: the line says \"%1\"").arg(v ? v->fetchLineText() : QString());
             sheet->editor()->setModified(false);
         }

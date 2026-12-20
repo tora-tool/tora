@@ -150,15 +150,17 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
     // style (load fields into ComboBox)
     Style->addItems(QStyleFactory::keys());
 
-    // The theme, in front of the style in its place on the form: Modern is
-    // TOra's own look, System leaves the look to the style chosen beside it
+    // Keep the theme independent of the style and the panel layout.
     Theme = new QComboBox(this);
     Theme->setObjectName("Theme");
     Theme->setProperty(toSettingTab::OwnSetting, true);   // kept by toLook, not an option
-    Theme->addItems({ tr("Modern"), tr("System") });
-    Theme->setCurrentIndex(toLook::modern() ? 0 : 1);
+    Theme->addItem(tr("Modern"), int(toLook::Theme::Modern));
+    Theme->addItem(tr("System"), int(toLook::Theme::System));
+    Theme->addItem(tr("Flow"), int(toLook::Theme::Flow));
+    Theme->setCurrentIndex(Theme->findData(int(toLook::theme())));
     Theme->setToolTip(tr("Modern: flat toolbars with room around their buttons, thin lines between the panels, "
-                         "light or dark as the system is.\nSystem: the look of the style chosen beside it."));
+                         "light or dark as the system is.\nSystem: the look of the style chosen beside it.\n"
+                         "Flow: navy or pale blue panels with teal controls and an amber tab marker."));
     if (QGridLayout *grid = qobject_cast<QGridLayout*>(Style->parentWidget()->layout()))
     {
         int row = 0, column = 0, rows = 1, columns = 1;
@@ -176,7 +178,7 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
     // with the Modern theme the style is TOra's to choose where it names one
     const auto styleFollows = [this]()
     {
-        Style->setEnabled(Theme->currentIndex() == 1 || toLook::modernStyle().isEmpty());
+        Style->setEnabled(Theme->currentData().toInt() != int(toLook::Theme::Modern) || toLook::modernStyle().isEmpty());
     };
     connect(Theme, &QComboBox::currentIndexChanged, this, styleFollows);
     styleFollows();
@@ -344,9 +346,11 @@ void toGlobalSetting::saveSetting(void)
     else
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DisplaySamplesInt, DisplaySamplesInt->value());
 
-    toLook::setModern(Theme->currentIndex() == 0);
+    toLook::setTheme(static_cast<toLook::Theme>(Theme->currentData().toInt()));
     Utils::toSetSessionType(Style->currentText());
     toLook::apply();
+    if (toMainWindow *window = toMainWindow::lookup())
+        window->lookChanged();
 }
 
 toToolSetting::toToolSetting(QWidget *parent, const char *name, toWFlags fl)

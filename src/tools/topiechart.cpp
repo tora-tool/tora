@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/topiechart.h"
+#include "tools/toflowchartpalette.h"
 #include "core/toicons.h"
 
 #include "core/utils.h"
@@ -68,6 +69,7 @@ toPieChart::toPieChart(QWidget *parent, const char *name, toWFlags f)
     Legend = true;
     DisplayPercent = false;
 
+    toFlowChartPalette::watch(this);
     setWindowIcon(toIcons::icon("chart"));
     setMinimumSize(60, 60);
     Menu = NULL;
@@ -141,6 +143,7 @@ toPieChart::toPieChart(toPieChart *pie,
     if (name)
         setObjectName(name);
 
+    toFlowChartPalette::watch(this);
     setWindowIcon(toIcons::icon("chart"));
     Menu = NULL;
 
@@ -186,6 +189,8 @@ bool toPieChart::event(QEvent *event)
 
 void toPieChart::paintChart(QPainter *p, QRect rect)
 {
+    const toFlowChartPalette flow(this, p);
+    flow.prepare(p, rect);
     QFontMetrics fm = p->fontMetrics();
 
     int right = rect.width();
@@ -256,7 +261,13 @@ void toPieChart::paintChart(QPainter *p, QRect rect)
             lx = 50;
         right = lx;
         p->save();
-        p->setBrush(Qt::white);
+        if (flow.active)
+        {
+            p->setPen(flow.border());
+            p->setBrush(flow.paper());
+        }
+        else
+            p->setBrush(Qt::white);
         p->drawRect(lx, ly, lwidth, lheight);
         p->restore();
         lx += 12;
@@ -286,11 +297,14 @@ void toPieChart::paintChart(QPainter *p, QRect rect)
                 p->drawText(bounds, FONT_ALIGN, str);
                 p->save();
                 QBrush brush(Utils::toChartBrush(cp));
+                flow.tint(brush, cp);
+                if (flow.active)
+                    p->setPen(Qt::NoPen);
                 p->setBrush(brush.color());
                 p->drawRect(lx - 10, ly + bounds.height() / 2 - fm.ascent() / 2, 8, fm.ascent());
                 if (brush.style() != Qt::SolidPattern)
                 {
-                    p->setBrush(QBrush(Qt::white, brush.style()));
+                    p->setBrush(QBrush(flow.hatch(), brush.style()));
                     p->drawRect(lx - 10, ly + bounds.height() / 2 - fm.ascent() / 2, 8, fm.ascent());
                 }
                 p->restore();
@@ -327,11 +341,17 @@ void toPieChart::paintChart(QPainter *p, QRect rect)
         {
             p->save();
             QBrush brush(Utils::toChartBrush(cp));
+            flow.tint(brush, cp);
+            if (flow.active)
+            {
+                p->setRenderHint(QPainter::Antialiasing);
+                p->setPen(QPen(flow.paper(), 1));
+            }
             p->setBrush(brush.color());
             p->drawPie(2, 2, right - 4, bottom - 4, pos, size);
             if (brush.style() != Qt::SolidPattern)
             {
-                p->setBrush(QBrush(Qt::white, brush.style()));
+                p->setBrush(QBrush(flow.hatch(), brush.style()));
                 p->drawPie(2, 2, right - 4, bottom - 4, pos, size);
             }
             p->restore();

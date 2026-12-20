@@ -10,6 +10,16 @@
 
 #include "main/tosmoketestparts.h"
 #include "dotgraph.h"
+#include "docklets/toviewconnections.h"
+#include <QtWidgets/QListView>
+#include <Qsci/qscilexersql.h>
+#include "tools/towaitpanel.h"
+#include "assistant/toassistantacp.h"
+#include "assistant/toassistantchat.h"
+#include "editor/todebugtext.h"
+#include "tools/tolinechart.h"
+#include "tools/tobarchart.h"
+#include "tools/topiechart.h"
 
 void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QString &folder)
 {
@@ -918,8 +928,8 @@ void toSmokeTest::lookTest()
     {
         // these steps switch the look themselves, from Modern; a look set
         // from outside is put back at their end, for the steps after them
-        const bool wasModern = toLook::modern();
-        toLook::setModern(true);
+        const toLook::Theme before = toLook::theme();
+        toLook::setTheme(toLook::Theme::Modern);
         toLook::apply();
         const QString modern = qApp->styleSheet();
         toLook::setModern(false);
@@ -933,29 +943,46 @@ void toSmokeTest::lookTest()
 
         // the choice in Preferences, Global Settings: open to the user, and kept
         QString chosen;
-        bool usable = false, toSystem = false, toModern = false;
+        bool usable = false, toSystem = false, toModern = false, flowKept = false;
+        const bool compactBefore = toLook::compactTools();
+        const bool queryBefore = toLook::queryModelOpens();
         {
             toGlobalSetting page(nullptr);
             QComboBox *theme = page.findChild<QComboBox*>("Theme");
             usable = theme && theme->isEnabled() && theme->currentIndex() == 0;
             if (theme)
             {
+                const int flow = theme->findData(int(toLook::Theme::Flow));
+                if (flow >= 0)
+                {
+                    theme->setCurrentIndex(flow);
+                    page.saveSetting();
+                    toGlobalSetting reopened(nullptr);
+                    QComboBox *saved = reopened.findChild<QComboBox*>("Theme");
+                    flowKept = saved && saved->currentIndex() == flow && toLook::theme() == toLook::Theme::Flow
+                               && QSettings().value("Look/Theme").toString() == "flow"
+                               && !qApp->styleSheet().isEmpty() && qApp->styleSheet() != modern
+                               && qApp->styleSheet() == toLook::styleSheet()
+                               && toLook::compactTools() == compactBefore && toLook::queryModelOpens() == queryBefore;
+                }
                 theme->setCurrentIndex(1);
                 page.saveSetting();
-                toSystem = !toLook::modern() && qApp->styleSheet().isEmpty();
+                toSystem = toLook::theme() == toLook::Theme::System && qApp->styleSheet().isEmpty();
                 theme->setCurrentIndex(0);
                 page.saveSetting();
                 toModern = toLook::modern() && qApp->styleSheet() == modern;
                 chosen = theme->currentText();
             }
         }
+        step("Preferences, Global Settings: Flow reopens as selected and preserves the layout",
+             flowKept, QString("Flow kept: %1").arg(flowKept));
         step("Preferences, Global Settings: the Theme list can be changed, and the choice is the theme",
              usable && toSystem && toModern,
              QString("list enabled and on Modern: %1; System chosen and saved: %2; Modern again: %3 (%4)")
              .arg(usable).arg(toSystem).arg(toModern).arg(chosen));
-        if (wasModern != toLook::modern())
+        if (before != toLook::theme())
         {
-            toLook::setModern(wasModern);
+            toLook::setTheme(before);
             toLook::apply();
         }
     }
@@ -1077,7 +1104,7 @@ void toSmokeTest::lookTest()
         toMainWindow *main = toMainWindow::lookup();
         QAction *classic = m_window->findChild<QAction*>("viewResetClassic"), *compact = m_window->findChild<QAction*>("viewResetCompact");
         QStringList said;
-        const bool wasModern = toLook::modern();
+        const toLook::Theme was = toLook::theme();
         bool all = connections && main && classic && compact;
         for (int round = 0; all && round < 2; ++round)
         {
@@ -1155,7 +1182,7 @@ void toSmokeTest::lookTest()
              QString("columns %1; hosts %2").arg(headings.join(", "), hosts.join(", ")));
         if (compact)
         {
-            toLook::setModern(wasModern);
+            toLook::setTheme(was);
             toLook::apply();
             compact->trigger();
         }
@@ -1201,6 +1228,91 @@ void toSmokeTest::lookTest()
     }
 }
 
+void toSmokeTest::postgresEditorTest(toWorksheet *sheet)
+{
+    if (!sheet)
+    {
+        step("PostgreSQL: open SQL Editor", false);
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    auto *editor = sheet->editor();
+    const QByteArray ddl = R"(CREATE TABLE items (
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    metadata jsonb
+);
+COMMENT ON TABLE items IS 'Example items';
+
+CREATE FUNCTION example_label() RETURNS text
+LANGUAGE sql AS $function$
+    SELECT $label$Example$label$;
+$function$;
+)";
+    editor->setText(QString::fromUtf8(ddl));
+    editor->setCursorPosition(8, 6);
+    const QString statement = editor->currentStatementWaited().sql;
+    step("PostgreSQL: the F9 statement includes both tags and the inner semicolon",
+         statement.startsWith("CREATE FUNCTION") && statement.contains("$label$Example$label$;")
+         && statement.count("$function$") == 2 && editor->text().toUtf8() == ddl, statement);
+    const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
+    if (!folder.isEmpty())
+    {
+        const int minimum = editor->minimumHeight();
+        editor->setMinimumHeight(330);
+        editor->setFirstVisibleLine(0);
+        wait(300);
+        step("PostgreSQL: SQL Editor preview", editor->grab().save(folder + "/postgresql-ddl.png"));
+        editor->setMinimumHeight(minimum);
+    }
+
+    const QByteArray sample = ddl + R"(generated always JSONB comment
+"GENERATED" 'ALWAYS' -- COMMENT $line$
+SELECT $1, name$tag$, $$text$$, $Résumé_2$x$Résumé_2$;
+SELECT E'it\'s $fake$', $real$x$real$;
+/* outer /* inner */ $skip$ */ SELECT $after$x$after$;
+)";
+    editor->setText(QString::fromUtf8(sample));
+    editor->SendScintilla(QsciScintilla::SCI_COLOURISE, 0, -1);
+    const auto styled = [&](QByteArray word, int style) {
+        const int start = sample.indexOf(word);
+        for (int i = 0; i < word.size(); ++i)
+            if (editor->SendScintilla(QsciScintilla::SCI_GETSTYLEAT, start + i) != style)
+                return false;
+        return start >= 0;
+    };
+    bool keywords = true;
+    for (const char *word : {"GENERATED", "generated", "ALWAYS", "always", "jsonb", "JSONB", "COMMENT", "comment"})
+        keywords &= styled(word, QsciLexerSQL::Keyword);
+    step("PostgreSQL: both cases of DDL keywords and jsonb, preserving quotes and comments",
+         keywords && styled("\"GENERATED\"", QsciLexerSQL::DoubleQuotedString)
+         && styled("'ALWAYS'", QsciLexerSQL::SingleQuotedString) && styled("-- COMMENT", QsciLexerSQL::CommentLine));
+    const auto tags = [&](bool enabled) {
+        QByteArray expected(sample.size(), 0);
+        if (enabled)
+            for (QByteArray tag : { "$function$", "$label$", "$$", "$Résumé_2$", "$real$", "$after$" })
+                for (int at = sample.indexOf(tag); at >= 0; at = sample.indexOf(tag, at + tag.size()))
+                    expected.replace(at, tag.size(), QByteArray(tag.size(), 1));
+        for (int i = 0; i < sample.size(); ++i)
+            if (bool(editor->SendScintilla(QsciScintilla::SCI_INDICATORVALUEAT, 11, i)) != bool(expected[i]))
+                return i;
+        return -1;
+    };
+    const int first = tags(true);
+    editor->setHighlighter(toSqlText::None);
+    const int off = tags(false);
+    editor->setHighlighter(toSqlText::QsciSql);
+    const int back = tags(true);
+    editor->setPostgreSqlHighlighting(false);
+    editor->SendScintilla(QsciScintilla::SCI_COLOURISE, 0, -1);
+    const bool cleared = tags(false) == -1 && !styled("jsonb", QsciLexerSQL::Keyword);
+    editor->setPostgreSqlHighlighting(true);
+    step("PostgreSQL: complete dollar tags only, cleared on disabling or changing providers",
+         first == -1 && off == -1 && back == -1 && cleared && tags(true) == -1,
+         QString("first differing byte: on %1, off %2, restored %3").arg(first).arg(off).arg(back));
+    editor->setText(QString::fromUtf8(ddl));
+    editor->setModified(false);
+}
+
 void toSmokeTest::lookPictures()
 {
     m_doing = "look";
@@ -1225,6 +1337,875 @@ void toSmokeTest::lookPictures()
         sheet->editor()->setModified(false);
     }
     picture("main-window");
+    // The same worksheet and actions through a live theme switch.
+    if (sheet && came)
+    {
+        auto *grid = sheet->findChild<toResultTableView*>("ResultTab");
+        auto *bar = sheet->findChild<QToolBar*>("worksheetToolbar");
+        auto *tabs = [&]() -> QTabWidget* {
+            for (auto *candidate : sheet->findChildren<QTabWidget*>())
+                if (grid && candidate->indexOf(grid) >= 0)
+                    return candidate;
+            return nullptr;
+        }();
+        const QList<QAction*> original = bar ? bar->actions() : QList<QAction*>();
+        const int count = tabs ? tabs->count() : 0;
+        const int rows = grid && grid->model() ? grid->model()->rowCount() : 0;
+        QPointer<toResultModel> first = grid ? grid->model() : nullptr;
+        toGlobalSetting page(nullptr);
+        auto *theme = page.findChild<QComboBox*>("Theme");
+        const int previous = theme ? theme->currentIndex() : -1;
+        const int flow = theme ? theme->findData(int(toLook::Theme::Flow)) : -1;
+        bool controls = false, chart = false, restored = false;
+        if (bar && tabs && first && previous >= 0 && flow >= 0)
+        {
+            theme->setCurrentIndex(flow);
+            page.saveSetting();
+            wait(300);
+            picture("main-window-flow");
+            auto *run = bar->findChild<QToolButton*>("worksheetRun");
+            auto *script = bar->findChild<QToolButton*>("worksheetRunScript");
+            auto *explain = bar->findChild<QToolButton*>("worksheetExplain");
+            auto caption = [&](QToolButton *button) {
+                if (!button || !original.contains(button->defaultAction()))
+                    return false;
+                const QString key = button->defaultAction()->shortcut().toString(QKeySequence::NativeText);
+                return !key.isEmpty() && button->text().contains(key);
+            };
+            // Run first, Debug (shown on Oracle) right after it, then Run
+            // script and Explain side by side: the same actions as before.
+            auto *debug = bar->findChild<QToolButton*>("worksheetDebugButton");
+            const QList<QAction*> now = bar->actions();
+            auto at = [&](QToolButton *button) { return button ? int(now.indexOf(button->defaultAction())) : -1; };
+            controls = caption(run) && caption(script) && caption(explain)
+                       && run->defaultAction() == original.value(0) && at(run) == 0
+                       && debug && at(debug) == 1 && (!debug->defaultAction()->isVisible() || caption(debug))
+                       && at(script) > at(debug) && at(explain) == at(script) + 1;
+            QWidget *flowPage = sheet->findChild<QWidget*>("worksheetFlow");
+            if (flowPage && tabs->indexOf(flowPage) == tabs->indexOf(grid) + 1 && tabs->currentWidget() == grid)
+            {
+                tabs->setCurrentWidget(flowPage);
+                wait(100);
+                auto *canvas = flowPage->findChild<QWidget*>("flowChart");
+                auto *measure = flowPage->findChild<QComboBox*>("flowValue");
+                auto *next = flowPage->findChild<QToolButton*>("flowNext");
+                auto *back = flowPage->findChild<QToolButton*>("flowPrevious");
+                chart = canvas && canvas->isVisible() && measure && measure->currentData().toInt() == 1
+                        && next && back && !back->isEnabled() && first && first == grid->model() && first->rowCount() == rows;
+                if (chart && rows == 8)
+                {
+                    const QString before = canvas->accessibleName();
+                    next->click();
+                    chart = before.contains(QLocale().toString(3.5, 'f', 2)) && back->isEnabled() && !next->isEnabled()
+                            && canvas->accessibleName().contains(QLocale().toString(7.5, 'f', 2));
+                    back->click();
+                    chart = chart && before == canvas->accessibleName() && first && first->rowCount() == rows;
+                }
+                if (chart && controls && m_pg)
+                {
+                    // Replace the result by clicking the actual Flow Run button.
+                    // The chart must use this query's rows and ignore the NULL.
+                    sheet->editor()->setText("SELECT name, salary\n"
+                                             "FROM (VALUES\n"
+                                             "    (1, 'Hunold'), (2, 'Ernst'), (3, 'Austin'),\n"
+                                             "    (4, 'Pataballa'), (5, 'Lorentz'), (6, 'Vacant')\n"
+                                             ") AS team(id, name)\n"
+                                             "JOIN (VALUES\n"
+                                             "    (1, 9360), (2, 6240), (3, 4992),\n"
+                                             "    (4, 4992), (5, 4368), (6, NULL)\n"
+                                             ") AS pay(id, salary) USING (id)\n"
+                                             "ORDER BY salary DESC NULLS LAST, name;");
+                    sheet->editor()->setCursorPosition(0, 2);
+                    sheet->editor()->setFocus();
+                    wait(400);
+                    run->click();
+                    const bool replaced = waitForRows(sheet, 20) && !first && grid->model() && grid->model()->rowCount() == 6;
+                    sheet->editor()->setModified(false);
+                    sheet->editor()->setCursorPosition(0, 2);
+                    tabs->setCurrentWidget(flowPage);
+                    wait(250);
+                    picture("flow-comparison");
+                    const QString summary = canvas->accessibleName();
+                    chart = replaced && measure->currentData().toInt() == 2 && summary.contains("Hunold")
+                            && summary.contains(QLocale().toString(5990.4, 'f', 2)) && !next->isEnabled();
+                    measure->setCurrentIndex(measure->findData(1));
+                    chart = chart && !canvas->accessibleName().contains("Hunold");
+                    measure->setCurrentIndex(measure->findData(2));
+                    chart = chart && canvas->accessibleName() == summary;
+
+                    auto *focus = sheet->findChild<QAction*>("worksheetFocusAction");
+                    auto *panel = sheet->findChild<QWidget*>("worksheetPlanFlow");
+                    auto *steps = sheet->findChild<QComboBox*>("planOperation");
+                    QPointer<QAbstractItemModel> data = grid->model();
+                    bool kept = false;
+                    if (focus && panel && steps && replaced)
+                    {
+                        tabs->setCurrentWidget(grid);
+                        sheet->editor()->setCursorPosition(0, 2);
+                        focus->trigger();
+                        wait(100);
+                        int line, column;
+                        sheet->editor()->getCursorPosition(&line, &column);
+                        const bool empty = panel->isVisible() && steps->count() == 0
+                                           && tabs->currentWidget() == grid && line == 0 && column == 2;
+                        explain->click();
+                        const bool ready = waitUntil([&] { return steps->count() >= 2; }, 10);
+                        tabs->setCurrentWidget(grid);
+                        wait(150);
+                        const QSize originalSize = m_window->size();
+                        m_window->resize(1820, 1100);
+                        sheet->editor()->setCursorPosition(0, 2);
+                        sheet->editor()->setFirstVisibleLine(0);
+                        wait(200);
+                        picture("flow-plan");
+                        const auto firstStep = steps->currentData().value<QPersistentModelIndex>();
+                        const QString description = panel->accessibleDescription();
+                        if (ready)
+                        {
+                            QKeyEvent nextStep(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+                            QApplication::sendEvent(steps, &nextStep);
+                            wait(100);
+                            picture("flow-join");
+                        }
+                        m_window->resize(originalSize);
+                        const bool moved = description.contains("Sort") && panel->accessibleDescription() != description;
+                        int changes = 0;
+                        QPointer<QTreeView> latest;
+                        QObject observer;
+                        auto *plan = sheet->findChild<toResultPlanExplain*>();
+                        if (plan)
+                            connect(plan, &toResultPlanAbstr::planChanged, &observer, [&] { ++changes; });
+                        focus->trigger();
+                        const bool closed = panel->isHidden();
+                        focus->trigger();
+                        wait(100);
+                        kept = empty && ready && moved && closed && firstStep.isValid() && plan && !changes
+                               && steps->currentData().value<QPersistentModelIndex>().model() == firstStep.model()
+                               && panel->isVisible() && steps->currentIndex() == 1 && tabs->currentWidget() == grid
+                               && data && grid->model() == data && data->rowCount() == 6;
+                        if (kept && qEnvironmentVariableIsSet("TORA_TEST_FLOW_SCREENS"))
+                        {
+                            focus->trigger();
+                            connect(plan, &toResultPlanAbstr::planChanged, &observer, [&](QTreeView *view) { latest = view; });
+                            plan->queryPlanTable(toQueryParams() << QStringLiteral("SELECT 42"));
+                            const bool loaded = waitUntil([&] { return latest && latest->model() != firstStep.model(); }, 10);
+                            focus->trigger();
+                            wait(100);
+                            const bool updated = loaded && latest && steps->count() == 1
+                                && steps->currentData().value<QPersistentModelIndex>().model() == latest->model();
+                            // PostgreSQL rejects this expression during planning. The
+                            // rejected plan must leave no stale operation or accessible text.
+                            changes = 0;
+                            plan->queryPlanTable(toQueryParams() << QStringLiteral("SELECT 42 + true"));
+                            const bool failed = waitUntil([&] { return changes >= 2 && !latest; }, 10);
+                            step("Flow: hidden replacement and a failed Explain clear stale plan details",
+                                 updated && failed && !steps->count() && panel->accessibleDescription().isEmpty());
+                        }
+                    }
+                    step("Flow: Focus preserves the worksheet and follows the last PostgreSQL plan", kept,
+                         panel ? panel->accessibleDescription() : QString());
+                }
+            }
+            // The bar beside the statement Run takes: from the published
+            // statements only, never with a selection, not on a shared line,
+            // gone while the text is read again
+            if (controls)
+            {
+                toSqlText *text = sheet->editor();
+                const QString dual = m_oracle ? " from dual" : QString();
+                const auto marked = [&](int from, int to)
+                {
+                    return waitUntil([&] { return text->statementsKnown() && text->runTargetLines() == qMakePair(from, to); }, 5);
+                };
+                QStringList why;
+                text->setText("select 1 as a" + dual + ";\nselect 2 as b\n     , 3 as c" + dual + ";\nselect 4 as d" + dual + ";\n");
+                text->setCursorPosition(1, 3);
+                text->setFocus();
+                if (!marked(1, 2))
+                    why << QString("middle statement: %1-%2").arg(text->runTargetLines().first).arg(text->runTargetLines().second);
+                text->setSelection(1, 0, 1, 6);
+                if (!marked(-1, -1))
+                    why << "a selection left the bar";
+                text->setCursorPosition(0, 2);
+                if (!marked(0, 0))
+                    why << QString("first statement: %1-%2").arg(text->runTargetLines().first).arg(text->runTargetLines().second);
+                text->insertAt(" ", 0, 0);
+                if (text->runTargetLines() != qMakePair(-1, -1))
+                    why << "the bar stayed while the text was read again";
+                if (!marked(0, 0))
+                    why << "the bar did not come back once the statements were known";
+                text->setText("select 1 as a" + dual + "; select 2 as b" + dual + ";\n");
+                text->setCursorPosition(0, 3);
+                wait(600);
+                if (text->runTargetLines() != qMakePair(-1, -1))
+                    why << "two statements on one line: marked";
+                step("Flow: the statement Run takes is marked beside it, only when that is known and certain",
+                     why.isEmpty(), why.join("; "));
+                text->setModified(false);
+            }
+
+            // For the design review only: a result of 30 columns at the
+            // window's size, and the same window narrowed with the Assistant open.
+            if (controls && qEnvironmentVariableIsSet("TORA_TEST_FLOW_SCREENS"))
+            {
+                QStringList columns;
+                for (int i = 1; i <= 30; i++)
+                    columns << QString("n * %1 as col_%2").arg(i).arg(i, 2, 10, QLatin1Char('0'));
+                const QString rows12 = m_pg ? "generate_series(1, 12) n"
+                                       : m_oracle ? "(select level n from dual connect by level <= 12)"
+                                       : "(with recursive s(n) as (select 1 union all select n + 1 from s where n < 12) select n from s) t";
+                if (auto *focus = sheet->findChild<QAction*>("worksheetFocusAction"); focus && focus->isChecked())
+                    focus->trigger();
+                sheet->editor()->setText("select " + columns.join(", ") + "\nfrom " + rows12 + ";");
+                sheet->editor()->setCursorPosition(0, 2);
+                sheet->editor()->setFocus();
+                wait(300);
+                run->click();
+                if (waitUntil([&] { return grid->model() && grid->model()->columnCount() >= 30; }, 20))
+                {
+                    tabs->setCurrentWidget(grid);
+                    wait(250);
+                    picture("flow-wide-grid");
+                    const QSize before = m_window->size();
+                    m_window->resize(1024, 768);
+                    wait(300);
+                    picture("flow-narrow-assistant");
+                    // the schema is never left as a label without its box, and
+                    // Run stays on the worksheet's row
+                    QWidget *pair = m_window->findChild<QWidget*>("mainSchemaPair");
+                    QWidget *box = m_window->findChild<QWidget*>("mainSchemaBox");
+                    const bool together = pair && box && box->isVisibleTo(pair) && (!pair->isVisible() || box->isVisible());
+                    step("Flow at 1024 by 768: the schema shows with its label or not at all, and Run shows",
+                         together && pair->isVisible() && run->isVisible(),
+                         QString("pair %1, box %2, Run %3").arg(pair && pair->isVisible()).arg(box && box->isVisible()).arg(run->isVisible()));
+                    // with a change waiting in the tab, and the overflow of the
+                    // worksheet's row open once
+                    // (in the look-only run the table is not looked up first)
+                    const QString named = QString::fromLocal8Bit(qgetenv("TORA_TEST_EDIT_TABLE"));
+                    const QString table = !m_editTable.isEmpty() ? m_editTable : m_pg ? named.toLower() : named.toUpper();
+                    if (!table.isEmpty())
+                    {
+                        sheet->editor()->setText(QString("update %1 set name = name where id = 1;").arg(table));
+                        sheet->editor()->setCursorPosition(0, 2);
+                        sheet->editor()->setFocus();
+                        wait(300);
+                        run->click();
+                        waitUntil([&] { return sheet->hasTransaction(); }, 10);
+                        wait(300);
+                        picture("flow-narrow-pending");
+                        // Commit and Rollback of the tab move as one: both on
+                        // the row or both in its overflow, never one alone
+                        {
+                            auto *commit = sheet->findChild<QToolButton*>("worksheetCommit");
+                            auto *rollback = sheet->findChild<QToolButton*>("worksheetRollback");
+                            QWidget *transaction = sheet->findChild<QWidget*>("worksheetTransaction");
+                            const bool one = commit && rollback && transaction
+                                && commit->parentWidget() == transaction && rollback->parentWidget() == transaction;
+                            step("Flow at 1024 by 768: the tab's Commit and Rollback stay together, lit for its change",
+                                 one && commit->isVisible() == rollback->isVisible() && commit->isEnabled() && rollback->isEnabled(),
+                                 QString("one item %1, Commit shown %2 lit %3, Rollback shown %4 lit %5")
+                                     .arg(one).arg(commit && commit->isVisible()).arg(commit && commit->isEnabled())
+                                     .arg(rollback && rollback->isVisible()).arg(rollback && rollback->isEnabled()));
+                        }
+                        // The row's overflow menu opened as the user opens it,
+                        // with the actions it lists; the keyboard walks down
+                        // to "reach" when it is given.
+                        const auto overflow = [&](toWorksheet *ws, QAction *reach, bool *reached) -> QList<QAction*>
+                        {
+                            auto *row = ws ? ws->findChild<QToolBar*>("worksheetToolbar") : nullptr;
+                            auto *more = row ? row->findChild<QToolButton*>("qt_toolbar_ext_button", Qt::FindDirectChildrenOnly) : nullptr;
+                            if (!more || !more->isVisible())
+                                return {};
+                            more->click();
+                            QMenu *menu = more->menu();
+                            if (!menu || !waitUntil([&] { return menu->isVisible(); }, 3))
+                                return {};
+                            const QList<QAction*> listed = menu->actions();
+                            if (reach && reached)
+                            {
+                                for (int i = 0; i < 40 && menu->activeAction() != reach; ++i)
+                                {
+                                    QKeyEvent down(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+                                    QApplication::sendEvent(menu, &down);
+                                }
+                                *reached = menu->activeAction() == reach;
+                            }
+                            menu->hide();
+                            wait(100);
+                            return listed;
+                        };
+                        // off the row the tab's own Commit and Rollback are in
+                        // the overflow menu, both and once, also after a theme
+                        // change, at every width up to where the pair fits
+                        // (just below it only one button would fit)
+                        QAction *commitAction = nullptr, *rollbackAction = nullptr;
+                        {
+                            auto *commitButton = sheet->findChild<QToolButton*>("worksheetCommit");
+                            auto *rollbackButton = sheet->findChild<QToolButton*>("worksheetRollback");
+                            commitAction = commitButton ? commitButton->defaultAction() : nullptr;
+                            rollbackAction = rollbackButton ? rollbackButton->defaultAction() : nullptr;
+                            QWidget *transaction = sheet->findChild<QWidget*>("worksheetTransaction");
+                            toLook::setTheme(toLook::Theme::Modern);
+                            toLook::apply();
+                            wait(400);
+                            toLook::setTheme(toLook::Theme::Flow);
+                            toLook::apply();
+                            wait(400);
+                            const QSize at = m_window->size();
+                            int inMenu = 0, onRowFrom = -1, inRowRun = 0;
+                            QList<int> offRow;
+                            bool keys = false, keyTried = false;
+                            QString wrong;
+                            for (int width = at.width(); width <= 1800 && inRowRun < 3; width += 8)
+                            {
+                                m_window->resize(width, at.height());
+                                wait(150);
+                                const bool shown = transaction && transaction->isVisible();
+                                bool reached = false;
+                                const bool tryKeys = !shown && !keyTried;
+                                const QList<QAction*> listed = overflow(sheet, tryKeys ? commitAction : nullptr, &reached);
+                                if (tryKeys)
+                                {
+                                    keyTried = true;
+                                    keys = reached;
+                                }
+                                const int commits = listed.count(commitAction), rollbacks = listed.count(rollbackAction);
+                                const bool right = shown ? commits == 0 && rollbacks == 0
+                                                         : commits == 1 && rollbacks == 1 && commitAction && commitAction->isEnabled()
+                                                               && rollbackAction && rollbackAction->isEnabled();
+                                if (!right && wrong.isEmpty())
+                                    wrong = QString(", wrong at %1 px: pair on the row %2, Commit listed %3, Rollback listed %4")
+                                                .arg(width).arg(shown).arg(commits).arg(rollbacks);
+                                if (shown)
+                                {
+                                    ++inRowRun;
+                                    if (onRowFrom < 0)
+                                        onRowFrom = width;
+                                }
+                                else
+                                {
+                                    inRowRun = 0;
+                                    onRowFrom = -1;
+                                    ++inMenu;
+                                    offRow << width;
+                                }
+                            }
+                            int nearEdge = 0;
+                            for (int width : offRow)
+                                if (onRowFrom > 0 && width >= onRowFrom - 120)
+                                    ++nearEdge;
+                            m_window->resize(at);
+                            wait(300);
+                            step("Flow: off the row, the tab's Commit and Rollback are in the row's overflow menu, both, once, lit and reached by the keyboard",
+                                 commitAction && rollbackAction && inMenu > 0 && onRowFrom > 0 && nearEdge >= 2 && keys && wrong.isEmpty(),
+                                 QString("widths with the pair off the row %1 (%2 just below where it fits), on the row from %3 px, keyboard %4%5")
+                                     .arg(inMenu).arg(nearEdge).arg(onRowFrom).arg(keys).arg(wrong));
+                        }
+                        // a second tab of the connection, without work of its
+                        // own: its pair is grey, the main window's stays lit
+                        if (m_connection)
+                        {
+                            QPointer<toWorksheet> other;
+                            for (toTool *tool : ToolsRegistrySing::Instance())
+                                if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                                    other = qobject_cast<toWorksheet*>(tool->createWindow());
+                            waitQuiet(15);
+                            wait(400);
+                            QAction *mainCommit = nullptr;
+                            for (QWidget *widget : QApplication::allWidgets())
+                                if (QMenu *menu = qobject_cast<QMenu*>(widget))
+                                    for (QAction *action : menu->actions())
+                                        if (action->text().remove('&') == "Commit Connection")
+                                            mainCommit = action;
+                            auto *otherCommit = other ? other->findChild<QToolButton*>("worksheetCommit") : nullptr;
+                            auto *otherRollback = other ? other->findChild<QToolButton*>("worksheetRollback") : nullptr;
+                            picture("flow-two-tabs-other");
+                            {
+                                // its own pair, grey, in its own overflow menu
+                                QAction *otherC = otherCommit ? otherCommit->defaultAction() : nullptr;
+                                QAction *otherR = otherRollback ? otherRollback->defaultAction() : nullptr;
+                                QWidget *otherPair = other ? other->findChild<QWidget*>("worksheetTransaction") : nullptr;
+                                const bool off = otherPair && !otherPair->isVisible();
+                                const QList<QAction*> listed = overflow(other, nullptr, nullptr);
+                                step("Flow: the second tab's overflow menu lists its own Commit and Rollback, grey, not the first tab's",
+                                     off && otherC && otherR && otherC != commitAction && listed.count(otherC) == 1 && listed.count(otherR) == 1
+                                         && !otherC->isEnabled() && !otherR->isEnabled()
+                                         && !listed.contains(commitAction) && !listed.contains(rollbackAction),
+                                     QString("pair off the row %1, listed %2/%3, lit %4/%5, first tab's listed %6")
+                                         .arg(off).arg(listed.count(otherC)).arg(listed.count(otherR))
+                                         .arg(otherC && otherC->isEnabled()).arg(otherR && otherR->isEnabled())
+                                         .arg(listed.contains(commitAction) || listed.contains(rollbackAction)));
+                            }
+                            step("Flow: a second tab without changes has its Commit and Rollback grey, the main Commit stays lit",
+                                 otherCommit && otherRollback && !otherCommit->isEnabled() && !otherRollback->isEnabled()
+                                     && mainCommit && mainCommit->isEnabled() && sheet->hasTransaction(),
+                                 QString("other Commit %1, Rollback %2, main Commit %3, first tab holds work %4")
+                                     .arg(otherCommit && otherCommit->isEnabled()).arg(otherRollback && otherRollback->isEnabled())
+                                     .arg(mainCommit && mainCommit->isEnabled()).arg(sheet->hasTransaction()));
+                            if (other)
+                            {
+                                other->editor()->setModified(false);
+                                toWorkSpaceSingle::Instance().closeToolWidget(other);
+                                waitQuiet(10);
+                            }
+                            toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+                            wait(300);
+                            picture("flow-two-tabs-payroll");
+                            step("Flow: the second tab is closed again", other.isNull(), other ? other->windowTitle() : QString());
+                        }
+                        // a popup is a window of its own: drawn onto the main window's picture
+                        const auto withPopups = [&](const QString &name)
+                        {
+                            const QString folder = QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"));
+                            if (folder.isEmpty())
+                                return;
+                            QPixmap whole = m_window->grab();
+                            QPainter painter(&whole);
+                            for (QWidget *top : QApplication::topLevelWidgets())
+                                if (top != m_window && top->isVisible() && (top->windowFlags() & Qt::Popup) == Qt::Popup)
+                                    painter.drawPixmap(m_window->mapFromGlobal(top->mapToGlobal(QPoint(0, 0))), top->grab());
+                            painter.end();
+                            whole.save(folder + "/" + name + ".png");
+                        };
+                        QToolButton *more = nullptr;
+                        for (QToolButton *button : bar->findChildren<QToolButton*>("qt_toolbar_ext_button"))
+                            if (button->isVisible())
+                                more = button;
+                        if (more)
+                        {
+                            more->click();
+                            wait(300);
+                            withPopups("flow-narrow-overflow");
+                            more->click();
+                            wait(200);
+                        }
+                        rollBack(sheet);
+                        waitUntil([&] { return !sheet->hasTransaction(); }, 10);
+                    }
+                    m_window->resize(before);
+                    wait(200);
+                }
+                sheet->editor()->setModified(false);
+
+                // the result store's own lines in Flow: a query stopped at
+                // the disk limit, and a statement that changes data paused
+                // there with its three choices
+                if (m_pg)
+                {
+                    qputenv("TORA_TEST_RESULT_LIMIT_KB", "8");
+                    const auto ended = [&]() { const toEventQuery::Fetch f = grid->fetchState();
+                                               return f != toEventQuery::Fetch::None && f != toEventQuery::Fetch::Reading; };
+                    sheet->editor()->setText("select g, repeat('x', case when g = 3 then 12000 else 10 end) as filler from generate_series(1, 5) g;\n");
+                    sheet->editor()->setCursorPosition(0, 2);
+                    sheet->editor()->setFocus();
+                    wait(400);
+                    run->click();
+                    waitUntil(ended, 20);
+                    wait(300);
+                    const bool stopped = grid->fetchState() == toEventQuery::Fetch::Stopped;
+                    picture("flow-result-stopped");
+                    const QString probe = "public.tora_flow_probe";
+                    otherSession("drop table if exists " + probe);
+                    otherSession("create table " + probe + " (id int)");
+                    sheet->editor()->setText("insert into " + probe + " select g from generate_series(1, 3) g "
+                                             "returning id, repeat('x', case when id = 2 then 12000 else 10 end) as filler;\n");
+                    sheet->editor()->setCursorPosition(0, 2);
+                    wait(400);
+                    run->click();
+                    waitUntil(ended, 20);
+                    wait(300);
+                    const bool paused = grid->fetchState() == toEventQuery::Fetch::Paused;
+                    QStringList shown;
+                    for (const char *name : { "resultFetchRead", "resultFetchSkip", "resultFetchUndo", "resultFetchExport", "resultFetchClose" })
+                        if (auto *b = grid->findChild<QPushButton*>(name); b && b->isVisible())
+                            shown << name;
+                    picture("flow-result-paused");
+                    // the paused line at the review's two widths
+                    if (!qEnvironmentVariableIsEmpty("TORA_TEST_PICTURES"))
+                    {
+                        const QSize was = m_window->size();
+                        for (const auto &[width, name] : { std::pair{ 1024, "flow-result-paused-1024" }, std::pair{ 760, "flow-result-paused-760" } })
+                        {
+                            m_window->resize(width, was.height());
+                            wait(400);
+                            picture(name);
+                        }
+                        m_window->resize(was);
+                        wait(300);
+                    }
+                    step("Flow: the result store's stopped and paused lines keep their texts and choices",
+                         stopped && paused && shown.contains("resultFetchSkip") && shown.contains("resultFetchUndo")
+                             && !shown.contains("resultFetchExport") && !shown.contains("resultFetchClose"),
+                         QString("stopped %1, paused %2, buttons %3").arg(stopped).arg(paused).arg(shown.join(" ")));
+                    if (auto *undo = grid->findChild<QPushButton*>("resultFetchUndo"); paused && undo)
+                        undo->click();
+                    waitUntil([&] { return grid->fetchState() != toEventQuery::Fetch::Paused; }, 20);
+                    rollBack(sheet);
+                    waitUntil([&] { return !sheet->hasTransaction(); }, 10);
+                    otherSession("drop table if exists " + probe);
+                    qunsetenv("TORA_TEST_RESULT_LIMIT_KB");
+                    sheet->editor()->setModified(false);
+                }
+
+                // three short statements, the caret in the middle one: before
+                // Run, and after it
+                sheet->editor()->setText(m_oracle ? "select 1 as a from dual;\nselect 2 as b from dual;\nselect 3 as c from dual;\n"
+                                                  : "select 1 as a;\nselect 2 as b;\nselect 3 as c;\n");
+                sheet->editor()->setCursorPosition(1, 3);
+                sheet->editor()->SendScintilla(QsciScintillaBase::SCI_SETXOFFSET, 0);   // left there by the wide query
+                sheet->editor()->setFocus();
+                wait(600);
+                picture("flow-three-before");
+                run->click();
+                waitForRows(sheet, 20);
+                wait(300);
+                picture("flow-three-after");
+                {
+                    // the side panels' titles end where the document tabs end
+                    QTabBar *documents = m_window->findChild<QTabBar*>("ToolWidgetArea");
+                    QStringList apart;
+                    int docks = 0;
+                    for (QDockWidget *dock : m_window->findChildren<QDockWidget*>())
+                        if (dock->isVisible() && !dock->isFloating() && dock->widget() && documents
+                                && dock->mapTo(m_window, QPoint(0, 0)).y() == documents->mapTo(m_window, QPoint(0, 0)).y())
+                        {
+                            ++docks;
+                            const int title = dock->widget()->mapTo(m_window, QPoint(0, 0)).y();
+                            const int tabs = documents->mapTo(m_window, QPoint(0, documents->height())).y();
+                            if (qAbs(title - tabs) > 1)
+                                apart << QString("%1 %2 vs %3").arg(dock->windowTitle()).arg(title).arg(tabs);
+                        }
+                    step("Flow: the side panels' titles are as high as the document tabs", documents && docks >= 2 && apart.isEmpty(),
+                         QString("panels beside the tabs %1; %2").arg(docks).arg(apart.join(", ")));
+                    // the line under the rows: rows, time and that every row is in;
+                    // Export beside Close Result
+                    const QString line = grid->fetchLineText();
+                    auto *exportButton = grid->findChild<QPushButton*>("resultFetchExport");
+                    step("Flow: the line under a result gives rows, time and that all rows were read, with Export",
+                         line.startsWith("1 row · ") && line.endsWith(" · all rows read") && exportButton && exportButton->isVisible(),
+                         QString("\"%1\", Export shown %2").arg(line).arg(exportButton && exportButton->isVisible()));
+                }
+                // rows read into memory a block at a time: the line says more
+                // come as you scroll, and all rows read once Read All is done
+                if (!m_pg)
+                {
+                    sheet->editor()->setText(m_oracle ? "select level as n from dual connect by level <= 900;\n"
+                                                      : "with recursive r(n) as (select 1 union all select n + 1 from r where n < 900) select n from r;\n");
+                    sheet->editor()->setCursorPosition(0, 2);
+                    sheet->editor()->setFocus();
+                    wait(400);
+                    run->click();
+                    waitForRows(sheet, 20);
+                    wait(300);
+                    const QString first = grid->fetchLineText();
+                    QAction *readAll = nullptr;
+                    for (QAction *action : grid->findChildren<QAction*>())
+                        if (action->text().remove('&') == "Read All")
+                            readAll = action;
+                    const bool more = first.endsWith(" · more rows as you scroll");
+                    if (more && readAll)
+                        readAll->trigger();
+                    waitUntil([&] { return grid->fetchLineText().endsWith(" · all rows read"); }, 20);
+                    const QString last = grid->fetchLineText();
+                    step("Flow: rows read as you scroll say so, and all rows read once they are in",
+                         (more || first.endsWith(" · all rows read")) && last.startsWith("900 rows · ")
+                             && last.endsWith(" · all rows read"),
+                         QString("first \"%1\", after Read All \"%2\"").arg(first, last));
+                    sheet->editor()->setModified(false);
+                }
+
+                // the worksheet's row as a widget, Debug lit as it is for a
+                // block on Oracle (a fixture: here it stands lit by hand)
+                if (QAction *debug = sheet->findChild<QAction*>("worksheetDebug"))
+                {
+                    const bool was = debug->isEnabled(), shown = debug->isVisible();
+                    debug->setVisible(true);
+                    debug->setEnabled(true);
+                    wait(150);
+                    if (const QString folder = QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES")); !folder.isEmpty())
+                        bar->grab().save(folder + "/flow-toolbar-widget.png");
+                    debug->setEnabled(was);
+                    debug->setVisible(shown);
+                }
+            }
+            theme->setCurrentIndex(previous);
+            page.saveSetting();
+            wait(300);
+            restored = tabs->count() == count && tabs->currentWidget() == grid && bar->actions() == original;
+        }
+        // (when the whole test runs in Flow, there is no other look to go back to)
+        if (sheet && restored && toLook::theme() != toLook::Theme::Flow)
+        {
+            // and in another look, no bar
+            sheet->editor()->setText(m_oracle ? "select 1 from dual;\n" : "select 1;\n");
+            sheet->editor()->setCursorPosition(0, 2);
+            wait(600);
+            step("Flow off: the statement Run takes is not marked", sheet->editor()->runTargetLines() == qMakePair(-1, -1));
+            // its own one-row result, whatever ran before
+            trigger(sheet, "Execute current statement");
+            waitForRows(sheet, 20);
+            wait(300);
+            auto *exportButton = grid->findChild<QPushButton*>("resultFetchExport");
+            step("Flow off: the line under a result is worded as before, without Export",
+                 // (outside Flow only a result read through the store has the line)
+                 grid->fetchLineText() == (m_pg ? QString("1 row") : QString()) && (!exportButton || !exportButton->isVisible()),
+                 QString("\"%1\"").arg(grid->fetchLineText()));
+            sheet->editor()->setModified(false);
+        }
+        step("Flow: worksheet shortcuts, chart of loaded rows and original toolbar and tabs restored",
+             controls && chart && restored,
+             QString("controls %1, chart %2, restored %3, original rows %4").arg(controls).arg(chart).arg(restored).arg(rows));
+    }
+    // The lock graph reads only the current grid. Exercise both sets of
+    // result columns without blocking a database session in the test.
+    if (sheet && came && m_pg)
+    {
+        const auto previous = toLook::theme();
+        toWaitPanel panel(sheet);
+        panel.setWindowFlags(Qt::Window);
+        panel.resize(960, 370);
+        panel.show();
+        auto *grid = panel.grid();
+        auto *chart = panel.findChild<QWidget*>("waitFlow");
+        grid->setSQL(QStringLiteral(
+            "SELECT pid AS \"Session\", 'waits for it' AS \"Relation\", login AS \"User\" "
+            "FROM (VALUES (127, 'Import'), (219, 'Benefits')) w(pid,login) "
+            "WHERE cast(:f1<char[101]> AS integer) = 84 ORDER BY pid"));
+        panel.showSession("84", "Payroll");
+        const bool loaded = waitUntil([&] { return grid->model() && grid->model()->rowCount() == 2; }, 10);
+        QPointer<toResultModel> first = grid->model();
+        // the diagram is there in every look
+        const bool off = chart && waitUntil([&] { return chart->isVisible(); }, 3);
+        toLook::setTheme(toLook::Theme::Flow);
+        toLook::apply();
+        const bool active = chart && waitUntil([&] { return chart->isVisible(); }, 3);
+        const QString summary = chart ? chart->accessibleName() + chart->accessibleDescription() : QString();
+        const bool original = first && first == grid->model() && summary.contains("Payroll")
+                              && summary.contains("Import") && summary.contains("Benefits");
+        const QString pictures = qEnvironmentVariable("TORA_TEST_PICTURES");
+        if (active && !pictures.isEmpty())
+            panel.grab().save(pictures + "/flow-lock-waits.png");
+        grid->setSQL(QStringLiteral(
+            "SELECT b AS \"Blocking session\", w AS \"Waiting session\", '24 s' AS \"Waiting for\" "
+            "FROM (VALUES (84,127),(84,127),(127,219)) t(b,w) "
+            "WHERE cast(:f1<char[101]> AS integer) IN (b,w)"));
+        panel.showSession("127", "Import");
+        const bool mixed = chart && waitUntil([&] {
+            return !first && grid->model() && grid->model()->rowCount() == 3 && chart->isVisible()
+                   && (chart->accessibleName() + chart->accessibleDescription()).contains("219");
+        }, 10);
+        const QString chain = chart ? chart->accessibleName() + chart->accessibleDescription() : QString();
+        QPointer<toResultModel> second = grid->model();
+        toLook::setTheme(previous);
+        toLook::apply();
+        wait(200);
+        const bool restored = chart && chart->isVisible() && second && second == grid->model();
+        step("Lock Waits: the diagram follows the session in every look and keeps the same grid across theme changes",
+             loaded && off && active && original && mixed && chain.count("84") == 1 && chain.contains("24 s")
+             && !chain.contains("Payroll") && restored,
+             QString("loaded %1, off %2, shown %3, original %4, mixed %5, restored %6, [%7] [%8]")
+                 .arg(loaded).arg(off).arg(active).arg(original).arg(mixed).arg(restored).arg(summary, chain));
+    }
+    // A separate visual pass. Only open tools offered to this connection.
+    // Never generate a report, launch an assistant or make changes to data.
+    if (sheet && came && qEnvironmentVariableIsSet("TORA_TEST_FLOW_SCREENS"))
+    {
+        const auto previous = toLook::theme();
+        // the steps below go to another look and back; under a forced Flow that is System
+        const auto other = previous == toLook::Theme::Flow ? toLook::Theme::System : previous;
+        toGlobalSetting page(nullptr);
+        QComboBox *themes = page.findChild<QComboBox *>("Theme");
+        const auto choose = [&](toLook::Theme choice) {
+            if (themes)
+            {
+                themes->setCurrentIndex(themes->findData(int(choice)));
+                page.saveSetting();
+            }
+            wait(150);
+        };
+        choose(toLook::Theme::Flow);
+        const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
+        const auto save = [&](QWidget *view, QString name) {
+            wait(120);
+            if (!folder.isEmpty())
+            {
+                name.replace(QRegularExpression("[^a-zA-Z0-9_-]"), "-");
+                step("Flow picture: " + name, view->grab().save(folder + "/flow-" + name + ".png"));
+            }
+        };
+        {
+            // Use the actual composer with no process, session or outgoing request.
+            toAssistantChat chat("Assistant", new toAssistantAcp, nullptr);
+            chat.resize(430, 470);
+            chat.note("The last plan shows estimates.");
+            const QString draft = "Which inputs feed this join?";
+            chat.compose(draft);
+            chat.show();
+            save(&chat, "assistant");
+            choose(other);
+            choose(toLook::Theme::Flow);
+            auto *field = chat.findChild<QPlainTextEdit*>();
+            step("Flow: changing themes preserves the unsent draft", field && field->toPlainText() == draft);
+        }
+        {
+            toDebugText editor(nullptr);
+            editor.resize(580, 215);
+            const QString source = "BEGIN\n    hr.get_payroll(60);\n    missing_routine();\nEND;\n/";
+            editor.setText(source);
+            editor.setModified(false);
+            editor.setErrors({{3, "Undeclared identifier"}});
+            editor.setCurrentDebugLine(1);
+            editor.show();
+            save(&editor, "markers");
+            const auto atStop = editor.markersAtLine(1);
+            const auto atError = editor.markersAtLine(2);
+            choose(other);
+            choose(toLook::Theme::Flow);
+            step("Flow: stopped and diagnostic markers survive theme changes",
+                 atStop && atError && editor.markersAtLine(1) == atStop && editor.markersAtLine(2) == atError
+                 && editor.text() == source && !editor.isModified());
+        }
+        {
+            std::list<QString> names{"CPU", "I/O", "Other"};
+            toLineChart line;
+            toBarChart bars;
+            toPieChart pie;
+            for (auto *chart : {&line, static_cast<toLineChart*>(&bars)})
+            {
+                chart->setLabels(names);
+                chart->resize(620, 260);
+                for (int n = 0; n < 90; ++n)
+                {
+                    std::list<double> values{4.0 + qAbs(n % 26 - 13), 3.0 + qAbs(n % 12 - 6), 2.0 + n % 3};
+                    chart->addValues(values, QString::number(n));
+                }
+                chart->show();
+                save(chart, chart == &line ? "line" : "bars");
+            }
+            std::list<double> shares{45, 30, 25};
+            pie.setValues(shares, names);
+            pie.resize(440, 260);
+            pie.show();
+            save(&pie, "pie");
+            choose(other);
+            const bool ordinary = !line.property("toraFlowChart").toBool() && !pie.property("toraFlowChart").toBool();
+            choose(toLook::Theme::Flow);
+            step("Flow: charts change palette in place and keep their samples", ordinary
+                 && line.property("toraFlowChart").toBool() && pie.property("toraFlowChart").toBool()
+                 && line.xValues().size() == 90 && bars.xValues().size() == 90);
+        }
+        {
+            toNewConnection dialog(m_window);
+            dialog.Password->clear();
+            dialog.setProperty("smokeSeen", true); // This step owns the preview.
+            dialog.show();
+            save(&dialog, "connection");
+        }
+        {
+            toResultListFormat dialog(sheet, toResultListFormat::TypeExport);
+            dialog.setProperty("smokeSeen", true); // This step owns the preview.
+            dialog.show();
+            save(&dialog, "export");
+        }
+        {
+            toPreferences settings(m_window);
+            settings.setProperty("smokeSeen", true);
+            settings.show();
+            for (int n = 0; n < settings.TabSelection->count(); ++n)
+            {
+                settings.TabSelection->setCurrentRow(n);
+                save(&settings, "preferences-" + QString::number(n));
+            }
+        }
+        for (toTool *tool : ToolsRegistrySing::Instance())
+        {
+            if (!tool->menuItem() || !tool->offered() || !tool->canHandle(*m_connection))
+                continue;
+            const QString name = QString::fromLatin1(tool->menuItem()).remove('&');
+            if (name == "SQL Editor" || name == "Project Manager")
+                continue;
+            QPointer<toToolWidget> toolWindow = tool->createWindow();
+            if (!toolWindow)
+            {
+                step("Flow: open " + name, false);
+                continue;
+            }
+            toWorkSpaceSingle::Instance().setCurrentTool(toolWindow);
+            wait(600);
+            if (!toolWindow)
+            {
+                step("Flow: keep " + name + " open", false);
+                continue;
+            }
+            save(toolWindow, name);
+            if (auto *browser = qobject_cast<toBrowser*>(toolWindow.data()))
+            {
+                auto *hint = browser->findChild<QLabel*>("browserColumnsHint");
+                auto *action = browser->findChild<QAction*>("browserImportData");
+                QToolButton *button = nullptr;
+                for (auto *candidate : browser->findChildren<QToolButton*>())
+                    if (action && candidate->defaultAction() == action)
+                        button = candidate;
+                auto *toolbar = button ? qobject_cast<QToolBar*>(button->parentWidget()) : nullptr;
+                auto *grid = hint ? qobject_cast<toResultTableView*>(hint->parentWidget()) : nullptr;
+                bool empty = grid && hint->isVisible() && hint->geometry() == grid->viewport()->geometry();
+                if (empty)
+                {
+                    // A visible widget can still be covered by the loading surface.
+                    const QImage shown = grid->grab().toImage();
+                    hint->hide();
+                    empty = shown != grid->grab().toImage();
+                    hint->show();
+                }
+                bool labels = false;
+                if (toolbar && empty)
+                {
+                    const auto before = toolbar->toolButtonStyle();
+                    toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+                    wait(100);
+                    const bool beside = button->toolButtonStyle() == Qt::ToolButtonTextBesideIcon;
+                    choose(toLook::Theme::Modern);
+                    const bool plain = !hint->isVisible() && button->toolButtonStyle() == Qt::ToolButtonIconOnly;
+                    choose(toLook::Theme::System);
+                    const bool system = !hint->isVisible() && button->toolButtonStyle() == Qt::ToolButtonIconOnly;
+                    choose(toLook::Theme::Flow);
+                    toolbar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+                    wait(100);
+                    labels = beside && plain && system && hint->isVisible() && button->defaultAction() == action
+                             && button->toolButtonStyle() == Qt::ToolButtonTextUnderIcon;
+                    toolbar->setToolButtonStyle(before);
+                    wait(100);
+                }
+                step("Flow: empty Columns hint and Import Data caption follow theme and toolbar settings",
+                     empty && labels, QString("empty %1, toolbar %2, labels %3").arg(empty).arg(bool(toolbar)).arg(labels));
+                QTableView *list = nullptr;
+                for (auto *view : browser->findChildren<QTableView*>())
+                    if (view->isVisible() && view->model() && view->model()->rowCount() > 0 && !list)
+                        list = view;
+                if (list && hint)
+                {
+                    list->setCurrentIndex(list->model()->index(0, 1));
+                    list->selectRow(0);
+                    const bool loaded = grid && waitUntil([&] {
+                        return grid->model() && grid->model()->rowCount() && !hint->isVisible();
+                    }, 10);
+                    step("Flow: choosing a table replaces the hint with its columns", loaded);
+                }
+            }
+            QPointer<QToolBar> bar = toolWindow->findChild<QToolBar*>();
+            const auto actions = bar ? bar->actions() : QList<QAction*>();
+            choose(other);
+            const bool restored = toolWindow && (!bar || bar->actions() == actions);
+            choose(toLook::Theme::Flow);
+            step("Flow: theme switch keeps the actions of " + name, restored && toolWindow && (!bar || bar->actions() == actions));
+            if (toolWindow)
+                toWorkSpaceSingle::Instance().closeToolWidget(toolWindow);
+            wait(300);
+        }
+        if (m_pg)
+            postgresEditorTest(sheet);
+        choose(previous);
+    }
     step("The main window of a new profile, with a SQL Editor that ran a query", sheet && came,
          QString("pictures in %1").arg(QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"))));
 }
@@ -1543,4 +2524,284 @@ void toSmokeTest::catalogRoleTest()
     wait(500);
     toConnectionRegistrySing::Instance().removeConnection(other);
     wait(1000);
+}
+
+// The Connections panel lists the saved connections with a filter of its
+// own: the connection dialog's search changes nothing in it, a row stands
+// for the connection it shows, and the keyboard connects with it. Run in
+// whatever look the suite runs in; pictures of Flow's list on request.
+void toSmokeTest::everyLookViewsTest()
+{
+    // The chart of a result and Focus on its plan are there whatever the
+    // look, and opening either reads nothing again
+    m_doing = "every look";
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    if (!sheet)
+    {
+        step("Every look: a SQL Editor opens", false);
+        return;
+    }
+    wait(500);
+    sheet->editor()->setText(m_oracle ? "select level as id, level * 1.5 as amount from dual connect by level <= 8;\n"
+                             : m_pg ? "select n as id, n * 1.5 as amount from generate_series(1, 8) n;\n"
+                             : "with recursive r(n) as (select 1 union all select n + 1 from r where n < 8) select n as id, n * 1.5 as amount from r;\n");
+    sheet->editor()->setCursorPosition(0, 2);
+    sheet->editor()->setFocus();
+    QCoreApplication::processEvents();
+    const bool came = trigger(sheet, "Execute current statement") && waitForRows(sheet, 30);
+    wait(300);
+    auto *grid = sheet->findChild<toResultTableView*>("ResultTab");
+    QTabWidget *tabs = nullptr;
+    for (auto *candidate : sheet->findChildren<QTabWidget*>())
+        if (grid && candidate->indexOf(grid) >= 0)
+            tabs = candidate;
+    QPointer<toResultModel> first = grid ? grid->model() : nullptr;
+    const int rows = first ? first->rowCount() : -1;
+    const auto same = [&] { return first && grid->model() == first && first->rowCount() == rows; };
+
+    QWidget *page = sheet->findChild<QWidget*>("worksheetFlow");
+    bool chart = false;
+    QString title;
+    if (came && tabs && page && tabs->indexOf(page) == tabs->indexOf(grid) + 1)
+    {
+        title = tabs->tabText(tabs->indexOf(page));
+        tabs->setCurrentWidget(page);
+        wait(300);
+        auto *canvas = page->findChild<QWidget*>("flowChart");
+        chart = canvas && canvas->isVisible() && same();
+        picture("every-look-chart");
+        tabs->setCurrentWidget(grid);
+        wait(100);
+    }
+    step("Every look: the chart of a result is a page beside the grid, and opening it reads nothing again",
+         came && chart && rows == 8 && same(),
+         QString("look %1; ran %2, page \"%3\", chart %4, rows %5, same result %6")
+         .arg(int(toLook::theme())).arg(came).arg(title).arg(chart).arg(rows).arg(same()));
+
+    auto *focus = sheet->findChild<QAction*>("worksheetFocusAction");
+    auto *panel = sheet->findChild<QWidget*>("worksheetPlanFlow");
+    bool inMenu = false;
+    if (focus)
+        for (QObject *object : focus->associatedObjects())
+            inMenu = inMenu || qobject_cast<QMenu*>(object);
+    bool opened = false, closed = false;
+    if (came && focus && panel && focus->isVisible() && focus->isEnabled())
+    {
+        focus->trigger();
+        wait(300);
+        opened = panel->isVisible() && same() && tabs->currentWidget() == grid;
+        picture("every-look-focus");
+        focus->trigger();
+        wait(100);
+        closed = panel->isHidden() && same();
+    }
+    step("Every look: Focus is in the SQL Editor menu, opens and closes the plan beside the result, and reads nothing again",
+         inMenu && opened && closed,
+         QString("action %1, visible %2, in a menu %3, opened %4, closed %5")
+         .arg(bool(focus)).arg(focus && focus->isVisible()).arg(inMenu).arg(opened).arg(closed));
+    sheet->editor()->setModified(false);
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    wait(300);
+}
+
+void toSmokeTest::connectionsPanelTest()
+{
+    m_doing = "connections panel";
+    toViewConnections *panel = nullptr;
+    for (const auto all = toDocklet::docklets(); toDocklet *let : all)
+        if (auto *found = qobject_cast<toViewConnections*>(let))
+            panel = found;
+    auto *filter = panel ? panel->findChild<QLineEdit*>("connectionsFilter") : nullptr;
+    auto *table = panel ? panel->findChild<QTableView*>("connectionsTable") : nullptr;
+    auto *list = panel ? panel->findChild<QListView*>("connectionsList") : nullptr;
+    if (!panel || !filter || !table || !list || !m_connection)
+    {
+        step("Connections panel: found, with its filter and its two views", false,
+             QString("panel %1, filter %2, table %3, list %4").arg(!!panel).arg(!!filter).arg(!!table).arg(!!list));
+        return;
+    }
+    const bool shownBefore = panel->isVisible();
+    panel->setVisible(true);
+    wait(200);
+    toConnectionModel *saved = toNewConnection::connectionModel();
+    const QMap<int, toConnectionOptions> before = saved->availableConnections();
+
+    // the test's own connection as a saved row, and sample rows that share a
+    // host, a database or a user (made up names; kept in memory only)
+    toConnectionOptions live;
+    {
+        QString host = m_connection->host();
+        int port = 0;
+        if (host.contains(':'))
+        {
+            port = host.section(':', -1).toInt();
+            host = host.section(':', 0, -2);
+        }
+        live.provider = m_connection->provider() == "Oracle" ? QString(ORACLE_TNSCLIENT) : m_connection->provider();
+        live.host = host;
+        live.port = port;
+        live.database = m_connection->database();
+        live.username = m_connection->user();
+    }
+    const auto sample = [](const QString &provider, const QString &host, int port, const QString &database,
+                           const QString &user, const QString &schema, const QString &color = QString())
+    {
+        return toConnectionOptions(provider, host, database, user, QString(), schema, color, port, {});
+    };
+    QMap<int, toConnectionOptions> rows = before;
+    int next = rows.isEmpty() ? 0 : rows.lastKey() + 1;
+    rows[next++] = sample("PostgreSQL", "db.example.com", 5432, "sales", "report", QString());
+    rows[next++] = sample("PostgreSQL", "db.example.com", 5433, "sales", "report", QString());
+    rows[next++] = sample("PostgreSQL", "db.example.com", 5432, "sales", "admin", QString(), "#d94f4f");
+    rows[next++] = sample("MySQL", "replica-07.analytics.eu-west-1.internal.example.com", 3306, "warehouse", "loader", QString());
+    rows[next++] = sample(ORACLE_TNSCLIENT, QString(), 0, "SALESPRD", "hr", "HRAPP", "#3b8fd9");
+    rows[next++] = live;
+    saved->setupData(rows);
+    wait(100);
+
+    QAbstractItemView *view = table->isVisible() ? static_cast<QAbstractItemView*>(table) : list;
+    QAbstractItemModel *shown = view->model();
+    QSortFilterProxyModel *dialog = toNewConnection::proxyModel();
+    const auto findBy = [&](const QString &text)
+    {
+        filter->setText(text);
+        QCoreApplication::processEvents();
+        QStringList found;
+        for (int row = 0; row < shown->rowCount(); ++row)
+        {
+            const toConnectionOptions opt = panel->optionsAt(shown->index(row, 3));
+            found << QString("%1@%2:%3/%4").arg(opt.username, opt.host).arg(opt.port).arg(opt.database);
+        }
+        return found;
+    };
+    const QStringList byPort = findBy("5433"), bySchema = findBy("hrapp"), byProvider = findBy("mysql"),
+                      byHost = findBy("analytics.eu"), byUser = findBy("admin");
+    // the dialog's search and the panel's filter do not touch each other
+    filter->setText("db.example");
+    QCoreApplication::processEvents();
+    const int panelRows = shown->rowCount();
+    dialog->setFilterWildcard("*warehouse*");
+    QCoreApplication::processEvents();
+    const int panelWithSearch = shown->rowCount(), dialogRows = dialog->rowCount();
+    filter->setText("zz-nothing-matches");
+    QCoreApplication::processEvents();
+    const int dialogWithFilter = dialog->rowCount();
+    step("Connections panel: its filter finds a saved connection by port, schema, provider, host or user; the connection dialog's search changes nothing in it",
+         byPort == QStringList{ "report@db.example.com:5433/sales" } && bySchema == QStringList{ "hr@:0/SALESPRD" }
+             && byProvider.filter("loader@replica-07").size() == 1 && !byProvider.join(",").contains("@db.example.com")
+             && byHost.size() == 1
+             && byUser == QStringList{ "admin@db.example.com:5432/sales" }
+             && panelRows == 3 && panelWithSearch == 3 && dialogRows == 1 && dialogWithFilter == 1,
+         QString("port %1; schema %2; provider %3; host %4; user %5; \"db.example\" %6 rows, %7 with the dialog's search; "
+                 "the dialog %8 rows, %9 with the panel's filter")
+             .arg(byPort.join(","), bySchema.join(","), byProvider.join(","), byHost.join(","), byUser.join(","))
+             .arg(panelRows).arg(panelWithSearch).arg(dialogRows).arg(dialogWithFilter));
+
+    // no match: says so and offers to clear the filter
+    auto *empty = panel->findChild<QWidget*>("connectionsEmpty");
+    auto *emptyButton = panel->findChild<QPushButton*>("connectionsEmptyButton");
+    const bool emptyShown = empty && empty->isVisible() && emptyButton && emptyButton->text() == "Clear Filter" && !view->isVisible();
+    if (emptyButton)
+        emptyButton->click();
+    QCoreApplication::processEvents();
+    step("Connections panel: no match says so and offers Clear Filter, which brings the rows back",
+         emptyShown && filter->text().isEmpty() && shown->rowCount() == rows.size() && view->isVisible(),
+         QString("empty shown %1, filter \"%2\", %3 of %4 rows").arg(emptyShown).arg(filter->text()).arg(shown->rowCount()).arg(rows.size()));
+
+    // the keyboard connects with the row in sight, the dialog's search
+    // hiding it: the test's own connection, which is open already
+    const int connections = toConnectionRegistrySing::Instance().connections().size();
+    filter->setText(live.database.right(12));
+    QCoreApplication::processEvents();
+    int liveRow = -1;
+    for (int row = 0; row < shown->rowCount() && liveRow < 0; ++row)
+        if (panel->optionsAt(shown->index(row, 3)) == live)
+            liveRow = row;
+    int activated = 0;
+    const QMetaObject::Connection counting = connect(panel, &toDocklet::activated, this, [&] { ++activated; });
+    if (liveRow >= 0)
+    {
+        view->setFocus();
+        view->setCurrentIndex(shown->index(liveRow, view == list ? 3 : 1));
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        QApplication::sendEvent(view, &press);
+        waitUntil([&] { return activated > 0; }, 5);
+    }
+    disconnect(counting);
+    waitQuiet(10);
+    step("Connections panel: Return on a row connects with the connection it shows, whatever the dialog's search",
+         liveRow >= 0 && activated == 1 && toConnectionRegistrySing::Instance().connections().size() == connections,
+         QString("row %1, activated %2 times, connections %3 before, %4 after")
+             .arg(liveRow).arg(activated).arg(connections).arg(toConnectionRegistrySing::Instance().connections().size()));
+    dialog->setFilterWildcard("*");
+
+    // Flow's compact list, for review: at the panel's narrow width, light or
+    // dark as the run is, and filtered
+    const QString pictures = qEnvironmentVariable("TORA_TEST_PICTURES");
+    if (qEnvironmentVariableIsSet("TORA_TEST_FLOW_SCREENS") && !pictures.isEmpty())
+    {
+        const toLook::Theme was = toLook::theme();
+        toLook::setTheme(toLook::Theme::Flow);
+        toLook::apply();
+        // at the width a docked panel has beside the editor
+        m_window->resizeDocks({ panel }, { 220 }, Qt::Horizontal);
+        wait(400);
+        filter->clear();
+        QCoreApplication::processEvents();
+        wait(200);
+        panel->grab().save(pictures + "/flow-connections.png");
+        filter->setText("example");
+        wait(200);
+        panel->grab().save(pictures + "/flow-connections-filtered.png");
+        filter->clear();
+        toLook::setTheme(was);
+        toLook::apply();
+        wait(400);
+    }
+
+    // two saved connections that differ only in the middle of the host
+    // read differently in the compact list, at the panel's narrow width and
+    // wider; the provider is named short, never in place of the host
+    {
+        toConnectionOptions east, west;
+        east.provider = west.provider = "Oracle (Instant Client)";
+        east.database = west.database = "SALES";
+        east.username = west.username = "report";
+        east.port = west.port = 1521;
+        east.host = "db-prod-east-07.example.com";
+        west.host = "db-prod-west-07.example.com";
+        toConnectionOptions longer = east, longerToo = east;
+        longer.host = "replica-07.analytics.eu-west-1a.internal.example.com";
+        longerToo.host = "replica-07.analytics.eu-west-1b.internal.example.com";
+        QStringList apart;
+        bool hostShown = true;
+        for (const int width : { 180, 240, 400 })
+        {
+            const QStringList a = toViewConnections::compactLines(east, panel->font(), width);
+            const QStringList b = toViewConnections::compactLines(west, panel->font(), width);
+            const QStringList c = toViewConnections::compactLines(longer, panel->font(), width);
+            const QStringList d = toViewConnections::compactLines(longerToo, panel->font(), width);
+            if (a == b || c == d)
+                apart << QString("%1 px: %2 | %3 / %4 | %5").arg(width).arg(a.join(" / "), b.join(" / "), c.join(" / "), d.join(" / "));
+            hostShown = hostShown && a.join(' ').contains("db-prod-east-07") && a.join(' ').contains(":1521")
+                        && !a.join(' ').contains("Instant Client");
+        }
+        // a connection that names its Qt driver reads as its kind too
+        toConnectionOptions driverNamed = east;
+        driverNamed.provider = "QPSQL";
+        const QString byDriver = toViewConnections::compactLines(driverNamed, panel->font(), 400).join(" / ");
+        if (!byDriver.contains("PostgreSQL") || byDriver.contains("QPSQL"))
+            apart << "driver name: " + byDriver;
+        step("Connections panel: two connections whose hosts differ only in the middle read differently in the compact list, the port kept",
+             apart.isEmpty() && hostShown,
+             apart.isEmpty() ? toViewConnections::compactLines(longer, panel->font(), 180).join(" / ") : apart.join("; "));
+    }
+
+    filter->clear();
+    saved->setupData(before);
+    panel->setVisible(shownBefore);
+    wait(100);
 }

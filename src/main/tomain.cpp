@@ -39,6 +39,7 @@
 #include "core/topasswordmask.h"
 #include "widgets/toresultschema.h"
 #include <QtGui/QWheelEvent>
+#include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include "main/tomain.h"
 #include "core/toicons.h"
@@ -468,13 +469,24 @@ void toMain::createToolbars()
 
     // Reflect and change only the active tab's schema. Other worksheets must
     // keep their own name resolution.
-    connectionToolbar->addWidget(new QLabel(" " + tr("Schema") + " ", connectionToolbar));
-    SchemaSelection = new toMainSchemaBox(connectionToolbar);
+    // The label and the box are one item of the toolbar: when the row is
+    // short they go into the overflow together, never the label alone
+    QWidget *schemaPair = new QWidget(connectionToolbar);
+    schemaPair->setObjectName("mainSchemaPair");
+    QHBoxLayout *pairLayout = new QHBoxLayout(schemaPair);
+    pairLayout->setContentsMargins(0, 0, 0, 0);
+    pairLayout->setSpacing(4);
+    QLabel *schemaLabel = new QLabel(tr("Schema"), schemaPair);
+    SchemaSelection = new toMainSchemaBox(schemaPair);
     SchemaSelection->setObjectName("mainSchemaBox");
     SchemaSelection->setMinimumWidth(160);
     SchemaSelection->setFocusPolicy(Qt::NoFocus);
     SchemaSelection->setToolTip(tr("Schema of the tab in front; changing it changes that tab's alone"));
-    connectionToolbar->addWidget(SchemaSelection);
+    schemaLabel->setBuddy(SchemaSelection);
+    pairLayout->addSpacing(4);
+    pairLayout->addWidget(schemaLabel);
+    pairLayout->addWidget(SchemaSelection);
+    connectionToolbar->addWidget(schemaPair);
     connect(SchemaSelection, &QComboBox::textActivated, this, [this](const QString &text)
     {
         if (!m_boundSchema)
@@ -489,6 +501,12 @@ void toMain::createToolbars()
     });
     bindSchema(nullptr);
     connect(&toConnectionRegistrySing::Instance(), qOverload<QModelIndex>(&toConnectionRegistry::activeConnectionChanged), this, &toMain::connectionSelectionChanged);
+
+    // Flow: the connection and its schema lead the row, so that when it is
+    // short the editing icons go into the overflow first (a row gives its
+    // later toolbars the space that is left). A saved layout still wins.
+    if (toLook::theme() == toLook::Theme::Flow)
+        insertToolBar(editToolbar, connectionToolbar);
 
     // Use the compact toolbar for new profiles. Preserve existing layouts until
     // View > Reset Layout.
@@ -532,6 +550,22 @@ void toMain::showStartPanels()
         resizeDocks(sized, widths, Qt::Horizontal);
 }
 
+void toMain::lookChanged()
+{
+    if (!editToolbar || !connectionToolbar || toolBarArea(editToolbar) != Qt::TopToolBarArea
+            || toolBarArea(connectionToolbar) != Qt::TopToolBarArea || toolBarBreak(connectionToolbar)
+            || editToolbar->isHidden() || connectionToolbar->isHidden())
+        return;
+    const QRect edit = editToolbar->geometry(), connection = connectionToolbar->geometry();
+    if (edit.top() != connection.top())
+        return; // not one row: the user's
+    const bool flow = toLook::theme() == toLook::Theme::Flow;
+    if (flow && edit.right() < connection.left())
+        insertToolBar(editToolbar, connectionToolbar);
+    else if (!flow && connection.right() < edit.left())
+        insertToolBar(connectionToolbar, editToolbar);
+}
+
 void toMain::resetLayout(bool compact)
 {
     toLook::setCompactTools(compact);
@@ -541,7 +575,8 @@ void toMain::resetLayout(bool compact)
     toolsToolbar->clear();
     ToolsRegistrySing::Instance().toolsToolbar(toolsToolbar, compact);
     removeToolBarBreak(toolsToolbar);
-    for (QToolBar *bar : { editToolbar, connectionToolbar, toolsToolbar })
+    const bool flow = toLook::theme() == toLook::Theme::Flow;   // the connection first, as when made
+    for (QToolBar *bar : { flow ? connectionToolbar : editToolbar, flow ? editToolbar : connectionToolbar, toolsToolbar })
     {
         if (bar == toolsToolbar && !compact)
             addToolBarBreak(Qt::TopToolBarArea);

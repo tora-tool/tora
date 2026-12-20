@@ -1123,11 +1123,37 @@ void toSmokeTest::run()
         leave(1);
     }
 
+    // Exercise the actual editors in isolation. The only DDL is in pg_temp.
+    if (m_pg && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("pgdisplay"))
+    {
+        toBrowser *browser = nullptr;
+        toWorksheet *sheet = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+        {
+            if (!tool->menuItem() || !tool->canHandle(*m_connection))
+                continue;
+            const QString name = QString::fromLatin1(tool->menuItem());
+            if (name == "Schema Browser")
+                browser = qobject_cast<toBrowser*>(tool->createWindow());
+            if (name == "SQL Editor")
+                sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+        }
+        waitQuiet(10);
+        postgresBodyTest(browser);
+        postgresEditorTest(sheet);
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
+
     // TORA_SMOKE_ONLY=look: what a new user sees, and nothing else: the main
     // window of a new profile with a connection and a SQL Editor that has
     // run a query, as a picture in the folder TORA_TEST_PICTURES names
     // what a new profile looks like, and the ways back and forth
     lookTest();
+    connectionsPanelTest();
+    everyLookViewsTest();
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("look"))
     {
         lookPictures();
@@ -1418,6 +1444,8 @@ void toSmokeTest::run()
                 if (toWorksheet *sheet = qobject_cast<toWorksheet*>(window); sheet && !known.contains(window))
                 {
                     result = QString::number(int(sheet->editor()->highlighter()));
+                    if (m_pg && preference == 0)
+                        postgresEditorTest(sheet);
                     if (pick)
                     {
                         // The user's own choice in the status bar, then the editor hidden and shown again

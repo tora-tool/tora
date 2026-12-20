@@ -37,6 +37,7 @@
 #include "tools/tobrowser.h"
 #include "core/tocodemodel.h"
 #include "core/toicons.h"
+#include "core/tolook.h"
 #include "core/tonamefilter.h"
 #include <QtCore/QRegularExpression>
 
@@ -80,6 +81,8 @@
 #include <QTimer>
 #include <QSplitter>
 #include <QToolBar>
+#include <QToolButton>
+#include <QLabel>
 #include <QMessageBox>
 #include <QComboBox>
 #include <QMenu>
@@ -1021,7 +1024,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     tableLayout->setContentsMargins(0, 0, 0, 0);
     tableWidget->setLayout(tableLayout);
 
-    QToolBar *tableToolbar = Utils::toAllocBar(tableWidget, tr("Database browser"));
+    tableToolbar = Utils::toAllocBar(tableWidget, tr("Database browser"));
     tableLayout->addWidget(tableToolbar);
 #ifdef TORA_EXPERIMENTAL
     addTableAct = new QAction(toIcons::icon("addtable"),
@@ -1093,6 +1096,27 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     //connect(tableView, SIGNAL(displayMenu(QMenu *)), this, SLOT(displayTableMenu(QMenu *)));
     connect(tableBrowserWidget, &toBrowserBaseWidget::selected, this, &toBrowser::slotSelected);
     connect(this,      &toBrowser::filterChanged, tableView, &toResultTableView::setFilter);
+
+    // The loading surface covers the viewport until the first query.
+    // Put the passive hint above it, within the same rectangle.
+    if (auto *columns = tableBrowserWidget->findChild<QWidget*>("columnsWidget"))
+        m_columnsGrid = columns->findChild<toResultTableView*>(QString(), Qt::FindDirectChildrenOnly);
+    if (m_columnsGrid)
+    {
+        QWidget *port = m_columnsGrid->viewport();
+        m_columnsHint = new QLabel(tr("Select a table to view its columns."), m_columnsGrid);
+        m_columnsHint->setObjectName("browserColumnsHint");
+        m_columnsHint->setAttribute(Qt::WA_TransparentForMouseEvents);
+        m_columnsHint->setAlignment(Qt::AlignCenter);
+        m_columnsHint->setWordWrap(true);
+        m_columnsHint->setGeometry(port->geometry());
+        port->installEventFilter(this);
+        connect(m_columnsGrid, &toResultTableView::modelChanged, this, &toBrowser::updateColumnsHint);
+        connect(tableBrowserWidget, &QTabWidget::currentChanged, this, &toBrowser::updateColumnsHint);
+    }
+    tableToolbar->installEventFilter(this);
+    connect(tableToolbar, &QToolBar::toolButtonStyleChanged, this, &toBrowser::updateTableLook, Qt::QueuedConnection);
+    updateTableLook();
 
     m_objectsMap[tableSplitter] = tableView;
     m_browsersMap[tableSplitter] = tableBrowserWidget;
@@ -1794,6 +1818,8 @@ void toBrowser::changeItem()
 
             m_browsersMap[ix]->changeParams(schema(), currentItemText(), browser->objectType());
         }
+        if (ix == tableSplitter && m_columnsHint)
+            updateColumnsHint();
         // as the SQL Editor names itself and its file
         toToolWidget::setCaption(currentItemText().isEmpty() ? tr("Schema Browser") : tr("Schema Browser - %1").arg(currentItemText()));
     }
@@ -1924,6 +1950,34 @@ void toBrowser::compileCode(void)
                               .arg(whole ? kind : type, owner, name),
                               QMessageBox::Open | QMessageBox::Close, QMessageBox::Open) == QMessageBox::Open)
         loadCode();
+}
+
+bool toBrowser::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == tableToolbar && event->type() == QEvent::StyleChange)
+        QMetaObject::invokeMethod(this, &toBrowser::updateTableLook, Qt::QueuedConnection);
+    if ((event->type() == QEvent::Resize || event->type() == QEvent::Move)
+        && m_columnsHint && watched == m_columnsGrid->viewport())
+        m_columnsHint->setGeometry(m_columnsGrid->viewport()->geometry());
+    return toToolWidget::eventFilter(watched, event);
+}
+
+void toBrowser::updateTableLook()
+{
+    const bool flow = toLook::theme() == toLook::Theme::Flow;
+    if (auto *button = qobject_cast<QToolButton*>(tableToolbar->widgetForAction(importDataAct)))
+    {
+        const auto style = tableToolbar->toolButtonStyle();
+        button->setToolButtonStyle(flow && style == Qt::ToolButtonIconOnly ? Qt::ToolButtonTextBesideIcon : style);
+    }
+    if (m_columnsHint)
+        updateColumnsHint();
+}
+
+void toBrowser::updateColumnsHint()
+{
+    const bool empty = !m_columnsGrid->model() && tableBrowserWidget->object().isEmpty();
+    m_columnsHint->setVisible(empty && toLook::theme() == toLook::Theme::Flow);
 }
 
 void toBrowser::importData(void)

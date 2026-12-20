@@ -59,6 +59,7 @@ class QToolBar;
 class toBrowserFilter;
 class toViewFilter;
 class QLineEdit;
+class QLabel;
 class QTimer;
 class toResult;
 class toResultSchema;
@@ -271,12 +272,18 @@ class toBrowser : public toToolWidget
 
     protected:
         void closeEvent(QCloseEvent *) override;
+        bool eventFilter(QObject *watched, QEvent *event) override;
 
     private:
         toResultSchema *Schema;
         QTabWidget   *m_mainTab;
         QMenu         *ToolMenu;
 
+        void updateTableLook();
+        void updateColumnsHint();
+        QToolBar *tableToolbar = nullptr;
+        toResultTableView *m_columnsGrid = nullptr;
+        QLabel *m_columnsHint = nullptr;
         QSplitter * tableSplitter;
         toBrowserSchemaTableView *tableView;
         toBrowserTableWidget * tableBrowserWidget;

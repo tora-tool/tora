@@ -458,25 +458,7 @@ void toSmokeTest::runPart4()
     // the server keeps, argument names and language included (it was
     // rebuilt by hand: names lost, types out of order, "language plpgsql")
     if (alive && m_pg && m_connection)
-    {
-        m_doing = "Schema Browser: Body of a PostgreSQL function";
-        const QString wanted = otherSession("select pg_get_functiondef(p.oid) || ';' from pg_proc p join pg_namespace n on n.oid = p.pronamespace"
-                                            " where n.nspname = 'public' and p.proname = 'emp_count'");
-        QString shown;
-        try
-        {
-            toConnectionSubLoan other(*m_connection);
-            toQuery body(other, toSQL::string("toBrowser:CodeBody", *m_connection), toQueryParams() << QString("public") << QString("emp_count"));
-            shown = body.eof() ? QString("(none)") : (QString) body.readValue();
-        }
-        catch (const QString &problem)
-        {
-            shown = "error: " + problem;
-        }
-        step(m_doing + ": the server's own definition", !wanted.startsWith("(none)") && shown == wanted
-             && shown.contains("dept integer") && shown.contains("LANGUAGE sql"),
-             shown.simplified().left(200));
-    }
+        postgresBodyTest(browser);
 
     // PostgreSQL: the triggers of a table (Schema Browser, Triggers). The
     // statement read a column that went with 9.0 and failed on every server
@@ -871,4 +853,75 @@ void toSmokeTest::runPart4()
         sheet->editor()->setModified(false);
     }
 
+}
+
+
+void toSmokeTest::postgresBodyTest(toBrowser *browser)
+{
+    m_doing = "Schema Browser: Body of a PostgreSQL function";
+    toBrowserCodeWidget *code = browser ? browser->findChild<toBrowserCodeWidget*>() : nullptr;
+    QWidget *page = code ? code->findChild<QWidget*>("bodyView") : nullptr;
+    toSqlText *body = page ? page->findChild<toSqlText*>() : nullptr;
+    try
+    {
+        if (!body)
+            throw QString("no Body editor in the browser");
+        // Hold the temporary schema open while the browser reads the
+        // committed catalog rows. Closing this session removes all three.
+        toConnectionSubLoan fixture(*m_connection);
+        fixture->setAltered();
+        fixture.execute(QStringLiteral("create function pg_temp.tora_body_single(dept integer) returns text language sql "
+                                       "as $function$\n  select $label$Example$label$;  \n\n$function$"));
+        fixture.execute(QStringLiteral("create function pg_temp.tora_body_pair(dept integer) returns integer language sql "
+                                       "as $$\n  select 1;\n$$"));
+        fixture.execute(QStringLiteral("create function pg_temp.tora_body_pair(dept text) returns text language sql "
+                                       "as $$\n  select 'example';\n$$"));
+        if (fixture->hasTransaction())
+            fixture->commit();
+        toQuery schemaQuery(fixture, "select nspname from pg_namespace where oid = pg_my_temp_schema()", toQueryParams());
+        const QString schema = schemaQuery.eof() ? QString() : (QString) schemaQuery.readValue();
+        if (schema.isEmpty())
+            throw QString("no temporary schema for the Body test");
+
+        code->setCurrentWidget(page); // the only tab on PostgreSQL
+        const auto checkBody = [&](const QString &name, int count)
+        {
+            // Compare with the individual definitions, preserving even
+            // the whitespace inside the dollar quotes and between overloads.
+            QStringList definitions;
+            {
+                toConnectionSubLoan other(*m_connection);
+                toQuery raw(other, "select pg_get_functiondef(p.oid) from pg_proc p join pg_namespace n on n.oid = p.pronamespace"
+                                   " where n.nspname = :f1 and p.proname = :f2 order by p.oid",
+                            toQueryParams() << schema << name);
+                while (!raw.eof())
+                {
+                    QString def = (QString) raw.readValue();
+                    while (def.endsWith('\r') || def.endsWith('\n'))
+                        def.chop(1);
+                    definitions << def + ';';
+                }
+            }
+            const QString expected = definitions.join("\n\n");
+            code->changeParams(schema, name, "FUNCTION");
+            waitUntil([&] { return body->text().contains(name); }, 15);
+            const QString shown = body->text();
+            const int tag = shown.toUtf8().lastIndexOf("$function$;");
+            const bool marked = tag >= 0 && body->SendScintilla(QsciScintilla::SCI_INDICATORVALUEAT, 11, tag);
+            body->editSelectAll();
+            body->editCopy();
+            const QString copied = qApp->clipboard()->text();
+            step(m_doing + ": display and copy " + name,
+                 definitions.size() == count && shown == expected && copied == expected && marked
+                 && shown.contains("dept integer") && shown.contains("LANGUAGE sql"),
+                 QString("%1 definitions, display %2, copy %3, closing tag %4, last characters: %5")
+                     .arg(definitions.size()).arg(shown == expected).arg(copied == expected).arg(marked).arg(shown.right(60)));
+        };
+        checkBody("tora_body_single", 1);
+        checkBody("tora_body_pair", 2);
+    }
+    catch (const QString &problem)
+    {
+        step(m_doing, false, problem);
+    }
 }

@@ -11,6 +11,7 @@
 
 #include "assistant/toassistantconversation.h"
 #include "assistant/toassistantmarkdown.h"
+#include "core/tolook.h"
 
 #include <QtCore/QJsonObject>
 #include <QtCore/QMap>
@@ -106,6 +107,14 @@ namespace
                     showToEnd();
                 });
                 m_browser->installEventFilter(this);
+                applyLook();
+            }
+
+            void changeEvent(QEvent *event) override
+            {
+                toAssistantChatView::changeEvent(event);
+                if (event->type() == QEvent::StyleChange || event->type() == QEvent::PaletteChange)
+                    QMetaObject::invokeMethod(this, &RichTextView::applyLook, Qt::QueuedConnection);
             }
 
             bool eventFilter(QObject *watched, QEvent *event) override
@@ -219,6 +228,41 @@ namespace
                 bool closed = false;
             };
 
+            void applyLook()
+            {
+                const bool flow = toLook::theme() == toLook::Theme::Flow;
+                const bool dark = QApplication::palette().color(QPalette::Window).lightness() < 128;
+                if (flow == m_flow && (!flow || m_dark == dark))
+                    return;
+                m_flow = flow;
+                m_dark = dark;
+                QPalette colors;
+                if (flow)
+                {
+                    colors.setColor(QPalette::Base, QColor(dark ? "#0b1625" : "#f6f9fd"));
+                    colors.setColor(QPalette::Text, QColor(dark ? "#edf3fc" : "#162d45"));
+                    colors.setColor(QPalette::AlternateBase, QColor(dark ? "#172a40" : "#e2edf6"));
+                    colors.setColor(QPalette::Link, QColor(dark ? "#58e6cc" : "#006d63"));
+                }
+                m_browser->setPalette(colors);
+                // Code and links are styled when the HTML is parsed. Repaint
+                // even when the conversation has no new messages.
+                const QTextCursor cursor = m_browser->textCursor();
+                const int anchor = cursor.anchor(), position = cursor.position();
+                const bool restore = cursor.hasSelection() && !m_timer.isActive();
+                m_shown.clear();
+                render();
+                if (restore && qMax(anchor, position) < m_browser->document()->characterCount())
+                {
+                    const int scroll = m_browser->verticalScrollBar()->value();
+                    QTextCursor selection(m_browser->document());
+                    selection.setPosition(anchor);
+                    selection.setPosition(position, QTextCursor::KeepAnchor);
+                    m_browser->setTextCursor(selection);
+                    m_browser->verticalScrollBar()->setValue(scroll);
+                }
+            }
+
             void changed()
             {
                 if (!m_timer.isActive())
@@ -231,7 +275,7 @@ namespace
                 const int was = bar->value();
                 // setting the text moves the bar; that is not the user scrolling
                 m_rendering = true;
-                const QPalette colors = palette();
+                const QPalette colors = m_flow ? m_browser->palette() : palette();
                 // less than the text, but to be read: two parts text, one part ground
                 const QColor text = colors.color(QPalette::Text), ground = colors.color(QPalette::Base);
                 const QString dim = QColor((2 * text.red() + ground.red()) / 3, (2 * text.green() + ground.green()) / 3,
@@ -243,7 +287,8 @@ namespace
                 const QFont prose = toAssistantChat::proseFont();
                 const qreal size = prose.pointSizeF();
                 const QColor highlight = colors.color(QPalette::Highlight);
-                const QString mine = QColor((highlight.red() + 5 * ground.red()) / 6, (highlight.green() + 5 * ground.green()) / 6,
+                const QString mine = m_flow ? QString(m_dark ? "#1c2e44" : "#dceaf6")
+                                            : QColor((highlight.red() + 5 * ground.red()) / 6, (highlight.green() + 5 * ground.green()) / 6,
                                             (highlight.blue() + 5 * ground.blue()) / 6).name();
                 const QString smallSize = QString::number(size * 0.9, 'f', 1), code = QString::number(size * 0.93, 'f', 1);
                 m_browser->document()->setDefaultStyleSheet(
@@ -258,7 +303,8 @@ namespace
                             " th { background-color: %1; font-weight: 600; }"
                             " a { color: %4; text-decoration: none; }")
                     .arg(band, family, code, colors.color(QPalette::Link).name())
-                    .arg(QString::number(size * 1.35, 'f', 1), QString::number(size * 1.2, 'f', 1), QString::number(size * 1.08, 'f', 1)));
+                    .arg(QString::number(size * 1.35, 'f', 1), QString::number(size * 1.2, 'f', 1), QString::number(size * 1.08, 'f', 1))
+                    + (m_flow ? QStringLiteral(" p.greeting { font-size: 120%; margin-bottom: 12px; } li { margin-bottom: 5px; }") : QString()));
                 QString html = m_welcome;
                 for (const Entry &entry : std::as_const(m_entries))
                 {
@@ -322,6 +368,7 @@ namespace
             QTextBrowser *m_browser;
             QToolButton *m_toEnd = nullptr;
             bool m_follow = true, m_rendering = false;
+            bool m_flow = false, m_dark = false;
             QFont m_codeFont;
             QList<Entry> m_entries;
             QString m_welcome;
@@ -339,8 +386,9 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     : QWidget(parent)
     , m_agentName(agentName)
     , m_view(toAssistantChatView::create(this))
-    , m_input(new QPlainTextEdit(this))
-    , m_send(new QToolButton(this))
+    , m_composer(new QFrame(this))
+    , m_input(new QPlainTextEdit(m_composer))
+    , m_send(new QToolButton(m_composer))
     , m_process(new QProcess(this))
     , m_acp(conversation)
 {
@@ -367,7 +415,8 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     rule->setStyleSheet("color: palette(mid);");
     rule->setFixedHeight(1);
     layout->addWidget(rule);
-    QHBoxLayout *bottom = new QHBoxLayout;
+    m_composer->setObjectName(QStringLiteral("assistantComposer"));
+    QHBoxLayout *bottom = new QHBoxLayout(m_composer);
     bottom->setContentsMargins(8, 6, 6, 4);
     bottom->setSpacing(4);
     m_input->setPlaceholderText(tr("Ask %1. Enter sends, Shift+Enter starts a new line.").arg(agentName));
@@ -376,7 +425,9 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     m_input->installEventFilter(this);
     connect(m_input, &QPlainTextEdit::textChanged, this, &toAssistantChat::fitInput);
     bottom->addWidget(m_input, 1);
-    m_mode = new QToolButton(this);
+    QHBoxLayout *actions = new QHBoxLayout;
+    actions->setSpacing(4);
+    m_mode = new QToolButton(m_composer);
     m_mode->setAutoRaise(true);
     m_mode->setToolButtonStyle(Qt::ToolButtonTextOnly);
     m_mode->setPopupMode(QToolButton::InstantPopup);
@@ -384,17 +435,20 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     // the arrow is in the text; the style's own would be a second one
     m_mode->setStyleSheet("QToolButton::menu-indicator { image: none; }");
     m_mode->hide();
-    bottom->addWidget(m_mode, 0, Qt::AlignBottom);
+    actions->addWidget(m_mode, 0, Qt::AlignBottom);
+    actions->addStretch();
     m_send->setAutoRaise(true);
     m_send->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    bottom->addWidget(m_send, 0, Qt::AlignBottom);
-    QToolButton *terminal = new QToolButton(this);
+    actions->addWidget(m_send, 0, Qt::AlignBottom);
+    QToolButton *terminal = new QToolButton(m_composer);
     terminal->setText(">_");
     terminal->setAutoRaise(true);
     terminal->setToolTip(tr("The terminal, in a tab beside this: for what only the agent's own terminal can do"));
     connect(terminal, &QToolButton::clicked, this, &toAssistantChat::terminalWanted);
-    bottom->addWidget(terminal, 0, Qt::AlignBottom);
-    layout->addLayout(bottom);
+    actions->addWidget(terminal, 0, Qt::AlignBottom);
+    bottom->addLayout(actions);
+    layout->addWidget(m_composer);
+    applyLook();
     setFocusProxy(m_input);
     setBusy(false);
     m_send->setEnabled(false);
@@ -604,6 +658,8 @@ void toAssistantChat::setBusy(bool busy)
     m_send->setText(busy ? tr("Stop") : tr("Send"));
     m_send->setToolTip(busy ? tr("Stop the turn that is running") : tr("Send (Enter)"));
     m_send->setEnabled(busy || m_acp->ready());
+    if (m_flow)
+        styleSend();
 }
 
 void toAssistantChat::note(const QString &text)
@@ -655,7 +711,7 @@ void toAssistantChat::welcome(const QString &connection, int type)
     const QString rules = type == 0 ? tr("This is a development connection: changes run without TOra asking first.")
                           : type == 1 ? tr("This is a test connection: TOra asks you once for each object before it is compiled.")
                           : tr("This is a production connection: TOra shows you every change before it runs.");
-    QString html = QString("<p><b>%1</b></p>").arg(tr("%1 in TOra").arg(m_agentName).toHtmlEscaped());
+    QString html = QString("<p class=\"greeting\"><b>%1</b></p>").arg(tr("%1 in TOra").arg(m_agentName).toHtmlEscaped());
     if (connection.isEmpty())
         html += QString("<p>%1</p>").arg(tr("No connection is open. Open one, and %1 can look at your schema, run queries and work on your code.")
                                          .arg(m_agentName).toHtmlEscaped());
@@ -744,14 +800,65 @@ QFont toAssistantChat::proseFont()
     return chosen;
 }
 
-// The field is as high as its text, between one line and eight
+void toAssistantChat::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::StyleChange || event->type() == QEvent::PaletteChange)
+        QMetaObject::invokeMethod(this, &toAssistantChat::applyLook, Qt::QueuedConnection);
+}
+
+void toAssistantChat::applyLook()
+{
+    const bool flow = toLook::theme() == toLook::Theme::Flow;
+    if (!flow && !m_flow)
+        return;
+    m_flow = flow;
+    // Keeping the same editor preserves the draft, cursor and undo stack.
+    // With the actions below it the entire dock width is available to type.
+    auto *bottom = static_cast<QBoxLayout*>(m_composer->layout());
+    bottom->setDirection(flow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    bottom->setContentsMargins(flow ? QMargins(10, 8, 10, 8) : QMargins(8, 6, 6, 4));
+    const bool dark = QApplication::palette().color(QPalette::Window).lightness() < 128;
+    const QString sheet = flow ? QStringLiteral(
+        "QFrame#assistantComposer { background: %1; border: 1px solid %2; border-radius: 9px; margin: 2px 8px 8px; }"
+        "QPlainTextEdit { background: %1; color: %3; border: none; border-bottom: 1px solid %2; }"
+        "QPlainTextEdit:focus { border-bottom-color: %4; }"
+        "QToolButton { color: %3; border: 1px solid transparent; border-radius: 5px; padding: 4px 7px; }"
+        "QToolButton:hover, QToolButton:focus { border-color: %4; }"
+        "QToolButton:pressed { background: %2; }")
+        .arg(dark ? "#132337" : "#f6f9fd", dark ? "#425870" : "#a6bacf",
+             dark ? "#edf3fc" : "#162d45", dark ? "#58e6cc" : "#007468") : QString();
+    if (m_composer->styleSheet() != sheet)
+        m_composer->setStyleSheet(sheet);
+    styleSend();
+    fitInput();
+}
+
+void toAssistantChat::styleSend()
+{
+    const bool dark = QApplication::palette().color(QPalette::Window).lightness() < 128;
+    const QString sheet = m_flow ? QStringLiteral(
+        "QToolButton { padding: 5px 13px; border: 2px solid transparent; border-radius: 8px; font-weight: bold; }"
+        "QToolButton:enabled { color: %1; background: %2; }"
+        "QToolButton:enabled:focus, QToolButton:enabled:hover { border-color: %1; }"
+        "QToolButton:pressed { background: %3; }"
+        "QToolButton:disabled { color: %4; background: %5; }")
+        .arg(dark ? "#081422" : "#ffffff",
+             m_busy ? (dark ? "#ffbf4a" : "#985000") : (dark ? "#58e6cc" : "#007468"),
+             m_busy ? (dark ? "#eea73c" : "#703c00") : (dark ? "#36c7ae" : "#00594f"),
+             dark ? "#afbed0" : "#526477", dark ? "#284059" : "#dce6ee") : QString();
+    if (m_send->styleSheet() != sheet)
+        m_send->setStyleSheet(sheet);
+}
+
+// The field is as high as its text, up to eight lines
 void toAssistantChat::fitInput()
 {
     const int line = QFontMetrics(m_input->font()).lineSpacing();
     const int lines = qBound(1, m_input->document()->blockCount(), 8);
     // a text that wraps needs more than its number of paragraphs: the layout knows
     const int wanted = qMax(lines * line, int(m_input->document()->size().height()) * line);
-    m_input->setFixedHeight(qBound(line, wanted, 8 * line) + 10);
+    m_input->setFixedHeight(qBound(m_flow ? 2 * line : line, wanted, 8 * line) + 10);
 }
 
 // The turn is over or stopped: questions still open are moot, and are

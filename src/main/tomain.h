@@ -291,6 +291,10 @@ class toMain : public toMainWindow
          * (compact), or as TOra has had them (classic) */
         void resetLayout(bool compact);
 
+        /** Flow leads the row with the connection, the others with the editing
+         * icons: swapped only while the two stand as made, side by side */
+        void lookChanged() override;
+
         void updateStatusMenu(void);
 
         /** Display status message */
