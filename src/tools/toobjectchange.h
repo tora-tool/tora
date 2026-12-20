@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+#pragma once
+
+#include <QtCore/QPointer>
+#include <QtCore/QStringList>
+#include <QtWidgets/QDialog>
+
+#include <functional>
+
+class QCheckBox;
+class QComboBox;
+class QFormLayout;
+class QLabel;
+class QLineEdit;
+class QPlainTextEdit;
+class QPushButton;
+class QSpinBox;
+class toConnection;
+class toEventQuery;
+
+/** A change to one object of the database, asked for from a menu: a few
+ * fields, the statements they make shown as they will be sent, and a button
+ * that sends them. Nothing is sent before that button; an error stays in the
+ * window with the fields as they were.
+ *
+ * The statements run in the background on a session of the connection's
+ * pool and are committed when they are done.
+ */
+class toObjectChange : public QDialog
+{
+        Q_OBJECT;
+    public:
+        /** @param apply the word on the button that sends: "Drop", "Rename" */
+        toObjectChange(toConnection &connection, const QString &title, const QString &apply, QWidget *parent);
+
+        QLineEdit *addText(const QString &label, const QString &value = QString());
+        QCheckBox *addCheck(const QString &label, bool on = false);
+        QComboBox *addChoice(const QString &label, const QStringList &choices);
+        QSpinBox *addNumber(const QString &label, int low, int high, int value);
+        /** A line above the statements for a change that cannot be taken back */
+        void setCaution(const QString &text);
+
+        /** What makes the statements from the fields; none: the button is off.
+         * Call after the fields are added. */
+        void setStatements(std::function<QStringList()> make);
+
+        /** The statements as they stand */
+        QStringList statements() const
+        {
+            return Now;
+        }
+    private:
+        void made();
+        void send();
+        void next();
+        void failed(const QString &why);
+
+        toConnection &Connection;
+        QFormLayout *Fields;
+        QLabel *Caution, *Said;
+        QPlainTextEdit *Shown;
+        QPushButton *Apply, *Cancel;
+        std::function<QStringList()> Make;
+        QStringList Now, Left;
+        QPointer<toEventQuery> Running;
+};

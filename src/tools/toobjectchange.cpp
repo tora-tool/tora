@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+#include "tools/toobjectchange.h"
+
+#include "core/toconnection.h"
+#include "core/toeventquery.h"
+#include "core/toquery.h"
+
+#include <QtGui/QFontDatabase>
+#include <QtWidgets/QCheckBox>
+#include <QtWidgets/QComboBox>
+#include <QtWidgets/QDialogButtonBox>
+#include <QtWidgets/QFormLayout>
+#include <QtWidgets/QLabel>
+#include <QtWidgets/QLineEdit>
+#include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QPushButton>
+#include <QtWidgets/QSpinBox>
+#include <QtWidgets/QVBoxLayout>
+
+toObjectChange::toObjectChange(toConnection &connection, const QString &title, const QString &apply, QWidget *parent)
+    : QDialog(parent)
+    , Connection(connection)
+{
+    setObjectName("objectChange");
+    setWindowTitle(title);
+    QVBoxLayout *all = new QVBoxLayout(this);
+    Fields = new QFormLayout;
+    all->addLayout(Fields);
+
+    Caution = new QLabel(this);
+    Caution->setObjectName("objectChangeCaution");
+    Caution->setWordWrap(true);
+    Caution->setStyleSheet("font-weight: bold;");
+    Caution->hide();
+    all->addWidget(Caution);
+
+    all->addWidget(new QLabel(tr("This will be sent:"), this));
+    Shown = new QPlainTextEdit(this);
+    Shown->setObjectName("objectChangeSql");
+    Shown->setReadOnly(true);
+    Shown->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    Shown->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    Shown->setMinimumSize(520, 110);
+    all->addWidget(Shown, 1);
+
+    Said = new QLabel(this);
+    Said->setObjectName("objectChangeSaid");
+    Said->setWordWrap(true);
+    Said->setStyleSheet("color: #e5484d;");
+    Said->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    Said->hide();
+    all->addWidget(Said);
+
+    QDialogButtonBox *buttons = new QDialogButtonBox(this);
+    Apply = buttons->addButton(apply, QDialogButtonBox::AcceptRole);
+    Apply->setObjectName("objectChangeApply");
+    Cancel = buttons->addButton(QDialogButtonBox::Cancel);
+    Cancel->setObjectName("objectChangeCancel");
+    all->addWidget(buttons);
+    connect(Apply, &QPushButton::clicked, this, &toObjectChange::send);
+    connect(Cancel, &QPushButton::clicked, this, [this]()
+    {
+        // while a statement runs Cancel ends that statement, and the window stays
+        if (Running)
+        {
+            Left.clear();
+            Running->stop();
+        }
+        else
+            reject();
+    });
+    // the connection going: nothing of it may be used after this
+    connect(&connection, &toConnection::closing, this, [this]()
+    {
+        delete Running;
+        reject();
+    });
+}
+
+QLineEdit *toObjectChange::addText(const QString &label, const QString &value)
+{
+    QLineEdit *field = new QLineEdit(value, this);
+    Fields->addRow(label, field);
+    connect(field, &QLineEdit::textChanged, this, &toObjectChange::made);
+    return field;
+}
+
+QCheckBox *toObjectChange::addCheck(const QString &label, bool on)
+{
+    QCheckBox *field = new QCheckBox(label, this);
+    field->setChecked(on);
+    Fields->addRow(QString(), field);
+    connect(field, &QCheckBox::toggled, this, &toObjectChange::made);
+    return field;
+}
+
+QComboBox *toObjectChange::addChoice(const QString &label, const QStringList &choices)
+{
+    QComboBox *field = new QComboBox(this);
+    field->addItems(choices);
+    Fields->addRow(label, field);
+    connect(field, &QComboBox::currentIndexChanged, this, &toObjectChange::made);
+    return field;
+}
+
+QSpinBox *toObjectChange::addNumber(const QString &label, int low, int high, int value)
+{
+    QSpinBox *field = new QSpinBox(this);
+    field->setRange(low, high);
+    field->setValue(value);
+    Fields->addRow(label, field);
+    connect(field, &QSpinBox::valueChanged, this, &toObjectChange::made);
+    return field;
+}
+
+void toObjectChange::setCaution(const QString &text)
+{
+    Caution->setText(text);
+    Caution->setVisible(!text.isEmpty());
+}
+
+void toObjectChange::setStatements(std::function<QStringList()> make)
+{
+    Make = std::move(make);
+    made();
+}
+
+void toObjectChange::made()
+{
+    if (!Make || Running)
+        return;
+    Now = Make();
+    QString text;
+    for (const QString &one : std::as_const(Now))
+        text += one + QLatin1String(";\n");
+    Shown->setPlainText(text);
+    Apply->setEnabled(!Now.isEmpty());
+}
+
+void toObjectChange::send()
+{
+    if (Running || Now.isEmpty())
+        return;
+    Left = Now;
+    Said->hide();
+    Apply->setEnabled(false);
+    for (int i = 0; i < Fields->count(); i++)
+        if (QWidget *field = Fields->itemAt(i)->widget())
+            field->setEnabled(false);
+    next();
+}
+
+void toObjectChange::next()
+{
+    if (Left.isEmpty())
+    {
+        accept();
+        return;
+    }
+    const QString one = Left.takeFirst();
+    try
+    {
+        Running = new toEventQuery(this, Connection, one, toQueryParams(), toEventQuery::READ_ALL);
+    }
+    catch (const QString &why)
+    {
+        failed(why);
+        return;
+    }
+    // a definition joins the transaction on some databases: it is ours to end
+    Running->setCommitWhenDone();
+    connect(Running, &toEventQuery::error, this, [this](toEventQuery *query, const toConnection::exception &why)
+    {
+        if (query != Running)
+            return;
+        query->deleteLater();
+        Running = nullptr;
+        failed(why);
+    });
+    connect(Running, &toEventQuery::done, this, [this](toEventQuery *query)
+    {
+        if (query != Running)
+            return;
+        query->deleteLater();
+        Running = nullptr;
+        next();
+    });
+    Running->start();
+}
+
+void toObjectChange::failed(const QString &why)
+{
+    const int sent = Now.size() - Left.size();
+    Left.clear();
+    Said->setText(sent > 1 ? tr("Statement %1 failed, the ones before it were carried out:\n%2").arg(sent).arg(why) : why);
+    Said->show();
+    for (int i = 0; i < Fields->count(); i++)
+        if (QWidget *field = Fields->itemAt(i)->widget())
+            field->setEnabled(true);
+    made();
+}
