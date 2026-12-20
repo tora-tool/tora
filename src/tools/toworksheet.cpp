@@ -48,6 +48,7 @@
 #include "core/tolook.h"
 #include <QtCore/QScopedValueRollback>
 #include <QtCore/QEvent>
+#include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QStyle>
 #include <QtWidgets/QToolButton>
 #include <QtCore/QRegularExpression>
@@ -459,6 +460,49 @@ void toWorksheet::updateToolbar()
         }
         m_worksheetToolbar->insertAction(flow ? lockConnectionAct : executeAllAct, executeStepAct);
         m_worksheetToolbar->insertAction(flow ? stopAct : m_afterExplain, explainAct);
+        if (flow)
+        {
+            if (!m_flowPair)
+            {
+                auto *spacer = new QWidget(m_worksheetToolbar);
+                spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+                spacer->setObjectName("worksheetFlowSpacer");
+                auto *pair = new QWidget(m_worksheetToolbar);
+                pair->setObjectName("worksheetTransaction");
+                auto *row = new QHBoxLayout(pair);
+                row->setContentsMargins(0, 0, 0, 0);
+                row->setSpacing(5);
+                m_flowCommit = new QToolButton(pair);
+                m_flowRollback = new QToolButton(pair);
+                for (QToolButton *button : { m_flowCommit, m_flowRollback })
+                {
+                    button->setDefaultAction(button == m_flowCommit ? commitAct : rollbackAct);
+                    button->setFocusPolicy(Qt::TabFocus);
+                    row->addWidget(button);
+                }
+                m_flowSpacer = m_worksheetToolbar->insertWidget(executeStepAct, spacer);
+                m_flowPair = m_worksheetToolbar->insertWidget(executeStepAct, pair);
+            }
+            else
+            {
+                m_worksheetToolbar->insertAction(executeStepAct, m_flowSpacer);
+                m_worksheetToolbar->insertAction(executeStepAct, m_flowPair);
+            }
+            m_flowSpacer->setVisible(true);
+            m_flowPair->setVisible(true);
+            m_worksheetToolbar->removeAction(commitAct);
+            m_worksheetToolbar->removeAction(rollbackAct);
+        }
+        else
+        {
+            if (m_flowPair)
+            {
+                m_worksheetToolbar->removeAction(m_flowSpacer);
+                m_worksheetToolbar->removeAction(m_flowPair);
+            }
+            m_worksheetToolbar->insertAction(m_afterRollback, commitAct);
+            m_worksheetToolbar->insertAction(m_afterRollback, rollbackAct);
+        }
     }
     labelToolbarButtons();
 }
@@ -468,6 +512,9 @@ void toWorksheet::labelToolbarButtons()
     const auto label = [this](QAction *action, const QString &name, QString caption)
     {
         auto *button = qobject_cast<QToolButton*>(m_worksheetToolbar->widgetForAction(action));
+        // in Flow the transaction pair is one item of its own
+        if (!button && m_flowToolbar && (action == commitAct || action == rollbackAct))
+            button = action == commitAct ? m_flowCommit : m_flowRollback;
         if (!button)
             return;
         if (button->objectName() != name)
@@ -526,7 +573,7 @@ void toWorksheet::setup(bool autoLoad)
         if (QToolButton *button = qobject_cast<QToolButton*>(workToolbar->widgetForAction(action)))
             button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
 
-    workToolbar->addSeparator();
+    m_afterRollback = workToolbar->addSeparator();
     workToolbar->addAction(outputAct);
 
     workToolbar->addSeparator();

@@ -1575,6 +1575,55 @@ void toSmokeTest::lookPictures()
                         waitUntil([&] { return sheet->hasTransaction(); }, 10);
                         wait(300);
                         picture("flow-narrow-pending");
+                        // Commit and Rollback of the tab move as one: both on
+                        // the row or both in its overflow, never one alone
+                        {
+                            auto *commit = sheet->findChild<QToolButton*>("worksheetCommit");
+                            auto *rollback = sheet->findChild<QToolButton*>("worksheetRollback");
+                            QWidget *transaction = sheet->findChild<QWidget*>("worksheetTransaction");
+                            const bool one = commit && rollback && transaction
+                                && commit->parentWidget() == transaction && rollback->parentWidget() == transaction;
+                            step("Flow at 1024 by 768: the tab's Commit and Rollback stay together, lit for its change",
+                                 one && commit->isVisible() == rollback->isVisible() && commit->isEnabled() && rollback->isEnabled(),
+                                 QString("one item %1, Commit shown %2 lit %3, Rollback shown %4 lit %5")
+                                     .arg(one).arg(commit && commit->isVisible()).arg(commit && commit->isEnabled())
+                                     .arg(rollback && rollback->isVisible()).arg(rollback && rollback->isEnabled()));
+                        }
+                        // a second tab of the connection, without work of its
+                        // own: its pair is grey, the main window's stays lit
+                        if (m_connection)
+                        {
+                            toWorksheet *other = nullptr;
+                            for (toTool *tool : ToolsRegistrySing::Instance())
+                                if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                                    other = qobject_cast<toWorksheet*>(tool->createWindow());
+                            waitQuiet(15);
+                            wait(400);
+                            QAction *mainCommit = nullptr;
+                            for (QWidget *widget : QApplication::allWidgets())
+                                if (QMenu *menu = qobject_cast<QMenu*>(widget))
+                                    for (QAction *action : menu->actions())
+                                        if (action->text().remove('&') == "Commit Connection")
+                                            mainCommit = action;
+                            auto *otherCommit = other ? other->findChild<QToolButton*>("worksheetCommit") : nullptr;
+                            auto *otherRollback = other ? other->findChild<QToolButton*>("worksheetRollback") : nullptr;
+                            picture("flow-two-tabs-other");
+                            step("Flow: a second tab without changes has its Commit and Rollback grey, the main Commit stays lit",
+                                 otherCommit && otherRollback && !otherCommit->isEnabled() && !otherRollback->isEnabled()
+                                     && mainCommit && mainCommit->isEnabled() && sheet->hasTransaction(),
+                                 QString("other Commit %1, Rollback %2, main Commit %3, first tab holds work %4")
+                                     .arg(otherCommit && otherCommit->isEnabled()).arg(otherRollback && otherRollback->isEnabled())
+                                     .arg(mainCommit && mainCommit->isEnabled()).arg(sheet->hasTransaction()));
+                            if (other)
+                            {
+                                other->editor()->setModified(false);
+                                other->close();
+                                waitQuiet(10);
+                            }
+                            toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+                            wait(300);
+                            picture("flow-two-tabs-payroll");
+                        }
                         // a popup is a window of its own: drawn onto the main window's picture
                         const auto withPopups = [&](const QString &name)
                         {

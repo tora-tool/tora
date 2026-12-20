@@ -348,6 +348,11 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void labelToolbarButtons();
         QToolBar *m_worksheetToolbar = nullptr;
         QAction *m_afterExplain = nullptr;
+        // Flow: a stretch, and Commit with Rollback as one item, so that
+        // the two stay or go into the overflow together, before the rest
+        QAction *m_afterRollback = nullptr;
+        QAction *m_flowSpacer = nullptr, *m_flowPair = nullptr;
+        QToolButton *m_flowCommit = nullptr, *m_flowRollback = nullptr;
         QAction *m_focusAction = nullptr;
         bool m_flowToolbar = false;
 
