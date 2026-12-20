@@ -152,8 +152,7 @@ void toNewConnection::applyLook()
         "QLineEdit#searchEdit { padding: 4px 8px; }"
         "toNewConnection > QComboBox, QSpinBox#Port {"
         " border: 1px solid %3; border-radius: 4px; padding: 3px 6px; }"
-        "toNewConnection > QComboBox:focus, QSpinBox#Port:focus { border-color: %4; }"
-        "QDialogButtonBox#ButtonBox QPushButton:default:enabled { font-weight: bold; padding: 4px 16px; }")
+        "toNewConnection > QComboBox:focus, QSpinBox#Port:focus { border-color: %4; }")
         .arg(dark ? "#a0b4ca" : "#516881", dark ? "#ffbd59" : "#945000",
              dark ? "#354a62" : "#b5c6d7", dark ? "#58e6cc" : "#006f65") : QString();
     if (styleSheet() != sheet)

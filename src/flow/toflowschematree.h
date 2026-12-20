@@ -9,6 +9,8 @@
 
 #include <QtWidgets/QWidget>
 
+#include <QtCore/QSet>
+
 class QAction;
 class QLabel;
 class QLineEdit;
@@ -17,9 +19,10 @@ class QTreeWidget;
 class QTreeWidgetItem;
 
 /** The objects of the schema in front, by kind, for the column at the left
- * of the Flow workspace. It reads the local index alone: opening it asks the
- * database nothing. The full Schema Browser stays the place to work on an
- * object; Enter or a double click opens it. */
+ * of the Flow workspace. It reads the local index alone, so showing it never
+ * holds the window; where the index lacks the schema it has it read, in the
+ * background. The full Schema Browser stays the place to work on an object;
+ * Enter or a double click opens it. */
 class toFlowSchemaTree : public QWidget
 {
         Q_OBJECT;
@@ -36,11 +39,18 @@ class toFlowSchemaTree : public QWidget
     private:
         void fill();
         void filter(const QString &text);
+        /** Has the index built, or this schema added to it */
+        void read();
+        void progressed(int done, int total, const QString &what);
+        void showEvent(QShowEvent *event) override;
 
         QAction *Browser;
         QLabel *Where, *Note;
         QLineEdit *Filter;
         QTreeWidget *Tree;
-        QPushButton *Open;
+        QPushButton *Open, *Read;
         QString Connection, Schema;
+        // what a reading was started for by itself: once each, so a schema that cannot be read is not asked for again and again
+        QSet<QString> Tried;
+        bool Missing = false;
 };

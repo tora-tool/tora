@@ -78,6 +78,10 @@ toFlowSchemaTree::toFlowSchemaTree(QAction *browser, QWidget *parent)
     Note->setWordWrap(true);
     Note->setAlignment(Qt::AlignCenter);
     down->addWidget(Note, 1);
+    Read = new QPushButton(tr("Read the Objects"), this);
+    Read->setObjectName("flowSchemaRead");
+    down->addWidget(Read);
+    connect(Read, &QPushButton::clicked, this, &toFlowSchemaTree::read);
     Open = new QPushButton(tr("Open the Schema Browser"), this);
     Open->setObjectName("flowSchemaOpen");
     down->addWidget(Open);
@@ -106,6 +110,44 @@ void toFlowSchemaTree::reload()
     fill();
 }
 
+void toFlowSchemaTree::progressed(int done, int total, const QString &what)
+{
+    if (Note->isVisible())
+        Note->setText(tr("Reading the objects: %1 (%2 of %3)").arg(what).arg(done).arg(total));
+}
+
+void toFlowSchemaTree::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    fill();
+}
+
+void toFlowSchemaTree::read()
+{
+    try
+    {
+        toMetadataIndexer &indexer = toMetadataIndexer::of(toConnectionRegistrySing::Instance().currentConnection());
+        if (indexer.busy())
+            return;
+        if (!indexer.index())
+            indexer.build();
+        else
+        {
+            QStringList extra = indexer.extraSchemas();
+            if (!extra.contains(Schema, Qt::CaseInsensitive) && Schema.compare(indexer.ownSchema(), Qt::CaseInsensitive))
+            {
+                extra << Schema;
+                indexer.setExtraSchemas(extra);
+            }
+            indexer.refresh();
+        }
+    }
+    catch (...)
+    {
+    }
+    fill();
+}
+
 void toFlowSchemaTree::fill()
 {
     const toLookTokens &t = toLook::tokens();
@@ -120,6 +162,7 @@ void toFlowSchemaTree::fill()
                    : QStringLiteral("<span style='color:%1'>&#9679;</span>&nbsp; <b>%2</b> &nbsp;<span style='color:%3'>%4</span>")
                      .arg(t.live.name(), Connection.toHtmlEscaped(), t.soft.name(), Schema.toHtmlEscaped()));
     QString why;
+    Missing = false;
     QList<toMetadataIndex::Object> objects;
     if (Connection.isEmpty())
         why = tr("Connect to a database to see the objects of its schema here.");
@@ -129,17 +172,31 @@ void toFlowSchemaTree::fill()
             toConnection &connection = toConnectionRegistrySing::Instance().currentConnection();
             toMetadataIndexer &indexer = toMetadataIndexer::of(connection);
             connect(&indexer, &toMetadataIndexer::changed, this, &toFlowSchemaTree::reload, Qt::UniqueConnection);
+            connect(&indexer, &toMetadataIndexer::finished, this, &toFlowSchemaTree::reload, Qt::UniqueConnection);
+            connect(&indexer, &toMetadataIndexer::progress, this, &toFlowSchemaTree::progressed, Qt::UniqueConnection);
             toMetadataIndex *index = indexer.index();
             QString schema = Schema;
             if (index && !index->covers(schema) && index->covers(schema.toUpper()))
                 schema = schema.toUpper();
-            if (!index)
-                why = indexer.busy() ? tr("The local index of this database is being built.")
-                                     : tr("This database has no local index yet (File, Local Index).");
-            else if (!index->covers(schema))
-                why = tr("The local index does not hold the schema %1 (File, Local Index).").arg(Schema);
-            else
+            if (index && index->covers(schema))
                 objects = index->objects(schema);
+            else if (indexer.busy())
+                why = tr("Reading the objects of %1...").arg(Schema);
+            else
+            {
+                Missing = true;
+                why = indexer.lastResult().isEmpty() ? tr("The objects of %1 have not been read yet.").arg(Schema)
+                                                     : indexer.lastResult();
+                // shown and never read: read it, once
+                const QString key = Connection + QLatin1Char('/') + Schema;
+                if (isVisible() && !Tried.contains(key))
+                {
+                    Tried << key;
+                    QMetaObject::invokeMethod(this, &toFlowSchemaTree::read, Qt::QueuedConnection);
+                    why = tr("Reading the objects of %1...").arg(Schema);
+                    Missing = false;
+                }
+            }
         }
         catch (...)
         {
@@ -196,6 +253,7 @@ void toFlowSchemaTree::fill()
     Filter->setVisible(listed);
     Note->setVisible(!listed);
     Note->setText(why);
+    Read->setVisible(!listed && Missing);
     Open->setVisible(!listed && !Connection.isEmpty());
     if (!Filter->text().isEmpty())
         filter(Filter->text());
@@ -237,8 +295,8 @@ void toFlowSchemaTree::restyle()
         "QTreeWidget#flowSchemaTree::item:hover { background: %8; }"
         "QTreeWidget#flowSchemaTree::item:selected { background: %9; color: %10; }"
         "QTreeWidget#flowSchemaTree::branch { background: %1; }"
-        "QPushButton#flowSchemaOpen { background: %5; color: %3; border: 1px solid %6; border-radius: 5px; padding: 7px 10px; }"
-        "QPushButton#flowSchemaOpen:hover { background: %8; }")
+        "QPushButton#flowSchemaOpen, QPushButton#flowSchemaRead { background: %5; color: %3; border: 1px solid %6; border-radius: 5px; padding: 7px 10px; }"
+        "QPushButton#flowSchemaOpen:hover, QPushButton#flowSchemaRead:hover { background: %8; }")
         .arg(c(t.panel), c(t.sub), c(t.ink), c(t.soft), c(t.paper), c(t.line), c(t.blue), c(t.hover), c(t.on))
         .arg(c(t.mint)));
     if (Tree->topLevelItemCount() || !Connection.isEmpty())
