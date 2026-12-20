@@ -219,8 +219,13 @@ QStringList toViewConnections::compactLines(const toConnectionOptions &opt, cons
     const QString first = opt.username.isEmpty() ? opt.database : tr("%1 · %2").arg(opt.database, opt.username);
     QStringList lines { strong.elidedText(first, Qt::ElideRight, width) };
 
-    // the provider by its short name; the whole one is in the tooltip
-    const QString id = toProviderId::id(opt.provider);
+    // the provider by its short name; the whole one is in the tooltip. A
+    // connection may also name its Qt driver (QPSQL, QMYSQL, QODBC); only
+    // the text here reads it, the saved-password keys keep toProviderId's.
+    const QString driver = opt.provider == QLatin1String("QPSQL") ? QStringLiteral("postgresql")
+                           : opt.provider == QLatin1String("QMYSQL") || opt.provider == QLatin1String("QMARIADB") ? QStringLiteral("mysql")
+                           : opt.provider == QLatin1String("QODBC") ? QStringLiteral("odbc") : QString();
+    const QString id = driver.isEmpty() ? toProviderId::id(opt.provider) : driver;
     const QString provider = id == QLatin1String("oracle") ? tr("Oracle")
                              : id == QLatin1String("oracle-tns") ? tr("Oracle TNS")
                              : id == QLatin1String("mysql") ? tr("MySQL")

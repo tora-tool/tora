@@ -2785,6 +2785,12 @@ void toSmokeTest::connectionsPanelTest()
             hostShown = hostShown && a.join(' ').contains("db-prod-east-07") && a.join(' ').contains(":1521")
                         && !a.join(' ').contains("Instant Client");
         }
+        // a connection that names its Qt driver reads as its kind too
+        toConnectionOptions driverNamed = east;
+        driverNamed.provider = "QPSQL";
+        const QString byDriver = toViewConnections::compactLines(driverNamed, panel->font(), 400).join(" / ");
+        if (!byDriver.contains("PostgreSQL") || byDriver.contains("QPSQL"))
+            apart << "driver name: " + byDriver;
         step("Connections panel: two connections whose hosts differ only in the middle read differently in the compact list, the port kept",
              apart.isEmpty() && hostShown,
              apart.isEmpty() ? toViewConnections::compactLines(longer, panel->font(), 180).join(" / ") : apart.join("; "));
