@@ -43,6 +43,7 @@
 
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
+#include <functional>
 #include <QtCore/QSet>
 #include <QtCore/QMap>
 #include <QtCore/QMetaType>
@@ -316,6 +317,17 @@ class toConnection : public QObject
          */
         void delWidget(QWidget *widget);
 
+        /**
+         * Something that is not a tool but may hold the user's work on this
+         * connection (a dialog with rows not committed) is asked before the
+         * connection closes, with the tools: when it answers false the
+         * connection stays open.
+         *
+         * @param owner the question is asked while this object lives
+         * @param ask closes what there is to close; false when the user says no
+         */
+        void askBeforeClose(QObject *owner, std::function<bool()> ask);
+
         void connectionsMenu(QMenu*);
 
         /** Try to stop all running queries. */
@@ -466,6 +478,7 @@ class toConnection : public QObject
         QString Version;
         QString Color;
         QSet<QWidget*> Widgets;
+        QList<QPair<QPointer<QObject>, std::function<bool()>>> CloseAsks;
         QSet<QString> Options;
         QSet<toConnectionSub*> Connections, LentConnections;
         connectionImpl *pConnectionImpl;

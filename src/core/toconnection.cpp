@@ -424,8 +424,19 @@ void toConnection::addWidget(QWidget *widget)
 #endif
 }
 
+void toConnection::askBeforeClose(QObject *owner, std::function<bool()> ask)
+{
+    CloseAsks.append({ QPointer<QObject>(owner), std::move(ask) });
+}
+
 bool toConnection::closeWidgets(void)
 {
+    // what is not a tool is asked first: an answer may end it, so a copy is gone through
+    for (const auto asks = CloseAsks; const auto &each : asks)
+        if (each.first && !each.second())
+            return false;
+    CloseAsks.removeIf([](const auto &each) { return !each.first; });
+
     //for (QList<QPointer<QWidget> >::iterator i = Widgets.begin(); i != Widgets.end();  i++)
     for (const auto widgets = Widgets; QWidget*widget : widgets)
     {

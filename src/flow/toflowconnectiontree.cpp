@@ -622,6 +622,14 @@ namespace
                 hide();
                 // not one of the connection's tools: it is not asked to close, it is taken away
                 connection.delWidget(this);
+                // its dialog is asked as the tools are: rows not committed are the user's to decide on
+                connection.askBeforeClose(this, [this]()
+                {
+                    for (QDialog *dialog : findChildren<QDialog*>(QString(), Qt::FindDirectChildrenOnly))
+                        if (dialog->isVisible() && !dialog->close())
+                            return false;
+                    return true;
+                });
                 connect(&connection, &toConnection::closing, this, [this]() { delete this; });
             }
     };
