@@ -2664,6 +2664,38 @@ void toSmokeTest::connectionsPanelTest()
         wait(400);
     }
 
+    // two saved connections that differ only in the middle of the host
+    // read differently in the compact list, at the panel's narrow width and
+    // wider; the provider is named short, never in place of the host
+    {
+        toConnectionOptions east, west;
+        east.provider = west.provider = "Oracle (Instant Client)";
+        east.database = west.database = "SALES";
+        east.username = west.username = "report";
+        east.port = west.port = 1521;
+        east.host = "db-prod-east-07.example.com";
+        west.host = "db-prod-west-07.example.com";
+        toConnectionOptions longer = east, longerToo = east;
+        longer.host = "replica-07.analytics.eu-west-1a.internal.example.com";
+        longerToo.host = "replica-07.analytics.eu-west-1b.internal.example.com";
+        QStringList apart;
+        bool hostShown = true;
+        for (const int width : { 180, 240, 400 })
+        {
+            const QStringList a = toViewConnections::compactLines(east, panel->font(), width);
+            const QStringList b = toViewConnections::compactLines(west, panel->font(), width);
+            const QStringList c = toViewConnections::compactLines(longer, panel->font(), width);
+            const QStringList d = toViewConnections::compactLines(longerToo, panel->font(), width);
+            if (a == b || c == d)
+                apart << QString("%1 px: %2 | %3 / %4 | %5").arg(width).arg(a.join(" / "), b.join(" / "), c.join(" / "), d.join(" / "));
+            hostShown = hostShown && a.join(' ').contains("db-prod-east-07") && a.join(' ').contains(":1521")
+                        && !a.join(' ').contains("Instant Client");
+        }
+        step("Connections panel: two connections whose hosts differ only in the middle read differently in the compact list, the port kept",
+             apart.isEmpty() && hostShown,
+             apart.isEmpty() ? toViewConnections::compactLines(longer, panel->font(), 180).join(" / ") : apart.join("; "));
+    }
+
     filter->clear();
     saved->setupData(before);
     panel->setVisible(shownBefore);

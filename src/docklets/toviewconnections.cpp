@@ -43,6 +43,7 @@
 #include "core/toconfiguration.h"
 #include "core/toglobalconfiguration.h"
 #include "core/tosavedpasswords.h"
+#include "core/toproviderid.h"
 
 #include "core/tofilemenu.h"
 #include "core/tolook.h"
@@ -147,10 +148,19 @@ namespace
     public:
         using QStyledItemDelegate::QStyledItemDelegate;
 
-        QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &) const override
+        // the width the text has in a row of the list
+        static int textWidth(int rowWidth) { return rowWidth - 10 - 8 - 16; }
+
+        QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
         {
-            const QFontMetrics fm(option.font);
-            return QSize(120, fm.height() * 2 + 14);
+            const auto *view = qobject_cast<const QAbstractItemView*>(option.widget);
+            const int width = view ? view->viewport()->width() : 240;
+            const auto *proxy = static_cast<const QSortFilterProxyModel*>(index.model());
+            const QStringList lines = toViewConnections::compactLines(optionsOf(proxy->sourceModel(), proxy->mapToSource(index).row()),
+                                                                      option.font, textWidth(width));
+            QFont strong = option.font;
+            strong.setWeight(QFont::DemiBold);
+            return QSize(120, QFontMetrics(strong).height() + (QFontMetrics(option.font).height() + 2) * (lines.size() - 1) + 12);
         }
 
         void paint(QPainter *painter, const QStyleOptionViewItem &given, const QModelIndex &index) const override
@@ -187,42 +197,73 @@ namespace
             QFont strong = option.font;
             strong.setWeight(QFont::DemiBold);
             const QFontMetrics sfm(strong), fm(option.font);
-            const QString first = opt.username.isEmpty()
-                                  ? opt.database
-                                  : QCoreApplication::translate("toViewConnections", "%1 · %2").arg(opt.database, opt.username);
+            const QStringList lines = toViewConnections::compactLines(opt, option.font, area.width());
             painter->setFont(strong);
             painter->setPen(text);
-            painter->drawText(QRect(area.left(), area.top(), area.width(), sfm.height()), Qt::AlignLeft | Qt::AlignVCenter,
-                              sfm.elidedText(first, Qt::ElideRight, area.width()));
-
-            // the provider and schema stay; a long host gives way, its port not
-            QString tail = opt.provider;
-            if (!opt.schema.isEmpty())
-                tail += QCoreApplication::translate("toViewConnections", " · schema %1").arg(opt.schema);
-            QString second;
-            if (opt.host.isEmpty())
-                second = tail;
-            else
-            {
-                // the host shrinks first, down to "…"; then the end of the
-                // line (schema, provider) is cut; the port stays
-                const QString port = opt.port ? QLatin1Char(':') + QString::number(opt.port) : QString();
-                const QString after = port + QStringLiteral(" · ") + tail;
-                const int room = area.width() - fm.horizontalAdvance(after);
-                QString host = room > 0 ? fm.elidedText(opt.host, Qt::ElideMiddle, room) : QString();
-                if (host.isEmpty())
-                    host = QStringLiteral("…");
-                const QString kept = host + port;
-                second = kept + fm.elidedText(QStringLiteral(" · ") + tail, Qt::ElideRight,
-                                              std::max(0, area.width() - fm.horizontalAdvance(kept)));
-            }
+            painter->drawText(QRect(area.left(), area.top(), area.width(), sfm.height()), Qt::AlignLeft | Qt::AlignVCenter, lines.value(0));
             painter->setFont(option.font);
             painter->setPen(muted);
-            painter->drawText(QRect(area.left(), area.top() + sfm.height() + 2, area.width(), fm.height()),
-                              Qt::AlignLeft | Qt::AlignVCenter, second);
+            int top = area.top() + sfm.height() + 2;
+            for (int i = 1; i < lines.size(); ++i, top += fm.height() + 2)
+                painter->drawText(QRect(area.left(), top, area.width(), fm.height()), Qt::AlignLeft | Qt::AlignVCenter, lines.at(i));
             painter->restore();
         }
     };
+}
+
+QStringList toViewConnections::compactLines(const toConnectionOptions &opt, const QFont &font, int width)
+{
+    QFont strongFont = font;
+    strongFont.setWeight(QFont::DemiBold);
+    const QFontMetrics strong(strongFont), fm(font);
+    const QString first = opt.username.isEmpty() ? opt.database : tr("%1 · %2").arg(opt.database, opt.username);
+    QStringList lines { strong.elidedText(first, Qt::ElideRight, width) };
+
+    // the provider by its short name; the whole one is in the tooltip
+    const QString id = toProviderId::id(opt.provider);
+    const QString provider = id == QLatin1String("oracle") ? tr("Oracle")
+                             : id == QLatin1String("oracle-tns") ? tr("Oracle TNS")
+                             : id == QLatin1String("mysql") ? tr("MySQL")
+                             : id == QLatin1String("postgresql") ? tr("PostgreSQL")
+                             : id == QLatin1String("odbc") ? tr("ODBC") : opt.provider;
+    const QString tail = opt.schema.isEmpty() ? provider : tr("%1 · schema %2").arg(provider, opt.schema);
+    if (opt.host.isEmpty())
+    {
+        lines << fm.elidedText(tail, Qt::ElideRight, width);
+        return lines;
+    }
+
+    // the host and port tell two rows apart: whole, on one line with the
+    // provider when both fit, else on lines of their own, broken after a
+    // dot or a dash; only a host longer than two lines is shortened
+    const QString address = opt.port ? opt.host + QLatin1Char(':') + QString::number(opt.port) : opt.host;
+    const QString together = tr("%1 · %2").arg(address, tail);
+    if (fm.horizontalAdvance(together) <= width)
+    {
+        lines << together;
+        return lines;
+    }
+    if (fm.horizontalAdvance(address) <= width)
+        lines << address;
+    else
+    {
+        // the longest start that fits, ended at a dot or a dash where one is
+        int cut = 0, at = 0;
+        for (int i = 1; i <= address.size(); ++i)
+        {
+            if (fm.horizontalAdvance(address.left(i)) > width)
+                break;
+            cut = i;
+            if (address.at(i - 1) == QLatin1Char('.') || address.at(i - 1) == QLatin1Char('-'))
+                at = i;
+        }
+        if (at > 0)
+            cut = at;
+        const QString rest = address.mid(cut);
+        lines << address.left(cut) << fm.elidedText(rest, Qt::ElideMiddle, width);
+    }
+    lines << fm.elidedText(tail, Qt::ElideRight, width);
+    return lines;
 }
 
 toViewConnections::toViewConnections(QWidget *parent,
@@ -277,7 +318,9 @@ toViewConnections::toViewConnections(QWidget *parent,
     ListView->setItemDelegate(new ConnectionRow(ListView));
     ListView->setSelectionMode(QAbstractItemView::SingleSelection);
     ListView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    ListView->setUniformItemSizes(true);
+    // rows are as high as their lines at the panel's width
+    ListView->setUniformItemSizes(false);
+    ListView->setResizeMode(QListView::Adjust);
     layout->addWidget(ListView, 1);
 
     // nothing saved yet, or nothing that matches the filter

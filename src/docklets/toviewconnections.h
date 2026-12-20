@@ -93,6 +93,11 @@ class toViewConnections : public toDocklet
         /** The saved connection a row of the panel stands for. */
         toConnectionOptions optionsAt(const QModelIndex &index) const;
 
+        /** The lines of a row in the compact list, at that width: the
+         * database and user; the host and port, whole (over two lines if
+         * need be, shortened only past that); the provider and schema. */
+        static QStringList compactLines(const toConnectionOptions &options, const QFont &font, int width);
+
     public slots:
         void handleActivated(const QModelIndex &index);
 };
