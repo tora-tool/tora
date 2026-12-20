@@ -48,6 +48,7 @@
 #include "core/tolook.h"
 #include <QtCore/QScopedValueRollback>
 #include <QtCore/QEvent>
+#include <QtWidgets/QMenu>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QStyle>
 #include <QtWidgets/QToolButton>
@@ -482,6 +483,14 @@ void toWorksheet::updateToolbar()
                 }
                 m_flowSpacer = m_worksheetToolbar->insertWidget(executeStepAct, spacer);
                 m_flowPair = m_worksheetToolbar->insertWidget(executeStepAct, pair);
+                // Qt makes the overflow menu as a child of the row's
+                // overflow button, on the first overflow
+                if (auto *more = m_worksheetToolbar->findChild<QToolButton*>("qt_toolbar_ext_button", Qt::FindDirectChildrenOnly))
+                {
+                    more->installEventFilter(this);
+                    for (QMenu *menu : more->findChildren<QMenu*>(QString(), Qt::FindDirectChildrenOnly))
+                        watchOverflow(menu);
+                }
             }
             else
             {
@@ -505,6 +514,44 @@ void toWorksheet::updateToolbar()
         }
     }
     labelToolbarButtons();
+}
+
+bool toWorksheet::eventFilter(QObject *watched, QEvent *event)
+{
+    if (event->type() == QEvent::ChildAdded && watched->objectName() == QLatin1String("qt_toolbar_ext_button")
+        && watched->parent() == m_worksheetToolbar)
+        if (auto *menu = qobject_cast<QMenu*>(static_cast<QChildEvent*>(event)->child()))
+            watchOverflow(menu);
+    return QWidget::eventFilter(watched, event);
+}
+
+void toWorksheet::watchOverflow(QMenu *menu)
+{
+    connect(menu, &QMenu::aboutToShow, this, &toWorksheet::fillOverflow, Qt::UniqueConnection);
+}
+
+void toWorksheet::fillOverflow()
+{
+    auto *menu = qobject_cast<QMenu*>(sender());
+    if (!menu)
+        return;
+    auto *more = m_worksheetToolbar->findChild<QToolButton*>("qt_toolbar_ext_button", Qt::FindDirectChildrenOnly);
+    // outside Flow the two are ordinary items, which Qt lists itself
+    if (!more || more->menu() != menu || !m_flowToolbar)
+        return;
+    menu->removeAction(commitAct);
+    menu->removeAction(rollbackAct);
+    QWidget *pair = m_flowPair ? m_worksheetToolbar->widgetForAction(m_flowPair) : nullptr;
+    if (!pair || pair->isVisible())
+        return;
+    // in the row's order: before the first listed action that follows the pair
+    const QList<QAction*> row = m_worksheetToolbar->actions();
+    const qsizetype at = row.indexOf(m_flowPair);
+    QAction *before = nullptr;
+    for (QAction *listed : menu->actions())
+        if (row.indexOf(listed) > at && (!before || row.indexOf(listed) < row.indexOf(before)))
+            before = listed;
+    menu->insertActions(before, { commitAct, rollbackAct });
 }
 
 void toWorksheet::labelToolbarButtons()

@@ -1589,6 +1589,100 @@ void toSmokeTest::lookPictures()
                                      .arg(one).arg(commit && commit->isVisible()).arg(commit && commit->isEnabled())
                                      .arg(rollback && rollback->isVisible()).arg(rollback && rollback->isEnabled()));
                         }
+                        // The row's overflow menu opened as the user opens it,
+                        // with the actions it lists; the keyboard walks down
+                        // to "reach" when it is given.
+                        const auto overflow = [&](toWorksheet *ws, QAction *reach, bool *reached) -> QList<QAction*>
+                        {
+                            auto *row = ws ? ws->findChild<QToolBar*>("worksheetToolbar") : nullptr;
+                            auto *more = row ? row->findChild<QToolButton*>("qt_toolbar_ext_button", Qt::FindDirectChildrenOnly) : nullptr;
+                            if (!more || !more->isVisible())
+                                return {};
+                            more->click();
+                            QMenu *menu = more->menu();
+                            if (!menu || !waitUntil([&] { return menu->isVisible(); }, 3))
+                                return {};
+                            const QList<QAction*> listed = menu->actions();
+                            if (reach && reached)
+                            {
+                                for (int i = 0; i < 40 && menu->activeAction() != reach; ++i)
+                                {
+                                    QKeyEvent down(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+                                    QApplication::sendEvent(menu, &down);
+                                }
+                                *reached = menu->activeAction() == reach;
+                            }
+                            menu->hide();
+                            wait(100);
+                            return listed;
+                        };
+                        // off the row the tab's own Commit and Rollback are in
+                        // the overflow menu, both and once, also after a theme
+                        // change, at every width up to where the pair fits
+                        // (just below it only one button would fit)
+                        QAction *commitAction = nullptr, *rollbackAction = nullptr;
+                        {
+                            auto *commitButton = sheet->findChild<QToolButton*>("worksheetCommit");
+                            auto *rollbackButton = sheet->findChild<QToolButton*>("worksheetRollback");
+                            commitAction = commitButton ? commitButton->defaultAction() : nullptr;
+                            rollbackAction = rollbackButton ? rollbackButton->defaultAction() : nullptr;
+                            QWidget *transaction = sheet->findChild<QWidget*>("worksheetTransaction");
+                            toLook::setTheme(toLook::Theme::Modern);
+                            toLook::apply();
+                            wait(400);
+                            toLook::setTheme(toLook::Theme::Flow);
+                            toLook::apply();
+                            wait(400);
+                            const QSize at = m_window->size();
+                            int inMenu = 0, onRowFrom = -1, inRowRun = 0;
+                            QList<int> offRow;
+                            bool keys = false, keyTried = false;
+                            QString wrong;
+                            for (int width = at.width(); width <= 1800 && inRowRun < 3; width += 8)
+                            {
+                                m_window->resize(width, at.height());
+                                wait(150);
+                                const bool shown = transaction && transaction->isVisible();
+                                bool reached = false;
+                                const bool tryKeys = !shown && !keyTried;
+                                const QList<QAction*> listed = overflow(sheet, tryKeys ? commitAction : nullptr, &reached);
+                                if (tryKeys)
+                                {
+                                    keyTried = true;
+                                    keys = reached;
+                                }
+                                const int commits = listed.count(commitAction), rollbacks = listed.count(rollbackAction);
+                                const bool right = shown ? commits == 0 && rollbacks == 0
+                                                         : commits == 1 && rollbacks == 1 && commitAction && commitAction->isEnabled()
+                                                               && rollbackAction && rollbackAction->isEnabled();
+                                if (!right && wrong.isEmpty())
+                                    wrong = QString(", wrong at %1 px: pair on the row %2, Commit listed %3, Rollback listed %4")
+                                                .arg(width).arg(shown).arg(commits).arg(rollbacks);
+                                if (shown)
+                                {
+                                    ++inRowRun;
+                                    if (onRowFrom < 0)
+                                        onRowFrom = width;
+                                }
+                                else
+                                {
+                                    inRowRun = 0;
+                                    onRowFrom = -1;
+                                    ++inMenu;
+                                    offRow << width;
+                                }
+                            }
+                            int nearEdge = 0;
+                            for (int width : offRow)
+                                if (onRowFrom > 0 && width >= onRowFrom - 120)
+                                    ++nearEdge;
+                            m_window->resize(at);
+                            wait(300);
+                            step("Flow: off the row, the tab's Commit and Rollback are in the row's overflow menu, both, once, lit and reached by the keyboard",
+                                 commitAction && rollbackAction && inMenu > 0 && onRowFrom > 0 && nearEdge >= 2 && keys && wrong.isEmpty(),
+                                 QString("widths with the pair off the row %1 (%2 just below where it fits), on the row from %3 px, keyboard %4%5")
+                                     .arg(inMenu).arg(nearEdge).arg(onRowFrom).arg(keys).arg(wrong));
+                        }
                         // a second tab of the connection, without work of its
                         // own: its pair is grey, the main window's stays lit
                         if (m_connection)
@@ -1608,6 +1702,22 @@ void toSmokeTest::lookPictures()
                             auto *otherCommit = other ? other->findChild<QToolButton*>("worksheetCommit") : nullptr;
                             auto *otherRollback = other ? other->findChild<QToolButton*>("worksheetRollback") : nullptr;
                             picture("flow-two-tabs-other");
+                            {
+                                // its own pair, grey, in its own overflow menu
+                                QAction *otherC = otherCommit ? otherCommit->defaultAction() : nullptr;
+                                QAction *otherR = otherRollback ? otherRollback->defaultAction() : nullptr;
+                                QWidget *otherPair = other ? other->findChild<QWidget*>("worksheetTransaction") : nullptr;
+                                const bool off = otherPair && !otherPair->isVisible();
+                                const QList<QAction*> listed = overflow(other, nullptr, nullptr);
+                                step("Flow: the second tab's overflow menu lists its own Commit and Rollback, grey, not the first tab's",
+                                     off && otherC && otherR && otherC != commitAction && listed.count(otherC) == 1 && listed.count(otherR) == 1
+                                         && !otherC->isEnabled() && !otherR->isEnabled()
+                                         && !listed.contains(commitAction) && !listed.contains(rollbackAction),
+                                     QString("pair off the row %1, listed %2/%3, lit %4/%5, first tab's listed %6")
+                                         .arg(off).arg(listed.count(otherC)).arg(listed.count(otherR))
+                                         .arg(otherC && otherC->isEnabled()).arg(otherR && otherR->isEnabled())
+                                         .arg(listed.contains(commitAction) || listed.contains(rollbackAction)));
+                            }
                             step("Flow: a second tab without changes has its Commit and Rollback grey, the main Commit stays lit",
                                  otherCommit && otherRollback && !otherCommit->isEnabled() && !otherRollback->isEnabled()
                                      && mainCommit && mainCommit->isEnabled() && sheet->hasTransaction(),

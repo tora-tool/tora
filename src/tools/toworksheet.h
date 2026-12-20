@@ -304,6 +304,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 
         void focusInEvent(QFocusEvent *e) override;
         void focusOutEvent(QFocusEvent *e) override;
+        bool eventFilter(QObject *watched, QEvent *event) override;
 
         // Overridden from toContextMenuHandler
         void handle(QObject *obj, QMenu *menu) override;
@@ -317,6 +318,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         // says what it did ("1320 rows deleted."), as Toad does
         void showMessages(void);
         void slotResultsPane(bool show);
+        void fillOverflow(void);
 
     private:
 
@@ -353,6 +355,9 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QAction *m_afterRollback = nullptr;
         QAction *m_flowSpacer = nullptr, *m_flowPair = nullptr;
         QToolButton *m_flowCommit = nullptr, *m_flowRollback = nullptr;
+        // the row's overflow menu lists the pair's own two actions while
+        // the pair is off the row (Qt leaves a widget item out of it)
+        void watchOverflow(QMenu *menu);
         QAction *m_focusAction = nullptr;
         bool m_flowToolbar = false;
 
