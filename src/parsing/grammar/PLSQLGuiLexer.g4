@@ -43,8 +43,11 @@ tokens {
 
 // A SQL*Plus command taking a whole line. It has to follow a line end,
 // optionally indented, so it is not recognized on the first line of the input.
+// The condition stands behind the word: at the start of a rule it would keep
+// the lexer from remembering where every token begins, and each token would
+// be worked out anew.
 SQLPLUS_LINE
-    : {afterNewlineAndSpaces()}? SQLPLUS_WORD ( SPACE SWALLOW_TO_NEWLINE | {atLineEnd()}? ) -> type(SQLPLUS_COMMAND)
+    : SQLPLUS_WORD {startedAfterNewlineAndSpaces()}? ( SPACE SWALLOW_TO_NEWLINE | {atLineEnd()}? ) -> type(SQLPLUS_COMMAND)
     ;
 
 SELECT_COMMAND_INTRODUCER:

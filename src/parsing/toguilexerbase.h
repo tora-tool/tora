@@ -79,6 +79,15 @@ class toGuiLexerBase : public antlr4::Lexer
             return isNewline(_input->LA(i));
         }
 
+        /** The same, asked anywhere in a rule: what stands before the token's first character. */
+        bool startedAfterNewlineAndSpaces()
+        {
+            ssize_t i = -ssize_t(_input->index() - tokenStartCharIndex) - 1;
+            while (isBlank(_input->LA(i)))
+                --i;
+            return isNewline(_input->LA(i));
+        }
+
         /** The next character is a line end or the end of the input. */
         bool atLineEnd()
         {
