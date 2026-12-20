@@ -127,8 +127,7 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
     // the size is relative to the program's font: "+0 pt", never "0 pt"
     const auto signedSize = [this](int value)
     {
-        AssistantFontSizeInt->setPrefix(value < 0 ? tr("size ") : tr("size +"));
-        AssistantFontSizeInt->setSuffix(value == 0 ? tr(" pt (the program's size)") : tr(" pt"));
+        AssistantFontSizeInt->setPrefix(value < 0 ? QString() : QStringLiteral("+"));
     };
     connect(AssistantFontSizeInt, &QSpinBox::valueChanged, this, signedSize);
     signedSize(AssistantFontSizeInt->value());
