@@ -17,6 +17,7 @@
 #include <QtCore/QMap>
 #include <QtCore/QSet>
 #include <QtGui/QAction>
+#include <QtGui/QPainter>
 #include <QtWidgets/QHeaderView>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
@@ -38,8 +39,30 @@ namespace
         { "TRIGGER", QT_TRANSLATE_NOOP("toFlowSchemaTree", "Triggers"), "code" },
         { "TYPE", QT_TRANSLATE_NOOP("toFlowSchemaTree", "Types"), "box" },
         { "SEQUENCE", QT_TRANSLATE_NOOP("toFlowSchemaTree", "Sequences"), "more" },
-        { "SYNONYM", QT_TRANSLATE_NOOP("toFlowSchemaTree", "Synonyms"), "next" },
+        { "SYNONYM", QT_TRANSLATE_NOOP("toFlowSchemaTree", "Synonyms"), "flow" },
         { "INDEX", QT_TRANSLATE_NOOP("toFlowSchemaTree", "Indexes"), "tables" },
+    };
+}
+
+namespace
+{
+    // The sheet's own branch background takes the style's arrows away: a kind
+    // that can be opened gets the workspace's chevron
+    class Tree : public QTreeWidget
+    {
+        public:
+            using QTreeWidget::QTreeWidget;
+        protected:
+            void drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const override
+            {
+                QTreeWidget::drawBranches(painter, rect, index);
+                if (!model()->hasChildren(index))
+                    return;
+                const int extent = 13;
+                const QPixmap arrow = toFlowIcons::pixmap(isExpanded(index) ? "down" : "next", toLook::tokens().soft, extent);
+                painter->drawPixmap(QRect(rect.right() - indentation() + (indentation() - extent) / 2 + 1,
+                                          rect.center().y() - extent / 2, extent, extent), arrow);
+            }
     };
 }
 
@@ -60,7 +83,7 @@ toFlowSchemaTree::toFlowSchemaTree(QAction *browser, QWidget *parent)
     Filter->setPlaceholderText(tr("Filter objects"));
     Filter->setClearButtonEnabled(true);
     down->addWidget(Filter);
-    Tree = new QTreeWidget(this);
+    Tree = new ::Tree(this);
     Tree->setObjectName("flowSchemaTree");
     Tree->setHeaderHidden(true);
     Tree->setColumnCount(2);
