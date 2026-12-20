@@ -1659,6 +1659,53 @@ void toSmokeTest::lookPictures()
                 }
                 sheet->editor()->setModified(false);
 
+                // the result store's own lines in Flow: a query stopped at
+                // the disk limit, and a statement that changes data paused
+                // there with its three choices
+                if (m_pg)
+                {
+                    qputenv("TORA_TEST_RESULT_LIMIT_KB", "8");
+                    const auto ended = [&]() { const toEventQuery::Fetch f = grid->fetchState();
+                                               return f != toEventQuery::Fetch::None && f != toEventQuery::Fetch::Reading; };
+                    sheet->editor()->setText("select g, repeat('x', case when g = 3 then 12000 else 10 end) as filler from generate_series(1, 5) g;\n");
+                    sheet->editor()->setCursorPosition(0, 2);
+                    sheet->editor()->setFocus();
+                    wait(400);
+                    run->click();
+                    waitUntil(ended, 20);
+                    wait(300);
+                    const bool stopped = grid->fetchState() == toEventQuery::Fetch::Stopped;
+                    picture("flow-result-stopped");
+                    const QString probe = "public.tora_flow_probe";
+                    otherSession("drop table if exists " + probe);
+                    otherSession("create table " + probe + " (id int)");
+                    sheet->editor()->setText("insert into " + probe + " select g from generate_series(1, 3) g "
+                                             "returning id, repeat('x', case when id = 2 then 12000 else 10 end) as filler;\n");
+                    sheet->editor()->setCursorPosition(0, 2);
+                    wait(400);
+                    run->click();
+                    waitUntil(ended, 20);
+                    wait(300);
+                    const bool paused = grid->fetchState() == toEventQuery::Fetch::Paused;
+                    QStringList shown;
+                    for (const char *name : { "resultFetchRead", "resultFetchSkip", "resultFetchUndo", "resultFetchExport", "resultFetchClose" })
+                        if (auto *b = grid->findChild<QPushButton*>(name); b && b->isVisible())
+                            shown << name;
+                    picture("flow-result-paused");
+                    step("Flow: the result store's stopped and paused lines keep their texts and choices",
+                         stopped && paused && shown.contains("resultFetchSkip") && shown.contains("resultFetchUndo")
+                             && !shown.contains("resultFetchExport") && !shown.contains("resultFetchClose"),
+                         QString("stopped %1, paused %2, buttons %3").arg(stopped).arg(paused).arg(shown.join(" ")));
+                    if (auto *undo = grid->findChild<QPushButton*>("resultFetchUndo"); paused && undo)
+                        undo->click();
+                    waitUntil([&] { return grid->fetchState() != toEventQuery::Fetch::Paused; }, 20);
+                    rollBack(sheet);
+                    waitUntil([&] { return !sheet->hasTransaction(); }, 10);
+                    otherSession("drop table if exists " + probe);
+                    qunsetenv("TORA_TEST_RESULT_LIMIT_KB");
+                    sheet->editor()->setModified(false);
+                }
+
                 // three short statements, the caret in the middle one: before
                 // Run, and after it
                 sheet->editor()->setText(m_oracle ? "select 1 as a from dual;\nselect 2 as b from dual;\nselect 3 as c from dual;\n"
