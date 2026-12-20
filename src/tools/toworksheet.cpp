@@ -655,6 +655,7 @@ void toWorksheet::setup(bool autoLoad)
         }
         TOCATCH
     });
+    connect(Result, &toResultTableView::fetchStateChanged, this, &toWorksheet::followFetch);
     // the choice waits on the line under the rows: it must be in sight
     connect(Result, &toResultTableView::fetchPaused, this, [this]()
     {
@@ -2377,6 +2378,7 @@ void toWorksheet::slotFirstResult(const QString &sql,
     Poll.stop();
 
     m_FirstDataReceived = true;
+    m_fetchLogItem = nullptr;
 
     // With "auto commit" the commit is part of what the statement comes to:
     // it runs before anybody is told that the statement worked, and a
@@ -2410,6 +2412,19 @@ void toWorksheet::slotFirstResult(const QString &sql,
             }
             return;
         }
+    }
+
+    // A statement whose rows are still read: its Messages row and the status
+    // line follow it (followFetch). One that changes rows has no count yet.
+    const bool reading = !error && !m_resultOfScript && sql == m_lastQuery.sql
+                         && (fetch == toEventQuery::Fetch::Reading || fetch == toEventQuery::Fetch::Paused
+                             || fetch == toEventQuery::Fetch::Skipping);
+    QString pending;
+    if (reading)
+    {
+        m_fetchSql = sql;
+        if (m_fetchChanges)
+            pending = fetchWords();
     }
 
     // the query that ended a script: what the grid got of it, or its error,
@@ -2513,14 +2528,89 @@ void toWorksheet::slotFirstResult(const QString &sql,
         }
         TOCATCH;
 
-        QString str = result;
+        QString str = pending.isEmpty() ? QString(result) : pending;
         str += "\n" + tr("(Duration ") + duration(Time.elapsed()) + ")";
         Utils::toStatusMessage(str, false, false);
     }
 
-    addLog(hint.isEmpty() ? QString(result) : told, sql);
+    addLog(!hint.isEmpty() ? told : !pending.isEmpty() ? pending : QString(result), sql);
+    if (reading)
+        m_fetchLogItem = LastLogItem;
 
     saveDefaults();
+}
+
+QString toWorksheet::fetchWords() const
+{
+    const QString verb = toRowsVerb(m_fetchSql);
+    const QString what = verb.isEmpty() ? tr("Statement") : verb;
+    switch (Result->fetchState())
+    {
+        case toEventQuery::Fetch::Reading:
+            return tr("%1 running · Rows still being read").arg(what);
+        case toEventQuery::Fetch::Paused:
+            return tr("%1 paused · Awaiting your choice").arg(what);
+        case toEventQuery::Fetch::Skipping:
+            return tr("%1 running · Skipping the remaining rows").arg(what);
+        default:
+            return QString();
+    }
+}
+
+void toWorksheet::followFetch()
+{
+    // the row may be gone with the log cleared or trimmed
+    if (m_fetchLogItem && (!Logging || Logging->indexOfTopLevelItem(m_fetchLogItem) < 0))
+        m_fetchLogItem = nullptr;
+    toResultModel *model = Result->model();
+    if (!m_fetchLogItem || !model)
+        return;
+    const toResultModel::FetchInfo &fetch = model->fetchInfo();
+    const bool changes = m_fetchChanges || fetch.mayWrite;
+    QString text;
+    bool over = false;
+    switch (fetch.state)
+    {
+        case toEventQuery::Fetch::Reading:
+        case toEventQuery::Fetch::Paused:
+        case toEventQuery::Fetch::Skipping:
+            if (changes)
+                text = fetchWords();
+            break;
+        case toEventQuery::Fetch::Complete:
+        case toEventQuery::Fetch::Partial:
+            over = true;
+            if (changes)
+            {
+                // the count is the statement's own, told with its end
+                if (fetch.processed >= 0)
+                    text = toRowsMessage(m_fetchSql, fetch.processed);
+                if (text.isEmpty())
+                {
+                    const QString verb = toRowsVerb(m_fetchSql);
+                    text = tr("%1 completed.").arg(verb.isEmpty() ? tr("Statement") : verb);
+                }
+                if (fetch.state == toEventQuery::Fetch::Partial)
+                    text += QLatin1Char(' ') + tr("Result incomplete: %1 read and not kept.").arg(Utils::toRows(fetch.skipped));
+            }
+            break;
+        case toEventQuery::Fetch::Stopped:
+        case toEventQuery::Fetch::Failed:
+            over = true;
+            text = model->fetchSummary();
+            break;
+        case toEventQuery::Fetch::None:
+            return;
+    }
+    if (!text.isEmpty())
+    {
+        m_fetchLogItem->setText(1, text);
+        // a statement that waits for the user's choice says so until then
+        const bool waits = fetch.state == toEventQuery::Fetch::Paused || fetch.state == toEventQuery::Fetch::Skipping;
+        Utils::toStatusMessage(text, waits, false);
+    }
+    if (over)
+        m_fetchLogItem = nullptr;
 }
 
 void toWorksheet::slotLastResult(const QString &message, bool error)
@@ -3146,6 +3236,7 @@ void toWorksheet::slotEraseLogButton()
 {
     Logging->clear();
     LastLogItem = NULL;
+    m_fetchLogItem = nullptr;
     for (std::map<int, QWidget *>::iterator i = History.begin(); i != History.end(); i++)
         delete(*i).second;
     History.clear();

@@ -41,6 +41,15 @@ QString firstWord(const QString &sql)
 }
 }
 
+QString toRowsVerb(const QString &sql)
+{
+    const QString word = firstWord(sql);
+    if (word == QLatin1String("INSERT") || word == QLatin1String("UPDATE") || word == QLatin1String("DELETE")
+            || word == QLatin1String("MERGE"))
+        return word;
+    return QString();
+}
+
 QString toRowsMessage(const QString &sql, unsigned long rows)
 {
     const QString word = firstWord(sql);

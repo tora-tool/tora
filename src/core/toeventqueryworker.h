@@ -147,8 +147,10 @@ class toEventQueryWorker : public QObject
         /** Rows readable in the store so far. */
         void stored(qint64 rows);
         /** A kept result's reading ended: toEventQuery::Fetch as an int, and
-         * why when it did not complete. Told before the error and the end. */
-        void fetchEnded(int end, const QString &text, bool undone);
+         * why when it did not complete, and the rows the statement processed
+         * (its count is known once it is ended on the session). Told before
+         * the error and the end. */
+        void fetchEnded(int end, const QString &text, bool undone, qulonglong processed);
         /** The fetch stopped at a limit and waits for the user's choice: the
          * statement may have written, and a cancel would undo it. */
         void fetchPaused(const QString &text, bool offerRead);

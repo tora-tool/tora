@@ -62,6 +62,7 @@
 #include <QtWidgets/QHeaderView>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QVBoxLayout>
+#include <algorithm>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QCheckBox>
@@ -493,8 +494,18 @@ void toResultTableView::showFetchLine()
         FetchLine->setObjectName("resultFetchLine");
         FetchLine->setAutoFillBackground(true);
         FetchLine->setBackgroundRole(QPalette::Window);
-        auto *layout = new QHBoxLayout(FetchLine);
-        layout->setContentsMargins(4, 1, 4, 1);
+        // the text on the whole width; the choices of a paused statement
+        // and a request that waits for its end on lines below it
+        auto *lines = new QVBoxLayout(FetchLine);
+        lines->setContentsMargins(4, 1, 4, 1);
+        lines->setSpacing(4);
+        auto *layout = new QHBoxLayout;
+        lines->addLayout(layout);
+        FetchChoices = new QBoxLayout(QBoxLayout::LeftToRight);
+        FetchChoices->setSpacing(6);
+        lines->addLayout(FetchChoices);
+        auto *request = new QHBoxLayout;
+        lines->addLayout(request);
         FetchText = new QLabel(FetchLine);
         FetchText->setObjectName("resultFetchText");
         FetchText->setTextFormat(Qt::PlainText);
@@ -517,9 +528,10 @@ void toResultTableView::showFetchLine()
         FetchRequestCancel->setObjectName("resultFetchRequestCancel");
         FetchRequestCancel->setToolTip(tr("Do not run what waits for the end of the statement"));
         connect(FetchRequestCancel, &QPushButton::clicked, this, &toResultTableView::requestCanceled);
-        layout->addWidget(FetchRead);
-        layout->addWidget(FetchSkip);
-        layout->addWidget(FetchUndo);
+        FetchChoices->addWidget(FetchRead, 0, Qt::AlignLeft);
+        FetchChoices->addWidget(FetchSkip, 0, Qt::AlignLeft);
+        FetchChoices->addWidget(FetchUndo, 0, Qt::AlignLeft);
+        FetchChoices->addStretch(1);
         FetchClose = new QPushButton(tr("Close Result"), FetchLine);
         FetchClose->setObjectName("resultFetchClose");
         FetchClose->setToolTip(tr("Stop reading if rows still come, empty the grid and let go of the rows TOra keeps"));
@@ -532,9 +544,9 @@ void toResultTableView::showFetchLine()
             freeModel();
             emit resultClosed();
         });
-        layout->addWidget(FetchRequest);
-        layout->addWidget(FetchRequestCancel);
-        layout->addWidget(FetchClose);
+        request->addWidget(FetchRequest, 1);
+        request->addWidget(FetchRequestCancel);
+        layout->addWidget(FetchClose, 0, Qt::AlignTop);
         connect(FetchSkip, &QPushButton::clicked, this, [this]()
         {
             if (Model)
@@ -579,15 +591,26 @@ void toResultTableView::showFetchLine()
 void toResultTableView::updateGeometries()
 {
     super::updateGeometries();
-    if (PlacingFetchLine)
-        return;
-    PlacingFetchLine = true;
+    // QTableView sets the bottom margin to 0 each time it lays out, also
+    // from the resize our own margin causes: the line's room is put back on
+    // every call, measured only on the outermost one
+    if (!PlacingFetchLine)
+    {
+        PlacingFetchLine = true;
+        if (FetchLine && !FetchLine->isHidden())
+        {
+            // buttons just shown or hidden: the line's height for its width
+            // is measured anew, not taken from before
+            FetchLine->layout()->invalidate();
+            arrangeFetchChoices(viewport()->geometry().right() + 1 - frameWidth());
+        }
+        FetchBottom = FetchLine && !FetchLine->isHidden() ? fetchLineHeight() : 0;
+        PlacingFetchLine = false;
+    }
     const QMargins margins = viewportMargins();
-    const int bottom = FetchLine && !FetchLine->isHidden() ? fetchLineHeight() : 0;
-    if (margins.bottom() != bottom)
-        setViewportMargins(margins.left(), margins.top(), margins.right(), bottom);
+    if (margins.bottom() != FetchBottom)
+        setViewportMargins(margins.left(), margins.top(), margins.right(), FetchBottom);
     placeFetchLine();
-    PlacingFetchLine = false;
 }
 
 void toResultTableView::placeFetchLine()
@@ -600,6 +623,26 @@ void toResultTableView::placeFetchLine()
 }
 
 // a long text wraps: as high as it needs at the grid's width
+// side by side while they fit the line, else one under the other: no
+// choice is cut or hidden
+void toResultTableView::arrangeFetchChoices(int width)
+{
+    if (!FetchChoices)
+        return;
+    int needed = 0, shown = 0;
+    for (QPushButton *button : { FetchRead, FetchSkip, FetchUndo })
+        if (!button->isHidden())
+        {
+            needed += button->sizeHint().width();
+            ++shown;
+        }
+    const QMargins margins = FetchLine->layout()->contentsMargins();
+    needed += FetchChoices->spacing() * std::max(0, shown - 1) + margins.left() + margins.right();
+    const auto direction = needed > width ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    if (FetchChoices->direction() != direction)
+        FetchChoices->setDirection(direction);
+}
+
 int toResultTableView::fetchLineHeight() const
 {
     const int width = viewport()->geometry().right() + 1 - frameWidth();
@@ -1375,6 +1418,7 @@ void toResultTableView::setModel(toResultModel *model)
             if (model != Model.data())
                 return;
             const toEventQuery::Fetch state = model->fetchInfo().state;
+            emit fetchStateChanged();
             if (state == toEventQuery::Fetch::Paused)
                 emit fetchPaused();
             else if (state == toEventQuery::Fetch::Skipping)

@@ -216,6 +216,12 @@ class toEventQuery : public QObject
         {
             MayWrite = true;
         }
+        /** The statement may have changed data: so set, or it paused at a
+         * limit, which only such a statement does. */
+        bool mayWrite() const
+        {
+            return MayWrite || EverPaused;
+        }
         /** Stop for a reading whose statement may have written: Cancel and
          * Undo is asked of the worker and the end comes later. False when
          * this reading is to be stopped as any other. */
@@ -365,7 +371,7 @@ class toEventQuery : public QObject
         void slotThreadEnd();
         void slotKeeping(toResultStorePtr store);
         void slotStored(qint64 rows);
-        void slotFetchEnded(int end, const QString &text, bool undone);
+        void slotFetchEnded(int end, const QString &text, bool undone, qulonglong processed);
         void slotFetchPaused(const QString &text, bool offerRead);
         void slotSkipping(qint64 rows);
 
@@ -406,6 +412,7 @@ class toEventQuery : public QObject
         bool OffersRead = false;
         qint64 Skipped = 0;
         bool MayWrite = false;
+        bool EverPaused = false;
         bool Undone = false;
         void fetchEnds(Fetch end, const QString &text);
         ValuesList Row;

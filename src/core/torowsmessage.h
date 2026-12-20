@@ -18,3 +18,7 @@
  * ("Statement executed").
  */
 QString toRowsMessage(const QString &sql, unsigned long rows);
+
+/** INSERT, UPDATE, DELETE or MERGE when the statement begins with one of
+ * them (after comments), else empty: what a message may name it by. */
+QString toRowsVerb(const QString &sql);

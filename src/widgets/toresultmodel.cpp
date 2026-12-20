@@ -184,7 +184,7 @@ void toResultModel::queryError(toEventQuery*, const toConnection::exception &err
         // a kept result's rows received before the end can still be read
         // from its store; a stop at a limit says itself what was kept
         if (Fetch.state == toEventQuery::Fetch::Stopped)
-            Utils::toStatusMessage(QString(err).simplified(), false, ReportErrors);
+            Utils::toStatusMessage(fetchSummary(), false, ReportErrors);
         else
             Utils::toStatusMessage(tr("The rows after row %L1 could not be read: %2")
                                    .arg(Fetch.state == toEventQuery::Fetch::None ? qint64(Rows.size()) : Fetch.received)
@@ -201,6 +201,24 @@ void toResultModel::sayDone()
     emit done();
 }
 
+QString toResultModel::fetchSummary() const
+{
+    const QString received = Utils::toRows(Fetch.received);
+    switch (Fetch.state)
+    {
+        case toEventQuery::Fetch::Stopped:
+            if (Fetch.undone)
+                return tr("Canceled · %1 received · Changes undone").arg(received);
+            if (Fetch.mayWrite)
+                return tr("Canceled · %1 received · Undo not confirmed").arg(received);
+            return tr("Stopped · %1 received · Result incomplete").arg(received);
+        case toEventQuery::Fetch::Failed:
+            return tr("Failed · %1 received · %2").arg(received, Fetch.text.section('\n', 0, 0).simplified());
+        default:
+            return QString();
+    }
+}
+
 void toResultModel::receiveFetch(toEventQuery *query)
 {
     if (query->fetch() == toEventQuery::Fetch::None)
@@ -213,6 +231,9 @@ void toResultModel::receiveFetch(toEventQuery *query)
     Fetch.offersRead = query->offersRead();
     Fetch.skipped = query->skipped();
     Fetch.undone = query->undone();
+    Fetch.mayWrite = query->mayWrite();
+    if (Fetch.state == toEventQuery::Fetch::Complete || Fetch.state == toEventQuery::Fetch::Partial)
+        Fetch.processed = query->rowsProcessed();
     // rows were dropped: "all rows" is no longer what the store holds
     if (Fetch.state == toEventQuery::Fetch::Partial && Failure.isEmpty())
         Failure = tr("%1 read and not kept").arg(Utils::toRows(Fetch.skipped));
