@@ -827,8 +827,8 @@ void toFlowShell::restyle()
     const auto c = [](const QColor &color) { return color.name(); };
     QMenuBar *menus = P.window->menuBar();
     menus->setStyleSheet(QStringLiteral(
-        "QMenuBar { background: %1; color: %2; border: none; border-bottom: 1px solid %3; padding: 8px 2px; }"
-        "QMenuBar::item { background: transparent; color: %2; padding: 7px 10px; border-radius: 5px; }"
+        "QMenuBar { background: %1; color: %2; border: none; border-bottom: 1px solid %3; padding: 8px 2px; font-size: 14px; }"
+        "QMenuBar::item { background: transparent; color: %2; padding: 7px 11px; border-radius: 5px; font-size: 14px; }"
         "QMenuBar::item:selected, QMenuBar::item:pressed { background: %4; }"
         "QWidget#flowBrand, QWidget#flowTopRight { background: %1; }"
         "QLabel#flowBrandName { color: %2; font-size: 23px; font-weight: 700; background: transparent; }"

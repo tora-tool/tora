@@ -282,7 +282,12 @@ QString toLook::styleSheet()
             "QMenuBar::item:selected, QToolBar QToolButton:enabled:hover, QToolBar QToolButton:checked { background: %3; }\n"
             "QToolBar QToolButton:enabled { color: %5; }\n"
             "QToolBar QToolButton:enabled:hover, QToolBar QToolButton:checked { border-color: %4; }\n"
-            "QToolBar::separator:horizontal, QMainWindow::separator { background: %2; }\n"
+            "QToolBar::separator:horizontal { background: %2; }\n"
+            // a hairline to see, three pixels to take hold of
+            "QMainWindow::separator:vertical, QSplitter::handle:horizontal { width: 3px; background:"
+            " qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 %1, stop:0.33 %1, stop:0.34 %2, stop:0.66 %2, stop:0.67 %1, stop:1 %1); }\n"
+            "QMainWindow::separator:horizontal, QSplitter::handle:vertical { height: 3px; background:"
+            " qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 %1, stop:0.33 %1, stop:0.34 %2, stop:0.66 %2, stop:0.67 %1, stop:1 %1); }\n"
             "QMainWindow::separator:hover, QSplitter::handle:hover { background: %4; }\n"
             // as high as the document tabs beside it, so the lines under them meet
             "QDockWidget::title { background: %1; color: %5; border-bottom: 1px solid %2; padding: 8px 8px; }\n"

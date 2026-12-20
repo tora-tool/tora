@@ -13,6 +13,8 @@
 
 #include <QApplication>
 #include <QMainWindow>
+#include <QMenuBar>
+#include <QKeyEvent>
 #include <QProxyStyle>
 #include <QStyleFactory>
 #include "core/toicons.h"
@@ -28,6 +30,40 @@
 
 namespace
 {
+    // The Flow workspace underlines the letters of the menus only while Alt
+    // is held, as the desktops that have that habit do
+    class AltWatch : public QObject
+    {
+        public:
+            static bool down;
+            static void install()
+            {
+                static AltWatch *watch = nullptr;
+                if (!watch)
+                    qApp->installEventFilter(watch = new AltWatch);
+            }
+        protected:
+            bool eventFilter(QObject *, QEvent *event) override
+            {
+                bool now = down;
+                if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Alt)
+                    now = true;
+                else if ((event->type() == QEvent::KeyRelease && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Alt)
+                         || event->type() == QEvent::ApplicationDeactivate)
+                    now = false;
+                if (now != down)
+                {
+                    down = now;
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (QMainWindow *main = qobject_cast<QMainWindow*>(top))
+                            if (QWidget *bar = main->menuWidget())
+                                bar->update();
+                }
+                return false;
+            }
+    };
+    bool AltWatch::down = false;
+
     class toIconSizeProxy : public QProxyStyle
     {
         public:
@@ -166,6 +202,8 @@ namespace
                     return 0;
                 if (hint == SH_TabBar_Alignment)
                     return Qt::AlignLeft;
+                if (hint == SH_UnderlineShortcut && toLook::theme() == toLook::Theme::Flow && qobject_cast<const QMenuBar*>(widget))
+                    return AltWatch::down ? 1 : 0;
                 return QProxyStyle::styleHint(hint, option, widget, data);
             }
 
@@ -355,5 +393,6 @@ bool toIconSizeStyle::setStyle(const QString &name)
     // A new style object, so that every widget is told the style changed and
     // toolbars take the new icon size
     QApplication::setStyle(new toIconSizeProxy(key));
+    AltWatch::install();
     return true;
 }
