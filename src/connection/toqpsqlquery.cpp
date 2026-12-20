@@ -770,6 +770,8 @@ void psqlQuery::bindParam(QSqlQuery *q, toQueryParams const &params)
     Q_ASSERT_X(BindParams.size() <= params.size()
                , qPrintable(__QHERE__)
                , qPrintable(QString("Bind variables mismatch: %1 vs. %2").arg(BindParams.size()).arg(params.size())));
+    if (BindParams.size() > params.size())
+        throw QString("The statement has %1 bind variables and %2 values were given").arg(BindParams.size()).arg(params.size());
     for (int i = 0; i < BindParams.size(); i++)
     {
         q->bindValue(BindParams.at(i), params.at(i).displayData());
