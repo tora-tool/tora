@@ -244,7 +244,7 @@ static QString flowControls(bool dark)
         QPushButton:focus:enabled { border-color: %6; }
         QPushButton:disabled { color: %5; }
         QDialogButtonBox QPushButton:default:enabled, QPushButton#importCheck:enabled {
-            color: %8; background: %6; border-color: %6;
+            color: %8; background: %6; border-color: %6; padding: 4px 14px; min-width: 56px;
         }
         QDialogButtonBox QPushButton:default:enabled:focus, QPushButton#importCheck:enabled:focus { border-color: %4; }
         QPushButton:pressed:enabled, QDialogButtonBox QPushButton:default:enabled:pressed,

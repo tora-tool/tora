@@ -166,6 +166,7 @@ set(TORA_HEADERS
   docklets/toquerymodel.h
   docklets/toassistantdock.h
   docklets/toviewconnections.h
+  flow/toflowschematree.h
   flow/toflowshell.h
   docklets/toviewdirectory.h
   editor/tocomplpopup.h
@@ -491,6 +492,7 @@ set(TORA_SOURCES
   docklets/toassistantdock.cpp
   docklets/toviewconnections.cpp
   flow/toflowicons.cpp
+  flow/toflowschematree.cpp
   flow/toflowshell.cpp
   docklets/toviewdirectory.cpp
   editor/tocomplpopup.cpp

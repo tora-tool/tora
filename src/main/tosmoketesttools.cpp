@@ -1325,6 +1325,14 @@ void toSmokeTest::shot()
     for (toTool *tool : ToolsRegistrySing::Instance())
         if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
             sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    // TORA_TEST_SHOT_PAGE=n: that row of the column at the left
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_PAGE"))
+    {
+        const auto rows = m_window->findChildren<QToolButton*>("flowNavRow");
+        const int at = qEnvironmentVariableIntValue("TORA_TEST_SHOT_PAGE");
+        if (at >= 0 && at < rows.size())
+            rows.at(at)->click();
+    }
     wait(2500);
     picture("shot-blank");
     if (!sheet)

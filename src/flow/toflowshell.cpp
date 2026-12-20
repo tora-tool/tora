@@ -8,6 +8,7 @@
 #include "flow/toflowshell.h"
 
 #include "flow/toflowicons.h"
+#include "flow/toflowschematree.h"
 #include "core/tolook.h"
 #include "core/tolooktokens.h"
 #include "core/todocklet.h"
@@ -315,8 +316,9 @@ void toFlowShell::build()
         };
         if (QAction *editor = tool("SQL Editor"))
             line->addWidget(barButton(inner, "plus", tr("SQL Editor"), editor));
-        if (QAction *browser = tool("Schema Browser"))
-            line->addWidget(barButton(inner, "tables", tr("Schema Browser"), browser));
+        P.browser = tool("Schema Browser");
+        if (P.browser)
+            line->addWidget(barButton(inner, "tables", tr("Schema Browser"), P.browser));
         if (QAction *sessions = tool("Sessions"))
             line->addWidget(barButton(inner, "clock", tr("Sessions"), sessions));
         QToolButton *all = barButton(inner, "more", QString(), nullptr);
@@ -372,6 +374,14 @@ void toFlowShell::build()
         connect(SideAdd, &QToolButton::clicked, P.newConnection, &QAction::trigger);
         Icons << Tinted { SideAdd, "plus", OnHead };
         line->addWidget(SideAdd);
+        SideRefresh = new QToolButton(head);
+        SideRefresh->setObjectName("flowHeadButton");
+        SideRefresh->setAutoRaise(true);
+        SideRefresh->setIconSize(QSize(17, 17));
+        SideRefresh->setToolTip(tr("Read the objects again"));
+        connect(SideRefresh, &QToolButton::clicked, this, [this]() { if (Schema) Schema->reload(); });
+        Icons << Tinted { SideRefresh, "refresh", OnHead };
+        line->addWidget(SideRefresh);
         down->addWidget(head);
         Pages = new QStackedWidget(column);
         Pages->setObjectName("flowSidePages");
@@ -401,6 +411,7 @@ void toFlowShell::build()
         row("db", tr("Connections"));
         row("tables", tr("Schema Browser"));
         row("plan", tr("Query Model"));
+        row("folder", tr("Files"));
         connect(Rows, &QButtonGroup::idClicked, this, &toFlowShell::choosePage);
         down->addWidget(nav);
         Side->setWidget(column);
@@ -456,6 +467,8 @@ void toFlowShell::build()
             ModelLet = let;
         else if (let->inherits("toAssistantDock"))
             AssistantLet = let;
+        else if (let->inherits("toViewDirectory"))
+            FilesLet = let;
     }
     if (AssistantLet)
     {
@@ -463,14 +476,14 @@ void toFlowShell::build()
         connect(AssistantLet, &QDockWidget::visibilityChanged, this, [this](bool) { if (AssistantLet) RightToggle->setChecked(!AssistantLet->isHidden()); });
     }
     // the panels of the column are pages of it here: their own windows stay away
-    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data() })
+    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data(), FilesLet.data() })
         if (let)
             connect(let, &QDockWidget::visibilityChanged, this, [this, let](bool shown)
             {
                 if (In && shown)
                 {
                     let->hide();
-                    choosePage(let == ConnectionsLet ? 0 : 2);
+                    choosePage(let == ConnectionsLet ? 0 : let == ModelLet ? 2 : 3);
                 }
             });
 }
@@ -486,6 +499,7 @@ void toFlowShell::choosePage(int index)
         SideName->setText(row->property("flowName").toString());
     }
     SideAdd->setVisible(index == 0);
+    SideRefresh->setVisible(index == 1);
     QSettings().setValue("Look/FlowSidePage", index);
 }
 
@@ -513,7 +527,7 @@ void toFlowShell::enter()
         bar->hide();
     for (toDockbar *bar : P.sideBars)
         bar->setSuppressed(true);
-    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data() })
+    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data(), FilesLet.data() })
         if (let)
             let->hide();
     window->menuBar()->setCornerWidget(Brand, Qt::TopLeftCorner);
@@ -539,9 +553,12 @@ void toFlowShell::enter()
             note->setWordWrap(true);
             Pages->addWidget(note);
         };
+        FilesPage = FilesLet ? FilesLet->widget() : nullptr;
+        Schema = new toFlowSchemaTree(P.browser, Pages);
         page(ConnectionsPage, tr("No connections panel"));
-        page(nullptr, tr("The objects of the schema come here.\n(not built yet)"));
+        Pages->addWidget(Schema);
         page(ModelPage, tr("No Query Model panel"));
+        page(FilesPage, tr("No panel of files"));
     }
     Side->show();
     window->resizeDocks({ Side }, { 302 }, Qt::Horizontal);
@@ -549,7 +566,7 @@ void toFlowShell::enter()
         window->resizeDocks({ AssistantLet }, { 378 }, Qt::Horizontal);
     LeftToggle->setChecked(true);
     RightToggle->setChecked(AssistantLet && !AssistantLet->isHidden());
-    choosePage(qBound(0, settings.value("Look/FlowSidePage", 0).toInt(), 2));
+    choosePage(qBound(0, settings.value("Look/FlowSidePage", 0).toInt(), Pages->count() - 1));
     Status->show();
     Message->setText(window->statusBar()->currentMessage());
     if (P.memory)
@@ -573,11 +590,14 @@ void toFlowShell::leave()
         ConnectionsLet->setWidget(ConnectionsPage);
     if (ModelLet && ModelPage)
         ModelLet->setWidget(ModelPage);
+    if (FilesLet && FilesPage)
+        FilesLet->setWidget(FilesPage);
+    Schema = nullptr;
     while (Pages->count())
     {
         QWidget *left = Pages->widget(0);
         Pages->removeWidget(left);
-        if (left != ConnectionsPage && left != ModelPage)
+        if (left != ConnectionsPage && left != ModelPage && left != FilesPage)
             left->deleteLater();
     }
     if (P.memory)
@@ -700,6 +720,8 @@ void toFlowShell::restyle()
     }
     ConnectionChip->update();
     SchemaChip->update();
+    if (Schema)
+        Schema->restyle();
 }
 
 void toFlowShell::refresh()
@@ -720,6 +742,8 @@ void toFlowShell::refresh()
     const QString schema = P.schema->currentText();
     SchemaChip->set(schema.isEmpty() ? tr("none") : schema, QString(), "user", false);
     SchemaChip->setEnabled(connected && P.schema->count() > 0);
+    if (Schema)
+        Schema->show(connected ? name : QString(), schema);
     State->setText(QStringLiteral("<span style='color:%1'>&#9679;</span>&nbsp;&nbsp;%2")
                    .arg(connected ? t.live.name() : t.faint.name(), connected ? tr("Connected") : tr("Not connected")));
     StatusConnection->setVisible(connected);

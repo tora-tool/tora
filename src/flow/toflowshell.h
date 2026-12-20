@@ -26,6 +26,7 @@ class QWidget;
 class toDockbar;
 class toDocklet;
 class toFlowChip;
+class toFlowSchemaTree;
 
 /** The Flow workspace: another arrangement of the main window around the
  * functions that are there. It owns none: each control triggers the QAction,
@@ -47,6 +48,7 @@ class toFlowShell : public QObject
             QComboBox *connection = nullptr, *schema = nullptr;
             QAction *commit = nullptr, *rollback = nullptr, *newConnection = nullptr;
             QAction *open = nullptr, *save = nullptr, *search = nullptr;
+            QAction *browser = nullptr;         // opens the Schema Browser tool
             QLabel *memory = nullptr;           // a diagnostic: not shown in Flow
             std::function<void(toDocklet*, bool)> showDocklet;
             std::function<void()> showStartPanels;
@@ -78,11 +80,12 @@ class toFlowShell : public QObject
         // the column at the left
         QDockWidget *Side = nullptr;
         QLabel *SideName = nullptr;
-        QToolButton *SideAdd = nullptr;
+        QToolButton *SideAdd = nullptr, *SideRefresh = nullptr;
+        toFlowSchemaTree *Schema = nullptr;
         QStackedWidget *Pages = nullptr;
         QButtonGroup *Rows = nullptr;
-        QPointer<toDocklet> ConnectionsLet, ModelLet, AssistantLet;
-        QPointer<QWidget> ConnectionsPage, ModelPage;
+        QPointer<toDocklet> ConnectionsLet, ModelLet, AssistantLet, FilesLet;
+        QPointer<QWidget> ConnectionsPage, ModelPage, FilesPage;
         // status bar
         QWidget *Status = nullptr;
         QLabel *State = nullptr, *StatusConnection = nullptr, *Commit = nullptr, *Message = nullptr;
