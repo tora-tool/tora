@@ -1411,6 +1411,12 @@ void toSmokeTest::shot()
         sheet->editor()->setFocus();
         wait(qEnvironmentVariableIntValue("TORA_TEST_SHOT_WAIT"));
     }
+    // TORA_TEST_SHOT_CURSOR=line: the cursor there, nothing selected, as after a click
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_CURSOR"))
+    {
+        sheet->editor()->setCursorPosition(qEnvironmentVariableIntValue("TORA_TEST_SHOT_CURSOR"), 6);
+        wait(1200);
+    }
     sheet->editor()->setModified(false);
     picture("shot-query");
 }

@@ -69,6 +69,7 @@
 
 #include <QMenu>
 #include <QtWidgets/QApplication>
+#include <QtGui/QPainter>
 #include <QtWidgets/QFontDialog>
 #include <QToolTip>
 #include <QHelpEvent>
@@ -494,8 +495,14 @@ void toSqlText::applyTheme()
     }
     setFont(font);
     setMarginsFont(font);
-    setMarginsBackgroundColor(colors.marginPaper);
+    // with the bracket the numbers stand on the text's own ground, and the text a little off them
+    setMarginsBackgroundColor(bracketed() ? colors.paper : colors.marginPaper);
     setMarginsForegroundColor(colors.marginText);
+    SendScintilla(SCI_SETMARGINLEFT, 0, bracketed() ? 12L : 1L);
+    if (bracketed())
+        setMarginWidth(STATEMENT_MARGIN, 0);
+    else if (m_statementNumbers && m_statementMarginDigits > 0)
+        setMarginWidth(STATEMENT_MARGIN, QString(m_statementMarginDigits + 1, QLatin1Char('0')));
     setCaretForegroundColor(colors.text);
     // the editor takes these from the palette only when it is made
     setSelectionBackgroundColor(QApplication::palette().color(QPalette::Highlight));
@@ -1081,15 +1088,19 @@ void toSqlText::setShowsRunTarget(bool shows)
         if (SendScintilla(SCI_GETMARGINS) <= TARGET_MARGIN)
             SendScintilla(SCI_SETMARGINS, TARGET_MARGIN + 1);
         setMarginType(TARGET_MARGIN, SymbolMargin);
-        setMarginMarkerMask(TARGET_MARGIN, 1 << m_targetMarker);
+        m_targetTop = markerDefine(QsciScintilla::Invisible);
+        m_targetBottom = markerDefine(QsciScintilla::Invisible);
+        const int ours = (1 << m_targetMarker) | (1 << m_targetTop) | (1 << m_targetBottom);
+        setMarginMarkerMask(TARGET_MARGIN, ours);
         for (int other = 0; other < TARGET_MARGIN; ++other)
-            setMarginMarkerMask(other, marginMarkerMask(other) & ~(1 << m_targetMarker));
+            setMarginMarkerMask(other, marginMarkerMask(other) & ~ours);
         connect(this, &QsciScintilla::cursorPositionChanged, this, &toSqlText::markRunTarget);
         connect(this, &QsciScintilla::selectionChanged, this, &toSqlText::markRunTarget);
         connect(this, &QsciScintilla::textChanged, this, &toSqlText::markRunTarget);
         connect(this, &toSqlText::statementsFound, this, &toSqlText::markRunTarget);
     }
     m_runTarget = shows;
+    applyTheme();
     markRunTarget();
 }
 
@@ -1104,15 +1115,23 @@ QPair<int, int> toSqlText::runTargetLines() const
     return { first, last };
 }
 
+bool toSqlText::bracketed() const
+{
+    return m_runTarget && toLook::theme() == toLook::Theme::Flow;
+}
+
 void toSqlText::markRunTarget()
 {
     if (m_targetMarker < 0)
         return;
     markerDeleteAll(m_targetMarker);
+    markerDeleteAll(m_targetTop);
+    markerDeleteAll(m_targetBottom);
     // the margin is there in Flow only, always as wide: the text does not move
-    const bool flow = m_runTarget && toLook::theme() == toLook::Theme::Flow;
-    if (marginWidth(TARGET_MARGIN) != (flow ? 5 : 0))
-        setMarginWidth(TARGET_MARGIN, flow ? 5 : 0);
+    const bool flow = bracketed();
+    const int wide = 11;
+    if (marginWidth(TARGET_MARGIN) != (flow ? wide : 0))
+        setMarginWidth(TARGET_MARGIN, flow ? wide : 0);
     // what is drawn says what Run takes: nothing when that is not known yet
     if (!flow || hasSelectedText() || !statementsKnown())
         return;
@@ -1127,10 +1146,33 @@ void toSqlText::markRunTarget()
         return; // a line holds another statement too: a bar would say both run
     const bool dark = palette().color(QPalette::Base).lightness() < 128;
     const QColor amber = dark ? QColor(0xff, 0xbd, 0x59) : QColor(0x94, 0x50, 0x00);
-    setMarkerBackgroundColor(amber, m_targetMarker);
-    setMarkerForegroundColor(amber, m_targetMarker);
+    // a bracket: a line down the statement with a hook at its first and at its last line
+    const int high = textHeight(0);
+    if (high != m_targetHeight || amber != m_targetColor)
+    {
+        m_targetHeight = high;
+        m_targetColor = amber;
+        const auto piece = [&](bool top, bool bottom)
+        {
+            QImage image(wide, high, QImage::Format_ARGB32);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            painter.fillRect(2, 0, 2, high, amber);
+            if (top)
+                painter.fillRect(2, 0, 7, 2, amber);
+            if (bottom)
+                painter.fillRect(2, high - 2, 7, 2, amber);
+            return image;
+        };
+        markerDefine(piece(false, false), m_targetMarker);
+        markerDefine(piece(true, false), m_targetTop);
+        markerDefine(piece(false, true), m_targetBottom);
+    }
     for (int line = target.lineFrom; line <= target.lineTo && line < target.lineFrom + 5000; ++line)
         markerAdd(line, m_targetMarker);
+    markerAdd(target.lineFrom, m_targetTop);
+    if (target.lineTo < target.lineFrom + 5000)
+        markerAdd(target.lineTo, m_targetBottom);
 }
 
 void toSqlText::setStatementLineNumbers(bool show)
@@ -1331,7 +1373,11 @@ void toSqlText::drawStatementNumbers(const QList<int> &ranges)
     if (digits != m_statementMarginDigits)
     {
         m_statementMarginDigits = digits;
-        setMarginWidth(STATEMENT_MARGIN, QString(digits + 1, QLatin1Char('0')));
+        // where the bracket marks the statement its own numbers are not shown too
+        if (bracketed())
+            setMarginWidth(STATEMENT_MARGIN, 0);
+        else
+            setMarginWidth(STATEMENT_MARGIN, QString(digits + 1, QLatin1Char('0')));
     }
 }
 

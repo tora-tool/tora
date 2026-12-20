@@ -289,6 +289,11 @@ class toSqlText : public toScintilla
         // the bar beside the statement Run takes (Flow, the SQL Editor)
         bool m_runTarget = false;
         int m_targetMarker = -1;
+        // the two ends of the bracket, and what the three were drawn for
+        int m_targetTop = -1, m_targetBottom = -1, m_targetHeight = 0;
+        QColor m_targetColor;
+        /** The statement Run takes is marked here, and the numbers of the statements' own lines are not shown */
+        bool bracketed() const;
         void markRunTarget();
         int m_parseSerial = 0; // of the last request; older answers are dropped
         // the text's revision: counted up at every change
