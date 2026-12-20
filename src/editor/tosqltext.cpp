@@ -148,6 +148,8 @@ toSqlText::toSqlText(QWidget *parent, const char *name)
     scheduleParsing();
 
     m_indent->setShortcut(Qt::CTRL | Qt::ALT | Qt::Key_Backslash);
+    // what it does is formatting: found by that word too
+    m_indent->setToolTip(tr("Format the statement at the cursor: lay it out anew"));
     connect(m_indent, &QAction::triggered, this, &toSqlText::indentCurrentSql);
 
     m_wrap->setCheckable(true);
@@ -1179,6 +1181,8 @@ void toSqlText::processed(int serial, QList<int> ranges)
     if (m_statementNumbers && current)
         drawStatementNumbers(length() > 2 * 1024 * 1024 ? QList<int>() : ranges);
     ++m_answers;
+    if (current)
+        emit statementsFound();
     if (!m_waiting)
         return;
     // the statements of another reading: asked for again, the action waits

@@ -124,6 +124,14 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
         setObjectName(name);
 
     setupUi(this);
+    // the size is relative to the program's font: "+0 pt", never "0 pt"
+    const auto signedSize = [this](int value)
+    {
+        AssistantFontSizeInt->setPrefix(value < 0 ? tr("size ") : tr("size +"));
+        AssistantFontSizeInt->setSuffix(value == 0 ? tr(" pt (the program's size)") : tr(" pt"));
+    };
+    connect(AssistantFontSizeInt, &QSpinBox::valueChanged, this, signedSize);
+    signedSize(AssistantFontSizeInt->value());
     connect(CacheBrowse, &QPushButton::clicked, this, &toGlobalSetting::cacheBrowse);
     connect(SQLBrowse, &QPushButton::clicked, this, &toGlobalSetting::sqlBrowse);
     connect(HelpBrowse, &QPushButton::clicked, this, &toGlobalSetting::helpBrowse);

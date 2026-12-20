@@ -97,6 +97,10 @@ int main(int argc, char **argv)
     check(error.isEmpty() && first.size() == 6 && first.at(0).toObject().value("filled").toInt() == 1 && first.at(2).toObject().value("row").toInt() == 4
           && first.at(2).toObject().value("kinds").toString() == "tttttttt" && first.at(2).toObject().value("cells").toArray().at(1).toString() == "Customer Name",
           "the layout shows the title rows and the row of headings", text(layout));
+    // row 3 is empty: not counted, so the last row's number is higher than the count
+    check(layout.value("last_row_of_the_sheet").toInteger() > layout.value("rows_of_the_sheet").toInteger()
+          && layout.value("rows_of_the_sheet").toInteger() > 0,
+          "the layout gives the last row's number beside the count of rows that hold something", text(layout));
 
     // ---- orders
     const QJsonObject profile = toImportProfile::table(scratch, "w_orders", { { "c1", "Ord. date" }, { "c3", "Customer" } }, options, error);

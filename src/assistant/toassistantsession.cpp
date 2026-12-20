@@ -9,6 +9,7 @@
 #include "parsing/toscriptsplit.h"
 #include "core/toquestion.h"
 #include "assistant/toassistantsession.h"
+#include "core/torowsmessage.h"
 
 #include "assistant/toassistantgui.h"
 
@@ -1528,9 +1529,12 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
             ran.processed = rows.columns.isEmpty() ? rows.processed : -1;
             ran.message = !rows.ok ? rows.error
                           : !rows.columns.isEmpty() ? QString("%1 row(s)%2").arg(rows.rows.size()).arg(rows.truncated ? " shown, more not" : "")
-                          // DML says how many rows, none too; the rest is "done"
-                          : rows.processed > 0 || toAssistantTools::classify(statement, dialect()) == toAssistantTools::Change
-                          ? QString("%1 row(s) processed").arg(qMax<qint64>(0, rows.processed)) : QString("done");
+                          // as the worksheet says it: "3 rows deleted.", "PL/SQL procedure
+                          // successfully completed."; the rest is "done"
+                          : [&] {
+                                const QString said = toRowsMessage(statement, static_cast<unsigned long>(qMax<qint64>(0, rows.processed)));
+                                return said.isEmpty() ? QString("done") : said;
+                            }();
             result->statements << ran;
             if (!rows.ok)
                 *failed = true;

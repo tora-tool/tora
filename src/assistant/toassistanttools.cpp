@@ -194,16 +194,22 @@ const toAssistantStatement Statements[] =
     },
     {
         "uses",
-        "select referenced_owner, referenced_name, referenced_type from sys.all_dependencies\n"
+        // a package's spec and body each record their own; the body's use of its own spec is left out
+        "select referenced_owner, referenced_name, referenced_type,\n"
+        "       listagg(distinct type, ', ') within group (order by type)\n"
+        "  from sys.all_dependencies\n"
         " where owner = :1 and name = :2\n"
-        " order by referenced_owner, referenced_name",
-        "schema name type", false
+        "   and not (referenced_owner = :3 and referenced_name = :4)\n"
+        " group by referenced_owner, referenced_name, referenced_type\n"
+        " order by referenced_owner, referenced_name, referenced_type",
+        "schema name type used_from", false
     },
     {
         "used_by",
         "select owner, name, type from sys.all_dependencies\n"
         " where referenced_owner = :1 and referenced_name = :2\n"
-        " order by owner, name",
+        "   and not (owner = :3 and name = :4)\n"
+        " order by owner, name, type",
         "schema name type", false
     },
     {
@@ -2015,7 +2021,8 @@ QList<toAssistantTool> makeTools()
 
     add("read_results",
         "The rows that show in the grid of results of the tool in front: the names of the columns and the rows the grid has loaded, as text. "
-        "It reads what is on the user's screen and runs nothing.",
+        "It reads what is on the user's screen and runs nothing. more_rows_exist: there are rows beyond those given here; "
+        "grid_has_read_every_row: false while the grid has rows of the database still to read (Read All reads them, in the background).",
         inputSchema({ { "max_rows", "integer", "How many rows to return at most: 100 if left out, 1000 at most." },
                       { "grid", "string", "Which grid, where a tool shows several: by its first column, as other_grids names them. The largest if left out." } }),
         true, {},
@@ -2040,6 +2047,8 @@ QList<toAssistantTool> makeTools()
                              { "rows_loaded_in_the_grid", grid.loaded } };
         if (grid.more)
             result.insert("more_rows_exist", true);
+        // apart from what is not given here: whether the grid holds the whole result
+        result.insert("grid_has_read_every_row", !grid.unread);
         if (!grid.name.isEmpty())
             result.insert("grid", grid.name);
         if (!grid.others.isEmpty())
@@ -2206,8 +2215,10 @@ QList<toAssistantTool> makeTools()
         if (status.exists)
         {
             result.insert("schemas_indexed", QJsonArray::fromStringList(status.schemas));
-            result.insert("built", status.built);
-            result.insert("last_checked", status.checked.isEmpty() ? status.built : status.checked);
+            if (!status.built.isEmpty())
+                result.insert("built", status.built);
+            if (!status.checked.isEmpty() || !status.built.isEmpty())
+                result.insert("last_checked", status.checked.isEmpty() ? status.built : status.checked);
             result.insert("size_megabytes", QString::number(status.bytes / 1048576.0, 'f', 1));
         }
         else
@@ -2403,7 +2414,9 @@ QList<toAssistantTool> makeTools()
         true, { "uses", "used_by" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
-        const QStringList binds { schemaOf(input, context), storedName(text(input, "name"), context) };
+        QStringList binds { schemaOf(input, context), storedName(text(input, "name"), context) };
+        if (context.dialect() == toAssistantContext::Oracle)
+            binds += binds; // the object's own rows are left out by a second pair
         runSteps(context, { { "uses", binds, 500, "uses", "the data dictionary" },
                             { "used_by", binds, 500, "used_by", "the data dictionary" } }, done);
     });
@@ -2869,7 +2882,8 @@ QList<toAssistantTool> makeTools()
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         const QString sql = input.value("sql").toString(), mode = text(input, "mode").toLower();
-        if (sql.trimmed().isEmpty())
+        // replace with nothing empties the tab; nothing to add anywhere else is a mistake
+        if (sql.trimmed().isEmpty() && mode != "replace")
         {
             done(error("no SQL given"));
             return;
@@ -3172,7 +3186,12 @@ QList<toAssistantTool> makeTools()
             {
                 calledUnseen = calledUnseen || (dialect == toAssistantContext::MySql && !mariaDb && statement.ok
                                                 && toAssistantTools::classify(statement.sql, dialect) == toAssistantTools::Block);
-                QJsonObject entry { { "statement", statement.sql.simplified().left(120) }, { "ok", statement.ok },
+                // its lines kept: folded onto one, a "--" comment seemed to end it
+                QStringList lines;
+                for (const QString &line : statement.sql.trimmed().split(QLatin1Char('\n')))
+                    if (!line.trimmed().isEmpty())
+                        lines << line.simplified();
+                QJsonObject entry { { "statement", lines.join(QLatin1Char('\n')).left(200) }, { "ok", statement.ok },
                                     { "database_said", statement.message } };
                 if (!statement.columns.isEmpty())
                 {
@@ -3698,7 +3717,7 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
           "administration tools. That is the user's to do; write the statement and use execute_statement, where they decide" },
         // an entry of Run current saved SQL runs the statement saved with it,
         // as it is: not the editor's text, so none of the checks of the editor
-        { "run_current_saved_sql\\.",
+        { "run_current_saved_sql\\b",
           "it runs a saved statement as it is, without the checks of execute_statement and run_script; read it (the entry's "
           "text) and use run_query or execute_statement" },
         { "(import|export)[_ ]connections",

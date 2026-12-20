@@ -119,6 +119,27 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   Windows files, Ubuntu 24.04, Debian 13), PostgreSQL refused it with
   "syntax error at or near SET" or "RESET": the statement that sets or
   restores the schema was sent with the binds of the statement it ran for.
+- SQL Editor: Debug is lit only when the selected text or the statement at
+  the cursor is a block or a CALL that can be debugged, and is judged anew
+  when text is put in; its tooltip says why it is greyed.
+- PL/SQL Debugger: when a run ends, the stack, the variables and the values
+  of the watches of its last halt are cleared.
+- SQL Editor: a new unsaved editor is titled "Untitled 2", "Untitled 3" and
+  so on, so that two of them can be told apart.
+- SQL Editor: Messages has one row selected, the newest; before, every row
+  stayed selected.
+- Preferences: the pages of the databases are named "MySQL and MariaDB" and
+  "PostgreSQL", not by their drivers, and the size of the assistant's chat
+  text reads as a difference from the program's ("+0 pt").
+- Assistant: run_script says what a block did as the SQL Editor does, and
+  gives each statement back with its line ends, so that a "--" comment no
+  longer seems to swallow the rest; write_editor may replace the text with
+  nothing; find_dependencies names each object a package uses once, with the
+  parts that use it, and not the package itself; index_status names when the
+  index was built; read_results says whether the grid has read every row;
+  the formatter is found by the word "format"; the Run current saved SQL menu
+  is not for the assistant, as its entries were not; import_add_file gives
+  the number of the sheet's last row beside the count of rows with values.
 
 ## 4.0.0-alpha.13 (2026-12-19)
 

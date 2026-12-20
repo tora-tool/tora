@@ -617,6 +617,217 @@ void toSmokeTest::runPart3()
                                                                                      : skipped));
     }
 
+    // write_editor: replace with nothing empties the tab; nothing to append is refused
+    if (alive && sheet && m_connection)
+    {
+        m_doing = "assistant: write_editor with no text";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        sheet->editor()->setText("select 1 from dual");
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        auto call = [&](const QString &mode) {
+            QJsonObject result;
+            bool answered = false;
+            if (const toAssistantTool *tool = toAssistantTools::find("write_editor"))
+                tool->run(QJsonObject { { "sql", "" }, { "mode", mode } }, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 5000; waited += 100)
+                wait(100);
+            return result;
+        };
+        const QJsonObject appended = call("append");
+        const bool keptByAppend = sheet->editor()->text() == "select 1 from dual";
+        const QJsonObject replaced = call("replace");
+        const bool emptied = sheet->editor()->text().isEmpty();
+        delete session.data();
+        step("Assistant: write_editor replace with no text empties the tab; nothing to append is refused",
+             appended.contains("error") && keptByAppend && !replaced.contains("error") && emptied,
+             QString("append: %1; replace: %2; editor now \"%3\"").arg(QString(QJsonDocument(appended).toJson(QJsonDocument::Compact)).left(120),
+                                                                    QString(QJsonDocument(replaced).toJson(QJsonDocument::Compact)).left(120),
+                                                                    sheet->editor()->text().left(40)));
+        sheet->editor()->setModified(false);
+    }
+
+    // Two new SQL Editors of one connection are told apart by their titles
+    if (alive && sheet && m_connection)
+    {
+        toWorksheet *second = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                second = qobject_cast<toWorksheet*>(tool->createWindow());
+        waitQuiet(15);
+        const QString first = sheet->windowTitle(), other = second ? second->windowTitle() : QString();
+        step("SQL Editor: a second new editor of the same connection has a title of its own",
+             second && !other.isEmpty() && first != other && other.contains("Untitled"),
+             QString("first \"%1\", second \"%2\"").arg(first, other));
+        if (second)
+        {
+            second->editor()->setModified(false);
+            second->close();
+            waitQuiet(10);
+        }
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    }
+
+    // Oracle: run_script says what a block did as the worksheet says it, and
+    // gives each statement back with its lines, so a "--" comment ends its line only
+    if (alive && sheet && m_connection && m_oracle)
+    {
+        m_doing = "assistant: run_script with a block and a comment";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        QJsonObject result;
+        bool answered = false;
+        if (const toAssistantTool *tool = toAssistantTools::find("run_script"))
+            tool->run(QJsonObject { { "script", "begin\n  null;\nend;\n/\nselect 'e;f' -- inline comment ;\nas g from dual;\n" },
+                                    { "reason", "smoke test" } },
+                      *session, [&](const QJsonObject &given) { result = given; answered = true; });
+        for (int waited = 0; !answered && waited < 20000; waited += 100)
+            wait(100);
+        delete session.data();
+        const QJsonArray statements = result.value("statements").toArray();
+        const QString blockSaid = statements.size() == 2 ? statements.at(0).toObject().value("database_said").toString() : QString();
+        const QString echo = statements.size() == 2 ? statements.at(1).toObject().value("statement").toString() : QString();
+        step("Assistant: run_script says a block completed, and gives a statement back with its line ends",
+             blockSaid.startsWith("PL/SQL procedure successfully completed") && echo.contains("comment ;\nas g"),
+             !answered ? QString("no answer") : QString("block: %1; statement: %2").arg(blockSaid, QString(echo).replace('\n', " / ")));
+    }
+
+    // Oracle: find_dependencies of a package names each object once, with the
+    // parts that use it, and leaves out the body's use of its own spec
+    if (alive && sheet && m_connection && m_oracle)
+    {
+        m_doing = "assistant: find_dependencies of a package";
+        QString made;
+        for (const QString &sql : { QString("create or replace package TORA_DEP_SMOKE as\n  function f return varchar2;\nend;"),
+                                    QString("create or replace package body TORA_DEP_SMOKE as\n  function f return varchar2 is\n"
+                                            "  begin\n    return to_char(sysdate);\n  end;\nend;") })
+            if (const QString said = otherSession(sql); said.startsWith("error: "))
+                made += said;
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        QJsonObject result;
+        bool answered = false;
+        if (made.isEmpty())
+            if (const toAssistantTool *tool = toAssistantTools::find("find_dependencies"))
+                tool->run(QJsonObject { { "name", "TORA_DEP_SMOKE" } }, *session,
+                          [&](const QJsonObject &given) { result = given; answered = true; });
+        for (int waited = 0; !answered && made.isEmpty() && waited < 20000; waited += 100)
+            wait(100);
+        delete session.data();
+        int standard = 0, itself = 0;
+        QString standardFrom;
+        for (const QJsonValue &row : result.value("uses").toArray())
+        {
+            const QJsonObject object = row.toObject();
+            if (object.value("name").toString() == "STANDARD")
+            {
+                ++standard;
+                standardFrom = object.value("used_from").toString();
+            }
+            if (object.value("name").toString() == "TORA_DEP_SMOKE")
+                ++itself;
+        }
+        for (const QJsonValue &row : result.value("used_by").toArray())
+            if (row.toObject().value("name").toString() == "TORA_DEP_SMOKE")
+                ++itself;
+        otherSession("drop package TORA_DEP_SMOKE");
+        step("Assistant: find_dependencies of a package names each object once and not the package itself",
+             made.isEmpty() && answered && standard == 1 && standardFrom == "PACKAGE, PACKAGE BODY" && itself == 0,
+             !made.isEmpty() ? made
+             : !answered ? QString("no answer")
+             : QString("STANDARD %1 times (from \"%2\"), the package itself %3 times; %4")
+                   .arg(standard).arg(standardFrom).arg(itself)
+                   .arg(QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(250)));
+    }
+
+    // index_status names when the index was built, also of an index that a
+    // refresh filled, or that is older than that note
+    if (alive && sheet && m_connection)
+    {
+        m_doing = "assistant: index_status after a refresh";
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        const auto call = [&](const char *name, const QJsonObject &input)
+        {
+            QJsonObject result;
+            bool answered = false;
+            if (const toAssistantTool *tool = toAssistantTools::find(name))
+                tool->run(input, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 120000; waited += 100)
+                wait(100);
+            return result;
+        };
+        QJsonObject refreshed = call("refresh_index", QJsonObject());
+        for (int tries = 0; tries < 20 && refreshed.contains("error"); ++tries)
+        {
+            wait(1000); // the index is identified or read just now
+            refreshed = call("refresh_index", QJsonObject());
+        }
+        if (toMetadataIndex *index = toMetadataIndexer::of(*m_connection).index())
+            index->setNote("built", QString());
+        const QJsonObject again = call("refresh_index", QJsonObject());
+        const QJsonObject status = call("index_status", QJsonObject());
+        delete session.data();
+        step("Assistant: index_status says when the index was built after a refresh that found no such date",
+             !again.contains("error") && !status.value("built").toString().isEmpty(),
+             QString("refresh: %1; status: %2").arg(QString::fromUtf8(QJsonDocument(again).toJson(QJsonDocument::Compact)).left(150),
+                                                    QString::fromUtf8(QJsonDocument(status).toJson(QJsonDocument::Compact)).left(200)));
+    }
+
+    // list_actions finds the formatter by that word, with the SQL Editor in front
+    if (alive && sheet && m_connection)
+    {
+        m_doing = "assistant: list_actions finds Format";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(200);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        QJsonObject result;
+        bool answered = false;
+        if (const toAssistantTool *tool = toAssistantTools::find("list_actions"))
+            tool->run(QJsonObject { { "words", "format" } }, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+        for (int waited = 0; !answered && waited < 10000; waited += 100)
+            wait(100);
+        delete session.data();
+        QStringList texts;
+        bool indent = false;
+        for (const QJsonValue &each : result.value("actions").toArray())
+        {
+            texts << each.toObject().value("text").toString();
+            // by what the entry itself says ("format" is also in "Information", a tab of its place)
+            indent = indent || (each.toObject().value("text").toString() == "Indent" && !each.toObject().value("key").toString().isEmpty()
+                                && each.toObject().value("tooltip").toString().contains("Format"));
+        }
+        step("Assistant: list_actions finds the formatter of the SQL Editor by the word \"format\"", indent,
+             answered ? QString("found: %1").arg(texts.join(", ")) : QString("no answer"));
+    }
+
+    // Preferences names a database's page for people, not by its driver's
+    // key, and the chat text's size reads as a difference
+    if (alive)
+    {
+        m_doing = "preferences: page names and the chat text size";
+        toPreferences preferences(m_window);
+        QStringList pages, keys;
+        for (int row = 0; row < preferences.TabSelection->count(); ++row)
+        {
+            const QString page = preferences.TabSelection->item(row)->text().trimmed();
+            pages << page;
+            if (QRegularExpression("^Q[A-Z0-9]+$").match(page).hasMatch())
+                keys << page;
+        }
+        QString zero, less;
+        if (QSpinBox *size = preferences.findChild<QSpinBox*>("AssistantFontSizeInt"))
+        {
+            const int was = size->value();
+            size->setValue(0);
+            zero = size->text();
+            size->setValue(-2);
+            less = size->text();
+            size->setValue(was);
+        }
+        preferences.reject();
+        step("Preferences: a database's page is named for the database, and the chat text's size says that it is relative",
+             keys.isEmpty() && zero.contains("+0") && less.contains("-2") && !less.contains("+"),
+             QString("pages: %1; size at 0 \"%2\", at -2 \"%3\"").arg(pages.join(", "), zero, less));
+    }
+
     // The assistant's reading tools against the database, each as an agent
     // calls it: a result with what it is for, no error. Not being allowed
     // to read a view (V$SQL, performance_schema) is no failure of the tool,

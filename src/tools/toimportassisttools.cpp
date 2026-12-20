@@ -332,6 +332,8 @@ void toImportAssistTools::call(toImportData *window, const QString &what, const 
         QString problem;
         const QJsonObject layout = toImportProfile::layout(session.scratch(), id, 15, options, problem);
         result->insert("rows_of_the_sheet", layout.value("rows_of_the_sheet"));
+        result->insert("last_row_of_the_sheet", layout.value("last_row_of_the_sheet"));
+        result->insert("rows_of_the_sheet_note", layout.value("rows_of_the_sheet_note"));
         result->insert("first_rows", layout.value("first_rows"));
         result->insert("kinds", layout.value("kinds"));
         result->insert("note", "check in first_rows that header_row and first_row are right; if not, import_set_block");

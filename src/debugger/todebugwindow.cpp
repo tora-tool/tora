@@ -2233,6 +2233,18 @@ void toDebugger::ended(const toDebugOutcome &outcome)
     m_reads.clear();
     m_readingNow.clear();
     clearCurrentLine();
+    // Nothing of the last halt stays on show as if the run were still there
+    m_frames.clear();
+    m_stack->clear();
+    m_variables->clear();
+    m_valueItems.clear();
+    for (int index = 0; index < m_watches->topLevelItemCount(); ++index)
+    {
+        QTreeWidgetItem *item = m_watches->topLevelItem(index);
+        qDeleteAll(item->takeChildren());
+        item->setText(1, QString());
+        item->setText(2, QString());
+    }
     m_uncommitted = outcome.uncommitted;
     // Started again by itself only when the call was never sent: code that
     // may have run, in part or whole, is run again by the user alone

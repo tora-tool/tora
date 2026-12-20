@@ -233,7 +233,8 @@ class toAssistantContext
             QList<QStringList> rows;
             /** Rows the grid has loaded; there may be more in the database */
             int loaded = 0;
-            bool more = false;
+            bool more = false;   // more rows than are given back, loaded or not
+            bool unread = false; // the grid has rows of the database still to read
             /** The name of the grid read, and of the others that show: each by its first column */
             QString name;
             QStringList others;
