@@ -68,6 +68,8 @@
 #endif
 
 #include <QMenu>
+#include <QtWidgets/QApplication>
+#include <QtWidgets/QFontDialog>
 #include <QToolTip>
 #include <QHelpEvent>
 #include <QListWidget>
@@ -1025,6 +1027,25 @@ void toSqlText::populateContextMenu(QMenu *popup)
 {
     popup->addAction(m_wrap);
     popup->addAction(m_indent);
+    // The same font as Preferences, Editor: for every editor, and kept
+    QAction *font = popup->addAction(tr("Editor &Font..."));
+    font->setObjectName("editorFont");
+    connect(font, &QAction::triggered, this, [this]()
+    {
+        using namespace ToConfiguration;
+        toConfiguration &settings = toConfigurationNewSingle::Instance();
+        bool chosen = false;
+        const QFont now = Utils::toStringToFont(settings.option(Editor::ConfCodeFont).toString());
+        const QFont wanted = QFontDialog::getFont(&chosen, now, this, tr("Editor Font"));
+        if (!chosen || wanted == now)
+            return;
+        settings.setOption(Editor::ConfCodeFont, QVariant(wanted.toString()));
+        settings.saveAll();
+        const auto widgets = QApplication::allWidgets();
+        for (QWidget *widget : widgets)
+            if (toSqlText *editor = qobject_cast<toSqlText*>(widget))
+                editor->applyTheme();
+    });
     popup->addSeparator();
     // What is selected, else the whole text, into the field of the assistant's chat; the user sends it
     QAction *send = popup->addAction(hasSelectedText() ? tr("Send the selection to the &assistant") : tr("Send this text to the &assistant"));

@@ -115,6 +115,25 @@ toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *br
     {
         if (Filling || !Filter->text().trimmed().isEmpty())
             return;
+        if (open && item->data(0, What).toInt() == SavedConnection)
+        {
+            // nothing under it until it is connected
+            QTimer::singleShot(0, this, [this, item = QPointer<QTreeWidget>(Tree), key = item->data(0, Key).toString()]()
+            {
+                if (!item)
+                    return;
+                for (int i = 0; i < Tree->topLevelItemCount(); ++i)
+                    if (Tree->topLevelItem(i)->data(0, Key).toString() == key)
+                    {
+                        Filling = true;
+                        Tree->topLevelItem(i)->setExpanded(false);
+                        Filling = false;
+                        activated(Tree->topLevelItem(i));
+                        break;
+                    }
+            });
+            return;
+        }
         const QString key = item->data(0, Key).toString();
         (open ? Open : Closed) << key;
         (open ? Closed : Open).remove(key);
@@ -301,6 +320,9 @@ void toFlowConnectionTree::fill()
             row->setData(0, Key, QStringLiteral("saved/") + saved.toString());
             row->setData(0, Row, QVariant::fromValue(QPersistentModelIndex(index)));
             row->setIcon(0, QIcon(toFlowIcons::pixmap("db", t.soft, 17)));
+            // it can be opened like the others: opening it connects
+            QTreeWidgetItem *below = new QTreeWidgetItem(row);
+            below->setData(0, What, NoteRow);
         }
     }
     if (Tree->topLevelItemCount() == 0)

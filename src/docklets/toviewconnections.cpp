@@ -44,6 +44,7 @@
 #include "core/toglobalconfiguration.h"
 #include "core/tosavedpasswords.h"
 #include "core/toproviderid.h"
+#include "core/toconnectionprovider.h"
 
 #include "core/tofilemenu.h"
 #include "core/tolook.h"
@@ -435,6 +436,18 @@ namespace
         }
         if (opt.provider.startsWith("Oracle"))
             provider = "Oracle";
+        else
+        {
+            // saved under the name the dialog shows; a provider is opened by its own
+            toConnectionProviderRegistry &known = toConnectionProviderRegistrySing::Instance();
+            const QList<QString> names = known.providers();
+            for (const QString &name : names)
+                if (known.get(name).displayName() == opt.provider)
+                {
+                    provider = name;
+                    break;
+                }
+        }
     }
 }
 
