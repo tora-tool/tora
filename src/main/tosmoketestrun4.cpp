@@ -111,6 +111,92 @@ void toSmokeTest::runPart4()
         sheet->editor()->setModified(false);
     }
 
+    // Messages lists every statement; the newest is the one row selected
+    if (alive && sheet)
+    {
+        m_doing = "SQL Editor: Messages selects one row";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        waitIdle(sheet, 30);
+        const QString dual = m_oracle ? " from dual" : QString();
+        for (const QString &sql : { "select 1 a" + dual, "select 2 b" + dual, "select 3 c" + dual })
+        {
+            sheet->editor()->setText(sql);
+            sheet->editor()->setCursorPosition(0, 3);
+            sheet->editor()->setFocus();
+            QCoreApplication::processEvents();
+            trigger(sheet, "Execute current statement");
+            waitForRows(sheet, 20, nullptr);
+            waitIdle(sheet, 20);
+        }
+        int rows = 0, selected = -1;
+        for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabText(i).remove('&') == "Messages")
+                    if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                    {
+                        rows = list->topLevelItemCount();
+                        selected = list->selectedItems().size();
+                    }
+        step("SQL Editor: Messages has the newest statement selected, and only that one", rows >= 3 && selected == 1,
+             QString("%1 rows, %2 selected").arg(rows).arg(selected));
+        sheet->editor()->setModified(false);
+    }
+
+    // The same through the assistant's tools while the keyboard is in a
+    // window of its own (the chat): trigger_action by id, then read_results
+    if (alive && sheet && m_connection)
+    {
+        m_doing = "SQL Editor: Read All by trigger_action with the keyboard elsewhere";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        waitIdle(sheet, 30);
+        sheet->editor()->setText(m_oracle ? "select object_name from all_objects" : "select * from information_schema.columns");
+        sheet->editor()->setCursorPosition(0, 5);
+        sheet->editor()->setFocus();
+        QCoreApplication::processEvents();
+        trigger(sheet, "Execute current statement");
+        waitForRows(sheet, 30, nullptr);
+        QPlainTextEdit chat;
+        chat.setWindowTitle("chat");
+        chat.show();
+        chat.activateWindow();
+        chat.setFocus();
+        QCoreApplication::processEvents();
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        const auto call = [&](const char *name, const QJsonObject &input)
+        {
+            QJsonObject result;
+            bool answered = false;
+            if (const toAssistantTool *tool = toAssistantTools::find(name))
+                tool->run(input, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 20000; waited += 100)
+                wait(100);
+            return result;
+        };
+        QString id;
+        for (const QJsonValue &each : call("list_actions", QJsonObject { { "words", "read all" } }).value("actions").toArray())
+            if (each.toObject().value("text").toString() == "Read All")
+                id = each.toObject().value("id").toString();
+        const QJsonObject before = call("read_results", QJsonObject { { "max_rows", 1 } });
+        const QJsonObject triggered = id.isEmpty() ? QJsonObject() : call("trigger_action", QJsonObject { { "id", id } });
+        QJsonObject after = before;
+        for (int waited = 0; !after.value("grid_has_read_every_row").toBool() && waited < 20000; waited += 500)
+        {
+            wait(500);
+            after = call("read_results", QJsonObject { { "max_rows", 1 } });
+        }
+        delete session.data();
+        chat.close();
+        step("Assistant: trigger_action Read All with the keyboard in the chat reads every row, and read_results says so",
+             !id.isEmpty() && !triggered.contains("error") && !before.value("grid_has_read_every_row").toBool()
+             && after.value("grid_has_read_every_row").toBool()
+             && after.value("rows_loaded_in_the_grid").toInt() > before.value("rows_loaded_in_the_grid").toInt(),
+             QString("id \"%1\"; trigger: %2; before %3 rows (all read: %4), after %5 rows (all read: %6)")
+                 .arg(id, QString::fromUtf8(QJsonDocument(triggered).toJson(QJsonDocument::Compact)).left(150))
+                 .arg(before.value("rows_loaded_in_the_grid").toInt()).arg(before.value("grid_has_read_every_row").toBool())
+                 .arg(after.value("rows_loaded_in_the_grid").toInt()).arg(after.value("grid_has_read_every_row").toBool()));
+        sheet->editor()->setModified(false);
+    }
+
     // A statement that changes the state of its session: the tab keeps the
     // session from then on, says so, and the next statement finds what was
     // set. With no transaction open each statement took any free session of

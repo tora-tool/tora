@@ -841,6 +841,10 @@ void toWorksheet::setup(bool autoLoad)
     connect(&m_debugCheck, &QTimer::timeout, this, &toWorksheet::updateDebugAct);
     connect(Editor, &QsciScintilla::cursorPositionChanged, this, [this] { m_debugCheck.start(); });
     connect(Editor, &QsciScintilla::selectionChanged, this, [this] { m_debugCheck.start(); });
+    // Text put in by a tool or the assistant can leave the cursor where it
+    // was; the statements found anew decide again too
+    connect(Editor, &QsciScintilla::textChanged, this, [this] { m_debugCheck.start(); });
+    connect(Editor, &toSqlText::statementsFound, this, [this] { m_debugCheck.start(); });
     connect(this, qOverload<>(&toWorksheet::connectionChange), this, &toWorksheet::updateDebugAct);
     updateDebugAct();
 
@@ -2632,8 +2636,11 @@ void toWorksheet::updateDebugAct()
         return;
     if (Editor->hasSelectedText())
     {
-        debugAct->setEnabled(true);
-        debugAct->setToolTip(tr("Debug the selected PL/SQL block or CALL in the PL/SQL Debugger (F11)"));
+        // judged as Debug will judge it: F9 leaves the statement it ran selected
+        const toDebugBlockText selected = toDebugPrepareBlock(Editor->selectedText());
+        debugAct->setEnabled(selected.error.isEmpty());
+        debugAct->setToolTip(selected.error.isEmpty() ? tr("Debug the selected PL/SQL block or CALL in the PL/SQL Debugger (F11)")
+                                                      : tr("Debug (F11): %1").arg(selected.error));
         return;
     }
     if (!Editor->statementsKnown())
@@ -2647,7 +2654,8 @@ void toWorksheet::updateDebugAct()
     const bool block = !stat.none && starts.contains(stat.firstWord.toUpper());
     debugAct->setEnabled(block);
     debugAct->setToolTip(block ? tr("Debug the PL/SQL block at the cursor in the PL/SQL Debugger (F11): it halts on entry to the stored routines it calls")
-                               : tr("Debug runs a PL/SQL block (DECLARE, BEGIN), EXEC or CALL: the statement at the cursor is none"));
+                               : stat.none ? tr("Debug runs a PL/SQL block (DECLARE, BEGIN), EXEC or CALL: there is no statement at the cursor")
+                                           : tr("Debug runs a PL/SQL block (DECLARE, BEGIN), EXEC or CALL: the statement at the cursor is not one"));
 }
 
 void toWorksheet::slotDebug()
@@ -3679,7 +3687,14 @@ void toWorksheet::slotSetCaption(void)
         filename = file.fileName();
     }
     else
-        filename = "Untitled";
+    {
+        if (m_untitled == 0)
+        {
+            static int made = 0;
+            m_untitled = ++made;
+        }
+        filename = m_untitled == 1 ? tr("Untitled") : tr("Untitled %1").arg(m_untitled);
+    }
 
     name += (Editor->isModified() ?
              QString(" - *") :

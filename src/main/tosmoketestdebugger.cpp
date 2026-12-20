@@ -2749,6 +2749,32 @@ void toSmokeTest::debuggerEditorTest(const QString &owner, bool jdwpWorks)
              QString("query: visible %1 enabled %2; block %3; call %4; switched off hidden %5").arg(debug->isVisible()).arg(!onQuery).arg(onBlock).arg(onCall).arg(hiddenOff));
     }
 
+    // 1b. A selection is judged by what it holds (F9 leaves the statement it
+    // ran selected), and text put in without moving the cursor is judged anew
+    {
+        const QString text = "select 1 from dual;\n\nbegin\n  tora_dbg_smoke_ed('s1', :o);\nend;\n";
+        putText(text, 0, 0);
+        sheet->editor()->setSelection(0, 0, 0, 18);
+        wait(600);
+        const bool querySelected = debug->isVisible() && !debug->isEnabled() && !debug->toolTip().contains("selected PL/SQL");
+        sheet->editor()->setSelection(2, 0, 4, 4);
+        wait(600);
+        const bool blockSelected = debug->isEnabled();
+        sheet->editor()->setCursorPosition(0, 0);
+        wait(600);
+        const bool queryAt = !debug->isEnabled() && debug->toolTip().contains("is not one");
+        // the same cursor position, other text: as write_editor puts it
+        sheet->editor()->setText("begin\n  tora_dbg_smoke_ed('s1', :o);\nend;\n");
+        sheet->editor()->setCursorPosition(0, 0);
+        waitUntil([&] { return sheet->editor()->statementsKnown(); }, 10);
+        wait(600);
+        const bool replaced = debug->isEnabled();
+        step(name + ": a selected query leaves Debug greyed, a selected block lights it, and text put in at the cursor is judged anew",
+             querySelected && blockSelected && queryAt && replaced,
+             QString("query selected: greyed %1; block selected: lit %2; query at the cursor: greyed with its reason %3; block put in at the same place: lit %4; tooltip now: %5")
+                 .arg(querySelected).arg(blockSelected).arg(queryAt).arg(replaced).arg(debug->toolTip()));
+    }
+
     // 2. A block calling the procedure: halts on its header, before its declaration runs
     {
         const QString text = "-- a comment first\nbegin\n  tora_dbg_smoke_ed('s2', :o);\nend;\n";
@@ -2772,6 +2798,12 @@ void toSmokeTest::debuggerEditorTest(const QString &owner, bool jdwpWorks)
              QString("status: %1; client info at the halt [%2]; block tab %3; entries %4; listed as the user's: %5; asked %6")
                  .arg(status, effects).arg(block).arg(entries.size()).arg(!listedNot).arg(asked.join(",")));
         toEnd();
+        QTreeWidget *stackList = window->findChild<QTreeWidget*>("debuggerStack");
+        QTreeWidget *variableList = window->findChild<QTreeWidget*>("debuggerVariables");
+        step(name + ": when the run has ended, the stack and the variables of its last halt are cleared",
+             idle() && stackList && stackList->topLevelItemCount() == 0 && variableList && variableList->topLevelItemCount() == 0,
+             QString("status: %1; stack rows %2; variable rows %3").arg(statusText())
+                 .arg(stackList ? stackList->topLevelItemCount() : -1).arg(variableList ? variableList->topLevelItemCount() : -1));
         const QString output = outputText();
         step(name + ": Resume runs the block to its end: its output and the bind it wrote are shown, and no temporary breakpoint is left",
              output.contains("ed s2") && output.contains("    O = S2") && temporaries() == 0 && clientInfo("s2") == "body:s2",

@@ -1047,7 +1047,8 @@ void toMetadataIndexer::end()
                                 locale.toString(objects), locale.formattedDataSize(size));
             // a build is a check too: "last checked" is never before "built"
             const QString when = QDateTime::currentDateTime().toString(Qt::ISODate);
-            if (full)
+            // an index first filled by a refresh, or older than the note, is built now
+            if (full || m_index->note("built").isEmpty())
                 m_index->setNote("built", when);
             m_index->setNote("checked", when);
             m_index->setNote("result", m_lastResult);

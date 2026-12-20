@@ -339,6 +339,9 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 
         bool checkSave();
         void saveDefaults(void);
+        // "Untitled", "Untitled 2", ...: two new editors are told apart
+        // in their tabs, the Window menu and by the assistant
+        int m_untitled = 0;
         void setup(bool autoLoad);
 
         void insertStatement(const QString &);

@@ -36,6 +36,7 @@
 #include <QtGui/QScreen>
 #include <QtWidgets/QScrollBar>
 #include "main/topreferences.h"
+#include "core/toproviderid.h"
 
 #include "widgets/toglobalsetting.h"
 #include "widgets/todatabasesetting.h"
@@ -129,8 +130,14 @@ toPreferences::toPreferences(QWidget* parent, const char* name, bool modal, toWF
             QWidget *tab = toConnectionProviderRegistrySing::Instance().get(provider).configurationTab(Parent);
             if (tab)
             {
-                QString str(QString::fromLatin1(" ") + provider);
-                addWidget(new QListWidgetItem(str, TabSelection), tab);
+                // a page for people: the database's name, not its driver's key
+                const QString id = toProviderId::id(toConnectionProviderRegistrySing::Instance().get(provider).displayName());
+                const QString title = id == QLatin1String("mysql") ? tr("MySQL and MariaDB")
+                                      : id == QLatin1String("postgresql") ? tr("PostgreSQL")
+                                      : id == QLatin1String("odbc") ? tr("ODBC")
+                                      : id.startsWith(QLatin1String("oracle")) ? tr("Oracle")
+                                      : provider;
+                addWidget(new QListWidgetItem(QString::fromLatin1(" ") + title, TabSelection), tab);
             }
         }
 

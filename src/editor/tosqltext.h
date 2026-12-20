@@ -216,6 +216,8 @@ class toSqlText : public toScintilla
     signals:
         /** An action has begun to wait for the statements, or waits no more */
         void waitingForStatements(bool waiting);
+        /** The statements of the text as it is now are known */
+        void statementsFound();
     private:
         /** What the cut of the text depends on besides the text */
         struct CutKey

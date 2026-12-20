@@ -1128,6 +1128,10 @@ int main(int argc, char **argv)
               // a statement that runs is the user's to stop
               && !actionRefused(action("x", "File", "Stop All Queries")).isEmpty() && !actionRefused(action("x", "SQL Editor", "Stop execution")).isEmpty()
               && !actionRefused(action("file.change_connection", "File", "Change")).isEmpty(), "the rules refuse by what an action says or is called, and not more");
+        check(!actionRefused(action("tool.worksheet.run_current_saved_sql", "SQL Editor", "Run current saved SQL")).isEmpty()
+              && !actionRefused(action("tool.worksheet.run_current_saved_sql.counts", "SQL Editor > Run current saved SQL", "Counts")).isEmpty()
+              && actionRefused(action("tool.worksheet.run_current_saved_sqlx", "SQL Editor", "Other")).isEmpty(),
+              "the saved SQL menu and its entries are not for the assistant");
         check(!actionRefused(action("fileImportConnections", "File", "Import Connections...")).isEmpty()
               && !actionRefused(action("fileExportConnections", "File", "Export Connections...")).isEmpty(),
               "the saved connections are not read in or written out for the assistant");

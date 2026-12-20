@@ -297,6 +297,10 @@ int toTreeWidget::visibleHeight(void)
 
 void toTreeWidget::setSelected(toTreeWidgetItem* item, bool selected)
 {
+    // Qt adds an item selected in code to the selection whatever the mode:
+    // a list that allows one row keeps one
+    if (selected && QTreeWidget::selectionMode() == QAbstractItemView::SingleSelection)
+        clearSelection();
     item->setSelected(selected);
 }
 

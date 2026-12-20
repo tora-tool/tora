@@ -749,7 +749,12 @@ QJsonObject layout(toImportScratch &scratch, const QString &sourceId, int rows, 
     out["source"] = sourceId;
     out["columns"] = ids.size();
     out["rows_of_the_sheet"] = scratch.rowCount(name);
-    out["rows_of_the_sheet_note"] = "the rows that hold something; empty rows of the sheet are not counted, so the last row's number can be higher";
+    qint64 last = 0;
+    if (auto max = scratch.prepare(QStringLiteral("SELECT max(_row) FROM %1").arg(name)); max && max->step())
+        last = max->integer(0);
+    out["last_row_of_the_sheet"] = last;
+    out["rows_of_the_sheet_note"] = "rows_of_the_sheet counts the rows that hold something; empty rows are not read, so last_row_of_the_sheet "
+                                    "(the sheet's number of the last row with something in it) can be higher, and empty rows after it are not seen";
     out["first_rows"] = shown;
     out["kinds"] = QStringLiteral("one letter a cell: t text, n number, d date, m date and time, i time, b boolean, e error, . empty");
     return out;
