@@ -106,6 +106,7 @@
 #include "tools/toprofiler.h"
 #include "tools/totuningfileio.h"
 #include <QtGui/QClipboard>
+#include <QtCore/QMimeData>
 #include <QtCore/QTemporaryDir>
 #include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTableView>

@@ -245,6 +245,7 @@ public:
     void dropEvent(QDropEvent *) override;
 
     QString getSelectionAsHTML();
+    void styleThrough(int position);
     QString getSelectionAsRTF();
 
     static CharClassify m_charClasifier;

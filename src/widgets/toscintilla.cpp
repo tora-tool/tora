@@ -785,6 +785,17 @@ bool toScintilla::handleSearching(QString const& search, QString const& replace,
     return findText(search, replace, flags);
 }
 
+// A rich copy writes the selection's styles. Restyling the whole document
+// for it took seconds per thousand lines with the native lexers: only what is
+// not styled yet is styled, from where styling stopped, so that a comment or
+// string begun above keeps its state.
+void toScintilla::styleThrough(int position)
+{
+    const int styled = SendScintilla(SCI_GETENDSTYLED);
+    if (styled < position)
+        recolor(styled, position);
+}
+
 QString toScintilla::getSelectionAsHTML()
 {
     if (lexer() == NULL)
@@ -793,7 +804,6 @@ QString toScintilla::getSelectionAsHTML()
     static const QString SPAN_CLASS = QString::fromLatin1("<span class=\"S%1\">");
 
     clearIndicatorRange(0, 0, lines(), lineLength(lines()-1), m_searchIndicator);
-    recolor();
     int tabSize = 4;
     int wysiwyg = 1;
     int tabs = 0;
@@ -802,6 +812,7 @@ QString toScintilla::getSelectionAsHTML()
 
     int startPos = SendScintilla(SCI_GETSELECTIONSTART);
     int endPos = SendScintilla(SCI_GETSELECTIONEND);
+    styleThrough(endPos);
 
     bool styleIsUsed[STYLE_MAX + 1];
     if (onlyStylesUsed)
@@ -1193,7 +1204,7 @@ QString toScintilla::getSelectionAsRTF()
     int endPos = SendScintilla(SCI_GETSELECTIONEND);
 
     clearIndicatorRange(0, 0, lines(), lineLength(lines()-1), m_searchIndicator);
-    recolor();
+    styleThrough(endPos);
 
     // Read the default settings
     toStyle defaultStyle("", lexer()->color(STYLE_DEFAULT), lexer()->paper(STYLE_DEFAULT), lexer()->font(STYLE_DEFAULT));
