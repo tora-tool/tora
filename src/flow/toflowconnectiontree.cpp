@@ -294,7 +294,8 @@ void toFlowConnectionTree::fill()
                 continue;
             QTreeWidgetItem *row = new QTreeWidgetItem(Tree);
             const QStringList lines = toViewConnections::compactLines(saved, Tree->font(), 4000);
-            row->setText(0, lines.value(0));
+            // the host, port and provider tell rows of one database and user apart
+            row->setText(0, lines.join(tr(" · ")));
             row->setToolTip(0, lines.join(QLatin1Char('\n')) + QLatin1Char('\n') + tr("Double click to connect"));
             row->setData(0, What, SavedConnection);
             row->setData(0, Key, QStringLiteral("saved/") + saved.toString());
