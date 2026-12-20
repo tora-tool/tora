@@ -955,8 +955,9 @@ void toAssistantChat::showModel()
         action->setToolTip(each.tip);
         action->setCheckable(true);
         action->setChecked(each.id == m_acp->model());
+        // the closed button names the model itself, to leave room for Send
         if (each.id == m_acp->model())
-            current = name;
+            current = each.id != QLatin1String("default") ? each.name : !stands.isEmpty() && name != each.name ? stands : tr("Default model");
         const QString id = each.id;
         connect(action, &QAction::triggered, this, [this, id]()
         {

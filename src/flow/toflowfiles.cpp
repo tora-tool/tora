@@ -141,11 +141,26 @@ toFlowFiles::toFlowFiles(toViewDirectory *panel, QWidget *parent)
         else
             root(Panel->files()->rootPath());
     });
-    connect(Up, &QToolButton::clicked, this, [this]()
+    // up from the folder the field names: within what is shown the row moves, beyond it the tree does
+    connect(Up, &QToolButton::clicked, this, [this, files]()
     {
-        QDir above(Panel->files()->rootPath());
-        if (above.cdUp())
-            Panel->findRoot(QFileInfo(above.absolutePath()));
+        const QString top = QDir(Panel->files()->rootPath()).absolutePath();
+        QDir above(QDir::fromNativeSeparators(Path->text().trimmed()));
+        if (!above.exists())
+            above.setPath(top);
+        if (!above.cdUp())
+            return;
+        const QString to = above.absolutePath();
+        if (to == top)
+        {
+            Tree->setCurrentIndex(QModelIndex());
+            Tree->clearSelection();
+            root(top);
+        }
+        else if (to.startsWith(top.endsWith('/') ? top : top + '/'))
+            Tree->setCurrentIndex(files->mapFromSource(Panel->files()->index(to)));
+        else
+            Panel->findRoot(QFileInfo(to));
     });
     connect(Choose, &QToolButton::clicked, this, [this]()
     {
@@ -171,7 +186,8 @@ toFlowFiles::toFlowFiles(toViewDirectory *panel, QWidget *parent)
             return;
         const QFileInfo chosen = Panel->files()->fileInfo(files->mapToSource(index));
         Path->setText(QDir::toNativeSeparators(chosen.isDir() ? chosen.absoluteFilePath() : chosen.absolutePath()));
-        Path->setCursorPosition(0);
+        // a long path shows its end: the folder itself
+        Path->setCursorPosition(Path->text().size());
     });
     root(panel->files()->rootPath());
     restyle();
@@ -182,7 +198,8 @@ void toFlowFiles::root(const QString &folder)
     QSortFilterProxyModel *files = static_cast<QSortFilterProxyModel*>(Tree->model());
     Tree->setRootIndex(files->mapFromSource(Panel->files()->index(folder)));
     Path->setText(QDir::toNativeSeparators(folder));
-    Path->setCursorPosition(0);
+    // a long path shows its end: the folder itself
+        Path->setCursorPosition(Path->text().size());
 }
 
 void toFlowFiles::restyle()
