@@ -1152,6 +1152,7 @@ void toSmokeTest::run()
     // run a query, as a picture in the folder TORA_TEST_PICTURES names
     // what a new profile looks like, and the ways back and forth
     lookTest();
+    connectionsPanelTest();
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("look"))
     {
         lookPictures();

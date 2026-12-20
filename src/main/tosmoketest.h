@@ -91,6 +91,7 @@ class toSmokeTest : public QObject
          * DEBUG CONNECT SESSION. */
         void debuggerTest();
         void lookTest();
+        void connectionsPanelTest();
         void auditTools();
         void oldToolsTest(class toBrowser *browser);
         void lookPictures();

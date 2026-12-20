@@ -10,6 +10,8 @@
 
 #include "main/tosmoketestparts.h"
 #include "dotgraph.h"
+#include "docklets/toviewconnections.h"
+#include <QtWidgets/QListView>
 #include <Qsci/qscilexersql.h>
 #include "tools/towaitpanel.h"
 #include "assistant/toassistantacp.h"
@@ -2485,4 +2487,169 @@ void toSmokeTest::catalogRoleTest()
     wait(500);
     toConnectionRegistrySing::Instance().removeConnection(other);
     wait(1000);
+}
+
+// The Connections panel lists the saved connections with a filter of its
+// own: the connection dialog's search changes nothing in it, a row stands
+// for the connection it shows, and the keyboard connects with it. Run in
+// whatever look the suite runs in; pictures of Flow's list on request.
+void toSmokeTest::connectionsPanelTest()
+{
+    m_doing = "connections panel";
+    toViewConnections *panel = nullptr;
+    for (const auto all = toDocklet::docklets(); toDocklet *let : all)
+        if (auto *found = qobject_cast<toViewConnections*>(let))
+            panel = found;
+    auto *filter = panel ? panel->findChild<QLineEdit*>("connectionsFilter") : nullptr;
+    auto *table = panel ? panel->findChild<QTableView*>("connectionsTable") : nullptr;
+    auto *list = panel ? panel->findChild<QListView*>("connectionsList") : nullptr;
+    if (!panel || !filter || !table || !list || !m_connection)
+    {
+        step("Connections panel: found, with its filter and its two views", false,
+             QString("panel %1, filter %2, table %3, list %4").arg(!!panel).arg(!!filter).arg(!!table).arg(!!list));
+        return;
+    }
+    const bool shownBefore = panel->isVisible();
+    panel->setVisible(true);
+    wait(200);
+    toConnectionModel *saved = toNewConnection::connectionModel();
+    const QMap<int, toConnectionOptions> before = saved->availableConnections();
+
+    // the test's own connection as a saved row, and sample rows that share a
+    // host, a database or a user (made up names; kept in memory only)
+    toConnectionOptions live;
+    {
+        QString host = m_connection->host();
+        int port = 0;
+        if (host.contains(':'))
+        {
+            port = host.section(':', -1).toInt();
+            host = host.section(':', 0, -2);
+        }
+        live.provider = m_connection->provider() == "Oracle" ? QString(ORACLE_TNSCLIENT) : m_connection->provider();
+        live.host = host;
+        live.port = port;
+        live.database = m_connection->database();
+        live.username = m_connection->user();
+    }
+    const auto sample = [](const QString &provider, const QString &host, int port, const QString &database,
+                           const QString &user, const QString &schema, const QString &color = QString())
+    {
+        return toConnectionOptions(provider, host, database, user, QString(), schema, color, port, {});
+    };
+    QMap<int, toConnectionOptions> rows = before;
+    int next = rows.isEmpty() ? 0 : rows.lastKey() + 1;
+    rows[next++] = sample("PostgreSQL", "db.example.com", 5432, "sales", "report", QString());
+    rows[next++] = sample("PostgreSQL", "db.example.com", 5433, "sales", "report", QString());
+    rows[next++] = sample("PostgreSQL", "db.example.com", 5432, "sales", "admin", QString(), "#d94f4f");
+    rows[next++] = sample("MySQL", "replica-07.analytics.eu-west-1.internal.example.com", 3306, "warehouse", "loader", QString());
+    rows[next++] = sample(ORACLE_TNSCLIENT, QString(), 0, "SALESPRD", "hr", "HRAPP", "#3b8fd9");
+    rows[next++] = live;
+    saved->setupData(rows);
+    wait(100);
+
+    QAbstractItemView *view = table->isVisible() ? static_cast<QAbstractItemView*>(table) : list;
+    QAbstractItemModel *shown = view->model();
+    QSortFilterProxyModel *dialog = toNewConnection::proxyModel();
+    const auto findBy = [&](const QString &text)
+    {
+        filter->setText(text);
+        QCoreApplication::processEvents();
+        QStringList found;
+        for (int row = 0; row < shown->rowCount(); ++row)
+        {
+            const toConnectionOptions opt = panel->optionsAt(shown->index(row, 3));
+            found << QString("%1@%2:%3/%4").arg(opt.username, opt.host).arg(opt.port).arg(opt.database);
+        }
+        return found;
+    };
+    const QStringList byPort = findBy("5433"), bySchema = findBy("hrapp"), byProvider = findBy("mysql"),
+                      byHost = findBy("analytics.eu"), byUser = findBy("admin");
+    // the dialog's search and the panel's filter do not touch each other
+    filter->setText("db.example");
+    QCoreApplication::processEvents();
+    const int panelRows = shown->rowCount();
+    dialog->setFilterWildcard("*warehouse*");
+    QCoreApplication::processEvents();
+    const int panelWithSearch = shown->rowCount(), dialogRows = dialog->rowCount();
+    filter->setText("zz-nothing-matches");
+    QCoreApplication::processEvents();
+    const int dialogWithFilter = dialog->rowCount();
+    step("Connections panel: its filter finds a saved connection by port, schema, provider, host or user; the connection dialog's search changes nothing in it",
+         byPort == QStringList{ "report@db.example.com:5433/sales" } && bySchema == QStringList{ "hr@:0/SALESPRD" }
+             && byProvider.filter("loader@replica-07").size() == 1 && !byProvider.join(",").contains("@db.example.com")
+             && byHost.size() == 1
+             && byUser == QStringList{ "admin@db.example.com:5432/sales" }
+             && panelRows == 3 && panelWithSearch == 3 && dialogRows == 1 && dialogWithFilter == 1,
+         QString("port %1; schema %2; provider %3; host %4; user %5; \"db.example\" %6 rows, %7 with the dialog's search; "
+                 "the dialog %8 rows, %9 with the panel's filter")
+             .arg(byPort.join(","), bySchema.join(","), byProvider.join(","), byHost.join(","), byUser.join(","))
+             .arg(panelRows).arg(panelWithSearch).arg(dialogRows).arg(dialogWithFilter));
+
+    // no match: says so and offers to clear the filter
+    auto *empty = panel->findChild<QWidget*>("connectionsEmpty");
+    auto *emptyButton = panel->findChild<QPushButton*>("connectionsEmptyButton");
+    const bool emptyShown = empty && empty->isVisible() && emptyButton && emptyButton->text() == "Clear Filter" && !view->isVisible();
+    if (emptyButton)
+        emptyButton->click();
+    QCoreApplication::processEvents();
+    step("Connections panel: no match says so and offers Clear Filter, which brings the rows back",
+         emptyShown && filter->text().isEmpty() && shown->rowCount() == rows.size() && view->isVisible(),
+         QString("empty shown %1, filter \"%2\", %3 of %4 rows").arg(emptyShown).arg(filter->text()).arg(shown->rowCount()).arg(rows.size()));
+
+    // the keyboard connects with the row in sight, the dialog's search
+    // hiding it: the test's own connection, which is open already
+    const int connections = toConnectionRegistrySing::Instance().connections().size();
+    filter->setText(live.database.right(12));
+    QCoreApplication::processEvents();
+    int liveRow = -1;
+    for (int row = 0; row < shown->rowCount() && liveRow < 0; ++row)
+        if (panel->optionsAt(shown->index(row, 3)) == live)
+            liveRow = row;
+    int activated = 0;
+    const QMetaObject::Connection counting = connect(panel, &toDocklet::activated, this, [&] { ++activated; });
+    if (liveRow >= 0)
+    {
+        view->setFocus();
+        view->setCurrentIndex(shown->index(liveRow, view == list ? 3 : 1));
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        QApplication::sendEvent(view, &press);
+        waitUntil([&] { return activated > 0; }, 5);
+    }
+    disconnect(counting);
+    waitQuiet(10);
+    step("Connections panel: Return on a row connects with the connection it shows, whatever the dialog's search",
+         liveRow >= 0 && activated == 1 && toConnectionRegistrySing::Instance().connections().size() == connections,
+         QString("row %1, activated %2 times, connections %3 before, %4 after")
+             .arg(liveRow).arg(activated).arg(connections).arg(toConnectionRegistrySing::Instance().connections().size()));
+    dialog->setFilterWildcard("*");
+
+    // Flow's compact list, for review: at the panel's narrow width, light or
+    // dark as the run is, and filtered
+    const QString pictures = qEnvironmentVariable("TORA_TEST_PICTURES");
+    if (qEnvironmentVariableIsSet("TORA_TEST_FLOW_SCREENS") && !pictures.isEmpty())
+    {
+        const toLook::Theme was = toLook::theme();
+        toLook::setTheme(toLook::Theme::Flow);
+        toLook::apply();
+        // at the width a docked panel has beside the editor
+        m_window->resizeDocks({ panel }, { 220 }, Qt::Horizontal);
+        wait(400);
+        filter->clear();
+        QCoreApplication::processEvents();
+        wait(200);
+        panel->grab().save(pictures + "/flow-connections.png");
+        filter->setText("example");
+        wait(200);
+        panel->grab().save(pictures + "/flow-connections-filtered.png");
+        filter->clear();
+        toLook::setTheme(was);
+        toLook::apply();
+        wait(400);
+    }
+
+    filter->clear();
+    saved->setupData(before);
+    panel->setVisible(shownBefore);
+    wait(100);
 }

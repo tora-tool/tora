@@ -36,21 +36,42 @@
 #define TOVIEWCONNECTIONS_H
 
 #include "core/todocklet.h"
+#include "core/toconnectionoptions.h"
 
 class QTableView;
+class QListView;
+class QLineEdit;
+class QLabel;
+class QPushButton;
 class QSortFilterProxyModel;
 
 class toToolWidget;
 class toConnectionModel;
 class QModelIndex;
 
+/** The saved connections, with a filter of their own: the connection
+ * dialog's search never changes what the panel lists, nor the reverse.
+ * Every look lists the same rows and connects the same way; Flow shows them
+ * as a compact list, the others as the table. */
 class toViewConnections : public toDocklet
 {
         Q_OBJECT;
 
     private:
         QSortFilterProxyModel *Model;
+        QLineEdit             *Filter;
         QTableView            *TableView;
+        QListView             *ListView;
+        QWidget               *Empty;
+        QLabel                *EmptyText;
+        QPushButton           *EmptyButton;
+        bool                   Flow = false;
+
+        void applyLook();
+        void showEmpty();
+
+    protected:
+        void changeEvent(QEvent *event) override;
 
     public:
         toViewConnections(QWidget *parent = 0,
@@ -69,6 +90,8 @@ class toViewConnections : public toDocklet
          */
         virtual QString name() const;
 
+        /** The saved connection a row of the panel stands for. */
+        toConnectionOptions optionsAt(const QModelIndex &index) const;
 
     public slots:
         void handleActivated(const QModelIndex &index);
