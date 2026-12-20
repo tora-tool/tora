@@ -879,16 +879,21 @@ void toSmokeTest::lookTest()
             }
         }
         const QString shown = panels();
-        const bool themed = toLook::modern() && (toLook::modernStyle().isEmpty() ? !qApp->styleSheet().isEmpty()
+        // TORA_TEST_THEME: the look the whole run is under, not the new profile's
+        const bool forced = !qEnvironmentVariableIsEmpty("TORA_TEST_THEME");
+        const bool themed = forced ? qApp->styleSheet() == toLook::styleSheet()
+                          : toLook::modern() && (toLook::modernStyle().isEmpty() ? !qApp->styleSheet().isEmpty()
                             : qApp->style()->name().compare(toLook::modernStyle(), Qt::CaseInsensitive) == 0
                               || (qobject_cast<QProxyStyle*>(qApp->style()) && qobject_cast<QProxyStyle*>(qApp->style())->baseStyle()->name().compare(toLook::modernStyle(), Qt::CaseInsensitive) == 0));
         step("A new profile: the tools used most and a Tools button in the first row, the connections and the assistant beside the work area, the Modern theme",
              all && toolButtons() >= 4 && toolButtons() <= 6 && inMenu == offered.size() && tools->y() == connections->y()
-             && shown == "toAssistantDock,toViewConnections" && themed && tools->iconSize().width() == 20 && toLook::compactTools(),
+             && shown == "toAssistantDock,toViewConnections" && themed
+             && tools->iconSize().width() == (forced ? toIconSizeStyle::toolbarIconExtent() : 20) && toLook::compactTools(),
              QString("%1 tool buttons and a menu of %2 of the %3 tools; tools toolbar at y %4, connections toolbar at y %5; panels shown: %6; "
                      "theme %7, style sheet of %8 characters, toolbar icons %9 px")
              .arg(toolButtons()).arg(inMenu).arg(offered.size()).arg(tools->y()).arg(connections->y()).arg(shown,
-                     toLook::modern() ? "Modern" : "System").arg(qApp->styleSheet().size()).arg(tools->iconSize().width()));
+                     forced ? qEnvironmentVariable("TORA_TEST_THEME") + " (set by the test)" : toLook::modern() ? "Modern" : "System")
+             .arg(qApp->styleSheet().size()).arg(tools->iconSize().width()));
     }
 
     // ---- View, Reset Layout: classic and back
@@ -911,6 +916,11 @@ void toSmokeTest::lookTest()
 
     // ---- the theme: System takes the style sheet away, Modern puts it back
     {
+        // these steps switch the look themselves, from Modern; a look set
+        // from outside is put back at their end, for the steps after them
+        const bool wasModern = toLook::modern();
+        toLook::setModern(true);
+        toLook::apply();
         const QString modern = qApp->styleSheet();
         toLook::setModern(false);
         toLook::apply();
@@ -943,6 +953,11 @@ void toSmokeTest::lookTest()
              usable && toSystem && toModern,
              QString("list enabled and on Modern: %1; System chosen and saved: %2; Modern again: %3 (%4)")
              .arg(usable).arg(toSystem).arg(toModern).arg(chosen));
+        if (wasModern != toLook::modern())
+        {
+            toLook::setModern(wasModern);
+            toLook::apply();
+        }
     }
 
     // ---- the agent's questions (Claude Code's AskUserQuestion): the user
@@ -1062,6 +1077,7 @@ void toSmokeTest::lookTest()
         toMainWindow *main = toMainWindow::lookup();
         QAction *classic = m_window->findChild<QAction*>("viewResetClassic"), *compact = m_window->findChild<QAction*>("viewResetCompact");
         QStringList said;
+        const bool wasModern = toLook::modern();
         bool all = connections && main && classic && compact;
         for (int round = 0; all && round < 2; ++round)
         {
@@ -1139,7 +1155,7 @@ void toSmokeTest::lookTest()
              QString("columns %1; hosts %2").arg(headings.join(", "), hosts.join(", ")));
         if (compact)
         {
-            toLook::setModern(true);
+            toLook::setModern(wasModern);
             toLook::apply();
             compact->trigger();
         }
