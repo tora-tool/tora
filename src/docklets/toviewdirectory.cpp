@@ -183,6 +183,17 @@ void toViewDirectory::findRoot(QFileInfo dir)
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::LastDir, dir.absoluteFilePath());
     Path->setText(QDir::toNativeSeparators(dir.absoluteFilePath()));
     Path->setCursorPosition(0);
+    emit rootChanged(dir.absoluteFilePath());
+}
+
+bool toViewDirectory::allFiles() const
+{
+    return AllFiles->isChecked();
+}
+
+void toViewDirectory::setAllFiles(bool all)
+{
+    AllFiles->setChecked(all);
 }
 
 

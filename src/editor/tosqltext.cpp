@@ -497,6 +497,9 @@ void toSqlText::applyTheme()
     setMarginsBackgroundColor(colors.marginPaper);
     setMarginsForegroundColor(colors.marginText);
     setCaretForegroundColor(colors.text);
+    // the editor takes these from the palette only when it is made
+    setSelectionBackgroundColor(QApplication::palette().color(QPalette::Highlight));
+    setSelectionForegroundColor(QApplication::palette().color(QPalette::HighlightedText));
     setCaretLineBackgroundColor(colors.caretLine);
     // The tint is the color at the strength of the option; without it the line is a solid bar
     SendScintilla(QsciScintilla::SCI_SETCARETLINEBACKALPHA, toConfigurationNewSingle::Instance().option(Editor::CaretLineAlphaInt).toInt());

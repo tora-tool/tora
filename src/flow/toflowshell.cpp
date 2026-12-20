@@ -10,6 +10,10 @@
 #include "flow/toflowicons.h"
 #include "flow/toflowconnectiontree.h"
 #include "flow/toflowsheetbar.h"
+#include "flow/toflowquerycards.h"
+#include "flow/toflowfiles.h"
+#include "docklets/toviewdirectory.h"
+#include "docklets/toquerymodel.h"
 #include "core/tolook.h"
 #include "core/toicons.h"
 #include "core/tolooktokens.h"
@@ -26,6 +30,7 @@
 #include <QtCore/QSettings>
 #include <QtCore/QTimer>
 #include <QtWidgets/QTabBar>
+#include <QtWidgets/QScrollArea>
 #include <QtWidgets/QLayout>
 #include <QtGui/QPainter>
 #include <QtWidgets/QApplication>
@@ -681,12 +686,49 @@ void toFlowShell::enter()
             note->setWordWrap(true);
             Pages->addWidget(note);
         };
-        FilesPage = FilesLet ? FilesLet->widget() : nullptr;
+        // its files are shown as a tree of the workspace's own; the panel keeps its widget
+        FilesPage = nullptr;
         // the connections with their objects under them: the panel's rows, drawn as a tree
         Schema = new toFlowConnectionTree(qobject_cast<toViewConnections*>(ConnectionsLet.data()), P.browser, Pages);
         Pages->addWidget(Schema);
-        page(ModelPage, tr("No Query Model panel"));
-        page(FilesPage, tr("No panel of files"));
+        // The Query Model: its tables as cards; the panel's own graph for a
+        // query with subqueries, which cards in a row cannot show
+        if (toQueryModel *model = qobject_cast<toQueryModel*>(ModelLet.data()); model && ModelPage)
+        {
+            QStackedWidget *both = new QStackedWidget(Pages);
+            both->setObjectName("flowModel");
+            QLabel *none = new QLabel(tr("The tables of the query at the cursor,\nand how it joins them"), both);
+            none->setObjectName("flowSideNote");
+            none->setAlignment(Qt::AlignCenter);
+            none->setWordWrap(true);
+            QScrollArea *scroll = new QScrollArea(both);
+            scroll->setObjectName("flowModelScroll");
+            scroll->setFrameShape(QFrame::NoFrame);
+            scroll->setWidgetResizable(true);
+            scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            toFlowQueryCards *cards = new toFlowQueryCards(scroll);
+            scroll->setWidget(cards);
+            both->addWidget(none);
+            both->addWidget(scroll);
+            both->addWidget(ModelPage);
+            ModelPage->show();
+            model->setStandIn(both);
+            connect(model, &toQueryModel::shapeChanged, both, [both, cards](const toQueryShape &shape)
+            {
+                cards->show(shape);
+                both->setCurrentIndex(shape.tables.isEmpty() ? 0 : shape.nested ? 2 : 1);
+            });
+            Pages->addWidget(both);
+        }
+        else
+            page(ModelPage, tr("No Query Model panel"));
+        if (toViewDirectory *files = qobject_cast<toViewDirectory*>(FilesLet.data()))
+        {
+            toFlowFiles *tree = new toFlowFiles(files, Pages);
+            Pages->addWidget(tree);
+        }
+        else
+            page(FilesPage, tr("No panel of files"));
     }
     Side->show();
     window->resizeDocks({ Side }, { 302 }, Qt::Horizontal);
@@ -725,7 +767,14 @@ void toFlowShell::leave()
     window->menuBar()->setStyleSheet(QString());
     // the pages go back into their panels
     if (ModelLet && ModelPage)
+    {
         ModelLet->setWidget(ModelPage);
+        if (toQueryModel *model = qobject_cast<toQueryModel*>(ModelLet.data()))
+        {
+            model->setStandIn(nullptr);
+            model->disconnect(SIGNAL(shapeChanged(toQueryShape)));
+        }
+    }
     if (FilesLet && FilesPage)
         FilesLet->setWidget(FilesPage);
     Schema = nullptr;
@@ -826,6 +875,10 @@ void toFlowShell::restyle()
     Tone = dark ? QStringLiteral("dark") : QStringLiteral("light");
     for (toFlowSheetBar *row : P.window->findChildren<toFlowSheetBar*>())
         row->restyle();
+    for (toFlowFiles *files : P.window->findChildren<toFlowFiles*>())
+        files->restyle();
+    for (toFlowQueryCards *cards : P.window->findChildren<toFlowQueryCards*>())
+        cards->update();
     if (Tabs)
     {
         Tabs->setStyleSheet(QStringLiteral(

@@ -493,6 +493,8 @@ set(TORA_SOURCES
   docklets/toviewconnections.cpp
   flow/toflowicons.cpp
   flow/toflowconnectiontree.cpp
+  flow/toflowfiles.cpp
+  flow/toflowquerycards.cpp
   flow/toflowsheetbar.cpp
   flow/toflowshell.cpp
   docklets/toviewdirectory.cpp

@@ -44,6 +44,32 @@ namespace SQLParser
 class DotGraph;
 ///};
 
-void toASTWalk(SQLParser::Statement *source, DotGraph *target);
+#include <QtCore/QList>
+#include <QtCore/QString>
+
+/** What the walk found, in plain terms, for whoever draws it another way
+ * than the graph: the tables of the query and the conditions that relate
+ * two of them. Nothing in it is made up: a name, an alias and a column are
+ * as the statement writes them. */
+struct toQueryShape
+{
+    struct Table
+    {
+        QString id, name, alias;
+        // the columns of this table that a condition relates to another table
+        QStringList keys;
+    };
+    struct Join
+    {
+        // ids of the two tables, and each side as written (alias.column)
+        QString from, to, left, right;
+    };
+    QList<Table> tables;
+    QList<Join> joins;
+    // it has subqueries: the tables are not one flat list
+    bool nested = false;
+};
+
+void toASTWalk(SQLParser::Statement *source, DotGraph *target, toQueryShape *shape = nullptr);
 
 #endif

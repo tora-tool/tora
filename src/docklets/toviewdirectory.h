@@ -86,6 +86,16 @@ class toViewDirectory : public toDocklet
          */
         void findRoot(QFileInfo dir);
 
+        /** The files, as the panel lists them (its kinds of file, its folder) */
+        QFileSystemModel *files() const { return Model; }
+        /** Every file, or only those of the editor's kinds */
+        bool allFiles() const;
+        void setAllFiles(bool all);
+
+    signals:
+        /** Another folder is shown */
+        void rootChanged(const QString &folder);
+
 
     public slots:
         void handleActivated(const QModelIndex &index);

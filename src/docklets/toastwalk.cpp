@@ -15,6 +15,20 @@ QMap<QString, int> tableNameEnumerator;
 
 static void toASTWalkFilter(Statement &source, DotGraph &target, const std::function<bool(Statement &source, DotGraph &target, Token & n)>& filter);
 
+// where the walk under way notes what it finds, if anyone asked
+static toQueryShape *Shape = nullptr;
+
+static void noteTable(const QString &id, const QString &name, const QString &alias)
+{
+    if (!Shape)
+        return;
+    toQueryShape::Table table;
+    table.id = id;
+    table.name = name;
+    table.alias = alias;
+    Shape->tables << table;
+}
+
 std::function<bool(Statement &source, DotGraph &target, Token & n)> root = [](Statement &source, DotGraph &target, Token &node)
 {
     if (node.getTokenType() != Token::X_ROOT)
@@ -62,6 +76,7 @@ std::function<bool(Statement &source, DotGraph &target, Token & n)> root = [](St
             ta["tooltip"] = tt->nodeAlias()->toString();
         tt->setNodeID(ta["id"]);
         target.addNewNode(ta);
+        noteTable(ta["id"], tt->tableName(), tt->nodeAlias() ? tt->nodeAlias()->toString() : QString());
         TLOG(8, toNoDecorator, __HERE__) << "new node:" << ta["id"] << " under X_ROOT" << std::endl;
     }
     return true;
@@ -93,6 +108,8 @@ std::function<bool(Statement &source, DotGraph &target, Token & n)> subquery = [
     }
     clusterName.replace('.', GLUE);
     clusterName.replace(':', GLUE);
+    if (Shape)
+        Shape->nested = true;
     sg["id"] = clusterName;
     sg["fontsize"] = "12";
 	sg["fontname"] = "arial";
@@ -169,6 +186,7 @@ std::function<bool(Statement &source, DotGraph &target, Token &n)> table_ref = [
         ta["tooltip"] = tt->nodeAlias()->toString();
     tt->setNodeID(ta["id"]);
     target.addNewNodeToSubgraph(ta, clusterName);
+    noteTable(ta["id"], tt->tableName(), tt->nodeAlias() ? tt->nodeAlias()->toString() : QString());
     TLOG(8, toNoDecorator, __HERE__) << "new node:" << ta["id"] << " in subgraph: " << clusterName << std::endl;
 
     return true;
@@ -207,6 +225,15 @@ std::function<bool(Statement &source, DotGraph &target, Token &n)> binary_operat
     SQLParser::Token const* secondTable = firstIdentifier(source, node.child(1));
     if (firstTable == nullptr || secondTable == nullptr)
         return false;
+    // each side as the statement writes it
+    const auto written = [](SQLParser::Token const *identifier)
+    {
+        QStringList parts;
+        for (int i = 0; i < identifier->childCount(); ++i)
+            parts << identifier->child(i)->toStringRecursive(false);
+        return parts.isEmpty() ? identifier->toStringRecursive(false) : parts.join('.');
+    };
+    const QString leftText = written(firstTable), rightText = written(secondTable);
 
     SQLParser::Token const *t1 = source.translateAlias(firstTable->child(0)->toStringRecursive(false).toUpper(), &node);
     if ( t1)
@@ -254,14 +281,32 @@ std::function<bool(Statement &source, DotGraph &target, Token &n)> binary_operat
                 e1,
                 e2,
                 ea);
+        if (Shape)
+        {
+            toQueryShape::Join join;
+            join.from = e1;
+            join.to = e2;
+            join.left = leftText;
+            join.right = rightText;
+            Shape->joins << join;
+            for (toQueryShape::Table &table : Shape->tables)
+            {
+                const QString written = table.id == e1 ? leftText : table.id == e2 ? rightText : QString();
+                const QString column = written.section('.', -1);
+                if (!written.isEmpty() && !column.isEmpty() && !table.keys.contains(column, Qt::CaseInsensitive))
+                    table.keys << column;
+            }
+        }
         TLOG(8, toNoDecorator, __HERE__) << "!!" << e1.toStdString() << "->" << e2.toStdString() << std::endl;
     }
 
     return true;
 };
 
-void toASTWalk(SQLParser::Statement *source, DotGraph *target)
+void toASTWalk(SQLParser::Statement *source, DotGraph *target, toQueryShape *shape)
 {
+    Shape = shape;
+    struct Done { ~Done() { Shape = nullptr; } } done;
     emptyAliasCnt = 0;
     tableNameEnumerator.clear();
 

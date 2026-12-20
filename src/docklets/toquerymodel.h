@@ -41,6 +41,9 @@
 
 class toEditWidget;
 class DotGraphView;
+#include "docklets/toastwalk.h"
+#include <QtCore/QPointer>
+
 class QTimerEvent;
 class QCloseEvent;
 
@@ -53,6 +56,7 @@ class toQueryModel : public toDocklet
         toEditWidget *m_currentEditor;
         QString m_lastText;
         int m_timerID;
+        QPointer<QWidget> m_standIn;
     public:
         toQueryModel(QWidget *parent = 0, toWFlags flags = {});
 
@@ -72,6 +76,14 @@ class toQueryModel : public toDocklet
 
         /** A quick look: the text is a query of two tables or more */
         static bool joins(const QString &sql);
+
+        /** A widget that shows what this panel finds in the drawing's place:
+         * while it is on screen the panel goes on following the editor. */
+        void setStandIn(QWidget *shown);
+
+    signals:
+        /** The query at the cursor is another one: its tables and joins */
+        void shapeChanged(const toQueryShape &shape);
 
     protected:
         void closeEvent(QCloseEvent *event) override;

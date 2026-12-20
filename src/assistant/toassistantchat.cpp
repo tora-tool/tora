@@ -227,6 +227,7 @@ namespace
                 QString id, text, status;
                 bool closed = false;
             };
+            QPalette m_colors;
 
             void applyLook()
             {
@@ -245,6 +246,14 @@ namespace
                     colors.setColor(QPalette::Link, QColor(dark ? "#58e6cc" : "#006d63"));
                 }
                 m_browser->setPalette(colors);
+                // a palette set on a widget does not outlast a change of the application's
+                // style sheet: the colors are also said in a sheet of the view's own
+                m_colors = colors;
+                const QString sheet = flow ? QStringLiteral("QTextBrowser { background: %1; color: %2; }")
+                                             .arg(colors.color(QPalette::Base).name(), colors.color(QPalette::Text).name())
+                                           : QString();
+                if (m_browser->styleSheet() != sheet)
+                    m_browser->setStyleSheet(sheet);
                 // Code and links are styled when the HTML is parsed. Repaint
                 // even when the conversation has no new messages.
                 const QTextCursor cursor = m_browser->textCursor();
@@ -275,7 +284,7 @@ namespace
                 const int was = bar->value();
                 // setting the text moves the bar; that is not the user scrolling
                 m_rendering = true;
-                const QPalette colors = m_flow ? m_browser->palette() : palette();
+                const QPalette colors = m_flow ? m_colors : palette();
                 // less than the text, but to be read: two parts text, one part ground
                 const QColor text = colors.color(QPalette::Text), ground = colors.color(QPalette::Base);
                 const QString dim = QColor((2 * text.red() + ground.red()) / 3, (2 * text.green() + ground.green()) / 3,

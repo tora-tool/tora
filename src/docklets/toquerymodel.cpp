@@ -177,7 +177,7 @@ void toQueryModel::timerEvent(QTimerEvent *e)
     // (it is theirs to close: closing it by hand ends that)
     // (on screen is where the drawing is, whatever holds it: a workspace may
     // show it as a page of its own)
-    const auto onScreen = [this]() { return m_widget && m_widget->isVisible(); };
+    const auto onScreen = [this]() { return (m_widget && m_widget->isVisible()) || (m_standIn && m_standIn->isVisible()); };
     const bool closed = !onScreen();
     if (closed && !toLook::queryModelOpens())
         return;
@@ -236,8 +236,10 @@ void toQueryModel::timerEvent(QTimerEvent *e)
         //m_widget->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
         //setFocusProxy(m_widget); // TODO ?? What is this??
         //setWidget(m_widget); // TODO ?? What is this??
-        toASTWalk(stat.get(), m_widget->graph());
+        toQueryShape shape;
+        toASTWalk(stat.get(), m_widget->graph(), &shape);
         m_widget->prepareSelectSinlgeElement();
+        emit shapeChanged(shape);
     }
     catch ( SQLParser::ParseException const &e)
     {
@@ -247,6 +249,11 @@ void toQueryModel::timerEvent(QTimerEvent *e)
     {
 
     }
+}
+
+void toQueryModel::setStandIn(QWidget *shown)
+{
+    m_standIn = shown;
 }
 
 bool toQueryModel::joins(const QString &sql)
