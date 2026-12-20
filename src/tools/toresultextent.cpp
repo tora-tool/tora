@@ -37,6 +37,7 @@
 
 #include "core/tosql.h"
 #include "core/utils.h"
+#include "core/toeventquery.h"
 
 #include <QProgressDialog>
 #include <QtCore/QCoreApplication>
@@ -171,10 +172,25 @@ void toResultExtent::query(const QString &sql, toQueryParams const& params)
 
         List->refreshWithParams(toQueryParams() << owner << table);
 
-        toQList res = toQuery::readQuery(connection(), SQLTableTablespace, toQueryParams() << owner << table);
-
-        Graph->setTablespace((QString)Utils::toShift(res));
         Graph->highlight(owner, table, QString());
+        delete Where;
+        Where = new toEventQuery(this, connection(), toSQL::string(SQLTableTablespace, connection()),
+                                 toQueryParams() << owner << table, toEventQuery::READ_ALL);
+        connect(Where, &toEventQuery::dataAvailable, this, [this](toEventQuery *query)
+        {
+            try
+            {
+                if (query == Where && query->hasMore())
+                    Graph->setTablespace((QString) query->readValue());
+            }
+            TOCATCH
+        });
+        connect(Where, &toEventQuery::error, this, [](toEventQuery *, const toConnection::exception &why)
+        {
+            Utils::toStatusMessage(why);
+        });
+        connect(Where, &toEventQuery::done, this, [](toEventQuery *query) { query->deleteLater(); });
+        Where->start();
     }
     TOCATCH
 }
@@ -272,59 +288,14 @@ void toStorageExtent::setTablespace(const QString &tablespace)
     fileView = false;
     try
     {
-        toConnectionSubLoan c(toConnection::currentConnection(this));
-        if (Tablespace == tablespace)
+        if (Tablespace == tablespace && (Reading || !FileOffset.empty()))
             return ;
         Tablespace = tablespace;
-        Utils::toBusy busy;
-        Extents.clear();
-        FileOffset.clear();
-        toQuery query(c, SQLObjectsTablespace, toQueryParams() << tablespace);
-
-        // It's used to keep UI "non-freezed".
-        // OK, there are better query classes for it but it's enough for now.
-        // TODO: rewrite data fetching for this tool
-        int progressMax = 1000;
-        int progressCurr = 1;
-        QProgressDialog progress("Reading Objects...", "Abort", 0, progressMax, this);
-
-        extent cur;
-        while (!query.eof())
-        {
-            if (progressCurr > (progressMax - 1))
-                progressCurr = 0;
-            if (progressCurr % 200 == 0)
-            {
-                progress.setValue(progressCurr);
-                QCoreApplication::processEvents();
-            }
-            if (progress.wasCanceled())
-            {
-                Extents.clear();
-                break;
-            }
-            ++progressCurr;
-
-            cur.Owner = (QString)query.readValue();
-            cur.Table = (QString)query.readValue();
-            cur.Partition = (QString)query.readValue();
-            cur.File = query.readValue().toInt();
-            cur.Block = query.readValue().toInt();
-            cur.Size = query.readValue().toInt();
-            Utils::toPush(Extents, cur);
-        }
-        toQuery blocks(c, SQLTablespaceBlocks, toQueryParams() << tablespace);
-        Total = 0;
-        while (!blocks.eof())
-        {
-            int id = blocks.readValue().toInt();
-            FileOffset[id] = Total;
-            Total += blocks.readValue().toInt();
-        }
+        toConnection &conn = toConnection::currentConnection(this);
+        read(conn, toSQL::string(SQLObjectsTablespace, conn), toSQL::string(SQLTablespaceBlocks, conn),
+             toQueryParams() << tablespace);
     }
     TOCATCH
-    Extents.sort();
-    update();
 }
 
 void toStorageExtent::setFile(const QString &tablespace, int file)
@@ -332,53 +303,135 @@ void toStorageExtent::setFile(const QString &tablespace, int file)
     fileView = true;
     try
     {
-        Utils::toBusy busy;
-        Extents.clear();
-        FileOffset.clear();
-        toConnectionSubLoan c(toConnection::currentConnection(this));
-        toQuery query(c, SQLObjectsFile, toQueryParams() << tablespace << QString::number(file));
-        extent cur;
-
-        int progressMax = 1000;
-        int progressCurr = 1;
-        QProgressDialog progress("Reading Objects...", "Abort", 0, progressMax, this);
-
-        while (!query.eof())
-        {
-            if (progressCurr > (progressMax - 1))
-                progressCurr = 0;
-            if (progressCurr % 200 == 0)
-            {
-                progress.setValue(progressCurr);
-                QCoreApplication::processEvents();
-            }
-            if (progress.wasCanceled())
-            {
-                Extents.clear();
-                break;
-            }
-            ++progressCurr;
-
-            cur.Owner = (QString)query.readValue();
-            cur.Table = (QString)query.readValue();
-            cur.Partition = (QString)query.readValue();
-            cur.File = query.readValue().toInt();
-            cur.Block = query.readValue().toInt();
-            cur.Size = query.readValue().toInt();
-            Utils::toPush(Extents, cur);
-        }
-        toQuery blocks(c, SQLFileBlocks, toQueryParams() << tablespace << QString::number(file));
-        Total = 0;
-        while (!blocks.eof())
-        {
-            int id = blocks.readValue().toInt();
-            FileOffset[id] = Total;
-            Total += blocks.readValue().toInt();
-        }
+        Tablespace = tablespace;
+        toConnection &conn = toConnection::currentConnection(this);
+        read(conn, toSQL::string(SQLObjectsFile, conn), toSQL::string(SQLFileBlocks, conn),
+             toQueryParams() << tablespace << QString::number(file));
     }
     TOCATCH
-    Extents.sort();
+}
+
+void toStorageExtent::stop()
+{
+    if (!Reading)
+        return;
+    delete Reading;
+    Coming.clear();
+    Said = tr("Reading the extents of %1 was stopped").arg(Tablespace);
+    // not kept as read: choosing the table again reads again
+    Tablespace = QString();
     update();
+}
+
+void toStorageExtent::read(toConnection &conn, const QString &extents, const QString &files, const toQueryParams &params)
+{
+    delete Reading;
+    Extents.clear();
+    Coming.clear();
+    FileOffset.clear();
+    Total = 0;
+    Said = tr("Reading the extents of %1...").arg(Tablespace);
+    update();
+
+    Reading = new toEventQuery(this, conn, extents, params, toEventQuery::READ_ALL);
+    connect(Reading, &toEventQuery::dataAvailable, this, [this](toEventQuery *query)
+    {
+        if (query != Reading)
+            return;
+        try
+        {
+            extent cur;
+            while (query->hasMore())
+            {
+                cur.Owner = (QString)query->readValue();
+                cur.Table = (QString)query->readValue();
+                cur.Partition = (QString)query->readValue();
+                cur.File = query->readValue().toInt();
+                cur.Block = query->readValue().toInt();
+                cur.Size = query->readValue().toInt();
+                Coming.push_back(cur);
+            }
+            Said = tr("Reading the extents of %1... %L2 so far").arg(Tablespace).arg(qlonglong(Coming.size()));
+            update();
+        }
+        TOCATCH
+    });
+    connect(Reading, &toEventQuery::error, this, [this](toEventQuery *query, const toConnection::exception &why)
+    {
+        if (query != Reading)
+            return;
+        Coming.clear();
+        Said = why;
+        Tablespace = QString();
+        query->deleteLater();
+        Reading = nullptr;
+        update();
+    });
+    toConnection *where = &conn;
+    connect(Reading, &toEventQuery::done, this, [this, where, files, params](toEventQuery *query)
+    {
+        if (query != Reading)
+            return;
+        query->deleteLater();
+        Reading = nullptr;
+        filesRead(where, files, params);
+    });
+    Reading->start();
+}
+
+void toStorageExtent::filesRead(toConnection *conn, const QString &files, const toQueryParams &params)
+{
+    // the files' sizes: a few rows, read the same way so that nothing waits
+    try
+    {
+        Reading = new toEventQuery(this, *conn, files, params, toEventQuery::READ_ALL);
+    }
+    catch (const QString &why)
+    {
+        Said = why;
+        update();
+        return;
+    }
+    connect(Reading, &toEventQuery::dataAvailable, this, [this](toEventQuery *query)
+    {
+        if (query != Reading)
+            return;
+        try
+        {
+            while (query->hasMore())
+            {
+                int id = query->readValue().toInt();
+                FileOffset[id] = Total;
+                Total += query->readValue().toInt();
+            }
+        }
+        TOCATCH
+    });
+    connect(Reading, &toEventQuery::error, this, [this](toEventQuery *query, const toConnection::exception &why)
+    {
+        if (query != Reading)
+            return;
+        Coming.clear();
+        FileOffset.clear();
+        Said = why;
+        Tablespace = QString();
+        query->deleteLater();
+        Reading = nullptr;
+        update();
+    });
+    connect(Reading, &toEventQuery::done, this, [this](toEventQuery *query)
+    {
+        if (query != Reading)
+            return;
+        query->deleteLater();
+        Reading = nullptr;
+        Extents.swap(Coming);
+        Coming.clear();
+        Extents.sort();
+        Said = FileOffset.empty() ? tr("No extents to show for %1").arg(Tablespace) : QString();
+        update();
+    });
+    Reading->start();
 }
 
 void toStorageExtent::paintEvent(QPaintEvent *)
@@ -386,6 +439,12 @@ void toStorageExtent::paintEvent(QPaintEvent *)
     QPainter paint(this);
     const toFlowChartPalette flow(this, &paint);
     flow.prepare(&paint, rect());
+    if (!Said.isEmpty())
+    {
+        paint.setPen(flow.active ? flow.label() : palette().color(QPalette::WindowText));
+        paint.drawText(rect().adjusted(12, 12, -12, -12), Qt::AlignCenter | Qt::TextWordWrap, Said);
+        return;
+    }
     if ( FileOffset.empty() )
         return ;
     QFontMetrics fm = paint.fontMetrics();

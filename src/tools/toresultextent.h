@@ -36,8 +36,13 @@
 #define __TORESULT_EXTENT_H__
 
 #include "core/toresult.h"
+#include "core/toqvalue.h"
+#include "core/toconnection.h"
 
 #include <QSplitter>
+#include <QtCore/QPointer>
+
+class toEventQuery;
 
 class toResultTableView;
 class toStorageExtent;
@@ -49,6 +54,8 @@ class toResultExtent : public QSplitter, public toResult
 
         toStorageExtent   *Graph;
         toResultTableView *List;
+        // asks which tablespace the table is in, off the window's thread
+        QPointer<toEventQuery> Where;
     public:
         toResultExtent(QWidget *parent, const char *name = NULL);
 
@@ -122,12 +129,28 @@ class toStorageExtent : public QWidget
         std::map<int, int> FileOffset;
         int Total;
         static bool fileView;
+
+        // The map is read off the window's thread: DBA_EXTENTS of a large
+        // tablespace takes minutes. Reading holds the extents' query, then
+        // the files' one; Said is what the map shows meanwhile or instead.
+        QPointer<toEventQuery> Reading;
+        std::list<extent> Coming;
+        QString Said;
+        void read(toConnection &conn, const QString &extents, const QString &files, const toQueryParams &params);
+        void filesRead(toConnection *conn, const QString &files, const toQueryParams &params);
     public:
         toStorageExtent(QWidget *parent, const char *name = NULL);
         void highlight(const QString &owner, const QString &table, const QString &partition);
 
         void setTablespace(const QString &tablespace);
         void setFile(const QString &tablespace, int file);
+        /** Whether the map is still being read */
+        bool reading() const
+        {
+            return !Reading.isNull();
+        }
+        /** Give up reading the map */
+        void stop();
 
         std::list<extentTotal> objects(void);
     protected:
