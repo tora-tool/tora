@@ -11,11 +11,16 @@
 #include "core/toeventquery.h"
 #include "core/toquery.h"
 
+#include <QtGui/QClipboard>
 #include <QtGui/QFontDatabase>
+#include <QtGui/QGuiApplication>
+
+#include <memory>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QDialogButtonBox>
 #include <QtWidgets/QFormLayout>
+#include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QPlainTextEdit>
@@ -30,57 +35,191 @@ toObjectChange::toObjectChange(toConnection &connection, const QString &title, c
     setObjectName("objectChange");
     setWindowTitle(title);
     QVBoxLayout *all = new QVBoxLayout(this);
+    all->setContentsMargins(21, 18, 21, 16);
+    all->setSpacing(14);
+
+    // where the change goes: the connection clicked, which need not be the one in front
+    Target = new QLabel(this);
+    Target->setObjectName("objectChangeTarget");
+    Target->setWordWrap(true);
+    Target->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    Target->hide();
+    all->addWidget(Target);
+
     Fields = new QFormLayout;
+    Fields->setRowWrapPolicy(QFormLayout::WrapAllRows);
+    Fields->setVerticalSpacing(6);
     all->addLayout(Fields);
+
+    Note = new QLabel(this);
+    Note->setObjectName("objectChangeNote");
+    Note->setWordWrap(true);
+    Note->hide();
+    all->addWidget(Note);
 
     Caution = new QLabel(this);
     Caution->setObjectName("objectChangeCaution");
     Caution->setWordWrap(true);
-    Caution->setStyleSheet("font-weight: bold;");
+    Caution->setStyleSheet("font-weight: bold; color: #d9822b;");
     Caution->hide();
     all->addWidget(Caution);
 
-    all->addWidget(new QLabel(tr("This will be sent:"), this));
+    QHBoxLayout *over = new QHBoxLayout;
+    over->addWidget(new QLabel(tr("SQL preview"), this));
+    over->addStretch();
+    QPushButton *copy = new QPushButton(tr("Copy SQL"), this);
+    copy->setObjectName("objectChangeCopy");
+    copy->setAutoDefault(false);
+    over->addWidget(copy);
+    QVBoxLayout *preview = new QVBoxLayout;
+    preview->setSpacing(4);
+    preview->addLayout(over);
     Shown = new QPlainTextEdit(this);
     Shown->setObjectName("objectChangeSql");
     Shown->setReadOnly(true);
     Shown->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     Shown->setLineWrapMode(QPlainTextEdit::WidgetWidth);
-    Shown->setMinimumSize(520, 110);
-    all->addWidget(Shown, 1);
+    // two to six lines before it scrolls
+    const int line = Shown->fontMetrics().lineSpacing();
+    Shown->setMinimumSize(578, 3 * line + 16);
+    Shown->setMaximumHeight(7 * line + 16);
+    preview->addWidget(Shown);
+    Policy = new QLabel(this);
+    Policy->setObjectName("objectChangePolicy");
+    Policy->setEnabled(false);
+    preview->addWidget(Policy);
+    all->addLayout(preview);
+    connect(copy, &QPushButton::clicked, this, [this]() { QGuiApplication::clipboard()->setText(Shown->toPlainText()); });
 
     Said = new QLabel(this);
     Said->setObjectName("objectChangeSaid");
     Said->setWordWrap(true);
-    Said->setStyleSheet("color: #e5484d;");
     Said->setTextInteractionFlags(Qt::TextSelectableByMouse);
     Said->hide();
     all->addWidget(Said);
+    all->addStretch();
 
     QDialogButtonBox *buttons = new QDialogButtonBox(this);
     Apply = buttons->addButton(apply, QDialogButtonBox::AcceptRole);
     Apply->setObjectName("objectChangeApply");
     Cancel = buttons->addButton(QDialogButtonBox::Cancel);
     Cancel->setObjectName("objectChangeCancel");
+    Apply->setDefault(true);
     all->addWidget(buttons);
     connect(Apply, &QPushButton::clicked, this, &toObjectChange::send);
-    connect(Cancel, &QPushButton::clicked, this, [this]()
-    {
-        // while a statement runs Cancel ends that statement, and the window stays
-        if (Running)
-        {
-            Left.clear();
-            Running->stop();
-        }
-        else
-            reject();
-    });
+    connect(Cancel, &QPushButton::clicked, this, &toObjectChange::reject);
     // the connection going: nothing of it may be used after this
     connect(&connection, &toConnection::closing, this, [this]()
     {
         delete Running;
-        reject();
+        for (toEventQuery *read : findChildren<toEventQuery*>())
+            delete read;
+        QDialog::reject();
     });
+}
+
+void toObjectChange::reject()
+{
+    // Cancel, Escape and the window's own close: while a statement runs they
+    // end that statement and the window stays, to say what became of it
+    if (Running)
+    {
+        if (Stopping)
+            return;
+        Stopping = true;
+        Left.clear();
+        Said->setStyleSheet(QString());
+        Said->setText(tr("Stopping..."));
+        Said->show();
+        Running->stop();
+        return;
+    }
+    QDialog::reject();
+}
+
+void toObjectChange::setNote(const QString &text)
+{
+    Note->setText(text);
+    Note->setVisible(!text.isEmpty());
+}
+
+void toObjectChange::setTarget(const QString &object)
+{
+    Target->setTextFormat(Qt::RichText);
+    Target->setText(tr("On %1<br><tt>%2</tt>").arg(Connection.description(false).toHtmlEscaped(), object.toHtmlEscaped()));
+    Target->show();
+}
+
+void toObjectChange::setDestructive()
+{
+    Destructive = true;
+    Apply->setDefault(false);
+    Apply->setAutoDefault(false);
+    Cancel->setDefault(true);
+    Cancel->setFocus();
+    Apply->setStyleSheet("QPushButton:enabled { background: #c2362f; border-color: #c2362f; color: white; }"
+                         "QPushButton:enabled:hover { background: #d4453d; }");
+}
+
+void toObjectChange::say(const QString &text)
+{
+    Said->setStyleSheet("color: #e5484d;");
+    Said->setText(text);
+    Said->show();
+}
+
+void toObjectChange::read(const QString &sql, const toQueryParams &params, int values, std::function<void(const QList<QStringList> &)> then)
+{
+    toEventQuery *query = nullptr;
+    try
+    {
+        query = new toEventQuery(this, Connection, sql, params, toEventQuery::READ_ALL);
+    }
+    catch (const QString &why)
+    {
+        say(why);
+        return;
+    }
+    Reads++;
+    auto rows = std::make_shared<QList<QStringList>>();
+    connect(query, &toEventQuery::dataAvailable, this, [rows, values](toEventQuery *from)
+    {
+        try
+        {
+            while (from->hasMore())
+            {
+                QStringList row;
+                for (int i = 0; i < values; i++)
+                    row << (QString) from->readValue();
+                rows->append(row);
+            }
+        }
+        catch (...)
+        {
+        }
+    });
+    connect(query, &toEventQuery::error, this, [this, query](toEventQuery *, const toConnection::exception &why)
+    {
+        // an error ends the read; done is not to count it again
+        if (query->property("toReadOver").toBool())
+            return;
+        query->setProperty("toReadOver", true);
+        Reads--;
+        say(why);
+        made();
+    });
+    connect(query, &toEventQuery::done, this, [this, query, rows, then]()
+    {
+        query->deleteLater();
+        if (query->property("toReadOver").toBool())
+            return;
+        query->setProperty("toReadOver", true);
+        Reads--;
+        then(*rows);
+        made();
+    });
+    made();
+    query->start();
 }
 
 QLineEdit *toObjectChange::addText(const QString &label, const QString &value)
@@ -131,6 +270,25 @@ void toObjectChange::setStatements(std::function<QStringList()> make)
     made();
 }
 
+void toObjectChange::usable(bool on)
+{
+    for (int i = 0; i < Fields->count(); i++)
+        if (QWidget *field = Fields->itemAt(i)->widget())
+            field->setEnabled(on);
+    Cancel->setText(on ? tr("Cancel") : tr("Stop"));
+}
+
+void toObjectChange::stopped()
+{
+    Stopping = false;
+    Left.clear();
+    Said->setStyleSheet("color: #e5484d;");
+    Said->setText(tr("Stopped. As far as TOra can tell the statement was not carried out; look at the object before sending it again."));
+    Said->show();
+    usable(true);
+    made();
+}
+
 void toObjectChange::made()
 {
     if (!Make || Running)
@@ -140,19 +298,22 @@ void toObjectChange::made()
     for (const QString &one : std::as_const(Now))
         text += one + QLatin1String(";\n");
     Shown->setPlainText(text);
-    Apply->setEnabled(!Now.isEmpty());
+    Policy->setText(Reads ? tr("Reading from the database...")
+                    : Now.size() > 1 ? tr("Each statement commits separately.") : tr("Committed as soon as it is done."));
+    Apply->setEnabled(!Now.isEmpty() && !Reads);
 }
 
 void toObjectChange::send()
 {
-    if (Running || Now.isEmpty())
+    if (Running || Now.isEmpty() || Reads)
         return;
     Left = Now;
-    Said->hide();
+    Stopping = false;
+    Said->setStyleSheet(QString());
+    Said->setText(tr("Running..."));
+    Said->show();
     Apply->setEnabled(false);
-    for (int i = 0; i < Fields->count(); i++)
-        if (QWidget *field = Fields->itemAt(i)->widget())
-            field->setEnabled(false);
+    usable(false);
     next();
 }
 
@@ -181,7 +342,10 @@ void toObjectChange::next()
             return;
         query->deleteLater();
         Running = nullptr;
-        failed(why);
+        if (Stopping)
+            stopped();
+        else
+            failed(why);
     });
     connect(Running, &toEventQuery::done, this, [this](toEventQuery *query)
     {
@@ -189,7 +353,11 @@ void toObjectChange::next()
             return;
         query->deleteLater();
         Running = nullptr;
-        next();
+        // a stopped statement ends as a finished one does: it is not a success
+        if (Stopping)
+            stopped();
+        else
+            next();
     });
     Running->start();
 }
@@ -198,10 +366,9 @@ void toObjectChange::failed(const QString &why)
 {
     const int sent = Now.size() - Left.size();
     Left.clear();
+    Said->setStyleSheet("color: #e5484d;");
     Said->setText(sent > 1 ? tr("Statement %1 failed, the ones before it were carried out:\n%2").arg(sent).arg(why) : why);
     Said->show();
-    for (int i = 0; i < Fields->count(); i++)
-        if (QWidget *field = Fields->itemAt(i)->widget())
-            field->setEnabled(true);
+    usable(true);
     made();
 }

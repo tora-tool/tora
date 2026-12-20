@@ -11,6 +11,8 @@
 #include <QtCore/QStringList>
 #include <QtWidgets/QDialog>
 
+#include "core/toqvalue.h"
+
 #include <functional>
 
 class QCheckBox;
@@ -45,6 +47,26 @@ class toObjectChange : public QDialog
         QSpinBox *addNumber(const QString &label, int low, int high, int value);
         /** A line above the statements for a change that cannot be taken back */
         void setCaution(const QString &text);
+        /** A quiet line about what the change covers */
+        void setNote(const QString &text);
+        /** The object the change is made to, as the statements name it; shown
+         * with the connection, so that it is plain where the change goes */
+        void setTarget(const QString &object);
+        /** A change that removes something: giving up is the default button,
+         * Enter does not send, and the sending button is marked */
+        void setDestructive();
+
+        /** Reads rows of the dictionary in the background for a field of
+         * the window. Nothing can be sent until they are there; an error is
+         * shown in the window. @param then gets the rows, each of that many values. */
+        void read(const QString &sql, const toQueryParams &params, int values, std::function<void(const QList<QStringList> &)> then);
+        /** The fields changed from outside: make the statements again */
+        void remake()
+        {
+            made();
+        }
+        /** What cannot be done, said in the window in place of a result */
+        void say(const QString &text);
 
         /** What makes the statements from the fields; none: the button is off.
          * Call after the fields are added. */
@@ -55,15 +77,21 @@ class toObjectChange : public QDialog
         {
             return Now;
         }
+    public slots:
+        void reject() override;
     private:
         void made();
+        void stopped();
+        void usable(bool on);
         void send();
         void next();
         void failed(const QString &why);
 
         toConnection &Connection;
         QFormLayout *Fields;
-        QLabel *Caution, *Said;
+        QLabel *Target, *Note, *Caution, *Said, *Policy;
+        bool Destructive = false, Stopping = false;
+        int Reads = 0;
         QPlainTextEdit *Shown;
         QPushButton *Apply, *Cancel;
         std::function<QStringList()> Make;

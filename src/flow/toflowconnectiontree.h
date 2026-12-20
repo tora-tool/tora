@@ -52,8 +52,6 @@ class toFlowConnectionTree : public QWidget
         void browse(QTreeWidgetItem *item);
         /** Has the index built, or the schema added to it */
         void read(toConnection *connection, const QString &schema);
-        // the changes to a table, each behind a window that shows its statements
-        void tableMenu(QMenu *menu, toConnection *connection, const QString &name);
         void progressed(int done, int total, const QString &what);
         QString schemaOf(toConnection *connection) const;
         toConnection *connectionOf(QTreeWidgetItem *item) const;

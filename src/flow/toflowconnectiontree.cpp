@@ -13,9 +13,10 @@
 #include "core/toconnectionsubloan.h"
 #include "core/toquery.h"
 #include "core/toextract.h"
+#include "core/toeventquery.h"
 #include "core/tosqlliteral.h"
 #include "core/toquestion.h"
-#include "tools/toobjectchange.h"
+#include "tools/toobjectmenu.h"
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QSpinBox>
@@ -688,155 +689,6 @@ namespace
     }
 }
 
-void toFlowConnectionTree::tableMenu(QMenu *menu, toConnection *connection, const QString &name)
-{
-    menu->setObjectName("flowTreeTable");
-    const bool oracle = connection->providerIs("Oracle"), mysql = connection->providerIs("QMYSQL"),
-               postgres = connection->providerIs("QPSQL");
-    if (!oracle && !mysql && !postgres)
-    {
-        menu->menuAction()->setVisible(false);
-        return;
-    }
-    // a name as typed: quoted only where the database would not take it bare
-    const auto quoted = [connection](const QString &bare) { return connection->getTraits().quote(bare); };
-    const QString schema = schemaOf(connection);
-    const QString owner = quoted(schema) + QLatin1Char('.');
-    const QString full = owner + quoted(name);
-    const toSqlLiteral::Dialect dialect = oracle ? toSqlLiteral::Oracle : mysql ? toSqlLiteral::MySql : toSqlLiteral::PostgreSql;
-    // each entry: a window with its fields, shown until the statements are done
-    const auto ask = [this, connection, schema](toObjectChange &window, bool listChanges)
-    {
-        if (toQuestion::exec(&window) != QDialog::Accepted)
-            return;
-        Utils::toStatusMessage(tr("Done: %1").arg(window.statements().join("; ").simplified().left(200)), false, false);
-        if (listChanges)
-            read(connection, schema);
-    };
-
-    menu->addAction(tr("&Rename..."), this, [=, this]()
-    {
-        toObjectChange window(*connection, tr("Rename table %1").arg(name), tr("Rename"), this);
-        QLineEdit *to = window.addText(tr("New name"), name);
-        to->selectAll();
-        window.setStatements([=]() -> QStringList
-        {
-            const QString wanted = to->text().trimmed();
-            if (wanted.isEmpty() || wanted == name)
-                return {};
-            if (mysql)
-                return { QStringLiteral("RENAME TABLE %1 TO %2%3").arg(full, owner, quoted(wanted)) };
-            return { QStringLiteral("ALTER TABLE %1 RENAME TO %2").arg(full, quoted(wanted)) };
-        });
-        ask(window, true);
-    })->setObjectName("flowTableRename");
-
-    menu->addAction(tr("&Copy..."), this, [=, this]()
-    {
-        toObjectChange window(*connection, tr("Copy table %1").arg(name), tr("Copy"), this);
-        QLineEdit *to = window.addText(tr("Name of the copy"), name + (oracle ? "_COPY" : "_copy"));
-        QCheckBox *rows = window.addCheck(tr("With its rows"), true);
-        window.setCaution(tr("The copy gets the columns and, if chosen, the rows. Keys, indexes, triggers and grants are not copied."));
-        window.setStatements([=]() -> QStringList
-        {
-            const QString wanted = to->text().trimmed();
-            if (wanted.isEmpty() || wanted == name)
-                return {};
-            return { QStringLiteral("CREATE TABLE %1%2 AS SELECT * FROM %3%4")
-                     .arg(owner, quoted(wanted), full, rows->isChecked() ? QString() : QStringLiteral(" WHERE 1 = 0")) };
-        });
-        ask(window, true);
-    })->setObjectName("flowTableCopy");
-
-    menu->addAction(tr("C&omment..."), this, [=, this]()
-    {
-        toObjectChange window(*connection, tr("Comment on table %1").arg(name), tr("Set Comment"), this);
-        QString had;
-        try
-        {
-            // the comment there is now: a start for the new one
-            Utils::toBusy busy;
-            toConnectionSubLoan session(*connection);
-            const QString sql = oracle ? QStringLiteral("select comments from sys.all_tab_comments where owner = :o<char[128]> and table_name = :t<char[128]>")
-                                : mysql ? QStringLiteral("select table_comment from information_schema.tables where table_schema = :o<char[128]> and table_name = :t<char[128]>")
-                                : QStringLiteral("select obj_description(c.oid) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace where n.nspname = :o<char[128]> and c.relname = :t<char[128]>");
-            toQuery read(session, sql, toQueryParams() << schema << name);
-            if (!read.eof())
-                had = (QString) read.readValue();
-        }
-        catch (...)
-        {
-        }
-        QLineEdit *text = window.addText(tr("Comment"), had);
-        window.setStatements([=]() -> QStringList
-        {
-            if (mysql)
-                return { QStringLiteral("ALTER TABLE %1 COMMENT = %2").arg(full, toSqlLiteral::text(dialect, text->text())) };
-            return { QStringLiteral("COMMENT ON TABLE %1 IS %2").arg(full, toSqlLiteral::text(dialect, text->text())) };
-        });
-        ask(window, false);
-    })->setObjectName("flowTableComment");
-
-    if (oracle)
-    {
-        menu->addAction(tr("&Parallel..."), this, [=, this]()
-        {
-            toObjectChange window(*connection, tr("Parallel degree of table %1").arg(name), tr("Set"), this);
-            QComboBox *how = window.addChoice(tr("Queries on it run"), { tr("One process (NOPARALLEL)"), tr("In parallel, the degree left to the database"), tr("In parallel, with this degree") });
-            QSpinBox *degree = window.addNumber(tr("Degree"), 2, 512, 4);
-            window.setStatements([=]() -> QStringList
-            {
-                degree->setEnabled(how->currentIndex() == 2);
-                return { QStringLiteral("ALTER TABLE %1 %2").arg(full, how->currentIndex() == 0 ? QStringLiteral("NOPARALLEL")
-                         : how->currentIndex() == 1 ? QStringLiteral("PARALLEL") : QStringLiteral("PARALLEL %1").arg(degree->value())) };
-            });
-            ask(window, false);
-        })->setObjectName("flowTableParallel");
-
-        menu->addAction(tr("Lo&gging..."), this, [=, this]()
-        {
-            toObjectChange window(*connection, tr("Logging of table %1").arg(name), tr("Set"), this);
-            QComboBox *how = window.addChoice(tr("Changes to it are"), { tr("Written to the redo log (LOGGING)"), tr("Not logged where the database allows (NOLOGGING)") });
-            window.setStatements([=]() -> QStringList
-            {
-                return { QStringLiteral("ALTER TABLE %1 %2").arg(full, how->currentIndex() ? QStringLiteral("NOLOGGING") : QStringLiteral("LOGGING")) };
-            });
-            ask(window, false);
-        })->setObjectName("flowTableLogging");
-    }
-
-    menu->addSeparator();
-    menu->addAction(tr("&Truncate..."), this, [=, this]()
-    {
-        toObjectChange window(*connection, tr("Truncate table %1").arg(name), tr("Truncate"), this);
-        QCheckBox *keep = oracle ? window.addCheck(tr("Keep the space for the table (REUSE STORAGE)")) : nullptr;
-        QCheckBox *cascade = postgres ? window.addCheck(tr("Also the tables whose foreign keys point here (CASCADE)")) : nullptr;
-        window.setCaution(tr("Every row of %1 is removed. This cannot be rolled back%2.").arg(name, postgres ? tr(" once it is sent: it is committed at once") : QString()));
-        window.setStatements([=]() -> QStringList
-        {
-            return { QStringLiteral("TRUNCATE TABLE %1%2%3").arg(full, keep && keep->isChecked() ? QStringLiteral(" REUSE STORAGE") : QString(),
-                     cascade && cascade->isChecked() ? QStringLiteral(" CASCADE") : QString()) };
-        });
-        ask(window, false);
-    })->setObjectName("flowTableTruncate");
-
-    menu->addAction(tr("&Drop..."), this, [=, this]()
-    {
-        toObjectChange window(*connection, tr("Drop table %1").arg(name), tr("Drop"), this);
-        QCheckBox *cascade = mysql ? nullptr : window.addCheck(oracle ? tr("Also the foreign keys that point here (CASCADE CONSTRAINTS)")
-                                                               : tr("Also what depends on it (CASCADE)"));
-        QCheckBox *purge = oracle ? window.addCheck(tr("Not to the recycle bin (PURGE)")) : nullptr;
-        window.setCaution(tr("The table %1 and its rows are removed.").arg(name));
-        window.setStatements([=]() -> QStringList
-        {
-            return { QStringLiteral("DROP TABLE %1%2%3").arg(full,
-                     cascade && cascade->isChecked() ? (oracle ? QStringLiteral(" CASCADE CONSTRAINTS") : QStringLiteral(" CASCADE")) : QString(),
-                     purge && purge->isChecked() ? QStringLiteral(" PURGE") : QString()) };
-        });
-        ask(window, true);
-    })->setObjectName("flowTableDrop");
-}
-
 void toFlowConnectionTree::menu(const QPoint &where)
 {
     QTreeWidgetItem *item = Tree->itemAt(where);
@@ -893,14 +745,27 @@ void toFlowConnectionTree::menu(const QPoint &where)
         if (rows)
             menu.addAction(tr("Count &Rows"), this, [this, connection, full]()
             {
-                // on a session of its own, as the browser's own small questions are asked
+                // in the background: a large table takes its time
                 try
                 {
-                    Utils::toBusy busy;
-                    toConnectionSubLoan session(*connection);
-                    toQuery count(session, QStringLiteral("select count(*) from %1").arg(full), toQueryParams());
-                    const QString rows = (QString) count.readValue();
-                    Utils::toStatusMessage(tr("%1 has %L2 rows").arg(full).arg(rows.toLongLong()), false, false);
+                    toEventQuery *count = new toEventQuery(this, *connection, QStringLiteral("select count(*) from %1").arg(full),
+                                                           toQueryParams(), toEventQuery::READ_ALL);
+                    Utils::toStatusMessage(tr("Counting the rows of %1...").arg(full), true, false);
+                    connect(count, &toEventQuery::dataAvailable, this, [full](toEventQuery *query)
+                    {
+                        try
+                        {
+                            if (query->hasMore())
+                                Utils::toStatusMessage(tr("%1 has %2").arg(full, Utils::toRows(((QString) query->readValue()).toLongLong())), true, false);
+                        }
+                        TOCATCH
+                    });
+                    connect(count, &toEventQuery::error, this, [](toEventQuery *, const toConnection::exception &why)
+                    {
+                        Utils::toStatusMessage(why, true, false);
+                    });
+                    connect(count, &toEventQuery::done, this, [](toEventQuery *query) { query->deleteLater(); });
+                    count->start();
                 }
                 catch (const QString &why)
                 {
@@ -920,11 +785,12 @@ void toFlowConnectionTree::menu(const QPoint &where)
                 if (toBrowser *browser = qobject_cast<toBrowser*>(toWorkSpaceSingle::Instance().currentTool()))
                     browser->actOnCode(what, kind, name);
             };
-            menu.addAction(tr("Co&mpile"), this, [act]() { act(toBrowser::CodeAct::Compile); })->setObjectName("flowTreeCompile");
             menu.addAction(tr("Open in &PL/SQL Editor"), this, [act]() { act(toBrowser::CodeAct::Load); })->setObjectName("flowTreeLoad");
+            menu.addAction(tr("Co&mpile"), this, [act]() { act(toBrowser::CodeAct::Compile); })->setObjectName("flowTreeCompile");
             if (kind != "TYPE")
                 menu.addAction(tr("De&bug..."), this, [act]() { act(toBrowser::CodeAct::Debug); })->setObjectName("flowTreeDebug");
         }
+        menu.addSeparator();
         if (kind == "TABLE")
             menu.addAction(tr("&Import Data..."), this, [connection, full]()
             {
@@ -934,8 +800,6 @@ void toFlowConnectionTree::menu(const QPoint &where)
                         if (toImportData *window = qobject_cast<toImportData*>(tool->createWindow()))
                             window->setTable(full);
             })->setObjectName("flowTreeImport");
-        if (kind == "TABLE")
-            tableMenu(menu.addMenu(tr("&Table")), connection, name);
         if (connection->providerIs("Oracle"))
         {
             // made when asked for: reading it takes a moment on a large table
@@ -989,6 +853,18 @@ void toFlowConnectionTree::menu(const QPoint &where)
                 if (made(text) && Utils::toWriteFile(file, text))
                     Utils::toStatusMessage(tr("The DDL of %1 is in %2").arg(name, file), false, false);
             })->setObjectName("flowTreeDdlFile");
+        }
+        if (kind == "TABLE")
+            menu.addSeparator();
+        if (kind == "TABLE")
+        {
+            // the changes to a table and to what belongs to it, each behind a window that shows its statements
+            toObjectMenu *changes = new toObjectMenu(*connection, schemaOf(connection), name, this, &menu);
+            connect(changes, &toObjectMenu::listChanged, this, [this, connection]() { read(connection, schemaOf(connection)); });
+            changes->table(menu.addMenu(tr("&Table")));
+            changes->columns(menu.addMenu(tr("Col&umn")));
+            changes->constraints(menu.addMenu(tr("Co&nstraint")));
+            changes->indexes(menu.addMenu(tr("Inde&x")));
         }
         menu.addSeparator();
         menu.addAction(tr("&Copy Name"), this, [name]() { QGuiApplication::clipboard()->setText(name); })->setObjectName("flowTreeCopy");
