@@ -2681,6 +2681,8 @@ void toWorksheet::slotFirstResult(const QString &sql,
 
         QString str = result;
         str += "\n" + tr("(Duration ") + duration(Time.elapsed()) + ")";
+        if (sql == m_lastQuery.sql)
+            Result->setDuration(duration(Time.elapsed()));
         Utils::toStatusMessage(str, false, false);
     }
 

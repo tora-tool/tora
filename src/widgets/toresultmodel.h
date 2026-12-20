@@ -97,6 +97,11 @@ class toResultModel : public QAbstractTableModel
             if (Query)
                 Query->choose(choice);
         }
+        /** The statement has answered: rows (or its error) have come. */
+        bool hasResult() const
+        {
+            return !First;
+        }
         const FetchInfo &fetchInfo() const
         {
             return Fetch;

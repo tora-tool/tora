@@ -216,7 +216,8 @@ QString toLook::styleSheet()
             "QToolBar QToolButton:enabled:hover, QToolBar QToolButton:checked { border-color: %4; }\n"
             "QToolBar::separator:horizontal, QMainWindow::separator { background: %2; }\n"
             "QMainWindow::separator:hover, QSplitter::handle:hover { background: %4; }\n"
-            "QDockWidget::title { background: %1; color: %5; border-bottom: 1px solid %2; }\n"
+            // as high as the document tabs beside it, so the lines under them meet
+            "QDockWidget::title { background: %1; color: %5; border-bottom: 1px solid %2; padding: 8px 8px; }\n"
             "QHeaderView::section { background: %1; color: %5; border: none; border-bottom: 1px solid %2; }\n"
             "QHeaderView::section:horizontal:hover { background: %3; }\n"
             "QStatusBar { border-top: 1px solid %2; }\n"
@@ -235,6 +236,12 @@ QString toLook::styleSheet()
             "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled:hover { background: %7; border-color: %7; }\n"
             "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled:pressed { background: %3; color: %5; }\n"
             "QToolBar#worksheetToolbar QToolButton:enabled:focus { border: 1px solid %5; }\n"
+            // the line under a result: one quiet bar, its buttons outlined
+            "QWidget#resultFetchLine { background: %1; border-top: 1px solid %2; }\n"
+            "QWidget#resultFetchLine QLabel { background: transparent; color: %5; }\n"
+            "QWidget#resultFetchLine QPushButton { background: transparent; color: %5; border: 1px solid %2;"
+            " border-radius: 4px; padding: 2px 10px; }\n"
+            "QWidget#resultFetchLine QPushButton:hover, QWidget#resultFetchLine QPushButton:focus { background: %3; border-color: %4; }\n"
             "QWidget#worksheetFlow, QWidget#worksheetFlow QLabel { background: %1; color: %5; }\n"
             "QWidget#worksheetFlow QComboBox, QWidget#worksheetFlow QToolButton {"
             " background: %1; border: 1px solid %2; border-radius: 4px; padding: 3px 6px; }\n"

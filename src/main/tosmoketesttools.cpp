@@ -1593,7 +1593,7 @@ void toSmokeTest::lookPictures()
                         // own: its pair is grey, the main window's stays lit
                         if (m_connection)
                         {
-                            toWorksheet *other = nullptr;
+                            QPointer<toWorksheet> other;
                             for (toTool *tool : ToolsRegistrySing::Instance())
                                 if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
                                     other = qobject_cast<toWorksheet*>(tool->createWindow());
@@ -1617,12 +1617,13 @@ void toSmokeTest::lookPictures()
                             if (other)
                             {
                                 other->editor()->setModified(false);
-                                other->close();
+                                toWorkSpaceSingle::Instance().closeToolWidget(other);
                                 waitQuiet(10);
                             }
                             toWorkSpaceSingle::Instance().setCurrentTool(sheet);
                             wait(300);
                             picture("flow-two-tabs-payroll");
+                            step("Flow: the second tab is closed again", other.isNull(), other ? other->windowTitle() : QString());
                         }
                         // a popup is a window of its own: drawn onto the main window's picture
                         const auto withPopups = [&](const QString &name)
@@ -1671,7 +1672,59 @@ void toSmokeTest::lookPictures()
                 waitForRows(sheet, 20);
                 wait(300);
                 picture("flow-three-after");
-                sheet->editor()->setModified(false);
+                {
+                    // the side panels' titles end where the document tabs end
+                    QTabBar *documents = m_window->findChild<QTabBar*>("ToolWidgetArea");
+                    QStringList apart;
+                    int docks = 0;
+                    for (QDockWidget *dock : m_window->findChildren<QDockWidget*>())
+                        if (dock->isVisible() && !dock->isFloating() && dock->widget() && documents
+                                && dock->mapTo(m_window, QPoint(0, 0)).y() == documents->mapTo(m_window, QPoint(0, 0)).y())
+                        {
+                            ++docks;
+                            const int title = dock->widget()->mapTo(m_window, QPoint(0, 0)).y();
+                            const int tabs = documents->mapTo(m_window, QPoint(0, documents->height())).y();
+                            if (qAbs(title - tabs) > 1)
+                                apart << QString("%1 %2 vs %3").arg(dock->windowTitle()).arg(title).arg(tabs);
+                        }
+                    step("Flow: the side panels' titles are as high as the document tabs", documents && docks >= 2 && apart.isEmpty(),
+                         QString("panels beside the tabs %1; %2").arg(docks).arg(apart.join(", ")));
+                    // the line under the rows: rows, time and that every row is in;
+                    // Export beside Close Result
+                    const QString line = grid->fetchLineText();
+                    auto *exportButton = grid->findChild<QPushButton*>("resultFetchExport");
+                    step("Flow: the line under a result gives rows, time and that all rows were read, with Export",
+                         line.startsWith("1 row · ") && line.endsWith(" · all rows read") && exportButton && exportButton->isVisible(),
+                         QString("\"%1\", Export shown %2").arg(line).arg(exportButton && exportButton->isVisible()));
+                }
+                // rows read into memory a block at a time: the line says more
+                // come as you scroll, and all rows read once Read All is done
+                if (!m_pg)
+                {
+                    sheet->editor()->setText(m_oracle ? "select level as n from dual connect by level <= 900;\n"
+                                                      : "with recursive r(n) as (select 1 union all select n + 1 from r where n < 900) select n from r;\n");
+                    sheet->editor()->setCursorPosition(0, 2);
+                    sheet->editor()->setFocus();
+                    wait(400);
+                    run->click();
+                    waitForRows(sheet, 20);
+                    wait(300);
+                    const QString first = grid->fetchLineText();
+                    QAction *readAll = nullptr;
+                    for (QAction *action : grid->findChildren<QAction*>())
+                        if (action->text().remove('&') == "Read All")
+                            readAll = action;
+                    const bool more = first.endsWith(" · more rows as you scroll");
+                    if (more && readAll)
+                        readAll->trigger();
+                    waitUntil([&] { return grid->fetchLineText().endsWith(" · all rows read"); }, 20);
+                    const QString last = grid->fetchLineText();
+                    step("Flow: rows read as you scroll say so, and all rows read once they are in",
+                         (more || first.endsWith(" · all rows read")) && last.startsWith("900 rows · ")
+                             && last.endsWith(" · all rows read"),
+                         QString("first \"%1\", after Read All \"%2\"").arg(first, last));
+                    sheet->editor()->setModified(false);
+                }
 
                 // the worksheet's row as a widget, Debug lit as it is for a
                 // block on Oracle (a fixture: here it stands lit by hand)
@@ -1699,6 +1752,11 @@ void toSmokeTest::lookPictures()
             sheet->editor()->setCursorPosition(0, 2);
             wait(600);
             step("Flow off: the statement Run takes is not marked", sheet->editor()->runTargetLines() == qMakePair(-1, -1));
+            auto *exportButton = grid->findChild<QPushButton*>("resultFetchExport");
+            step("Flow off: the line under a result is worded as before, without Export",
+                 // (outside Flow only a result read through the store has the line)
+                 grid->fetchLineText() == (m_pg ? QString("1 row") : QString()) && (!exportButton || !exportButton->isVisible()),
+                 QString("\"%1\"").arg(grid->fetchLineText()));
             sheet->editor()->setModified(false);
         }
         step("Flow: worksheet shortcuts, chart of loaded rows and original toolbar and tabs restored",

@@ -80,6 +80,9 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         void setFetchLine(bool shown);
         /** The text of that line; empty while it is hidden. */
         QString fetchLineText() const;
+        /** How long the statement took, as its caller words it: shown on
+         * that line in Flow; cleared with the result. */
+        void setDuration(const QString &text);
         // how a result read in the background stands (None for any other)
         toEventQuery::Fetch fetchState() const;
     private:
@@ -91,13 +94,17 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         class QLabel *FetchRequest = nullptr;
         class QPushButton *FetchClose = nullptr;
         class QPushButton *FetchRequestCancel = nullptr;
+        class QPushButton *FetchExport = nullptr;
         QString RequestText;
+        QString Duration;
         bool FetchLineWanted = false;
         bool PlacingFetchLine = false;
         void showFetchLine();
         void placeFetchLine();
         int fetchLineHeight() const;
     protected:
+        // the line under the rows is worded by the look
+        void changeEvent(QEvent *event) override;
         void updateGeometries() override;
     public:
 
