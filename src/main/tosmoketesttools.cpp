@@ -928,8 +928,8 @@ void toSmokeTest::lookTest()
     {
         // these steps switch the look themselves, from Modern; a look set
         // from outside is put back at their end, for the steps after them
-        const bool wasModern = toLook::modern();
-        toLook::setModern(true);
+        const toLook::Theme before = toLook::theme();
+        toLook::setTheme(toLook::Theme::Modern);
         toLook::apply();
         const QString modern = qApp->styleSheet();
         toLook::setModern(false);
@@ -980,9 +980,9 @@ void toSmokeTest::lookTest()
              usable && toSystem && toModern,
              QString("list enabled and on Modern: %1; System chosen and saved: %2; Modern again: %3 (%4)")
              .arg(usable).arg(toSystem).arg(toModern).arg(chosen));
-        if (wasModern != toLook::modern())
+        if (before != toLook::theme())
         {
-            toLook::setModern(wasModern);
+            toLook::setTheme(before);
             toLook::apply();
         }
     }
@@ -1104,7 +1104,7 @@ void toSmokeTest::lookTest()
         toMainWindow *main = toMainWindow::lookup();
         QAction *classic = m_window->findChild<QAction*>("viewResetClassic"), *compact = m_window->findChild<QAction*>("viewResetCompact");
         QStringList said;
-        const bool wasModern = toLook::modern();
+        const toLook::Theme was = toLook::theme();
         bool all = connections && main && classic && compact;
         for (int round = 0; all && round < 2; ++round)
         {
@@ -1182,7 +1182,7 @@ void toSmokeTest::lookTest()
              QString("columns %1; hosts %2").arg(headings.join(", "), hosts.join(", ")));
         if (compact)
         {
-            toLook::setModern(wasModern);
+            toLook::setTheme(was);
             toLook::apply();
             compact->trigger();
         }
@@ -1820,6 +1820,19 @@ void toSmokeTest::lookPictures()
                         if (auto *b = grid->findChild<QPushButton*>(name); b && b->isVisible())
                             shown << name;
                     picture("flow-result-paused");
+                    // the paused line at the review's two widths
+                    if (!qEnvironmentVariableIsEmpty("TORA_TEST_PICTURES"))
+                    {
+                        const QSize was = m_window->size();
+                        for (const auto &[width, name] : { std::pair{ 1024, "flow-result-paused-1024" }, std::pair{ 760, "flow-result-paused-760" } })
+                        {
+                            m_window->resize(width, was.height());
+                            wait(400);
+                            picture(name);
+                        }
+                        m_window->resize(was);
+                        wait(300);
+                    }
                     step("Flow: the result store's stopped and paused lines keep their texts and choices",
                          stopped && paused && shown.contains("resultFetchSkip") && shown.contains("resultFetchUndo")
                              && !shown.contains("resultFetchExport") && !shown.contains("resultFetchClose"),
@@ -1920,13 +1933,18 @@ void toSmokeTest::lookPictures()
             wait(300);
             restored = tabs->count() == count && tabs->currentWidget() == grid && bar->actions() == original;
         }
-        if (sheet && restored)
+        // (when the whole test runs in Flow, there is no other look to go back to)
+        if (sheet && restored && toLook::theme() != toLook::Theme::Flow)
         {
             // and in another look, no bar
             sheet->editor()->setText(m_oracle ? "select 1 from dual;\n" : "select 1;\n");
             sheet->editor()->setCursorPosition(0, 2);
             wait(600);
             step("Flow off: the statement Run takes is not marked", sheet->editor()->runTargetLines() == qMakePair(-1, -1));
+            // its own one-row result, whatever ran before
+            trigger(sheet, "Execute current statement");
+            waitForRows(sheet, 20);
+            wait(300);
             auto *exportButton = grid->findChild<QPushButton*>("resultFetchExport");
             step("Flow off: the line under a result is worded as before, without Export",
                  // (outside Flow only a result read through the store has the line)
