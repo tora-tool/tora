@@ -10,6 +10,7 @@
 #include "flow/toflowicons.h"
 #include "flow/toflowschematree.h"
 #include "core/tolook.h"
+#include "core/toicons.h"
 #include "core/tolooktokens.h"
 #include "core/todocklet.h"
 #include "core/totool.h"
@@ -655,7 +656,7 @@ void toFlowShell::restyle()
         "QToolButton#flowTopToggle { background: transparent; border: none; border-radius: 5px; padding: 6px 8px; }"
         "QToolButton#flowTopToggle:hover { background: %4; }")
         .arg(c(t.top), c(t.topInk), c(t.topLine), c(t.topHover), c(t.lookFill), c(t.lookLine)));
-    BrandMark->setPixmap(toFlowIcons::mark(t.brand, 30));
+    BrandMark->setPixmap(toIcons::application().pixmap(QSize(28, 28)));   // TOra's own icon, in either appearance
     const bool dark = toLook::dark();
     Look->setIcon(QIcon(toFlowIcons::pixmap(dark ? "moon" : "sun", t.lookIcon, 17)));
     Look->setText(dark ? tr("Dark") : tr("Light"));
