@@ -34,6 +34,7 @@
 
 #include "core/toglobalevent.h"
 #include "editor/tosqltext.h"
+#include "core/tolook.h"
 #include "core/toeditortheme.h"
 #include "core/toicons.h"
 #include <QtCore/QRegularExpression>
@@ -79,6 +80,7 @@
 
 // Margins: 0 the line numbers of the text, 1 the markers, 2 the lines of each statement
 static const int STATEMENT_MARGIN = 2;
+static const int TARGET_MARGIN = 3;   // the bar beside the statement Run takes
 
 //#include <Qsci/qscilexersql.h>
 
@@ -1044,6 +1046,67 @@ void toSqlText::scheduleParsing()
 
 void toSqlText::unScheduleParsing()
 {
+}
+
+void toSqlText::setShowsRunTarget(bool shows)
+{
+    if (m_targetMarker < 0)
+    {
+        m_targetMarker = markerDefine(QsciScintilla::FullRectangle);
+        // a margin of its own between the numbers and the text, and no other
+        if (SendScintilla(SCI_GETMARGINS) <= TARGET_MARGIN)
+            SendScintilla(SCI_SETMARGINS, TARGET_MARGIN + 1);
+        setMarginType(TARGET_MARGIN, SymbolMargin);
+        setMarginMarkerMask(TARGET_MARGIN, 1 << m_targetMarker);
+        for (int other = 0; other < TARGET_MARGIN; ++other)
+            setMarginMarkerMask(other, marginMarkerMask(other) & ~(1 << m_targetMarker));
+        connect(this, &QsciScintilla::cursorPositionChanged, this, &toSqlText::markRunTarget);
+        connect(this, &QsciScintilla::selectionChanged, this, &toSqlText::markRunTarget);
+        connect(this, &QsciScintilla::textChanged, this, &toSqlText::markRunTarget);
+        connect(this, &toSqlText::statementsFound, this, &toSqlText::markRunTarget);
+    }
+    m_runTarget = shows;
+    markRunTarget();
+}
+
+QPair<int, int> toSqlText::runTargetLines() const
+{
+    if (m_targetMarker < 0)
+        return { -1, -1 };
+    const int first = int(const_cast<toSqlText*>(this)->SendScintilla(SCI_MARKERNEXT, 0, 1 << m_targetMarker));
+    if (first < 0)
+        return { -1, -1 };
+    const int last = int(const_cast<toSqlText*>(this)->SendScintilla(SCI_MARKERPREVIOUS, lines() - 1, 1 << m_targetMarker));
+    return { first, last };
+}
+
+void toSqlText::markRunTarget()
+{
+    if (m_targetMarker < 0)
+        return;
+    markerDeleteAll(m_targetMarker);
+    // the margin is there in Flow only, always as wide: the text does not move
+    const bool flow = m_runTarget && toLook::theme() == toLook::Theme::Flow;
+    if (marginWidth(TARGET_MARGIN) != (flow ? 5 : 0))
+        setMarginWidth(TARGET_MARGIN, flow ? 5 : 0);
+    // what is drawn says what Run takes: nothing when that is not known yet
+    if (!flow || hasSelectedText() || !statementsKnown())
+        return;
+    const toSyntaxAnalyzer::statement target = currentStatement();
+    if (target.none || target.refused || target.pending || target.lineTo < target.lineFrom)
+        return;
+    int sharing = 0;
+    for (const toScriptSplit::Statement &each : m_cut)   // its lines count from 1
+        if (each.firstLine - 1 <= target.lineTo && each.lastLine - 1 >= target.lineFrom)
+            ++sharing;
+    if (sharing > 1)
+        return; // a line holds another statement too: a bar would say both run
+    const bool dark = palette().color(QPalette::Base).lightness() < 128;
+    const QColor amber = dark ? QColor(0xff, 0xbd, 0x59) : QColor(0x94, 0x50, 0x00);
+    setMarkerBackgroundColor(amber, m_targetMarker);
+    setMarkerForegroundColor(amber, m_targetMarker);
+    for (int line = target.lineFrom; line <= target.lineTo && line < target.lineFrom + 5000; ++line)
+        markerAdd(line, m_targetMarker);
 }
 
 void toSqlText::setStatementLineNumbers(bool show)

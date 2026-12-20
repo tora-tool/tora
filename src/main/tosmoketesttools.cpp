@@ -1488,6 +1488,44 @@ void toSmokeTest::lookPictures()
                          panel ? panel->accessibleDescription() : QString());
                 }
             }
+            // The bar beside the statement Run takes: from the published
+            // statements only, never with a selection, not on a shared line,
+            // gone while the text is read again
+            if (controls)
+            {
+                toSqlText *text = sheet->editor();
+                const QString dual = m_oracle ? " from dual" : QString();
+                const auto marked = [&](int from, int to)
+                {
+                    return waitUntil([&] { return text->statementsKnown() && text->runTargetLines() == qMakePair(from, to); }, 5);
+                };
+                QStringList why;
+                text->setText("select 1 as a" + dual + ";\nselect 2 as b\n     , 3 as c" + dual + ";\nselect 4 as d" + dual + ";\n");
+                text->setCursorPosition(1, 3);
+                text->setFocus();
+                if (!marked(1, 2))
+                    why << QString("middle statement: %1-%2").arg(text->runTargetLines().first).arg(text->runTargetLines().second);
+                text->setSelection(1, 0, 1, 6);
+                if (!marked(-1, -1))
+                    why << "a selection left the bar";
+                text->setCursorPosition(0, 2);
+                if (!marked(0, 0))
+                    why << QString("first statement: %1-%2").arg(text->runTargetLines().first).arg(text->runTargetLines().second);
+                text->insertAt(" ", 0, 0);
+                if (text->runTargetLines() != qMakePair(-1, -1))
+                    why << "the bar stayed while the text was read again";
+                if (!marked(0, 0))
+                    why << "the bar did not come back once the statements were known";
+                text->setText("select 1 as a" + dual + "; select 2 as b" + dual + ";\n");
+                text->setCursorPosition(0, 3);
+                wait(600);
+                if (text->runTargetLines() != qMakePair(-1, -1))
+                    why << "two statements on one line: marked";
+                step("Flow: the statement Run takes is marked beside it, only when that is known and certain",
+                     why.isEmpty(), why.join("; "));
+                text->setModified(false);
+            }
+
             // For the design review only: a result of 30 columns at the
             // window's size, and the same window narrowed with the Assistant open.
             if (controls && qEnvironmentVariableIsSet("TORA_TEST_FLOW_SCREENS"))
@@ -1604,6 +1642,15 @@ void toSmokeTest::lookPictures()
             page.saveSetting();
             wait(300);
             restored = tabs->count() == count && tabs->currentWidget() == grid && bar->actions() == original;
+        }
+        if (sheet && restored)
+        {
+            // and in another look, no bar
+            sheet->editor()->setText(m_oracle ? "select 1 from dual;\n" : "select 1;\n");
+            sheet->editor()->setCursorPosition(0, 2);
+            wait(600);
+            step("Flow off: the statement Run takes is not marked", sheet->editor()->runTargetLines() == qMakePair(-1, -1));
+            sheet->editor()->setModified(false);
         }
         step("Flow: worksheet shortcuts, chart of loaded rows and original toolbar and tabs restored",
              controls && chart && restored,

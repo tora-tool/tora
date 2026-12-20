@@ -149,6 +149,8 @@ toWorksheetText::toWorksheetText(toWorksheet *worksheet, QWidget *parent, const 
 
     // Many statements in one text: each numbered from 1, as Oracle counts its errors
     setStatementLineNumbers(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::StatementLineNumbersBool).toBool());
+    // the statement Run takes is marked beside it (Flow)
+    setShowsRunTarget(true);
 }
 
 toWorksheetText::~toWorksheetText()
