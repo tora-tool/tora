@@ -52,7 +52,13 @@ Set your production databases to **PROD** before you start the agent on
 them.
 
 ## What the agent can do {#tools}
-<!-- index: assistant tools -->
+<!-- index: assistant tools; MCP -->
+
+TOra gives the agent these tools over MCP (Model Context Protocol), the
+way agents reach outside tools, so any agent that supports MCP can use
+them. They are there while an Assistant session runs in TOra: the agent
+started from the Assistant panel is given them; a new session gives them
+anew.
 
 - **Read**: the connection and your editors, the schema's objects, tables
   and columns, code, dependencies, statistics, plans, the busiest
