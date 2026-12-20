@@ -163,6 +163,12 @@ class toBrowser : public toToolWidget
          */
         QString currentItemText(int col = 1);
 
+        /** Show an object of the schema shown: the page of its kind, and the
+         * object chosen in the list there.
+         * @param kind TABLE, VIEW, INDEX, SEQUENCE, SYNONYM, TRIGGER, or a kind of code
+         * @param name as the dictionary has it */
+        void showObject(const QString &kind, const QString &name);
+
         /*! \brief Add a page to the m_mainTab widget;
         \see changeConnection().
         \param page a QSplitter main widget (tableSplitter etc.)

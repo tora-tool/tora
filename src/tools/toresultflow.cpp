@@ -89,7 +89,15 @@ public:
                 sum += *p.value / count;
         m_average = count && std::isfinite(sum) ? std::optional<double>(sum) : std::nullopt;
         QStringList description;
-        if (m_average)
+        if (m_average && count == 1)
+        {
+            // one point is not a comparison: say the value, draw nothing
+            for (const Point &p : std::as_const(m_points))
+                if (p.value)
+                    description << tr("One value on this page: %1 is %2.\nA chart compares two rows or more.").arg(p.label, formatted(*p.value));
+            m_average = std::nullopt;
+        }
+        else if (m_average)
         {
             description << tr("Page average %1 across %2 numeric values").arg(formatted(sum)).arg(count);
             for (const Point &p : std::as_const(m_points))

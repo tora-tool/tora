@@ -445,6 +445,15 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     m_mode->setStyleSheet("QToolButton::menu-indicator { image: none; }");
     m_mode->hide();
     actions->addWidget(m_mode, 0, Qt::AlignBottom);
+    m_model = new QToolButton(m_composer);
+    m_model->setObjectName("assistantModel");
+    m_model->setAutoRaise(true);
+    m_model->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_model->setPopupMode(QToolButton::InstantPopup);
+    m_model->setMenu(new QMenu(m_model));
+    m_model->setStyleSheet("QToolButton::menu-indicator { image: none; }");
+    m_model->hide();
+    actions->addWidget(m_model, 0, Qt::AlignBottom);
     actions->addStretch();
     m_send->setAutoRaise(true);
     m_send->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -522,6 +531,20 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
         m_input->setFocus();
     });
     connect(m_acp, &toAssistantConversation::modeChanged, this, &toAssistantChat::showMode);
+    connect(m_acp, &toAssistantConversation::modelChanged, this, [this]()
+    {
+        // the model chosen the last time with this agent, once, if it still has it
+        const QString last = QSettings().value("Assistant/Model/" + m_agentName).toString();
+        if (!m_modelRestored && !m_acp->models().isEmpty())
+        {
+            m_modelRestored = true;
+            if (!last.isEmpty() && last != m_acp->model())
+                for (const toAssistantConversation::Model &each : m_acp->models())
+                    if (each.id == last)
+                        m_acp->setModel(last);
+        }
+        showModel();
+    });
     connect(m_acp, &toAssistantConversation::started, this, [this]()
     {
         showMode();
@@ -909,6 +932,39 @@ void toAssistantChat::showMode()
     m_mode->setText((current.isEmpty() ? m_acp->mode() : current) + QString::fromUtf8(" \xe2\x96\xbe"));
     m_mode->setToolTip(tr("The mode %1 works in: how much it asks before it acts. Shift+Tab goes to the next one.\n"
                           "On a connection marked production TOra asks about every change whatever the mode.").arg(m_agentName));
+}
+
+void toAssistantChat::showModel()
+{
+    const QList<toAssistantConversation::Model> models = m_acp->models();
+    m_model->setVisible(!models.isEmpty());
+    m_model->menu()->clear();
+    QMenu *older = nullptr;
+    QString current;
+    for (const toAssistantConversation::Model &each : models)
+    {
+        if (each.more && !older)
+            older = m_model->menu()->addMenu(tr("&More"));
+        QMenu *menu = each.more ? older : m_model->menu();
+        QAction *action = menu->addAction(each.name);
+        action->setToolTip(each.tip);
+        action->setCheckable(true);
+        action->setChecked(each.id == m_acp->model());
+        if (each.id == m_acp->model())
+            current = each.name;
+        const QString id = each.id;
+        connect(action, &QAction::triggered, this, [this, id]()
+        {
+            QSettings().setValue("Assistant/Model/" + m_agentName, id);
+            m_acp->setModel(id);
+        });
+        menu->setToolTipsVisible(true);
+    }
+    // the list's first entry is long ("Default (recommended)"): the button says what it stands for
+    if (current.contains('('))
+        current = current.section('(', 0, 0).trimmed();
+    m_model->setText((current.isEmpty() ? m_acp->model() : current) + QString::fromUtf8(" \xe2\x96\xbe"));
+    m_model->setToolTip(tr("The model %1 answers with, from its own list for your login. A change holds from your next message on.").arg(m_agentName));
 }
 
 void toAssistantChat::nextMode()

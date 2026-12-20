@@ -6,6 +6,17 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 #include "flow/toflowconnectiontree.h"
+#include "tools/tobrowser.h"
+#include "tools/todescribe.h"
+#include "tools/toworksheet.h"
+#include "tools/toimportdata.h"
+#include "editor/toworksheettext.h"
+#include "widgets/toworkspace.h"
+#include "core/totool.h"
+#include "core/toconnectiontraits.h"
+#include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
+#include <QtWidgets/QMenu>
 
 #include "flow/toflowicons.h"
 #include "core/tolooktokens.h"
@@ -118,6 +129,8 @@ toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *br
     down->addWidget(Tree, 1);
     connect(Filter, &QLineEdit::textChanged, this, &toFlowConnectionTree::filter);
     connect(Tree, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item, int) { activated(item); });
+    Tree->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(Tree, &QWidget::customContextMenuRequested, this, &toFlowConnectionTree::menu);
     // the row that offers to list the objects takes one click
     connect(Tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *item, int)
     {
@@ -530,12 +543,7 @@ void toFlowConnectionTree::activated(QTreeWidgetItem *item)
             item->setExpanded(!item->isExpanded());
             break;
         case ObjectRow:
-            if (toConnection *connection = connectionOf(item))
-            {
-                toConnectionRegistrySing::Instance().changeConnection(*connection);
-                if (Browser)
-                    Browser->trigger();
-            }
+            browse(item);
             break;
         case NoteRow:
             // the user's own act: the index is built, or this schema added to it
@@ -595,4 +603,84 @@ void toFlowConnectionTree::restyle()
         "QTreeWidget#flowConnectionsTree::branch { background: %1; }")
         .arg(c(t.panel), c(t.paper), c(t.ink), c(t.line), c(t.blue), c(t.hover), c(t.on), c(t.mint)));
     fill();
+}
+
+void toFlowConnectionTree::browse(QTreeWidgetItem *item)
+{
+    toConnection *connection = connectionOf(item);
+    if (!connection || !Browser || !item->parent())
+        return;
+    toConnectionRegistrySing::Instance().changeConnection(*connection);
+    Browser->trigger();
+    const QString kind = item->parent()->data(0, Key).toString().section('/', -1);
+    if (toBrowser *browser = qobject_cast<toBrowser*>(toWorkSpaceSingle::Instance().currentTool()))
+        browser->showObject(kind, item->text(0));
+}
+
+void toFlowConnectionTree::menu(const QPoint &where)
+{
+    QTreeWidgetItem *item = Tree->itemAt(where);
+    if (!item)
+        return;
+    toConnection *connection = connectionOf(item);
+    const int what = item->data(0, What).toInt();
+    QMenu menu(this);
+    if (what == ObjectRow && connection && item->parent())
+    {
+        const QString kind = item->parent()->data(0, Key).toString().section('/', -1), name = item->text(0);
+        const toConnectionTraits &traits = connection->getTraits();
+        const QString full = traits.quote(schemaOf(connection)) + QLatin1Char('.') + traits.quote(name);
+        const bool rows = kind == "TABLE" || kind == "VIEW" || kind == "MATERIALIZED VIEW";
+        QAction *open = menu.addAction(tr("&Open in Schema Browser"), this, [this, item]() { browse(item); });
+        open->setObjectName("flowTreeOpen");
+        menu.setDefaultAction(open);
+        menu.addAction(tr("&Describe"), this, [this, connection, name]()
+        {
+            toConnectionRegistrySing::Instance().changeConnection(*connection);
+            toCache::ObjectRef object;
+            object.first = schemaOf(connection);
+            object.second = name;
+            object.context = object.first;
+            toDescribe *shown = new toDescribe(this->window());
+            shown->changeParams(object);
+        })->setObjectName("flowTreeDescribe");
+        if (rows)
+        {
+            // written, not run: the user decides when
+            menu.addAction(tr("&Query in a New Editor Tab"), this, [connection, full]()
+            {
+                toConnectionRegistrySing::Instance().changeConnection(*connection);
+                for (toTool *tool : ToolsRegistrySing::Instance())
+                    if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*connection))
+                        if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool->createWindow()))
+                        {
+                            sheet->editor()->setText(QStringLiteral("select * from %1;\n").arg(full));
+                            sheet->editor()->setFocus();
+                        }
+            })->setObjectName("flowTreeQuery");
+        }
+        if (kind == "TABLE")
+            menu.addAction(tr("&Import Data..."), this, [connection, full]()
+            {
+                toConnectionRegistrySing::Instance().changeConnection(*connection);
+                for (toTool *tool : ToolsRegistrySing::Instance())
+                    if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(*connection))
+                        if (toImportData *window = qobject_cast<toImportData*>(tool->createWindow()))
+                            window->setTable(full);
+            })->setObjectName("flowTreeImport");
+        menu.addSeparator();
+        menu.addAction(tr("&Copy Name"), this, [name]() { QGuiApplication::clipboard()->setText(name); })->setObjectName("flowTreeCopy");
+        menu.addAction(tr("Copy Name with &Schema"), this, [full]() { QGuiApplication::clipboard()->setText(full); })->setObjectName("flowTreeCopyFull");
+    }
+    else if (what == SavedConnection)
+        menu.addAction(tr("&Connect"), this, [this, item]() { activated(item); });
+    if (connection && what != SavedConnection)
+    {
+        if (!menu.isEmpty())
+            menu.addSeparator();
+        menu.addAction(tr("&Read the Objects Again"), this, [this, connection]() { read(connection, schemaOf(connection)); })
+            ->setObjectName("flowTreeRefresh");
+    }
+    if (!menu.isEmpty())
+        menu.exec(Tree->viewport()->mapToGlobal(where));
 }

@@ -71,6 +71,20 @@ class toAssistantConversation : public QObject
         /** Ask the agent to change to a mode; modeChanged() follows when it has */
         virtual void setMode(const QString &id) { Q_UNUSED(id); }
 
+        /** A model the agent can answer with. The agent's own list: TOra knows no model by name. */
+        struct Model
+        {
+            QString id, name, tip;
+            // an older one, for the end of a list
+            bool more = false;
+        };
+        /** The models the agent offers; none if it has no choice or has not said yet */
+        virtual QList<Model> models() const { return {}; }
+        /** The id of the model it answers with */
+        virtual QString model() const { return QString(); }
+        /** Ask the agent to answer with another model; modelChanged() follows when it does */
+        virtual void setModel(const QString &id) { Q_UNUSED(id); }
+
     signals:
         /** The session is open. @param agent what the agent calls itself */
         void started(const QString &agent);
@@ -89,6 +103,8 @@ class toAssistantConversation : public QObject
         void turnEnded(const QString &stopReason);
         /** The modes are known, or the agent is in another one (it changes by itself too) */
         void modeChanged();
+        /** The models are known, or the agent answers with another one */
+        void modelChanged();
         /** The agent wants a login first. @param how the names of the ways it offers */
         void loginNeeded(const QString &how);
         /** Something went wrong */

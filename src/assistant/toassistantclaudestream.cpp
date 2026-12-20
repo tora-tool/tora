@@ -77,6 +77,24 @@ void toAssistantClaudeStream::setMode(const QString &id)
                        { "request", QJsonObject { { "subtype", "set_permission_mode" }, { "mode", id } } } });
 }
 
+QList<toAssistantConversation::Model> toAssistantClaudeStream::models() const
+{
+    return m_models;
+}
+
+QString toAssistantClaudeStream::model() const
+{
+    return m_model;
+}
+
+void toAssistantClaudeStream::setModel(const QString &id)
+{
+    const QString request = QString("tora-%1").arg(m_nextId++);
+    m_modelAsked.insert(request, id);
+    send(QJsonObject { { "type", "control_request" }, { "request_id", request },
+                       { "request", QJsonObject { { "subtype", "set_model" }, { "model", id } } } });
+}
+
 void toAssistantClaudeStream::prompt(const QString &text)
 {
     if (!m_ready || m_busy)
@@ -257,6 +275,30 @@ void toAssistantClaudeStream::receive(const QByteArray &line)
     {
         // the answer to set_permission_mode says the mode it is in now
         const QJsonObject response = message.value("response").toObject();
+        // the answer to the first request lists the models of this login
+        const QJsonArray offered = response.value("response").toObject().value("models").toArray();
+        if (!offered.isEmpty())
+        {
+            m_models.clear();
+            for (const QJsonValue &each : offered)
+            {
+                const QJsonObject one = each.toObject();
+                if (!one.value("value").toString().isEmpty())
+                    m_models << Model { one.value("value").toString(), one.value("displayName").toString(),
+                                        one.value("description").toString(), one.value("overflow").toBool() };
+            }
+            emit modelChanged();
+        }
+        // and the answer to set_model says whether it took it
+        const QString asked = m_modelAsked.take(response.value("request_id").toString());
+        if (!asked.isEmpty())
+        {
+            if (response.value("subtype").toString() == "success")
+                m_model = asked;
+            else
+                emit failed(tr("The model was not changed: %1").arg(response.value("error").toString()));
+            emit modelChanged();
+        }
         const QString now = response.value("response").toObject().value("mode").toString();
         if (response.value("subtype").toString() == "success" && !now.isEmpty() && now != m_mode)
         {

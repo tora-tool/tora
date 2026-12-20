@@ -12,6 +12,7 @@
 #include "docklets/toviewdirectory.h"
 
 #include <QtCore/QDir>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QIdentityProxyModel>
 #include <QtGui/QPainter>
 #include <QtWidgets/QFileDialog>
@@ -60,7 +61,8 @@ namespace
             void drawBranches(QPainter *painter, const QRect &rect, const QModelIndex &index) const override
             {
                 QTreeView::drawBranches(painter, rect, index);
-                if (!model()->hasChildren(index))
+                // the row for the folder above is a way up, not a folder to open here
+                if (!model()->hasChildren(index) || index.data().toString() == QLatin1String(".."))
                     return;
                 const int extent = 13;
                 const QPixmap arrow = toFlowIcons::pixmap(isExpanded(index) ? "down" : "next", toLook::tokens().soft, extent);
@@ -145,10 +147,34 @@ toFlowFiles::toFlowFiles(toViewDirectory *panel, QWidget *parent)
     connect(Tree, &QAbstractItemView::activated, this, [this, files](const QModelIndex &index)
     {
         const QModelIndex source = files->mapToSource(index);
-        if (Panel->files()->isDir(source))
+        if (Panel->files()->fileName(source) == QLatin1String(".."))
+        {
+            // one step for a click, a double click, or the arrow: whichever tells first
+            static QElapsedTimer last;
+            if (last.isValid() && last.elapsed() < 500)
+                return;
+            last.start();
+            QDir above(Panel->files()->rootPath());
+            if (above.cdUp())
+                Panel->findRoot(QFileInfo(above.absolutePath()));
+        }
+        else if (Panel->files()->isDir(source))
             Tree->setExpanded(index, !Tree->isExpanded(index));
         else
             Panel->handleActivated(source);
+    });
+    connect(Tree, &QAbstractItemView::clicked, this, [this](const QModelIndex &index)
+    {
+        if (index.data().toString() == QLatin1String(".."))
+            emit Tree->activated(index);
+    });
+    connect(Tree, &QTreeView::expanded, this, [this](const QModelIndex &index)
+    {
+        if (index.data().toString() == QLatin1String(".."))
+        {
+            Tree->collapse(index);
+            emit Tree->activated(index);
+        }
     });
     root(panel->files()->rootPath());
     restyle();

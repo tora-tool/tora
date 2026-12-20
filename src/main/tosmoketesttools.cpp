@@ -1375,6 +1375,16 @@ void toSmokeTest::shot()
                 }
             wait(4000);
         }
+    // TORA_TEST_SHOT_BROWSE=name: the object of that name in the tree is opened, as a double click does
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_BROWSE"))
+        if (QTreeWidget *tree = m_window->findChild<QTreeWidget*>("flowConnectionsTree"))
+        {
+            wait(3000);
+            const QList<QTreeWidgetItem*> found = tree->findItems(qEnvironmentVariable("TORA_TEST_SHOT_BROWSE"), Qt::MatchExactly | Qt::MatchRecursive);
+            if (!found.isEmpty())
+                emit tree->itemActivated(found.first(), 0);
+            wait(4000);
+        }
     wait(2500);
     picture("shot-blank");
     if (!sheet)

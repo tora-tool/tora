@@ -1720,6 +1720,63 @@ void toBrowser::chooseObjectType(int index)
         changeItem(); // another kind of code on the same page: nothing is chosen in it now
 }
 
+void toBrowser::showObject(const QString &kind, const QString &name)
+{
+    QWidget *page = kind == "TABLE" ? tableSplitter : kind == "VIEW" || kind == "MATERIALIZED VIEW" ? viewSplitter
+                    : kind == "INDEX" ? indexSplitter : kind == "SEQUENCE" ? sequenceSplitter
+                    : kind == "SYNONYM" ? synonymSplitter : kind == "TRIGGER" ? triggerSplitter : codeSplitter;
+    int at = -1;
+    for (int i = 0; i < ObjectTypes.size(); ++i)
+        if (ObjectTypes.at(i).page == page && (page != codeSplitter || ObjectTypes.at(i).code == kind))
+            at = i;
+    // the kinds of code that have no entry of their own are in the page's whole list
+    if (at < 0)
+        for (int i = 0; i < ObjectTypes.size(); ++i)
+            if (ObjectTypes.at(i).page == page)
+                at = i;
+    if (at < 0 || m_mainTab->indexOf(page) < 0 || !m_mainTab->isTabEnabled(m_mainTab->indexOf(page)))
+    {
+        Utils::toStatusMessage(tr("The Schema Browser has no page for %1 on this database").arg(kind.toLower()), false, false);
+        return;
+    }
+    chooseObjectType(at);
+    showObjectType();
+    toResultTableView *list = dynamic_cast<toResultTableView*>(m_objectsMap.value(qobject_cast<QSplitter*>(page)));
+    if (!list)
+    {
+        // the code is a tree by kind: the field above it narrows it to the name
+        QuickFilter->setText(name);
+        applyQuickFilter();
+        return;
+    }
+    // the list is read in the background: the object is chosen when its row is there
+    QTimer *wait = new QTimer(list);
+    wait->setInterval(150);
+    wait->setProperty("left", 60);
+    connect(wait, &QTimer::timeout, list, [this, wait, list, name]()
+    {
+        const QAbstractItemModel *rows = list->model();
+        for (int row = 0; rows && row < rows->rowCount(); ++row)
+            if (rows->index(row, 1).data().toString() == name)
+            {
+                list->setCurrentIndex(rows->index(row, 1));
+                list->scrollTo(rows->index(row, 1), QAbstractItemView::PositionAtCenter);
+                changeItem(rows->index(row, 1));
+                wait->deleteLater();
+                return;
+            }
+        const int left = wait->property("left").toInt() - 1;
+        wait->setProperty("left", left);
+        if (left > 0)
+            return;
+        wait->deleteLater();
+        // not among the rows read so far (a long list, or one filtered): by its name, then
+        QuickFilter->setText(name);
+        applyQuickFilter();
+    });
+    wait->start();
+}
+
 void toBrowser::showObjectType()
 {
     // The drop-down follows the page shown, however it came to be shown: on

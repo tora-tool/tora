@@ -46,6 +46,9 @@ class toAssistantClaudeStream : public toAssistantConversation
         QList<Mode> modes() const override;
         QString mode() const override;
         void setMode(const QString &id) override;
+        QList<Model> models() const override;
+        QString model() const override;
+        void setModel(const QString &id) override;
 
         /** A tool and what it is given, in a line for the user */
         static QString describe(const QString &tool, const QJsonObject &input);
@@ -64,4 +67,9 @@ class toAssistantClaudeStream : public toAssistantConversation
         // Claude Code's permission mode; it says when it changes, by itself as well
         QString m_mode = QStringLiteral("default");
         QString m_sessionId;
+        // as Claude Code lists them when a conversation begins
+        QList<Model> m_models;
+        QString m_model = QStringLiteral("default");
+        // a change asked for and not yet answered: the request to the model
+        QMap<QString, QString> m_modelAsked;
 };

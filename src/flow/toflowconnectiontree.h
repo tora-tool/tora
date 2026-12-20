@@ -45,6 +45,10 @@ class toFlowConnectionTree : public QWidget
         void fillObjects(QTreeWidgetItem *row, toConnection *connection);
         void filter(const QString &text);
         void activated(QTreeWidgetItem *item);
+        /** What can be done with the row, at a right click */
+        void menu(const QPoint &where);
+        /** The object of a row in the Schema Browser of its connection */
+        void browse(QTreeWidgetItem *item);
         /** Has the index built, or the schema added to it */
         void read(toConnection *connection, const QString &schema);
         void progressed(int done, int total, const QString &what);
