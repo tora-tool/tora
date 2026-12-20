@@ -649,7 +649,7 @@ void toSmokeTest::runPart3()
     // Two new SQL Editors of one connection are told apart by their titles
     if (alive && sheet && m_connection)
     {
-        toWorksheet *second = nullptr;
+        QPointer<toWorksheet> second;
         for (toTool *tool : ToolsRegistrySing::Instance())
             if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
                 second = qobject_cast<toWorksheet*>(tool->createWindow());
@@ -661,8 +661,11 @@ void toSmokeTest::runPart3()
         if (second)
         {
             second->editor()->setModified(false);
-            second->close();
+            toWorkSpaceSingle::Instance().closeToolWidget(second);
             waitQuiet(10);
+            wait(200);
+            step("SQL Editor: the second new editor closes again", second.isNull(),
+                 second ? second->windowTitle() : QString());
         }
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
     }
