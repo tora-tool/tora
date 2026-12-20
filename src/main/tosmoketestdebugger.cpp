@@ -1143,6 +1143,7 @@ void toSmokeTest::debuggerTest()
                             const bool both = saveAs(one, "same.pls") && saveAs(two, "same.pls");
                             two->editor()->setText("draft two, edited");
                             const QString asked = closeAll({ "Save" });
+                            waitUntil([&] { return !has(two); }, 5);   // the tab goes after its Save
                             if (!both || asked != "Save" || fileOf("same.pls") != "draft two, edited" || has(two))
                                 wrong << QString("two sheets with one file name: saved %1, answered [%2], the file holds [%3], the changed tab closed %4")
                                          .arg(both).arg(asked, fileOf("same.pls").left(40)).arg(!has(two));

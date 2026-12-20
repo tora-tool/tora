@@ -314,6 +314,7 @@ int main(int argc, char **argv)
             dark.setColor(QPalette::Disabled, QPalette::WindowText, QColor(0x6f, 0x73, 0x7a));
             dark.setColor(QPalette::Disabled, QPalette::ButtonText, QColor(0x6f, 0x73, 0x7a));
             qApp->setPalette(dark);
+            toLook::apply();   // the look's sheet is made from the palette
         }
 
 

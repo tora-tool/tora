@@ -2056,6 +2056,8 @@ void toSmokeTest::runPart2()
             // the cursor's end let the explain's session go, and the explain
             // then read its plan on none (TOra ended, SIGSEGV)
             {
+                // run here, so the cursor is in the shared pool whatever its size
+                otherSession("select sysdate, user from dual");
                 QString sqlId = otherSession("select sql_id || ',' || child_number from v$sql "
                                              "where sql_text like 'select sysdate, user from dual%' and rownum = 1");
                 toResultPlanAbstr *plan = nullptr;
