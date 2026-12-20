@@ -111,6 +111,12 @@ toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *br
     down->addWidget(Tree, 1);
     connect(Filter, &QLineEdit::textChanged, this, &toFlowConnectionTree::filter);
     connect(Tree, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item, int) { activated(item); });
+    // the row that offers to list the objects takes one click
+    connect(Tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *item, int)
+    {
+        if (item && item->parent() && item->data(0, What).toInt() == NoteRow && !item->data(0, Row).toBool())
+            activated(item);
+    });
     const auto noted = [this](QTreeWidgetItem *item, bool open)
     {
         if (Filling || !Filter->text().trimmed().isEmpty())
@@ -137,10 +143,12 @@ toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *br
         const QString key = item->data(0, Key).toString();
         (open ? Open : Closed) << key;
         (open ? Closed : Open).remove(key);
-        // an open connection's objects are looked for when its row is first opened
-        if (open && item->data(0, What).toInt() == OpenConnection && item->childCount() == 1
-                && item->child(0)->data(0, What).toInt() == NoteRow)
+        // The user opened a connection's row: that asks for its objects
+        if (open && item->data(0, What).toInt() == OpenConnection)
+        {
+            Asked << key;
             QTimer::singleShot(0, this, &toFlowConnectionTree::fill);
+        }
     };
     connect(Tree, &QTreeWidget::itemExpanded, this, [noted](QTreeWidgetItem *item) { noted(item, true); });
     connect(Tree, &QTreeWidget::itemCollapsed, this, [noted](QTreeWidgetItem *item) { noted(item, false); });
@@ -368,18 +376,31 @@ void toFlowConnectionTree::fillObjects(QTreeWidgetItem *row, toConnection *conne
         }
         else if (indexer.busy())
             reading = true;
-        else if (!index)
-            // An index is a file kept on this computer, and the user may have
-            // said never to make one for this connection: only their own act makes it
+        // An index is a file kept on this computer: showing the tree makes
+        // none. The user's opening of the row asks for it, once, unless they
+        // have said never for this connection; then only the row below does.
+        else if (Asked.contains(name) && !indexer.neverAsk() && !Tried.contains(name + QLatin1Char('/') + schema))
         {
-            why = tr("Double click to list the objects");
+            Tried << name + QLatin1Char('/') + schema;
+            QPointer<toConnection> target(connection);
+            QTimer::singleShot(0, this, [this, target, schema]()
+            {
+                if (target)
+                    read(target, schema);
+                fill();
+            });
+            reading = true;
+        }
+        else if (!index)
+        {
+            why = tr("Click to list the objects");
             more = tr("The objects of %1 are listed from a local index: its structure only, no data, kept in a file on this computer. "
-                      "There is none yet. A double click builds it.").arg(schema);
+                      "There is none yet. A click builds it.").arg(schema);
         }
         else
         {
-            why = tr("Double click to list the objects");
-            more = tr("The local index does not hold the schema %1. A double click adds it.").arg(schema);
+            why = tr("Click to list the objects");
+            more = tr("The local index does not hold the schema %1. A click adds it.").arg(schema);
         }
     }
     catch (...)
