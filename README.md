@@ -83,6 +83,10 @@ the same screens and checks you do, it shows every step it takes, and it
 never commits a change to your database. Committing is always yours to
 do.
 
+TOra gives the agent its tools over MCP (Model Context Protocol), so any
+agent that supports MCP can use them: schema lookups, queries, compiling,
+the editor. The tools are there while an Assistant session runs in TOra.
+
 Use it, ignore it, or try it later. TOra is yours either way.
 
 ### Assisted import (first stage)
