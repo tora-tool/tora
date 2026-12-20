@@ -222,6 +222,9 @@ namespace Utils
     */
     TORA_EXPORT void toStatusMessage(const QString &str, bool save = false, bool log = true);
 
+    /** "1 row" or "12,345 rows", for messages that count rows. */
+    TORA_EXPORT QString toRows(qint64 rows);
+
     /* This can't be documented in KDoc, anyway it is an easy way to catch any exception that
     * might be sent by TOra or OTL and display the message in the statusbar of the main window.
     */

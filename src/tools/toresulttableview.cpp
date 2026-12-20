@@ -416,7 +416,7 @@ namespace
 {
     QString rowsOf(qint64 rows)
     {
-        return rows == 1 ? QObject::tr("1 row") : QObject::tr("%L1 rows").arg(rows);
+        return Utils::toRows(rows);
     }
 
     QString fetchLineOf(const toResultModel::FetchInfo &fetch, qint64 shown)
@@ -424,7 +424,7 @@ namespace
         switch (fetch.state)
         {
             case toEventQuery::Fetch::Reading:
-                return QObject::tr("%L1 rows shown; %L2 received, still reading").arg(shown).arg(fetch.received);
+                return QObject::tr("%1 shown; %L2 received, still reading").arg(rowsOf(shown)).arg(fetch.received);
             case toEventQuery::Fetch::Complete:
                 return shown < fetch.received
                        ? QObject::tr("%1; %L2 shown").arg(rowsOf(fetch.received)).arg(shown)
@@ -434,16 +434,16 @@ namespace
                 // (a statement that may have written ends by Cancel and Undo,
                 // whose text says what became of it)
                 return fetch.text.isEmpty()
-                       ? QObject::tr("Stopped: %L1 rows received; not complete. The statement was canceled.").arg(fetch.received)
+                       ? QObject::tr("Stopped: %1 received; not complete. The statement was canceled.").arg(rowsOf(fetch.received))
                        : fetch.text;
             case toEventQuery::Fetch::Failed:
-                return QObject::tr("Failed after %L1 rows: %2").arg(fetch.received).arg(fetch.text.section('\n', 0, 0));
+                return QObject::tr("Failed after %1: %2").arg(rowsOf(fetch.received)).arg(fetch.text.section('\n', 0, 0));
             case toEventQuery::Fetch::Paused:
             case toEventQuery::Fetch::Partial:
                 return fetch.text;
             case toEventQuery::Fetch::Skipping:
-                return QObject::tr("Skipping: %L1 rows kept; %L2 read and not kept. Stop pauses the skipping; the statement "
-                                   "keeps running.").arg(fetch.received).arg(fetch.skipped);
+                return QObject::tr("Skipping: %1 kept; %L2 read and not kept. Stop pauses the skipping; the statement "
+                                   "keeps running.").arg(rowsOf(fetch.received)).arg(fetch.skipped);
             case toEventQuery::Fetch::None:
                 break;
         }
@@ -1600,7 +1600,7 @@ bool toResultTableView::exportFromStore(toExportSettings settings, int destinati
             break;
         case toEventQuery::Fetch::Stopped:
             refused = info.text.isEmpty()
-                      ? tr("This result is not complete: reading was stopped after %L1 rows. Run the statement again to export all rows").arg(info.received)
+                      ? tr("This result is not complete: reading was stopped after %1. Run the statement again to export all rows").arg(rowsOf(info.received))
                       : tr("This result is not complete. %1 A result larger than the limits can be written by the server itself: "
                            "COPY (your query) TO STDOUT, with psql's \\copy").arg(info.text.trimmed());
             break;
@@ -1630,13 +1630,13 @@ bool toResultTableView::exportFromStore(toExportSettings settings, int destinati
     if (kind == Kind::Clipboard)
     {
         qApp->clipboard()->setText(result.text);
-        Utils::toStatusMessage(tr("%L1 rows copied").arg(job.store->rows()), false, false);
+        Utils::toStatusMessage(tr("%1 copied").arg(rowsOf(job.store->rows())), false, false);
         return true;
     }
     if (!result.notes.isEmpty())
-        Utils::toStatusMessage(tr("Exported %L1 rows to %2. %3").arg(job.store->rows()).arg(file, result.notes));
+        Utils::toStatusMessage(tr("Exported %1 to %2. %3").arg(rowsOf(job.store->rows())).arg(file, result.notes));
     else
-        Utils::toStatusMessage(tr("Exported %L1 rows to %2").arg(job.store->rows()).arg(file), false, false);
+        Utils::toStatusMessage(tr("Exported %1 to %2").arg(rowsOf(job.store->rows())).arg(file), false, false);
     return true;
 }
 

@@ -215,7 +215,7 @@ void toResultModel::receiveFetch(toEventQuery *query)
     Fetch.undone = query->undone();
     // rows were dropped: "all rows" is no longer what the store holds
     if (Fetch.state == toEventQuery::Fetch::Partial && Failure.isEmpty())
-        Failure = tr("%L1 rows were read and not kept").arg(Fetch.skipped);
+        Failure = tr("%1 read and not kept").arg(Utils::toRows(Fetch.skipped));
     emit fetchChanged();
     // the query stays for the rows kept in its store, but the statement is
     // over: said now, not when the model is replaced by the next statement's

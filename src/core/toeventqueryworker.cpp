@@ -306,8 +306,8 @@ namespace
 {
     QString stoppedAt(toResultStore::Added added, const toResultStore &store)
     {
-        const QString rows = QObject::tr("%L1 rows received; the result is not complete. The statement was canceled; "
-                                         "anything it had changed is undone.").arg(store.rows());
+        const QString rows = QObject::tr("%1 received; the result is not complete. The statement was canceled; "
+                                         "anything it had changed is undone.").arg(Utils::toRows(store.rows()));
         switch (added)
         {
             case toResultStore::Added::ResultLimit:
@@ -405,9 +405,9 @@ void toEventQueryWorker::stopAt(toResultStore::Added added, const QVector<QVaria
                           : added == toResultStore::Added::Reserve
                           ? tr("Paused: the disk holding the results is nearly full")
                           : tr("Paused: %1").arg(Store->failure());
-    emit fetchPaused(tr("%1: %L2 rows received. The statement may have changed data (%3), so TOra does not cancel it "
+    emit fetchPaused(tr("%1: %2 received. The statement may have changed data (%3), so TOra does not cancel it "
                         "without you. Rows still being read; this keeps a transaction open on the server.")
-                     .arg(where).arg(Store->rows()).arg(why),
+                     .arg(where).arg(Utils::toRows(Store->rows())).arg(why),
                      added == toResultStore::Added::ResultLimit);
 }
 
@@ -423,8 +423,8 @@ void toEventQueryWorker::slotChoose(int choice)
         Skipping = false;
         Paused = true;
         emit skipping(Skipped);
-        emit fetchPaused(tr("Skipping paused: %L1 rows kept, %L2 read and not kept. The statement still runs on the "
-                            "server; its transaction stays open.").arg(Store->rows()).arg(Skipped), false);
+        emit fetchPaused(tr("Skipping paused: %1 kept, %L2 read and not kept. The statement still runs on the "
+                            "server; its transaction stays open.").arg(Utils::toRows(Store->rows())).arg(Skipped), false);
         return;
     }
     // Stop of a statement that may have written ends as Cancel and Undo
@@ -471,8 +471,8 @@ void toEventQueryWorker::slotChoose(int choice)
             QString why;
             if ((Undone = Query.undo(why)))
                 endFetch(int(toEventQuery::Fetch::Stopped), toResultStore::Added::Stored,
-                         tr("Canceled and undone at your choice: %L1 rows received; the result is not complete. Anything the "
-                            "statement had changed is undone; earlier work in the transaction is kept.").arg(Store->rows()));
+                         tr("Canceled and undone at your choice: %1 received; the result is not complete. Anything the "
+                            "statement had changed is undone; earlier work in the transaction is kept.").arg(Utils::toRows(Store->rows())));
             else
                 endFetch(int(toEventQuery::Fetch::Failed), toResultStore::Added::Stored,
                          tr("Canceled at your choice, but the statement could not be undone (%1). What it changed may still "
@@ -504,8 +504,8 @@ void toEventQueryWorker::slotSkip()
                 Store->skipped(Skipped);
                 emit skipping(Skipped);
                 endFetch(int(toEventQuery::Fetch::Partial), toResultStore::Added::Stored,
-                         tr("%L1 rows kept; %L2 rows read and not kept, so the result is not complete. The statement ran to "
-                            "its end; its changes stand.").arg(Store->rows()).arg(Skipped));
+                         tr("%1 kept; %2 read and not kept, so the result is not complete. The statement ran to "
+                            "its end; its changes stand.").arg(Utils::toRows(Store->rows()), Utils::toRows(Skipped)));
                 return;
             }
             if (SinceTold.elapsed() >= 500)
