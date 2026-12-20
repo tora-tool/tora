@@ -91,7 +91,8 @@ class toObjectChange : public QDialog
         QFormLayout *Fields;
         QLabel *Target, *Note, *Caution, *Said, *Policy;
         bool Destructive = false, Stopping = false;
-        int Reads = 0;
+        // reads under way, and reads that failed: after one nothing is sent from this window
+        int Reads = 0, Failed = 0;
         QPlainTextEdit *Shown;
         QPushButton *Apply, *Cancel;
         std::function<QStringList()> Make;

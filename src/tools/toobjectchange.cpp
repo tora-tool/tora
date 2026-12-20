@@ -196,6 +196,8 @@ void toObjectChange::read(const QString &sql, const toQueryParams &params, int v
         }
         catch (...)
         {
+            // rows that could not be taken are not a result
+            from->setProperty("toReadBroken", true);
         }
     });
     connect(query, &toEventQuery::error, this, [this, query](toEventQuery *, const toConnection::exception &why)
@@ -205,6 +207,7 @@ void toObjectChange::read(const QString &sql, const toQueryParams &params, int v
             return;
         query->setProperty("toReadOver", true);
         Reads--;
+        Failed++;
         say(why);
         made();
     });
@@ -215,7 +218,13 @@ void toObjectChange::read(const QString &sql, const toQueryParams &params, int v
             return;
         query->setProperty("toReadOver", true);
         Reads--;
-        then(*rows);
+        if (query->property("toReadBroken").toBool())
+        {
+            Failed++;
+            say(tr("What the database answered could not be read."));
+        }
+        else
+            then(*rows);
         made();
     });
     made();
@@ -282,8 +291,9 @@ void toObjectChange::stopped()
 {
     Stopping = false;
     Left.clear();
-    Said->setStyleSheet("color: #e5484d;");
-    Said->setText(tr("Stopped. As far as TOra can tell the statement was not carried out; look at the object before sending it again."));
+    // not an error and not a result: in the window's own text color
+    Said->setStyleSheet(QString());
+    Said->setText(tr("Stop requested. Check the object before retrying."));
     Said->show();
     usable(true);
     made();
@@ -298,14 +308,16 @@ void toObjectChange::made()
     for (const QString &one : std::as_const(Now))
         text += one + QLatin1String(";\n");
     Shown->setPlainText(text);
-    Policy->setText(Reads ? tr("Reading from the database...")
+    // a field whose start could not be read would send a guess
+    Policy->setText(Failed ? tr("Something this window needs could not be read. Close it and open it again.")
+                    : Reads ? tr("Reading from the database...")
                     : Now.size() > 1 ? tr("Each statement commits separately.") : tr("Committed as soon as it is done."));
-    Apply->setEnabled(!Now.isEmpty() && !Reads);
+    Apply->setEnabled(!Now.isEmpty() && !Reads && !Failed);
 }
 
 void toObjectChange::send()
 {
-    if (Running || Now.isEmpty() || Reads)
+    if (Running || Now.isEmpty() || Reads || Failed)
         return;
     Left = Now;
     Stopping = false;

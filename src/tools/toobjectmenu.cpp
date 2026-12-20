@@ -20,6 +20,9 @@
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QSpinBox>
 
+#include <QtCore/QHash>
+#include <QtCore/QSignalBlocker>
+
 #include <memory>
 
 toObjectMenu::toObjectMenu(toConnection &connection, const QString &schema, const QString &table, QWidget *window, QObject *parent)
@@ -182,21 +185,32 @@ void toObjectMenu::table(QMenu *menu)
     {
         toObjectChange window(Connection, tr("Comment on table %1").arg(Name), tr("Set Comment"), Parent);
         QLineEdit *text = window.addText(tr("Comment"));
-        // the comment there is now: a start for the new one, unless typing has begun
+        QCheckBox *none = window.addCheck(tr("Remove the comment"));
+        // the comment there is now: the start of the new one, and what "unchanged" is measured by
+        auto had = std::make_shared<QString>();
+        toObjectChange *shown = &window;
         window.read(Oracle ? QStringLiteral("select comments from sys.all_tab_comments where owner = :o<char[128]> and table_name = :t<char[128]>")
                     : MySql ? QStringLiteral("select table_comment from information_schema.tables where table_schema = :o<char[128]> and table_name = :t<char[128]>")
                     : QStringLiteral("select obj_description(c.oid) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace where n.nspname = :o<char[128]> and c.relname = :t<char[128]>"),
-                    toQueryParams() << Schema << Name, 1, [text](const QList<QStringList> &all)
+                    toQueryParams() << Schema << Name, 1, [text, had](const QList<QStringList> &all)
         {
-            if (!all.isEmpty() && !text->isModified())
-                text->setText(all.first().first());
+            if (!all.isEmpty())
+                *had = all.first().first();
+            if (!text->isModified())
+                text->setText(*had);
         });
         window.setStatements([=, this]() -> QStringList
         {
+            text->setEnabled(!none->isChecked());
+            const QString wanted = none->isChecked() ? QString() : text->text();
+            // nothing to send for the comment as it is; an empty one only by the box
+            if (wanted == *had || (wanted.isEmpty() && !none->isChecked()))
+                return {};
             if (MySql)
-                return { QStringLiteral("ALTER TABLE %1 COMMENT = %2").arg(Full, toSqlLiteral::text(Dialect, text->text())) };
-            return { QStringLiteral("COMMENT ON TABLE %1 IS %2").arg(Full, toSqlLiteral::text(Dialect, text->text())) };
+                return { QStringLiteral("ALTER TABLE %1 COMMENT = %2").arg(Full, toSqlLiteral::text(Dialect, wanted)) };
+            return { QStringLiteral("COMMENT ON TABLE %1 IS %2").arg(Full, toSqlLiteral::text(Dialect, wanted)) };
         });
+        Q_UNUSED(shown);
         ask(window, false);
     })->setObjectName("flowTableComment");
 
@@ -317,13 +331,56 @@ void toObjectMenu::columns(QMenu *menu)
         menu->addAction(tr("&Comment..."), this, [this, none]()
         {
             toObjectChange window(Connection, tr("Comment on a column of %1").arg(Name), tr("Set Comment"), Parent);
-            QComboBox *which = choice(window, tr("Column"), columnsSql(), none);
+            QComboBox *which = window.addChoice(tr("Column"), QStringList());
             QLineEdit *text = window.addText(tr("Comment"));
+            QCheckBox *remove = window.addCheck(tr("Remove the comment"));
+            // what each column has now, and what was typed for each: a draft belongs to its column
+            struct Drafts
+            {
+                QHash<QString, QString> had, typed;
+                QString shown;
+            };
+            auto drafts = std::make_shared<Drafts>();
+            toObjectChange *form = &window;
+            const auto show = [=]()
+            {
+                const QString column = which->currentData().toString();
+                if (column == drafts->shown)
+                    return;
+                drafts->shown = column;
+                // removal was chosen for the column before, not for this one
+                const QSignalBlocker quiet(text), still(remove);
+                remove->setChecked(false);
+                text->setText(drafts->typed.contains(column) ? drafts->typed.value(column) : drafts->had.value(column));
+                text->setModified(false);
+            };
+            connect(text, &QLineEdit::textEdited, &window, [=](const QString &now) { drafts->typed[drafts->shown] = now; });
+            window.read(Oracle ? QStringLiteral("select column_name, comments from sys.all_col_comments where owner = :o<char[128]> and table_name = :t<char[128]> order by column_name")
+                        : QStringLiteral("select a.attname, col_description(a.attrelid, a.attnum) from pg_catalog.pg_attribute a"
+                                         " join pg_catalog.pg_class c on c.oid = a.attrelid join pg_catalog.pg_namespace n on n.oid = c.relnamespace"
+                                         " where n.nspname = :o<char[128]> and c.relname = :t<char[128]> and a.attnum > 0 and not a.attisdropped order by a.attnum"),
+                        toQueryParams() << Schema << Name, 2, [=](const QList<QStringList> &all)
+            {
+                for (const QStringList &row : all)
+                {
+                    drafts->had[row[0]] = row[1];
+                    which->addItem(row[0], row[0]);
+                }
+                if (all.isEmpty())
+                    form->say(none);
+                show();
+            });
             window.setStatements([=, this]() -> QStringList
             {
                 if (which->currentIndex() < 0)
                     return {};
-                return { QStringLiteral("COMMENT ON COLUMN %1.%2 IS %3").arg(Full, quoted(which->currentData().toString()), toSqlLiteral::text(Dialect, text->text())) };
+                show();
+                text->setEnabled(!remove->isChecked());
+                const QString column = which->currentData().toString();
+                const QString wanted = remove->isChecked() ? QString() : text->text();
+                if (wanted == drafts->had.value(column) || (wanted.isEmpty() && !remove->isChecked()))
+                    return {};
+                return { QStringLiteral("COMMENT ON COLUMN %1.%2 IS %3").arg(Full, quoted(column), toSqlLiteral::text(Dialect, wanted)) };
             });
             ask(window, false);
         })->setObjectName("flowColumnComment");
