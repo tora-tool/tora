@@ -212,7 +212,7 @@ round of testing.
 | D5e | PostgreSQL definitions inside the transaction, what no step provokes: the backend ids of a tool's session and the observer's are not compared (a pool session is rolled back when given back, and the look is repeated after the connection is quiet); a concurrent index build depends on no grid of TOra holding unread rows (the steps read them to the end first; the result store ends that); a failing auto commit after a definition is provoked for a row change only; Server Tuning's ALTER SYSTEM and the Schema Browser's drop actions are covered by the provider's refusal and commit rules, not by a step each | open |
 | D6 | Every tool opened on every database (`TORA_SMOKE_ONLY=audit`): rerun at the baseline, differences from 2026-12-14 looked at | run once |
 | D7 | Installed-package tests of the baseline and of the beta, by the release test rule below | every release |
-| D8 | By hand, by Mark: the cleaned copy, the chat during Run Script and an open question, the "This tab keeps its session" label, the PL/SQL Editor's Compile, the DBA screens on MySQL, MariaDB and PostgreSQL, the debugger's firewall prompt on macOS, the installer's debugger page | open |
+| D8 | By hand, by Mark, with the assistant leading: the list in [HAND-CHECKS.md](HAND-CHECKS.md), on the installed build in the look that ships | after the alpha.14 look settles |
 | D9 | A tester round on the installed baseline, from a written brief | open |
 | D10 | Agents other than Claude Code (Codex, Copilot CLI, Gemini CLI, Antigravity, Grok): untried; said so in the notes unless someone has one | open |
 
