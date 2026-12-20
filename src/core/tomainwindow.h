@@ -96,6 +96,9 @@ class TORA_EXPORT toMainWindow : public QMainWindow
         /** Show a panel at its side of the window, or take it away */
         virtual void showDocklet(toDocklet *let, bool shown) = 0;
 
+        /** The look (toLook::theme) was changed: what the window arranges by it follows */
+        virtual void lookChanged() {}
+
         /** Get a pointer to the main window
          * @return Pointer to main window.
          */

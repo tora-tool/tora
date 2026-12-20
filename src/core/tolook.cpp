@@ -10,6 +10,7 @@
 #include <QtCore/QSettings>
 #include <QtGui/QPalette>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QLabel>
 #include <QtWidgets/QStyleFactory>
 
 namespace
@@ -221,8 +222,15 @@ QString toLook::styleSheet()
             "QStatusBar { border-top: 1px solid %2; }\n"
             "QToolBar#worksheetToolbar { padding: 5px 8px; spacing: 5px; }\n"
             "QToolBar#worksheetToolbar QToolButton#worksheetRun, QToolButton#worksheetRunScript,"
-            "QToolButton#worksheetExplain, QToolButton#worksheetFocus, QToolButton#worksheetCommit, QToolButton#worksheetRollback {"
+            "QToolButton#worksheetExplain, QToolButton#worksheetFocus, QToolButton#worksheetCommit, QToolButton#worksheetRollback,"
+            "QToolButton#worksheetDebugButton {"
             " padding: 5px 10px; border: 1px solid %2; border-radius: 5px; }\n"
+            // Debug: a quiet amber outline while it can run; focus still shows
+            "QToolBar#worksheetToolbar QToolButton#worksheetDebugButton:enabled { border-color: %8; }\n"
+            "QToolBar#worksheetToolbar QToolButton#worksheetDebugButton:enabled:hover { background: %3; }\n"
+            "QToolBar#worksheetToolbar QToolButton#worksheetDebugButton:enabled:focus { border: 1px solid %5; }\n"
+            // the toolbar overflow, drawn in the text color: the style's own is faint on dark
+            "QToolButton#qt_toolbar_ext_button { qproperty-icon: url(%9); }\n"
             "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled { background: %4; color: %6; border-color: %4; font-weight: 600; }\n"
             "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled:hover { background: %7; border-color: %7; }\n"
             "QToolBar#worksheetToolbar QToolButton#worksheetRun:enabled:pressed { background: %3; color: %5; }\n"
@@ -234,7 +242,10 @@ QString toLook::styleSheet()
             "QWidget#worksheetFlow QComboBox:hover, QWidget#worksheetFlow QToolButton:enabled:hover {"
             " background: %3; border-color: %4; }\n")
             .arg(surface, divider, hover, teal, text, dark ? QStringLiteral("#04242b") : QStringLiteral("#ffffff"),
-                 dark ? QStringLiteral("#82f2da") : QStringLiteral("#005d55")) + flowControls(dark);
+                 dark ? QStringLiteral("#82f2da") : QStringLiteral("#005d55"),
+                 dark ? QStringLiteral("#ffbd59") : QStringLiteral("#945000"),
+                 dark ? QStringLiteral(":/icons-flow/overflow-dark.svg") : QStringLiteral(":/icons-flow/overflow-light.svg"))
+               + flowControls(dark);
     }
     if (choice == Theme::System || !modernStyle().isEmpty())
         return QString();
@@ -248,5 +259,42 @@ void toLook::apply()
         const QString sheet = styleSheet();
         if (qApp->styleSheet() != sheet)
             qApp->setStyleSheet(sheet);
+        // Rich-text links draw in the palette's link color, which style sheets
+        // do not reach: Flow's teal; leaving Flow gives back what was there
+        static bool changed = false;
+        static QColor before, beforeVisited;
+        QPalette palette = QApplication::palette();
+        QColor link, visited;
+        if (theme() == Theme::Flow)
+        {
+            if (!changed)
+            {
+                before = palette.color(QPalette::Link);
+                beforeVisited = palette.color(QPalette::LinkVisited);
+            }
+            const bool dark = palette.color(QPalette::Window).lightness() < 128;
+            link = visited = dark ? QColor(0x58, 0xe6, 0xcc) : QColor(0x00, 0x74, 0x68);
+            changed = true;
+        }
+        else if (changed)
+        {
+            link = before;
+            visited = beforeVisited;
+            changed = false;
+        }
+        if (link.isValid() && (palette.color(QPalette::Link) != link || palette.color(QPalette::LinkVisited) != visited))
+        {
+            palette.setColor(QPalette::Link, link);
+            palette.setColor(QPalette::LinkVisited, visited);
+            QApplication::setPalette(palette);
+            // a label takes the link color when its text is read: read again
+            for (QWidget *widget : QApplication::allWidgets())
+                if (QLabel *label = qobject_cast<QLabel*>(widget); label && label->text().contains(QLatin1String("<a ")))
+                {
+                    const QString text = label->text();
+                    label->clear();
+                    label->setText(text);
+                }
+        }
     }
 }

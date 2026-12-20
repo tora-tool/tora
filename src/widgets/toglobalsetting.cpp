@@ -350,6 +350,8 @@ void toGlobalSetting::saveSetting(void)
     toLook::setTheme(static_cast<toLook::Theme>(Theme->currentData().toInt()));
     Utils::toSetSessionType(Style->currentText());
     toLook::apply();
+    if (toMainWindow *window = toMainWindow::lookup())
+        window->lookChanged();
 }
 
 toToolSetting::toToolSetting(QWidget *parent, const char *name, toWFlags fl)

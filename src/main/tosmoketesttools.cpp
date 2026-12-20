@@ -1514,10 +1514,91 @@ void toSmokeTest::lookPictures()
                     m_window->resize(1024, 768);
                     wait(300);
                     picture("flow-narrow-assistant");
+                    // the schema is never left as a label without its box, and
+                    // Run stays on the worksheet's row
+                    QWidget *pair = m_window->findChild<QWidget*>("mainSchemaPair");
+                    QWidget *box = m_window->findChild<QWidget*>("mainSchemaBox");
+                    const bool together = pair && box && box->isVisibleTo(pair) && (!pair->isVisible() || box->isVisible());
+                    step("Flow at 1024 by 768: the schema shows with its label or not at all, and Run shows",
+                         together && pair->isVisible() && run->isVisible(),
+                         QString("pair %1, box %2, Run %3").arg(pair && pair->isVisible()).arg(box && box->isVisible()).arg(run->isVisible()));
+                    // with a change waiting in the tab, and the overflow of the
+                    // worksheet's row open once
+                    // (in the look-only run the table is not looked up first)
+                    const QString named = QString::fromLocal8Bit(qgetenv("TORA_TEST_EDIT_TABLE"));
+                    const QString table = !m_editTable.isEmpty() ? m_editTable : m_pg ? named.toLower() : named.toUpper();
+                    if (!table.isEmpty())
+                    {
+                        sheet->editor()->setText(QString("update %1 set name = name where id = 1;").arg(table));
+                        sheet->editor()->setCursorPosition(0, 2);
+                        sheet->editor()->setFocus();
+                        wait(300);
+                        run->click();
+                        waitUntil([&] { return sheet->hasTransaction(); }, 10);
+                        wait(300);
+                        picture("flow-narrow-pending");
+                        // a popup is a window of its own: drawn onto the main window's picture
+                        const auto withPopups = [&](const QString &name)
+                        {
+                            const QString folder = QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"));
+                            if (folder.isEmpty())
+                                return;
+                            QPixmap whole = m_window->grab();
+                            QPainter painter(&whole);
+                            for (QWidget *top : QApplication::topLevelWidgets())
+                                if (top != m_window && top->isVisible() && (top->windowFlags() & Qt::Popup) == Qt::Popup)
+                                    painter.drawPixmap(m_window->mapFromGlobal(top->mapToGlobal(QPoint(0, 0))), top->grab());
+                            painter.end();
+                            whole.save(folder + "/" + name + ".png");
+                        };
+                        QToolButton *more = nullptr;
+                        for (QToolButton *button : bar->findChildren<QToolButton*>("qt_toolbar_ext_button"))
+                            if (button->isVisible())
+                                more = button;
+                        if (more)
+                        {
+                            more->click();
+                            wait(300);
+                            withPopups("flow-narrow-overflow");
+                            more->click();
+                            wait(200);
+                        }
+                        rollBack(sheet);
+                        waitUntil([&] { return !sheet->hasTransaction(); }, 10);
+                    }
                     m_window->resize(before);
                     wait(200);
                 }
                 sheet->editor()->setModified(false);
+
+                // three short statements, the caret in the middle one: before
+                // Run, and after it
+                sheet->editor()->setText(m_oracle ? "select 1 as a from dual;\nselect 2 as b from dual;\nselect 3 as c from dual;\n"
+                                                  : "select 1 as a;\nselect 2 as b;\nselect 3 as c;\n");
+                sheet->editor()->setCursorPosition(1, 3);
+                sheet->editor()->SendScintilla(QsciScintillaBase::SCI_SETXOFFSET, 0);   // left there by the wide query
+                sheet->editor()->setFocus();
+                wait(600);
+                picture("flow-three-before");
+                run->click();
+                waitForRows(sheet, 20);
+                wait(300);
+                picture("flow-three-after");
+                sheet->editor()->setModified(false);
+
+                // the worksheet's row as a widget, Debug lit as it is for a
+                // block on Oracle (a fixture: here it stands lit by hand)
+                if (QAction *debug = sheet->findChild<QAction*>("worksheetDebug"))
+                {
+                    const bool was = debug->isEnabled(), shown = debug->isVisible();
+                    debug->setVisible(true);
+                    debug->setEnabled(true);
+                    wait(150);
+                    if (const QString folder = QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES")); !folder.isEmpty())
+                        bar->grab().save(folder + "/flow-toolbar-widget.png");
+                    debug->setEnabled(was);
+                    debug->setVisible(shown);
+                }
             }
             theme->setCurrentIndex(previous);
             page.saveSetting();
