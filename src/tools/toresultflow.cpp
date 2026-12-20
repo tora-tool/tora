@@ -345,38 +345,51 @@ private:
     void columns()
     {
         const QSignalBlocker labelGuard(m_label), valueGuard(m_value);
-        const int previousLabel = m_label->currentIndex() < 0 ? -1 : m_label->currentData().toInt();
-        const int previousValue = m_value->currentIndex() < 0 ? -1 : m_value->currentData().toInt();
+        const QString previousLabel = m_label->currentIndex() < 0 ? QString() : m_label->currentText();
+        const QString previousValue = m_value->currentIndex() < 0 ? QString() : m_value->currentText();
+        const bool hadLabel = m_label->currentIndex() >= 0;
         m_label->clear();
         m_value->clear();
         if (!isVisible() || !m_model || !m_grid || !m_model->rowCount())
             return;
         m_label->addItem(tr("Row number"), 0);
-        int label = 0, value = -1;
+        // Value offers the columns that hold numbers only; a column is one
+        // when every value read so far that is not null is a number
+        QStringList headers;
+        int label = 0;
+        const int judged = qMin(m_model->rowCount(), 60);
         for (int col = 1; col < m_model->columnCount(); ++col)
         {
             if (m_grid->isColumnHidden(col))
                 continue;
             const QString name = m_model->headerData(col, Qt::Horizontal, Qt::DisplayRole).toString();
-            m_label->addItem(name, col);
-            m_value->addItem(name, col);
-            for (int row = 0; row < qMin(m_model->rowCount(), PageSize); ++row)
+            headers << name;
+            int numbers = 0, others = 0;
+            for (int row = 0; row < judged; ++row)
             {
                 const QVariant v = m_model->data(m_model->index(row, col), Qt::UserRole);
                 if (v.isNull())
                     continue;
                 if (number(v))
-                    value = col;
-                else if (!label && v.typeId() == QMetaType::QString)
-                    label = col;
-                break;
+                    ++numbers;
+                else if (!scalar(v).isEmpty())
+                    ++others;
             }
+            m_label->addItem(name, col);
+            if (numbers && !others)
+                m_value->addItem(name, col);
+            else if (!label && others)
+                label = col;
         }
-        const int key = m_label->findData(previousLabel);
-        const int measure = m_value->findData(previousValue);
+        // a choice made by hand stays while the result has the same columns;
+        // another query starts from the first text and the first number
+        const bool same = headers == m_headers;
+        m_headers = headers;
+        const int key = same && hadLabel ? m_label->findText(previousLabel) : -1;
+        const int measure = same ? m_value->findText(previousValue) : -1;
         m_label->setCurrentIndex(key >= 0 ? key : m_label->findData(label));
-        m_value->setCurrentIndex(measure >= 0 ? measure : m_value->findData(value));
-        m_value->setPlaceholderText(tr("Choose a column"));
+        m_value->setCurrentIndex(measure >= 0 ? measure : (m_value->count() ? 0 : -1));
+        m_value->setPlaceholderText(m_value->count() ? tr("Choose a column") : tr("No column of numbers"));
     }
 
     void refresh()
@@ -404,6 +417,7 @@ private:
     QPointer<toResultTableView> m_grid;
     QPointer<toResultModel> m_model;
     QToolButton *m_previous, *m_next;
+    QStringList m_headers;
     QLabel *m_range;
     QList<QLabel *> m_captions;
     QComboBox *m_label = new QComboBox(this);
