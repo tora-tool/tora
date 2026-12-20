@@ -946,12 +946,17 @@ void toAssistantChat::showModel()
         if (each.more && !older)
             older = m_model->menu()->addMenu(tr("&More"));
         QMenu *menu = each.more ? older : m_model->menu();
-        QAction *action = menu->addAction(each.name);
+        // the agent's default says in its description which model it is: "Opus 5.5 · For ..."
+        QString name = each.name;
+        const QString stands = each.tip.section(QString::fromUtf8(" \xc2\xb7 "), 0, 0).trimmed();
+        if (each.id == QLatin1String("default") && each.tip.contains(QString::fromUtf8(" \xc2\xb7 ")) && !stands.isEmpty())
+            name = tr("Default (%1)").arg(stands);
+        QAction *action = menu->addAction(name);
         action->setToolTip(each.tip);
         action->setCheckable(true);
         action->setChecked(each.id == m_acp->model());
         if (each.id == m_acp->model())
-            current = each.name;
+            current = name;
         const QString id = each.id;
         connect(action, &QAction::triggered, this, [this, id]()
         {
@@ -960,9 +965,6 @@ void toAssistantChat::showModel()
         });
         menu->setToolTipsVisible(true);
     }
-    // the list's first entry is long ("Default (recommended)"): the button says what it stands for
-    if (current.contains('('))
-        current = current.section('(', 0, 0).trimmed();
     m_model->setText((current.isEmpty() ? m_acp->model() : current) + QString::fromUtf8(" \xe2\x96\xbe"));
     m_model->setToolTip(tr("The model %1 answers with, from its own list for your login. A change holds from your next message on.").arg(m_agentName));
 }
