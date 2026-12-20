@@ -106,7 +106,9 @@ void toAssistantMcp::handle(const QJsonObject &message, std::function<void(const
             for (const QJsonValue &required : tool->inputSchema.value("required").toArray())
             {
                 const QJsonValue given = input.value(required.toString());
-                if (given.isUndefined() || given.isNull() || (given.isString() && given.toString().trimmed().isEmpty()))
+                const bool mayBeEmpty = properties.value(required.toString()).toObject().value("minLength") == QJsonValue(0);
+                if (given.isUndefined() || given.isNull()
+                    || (given.isString() && given.toString().trimmed().isEmpty() && !mayBeEmpty))
                     missing << required.toString();
             }
             for (auto it = input.constBegin(); it != input.constEnd(); ++it)

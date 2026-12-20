@@ -50,9 +50,10 @@ class Database : public toAssistantContext
         QString currentSchema() const override { return "SCOTT"; }
         QString editorStatement() const override { return QString(); }
         bool proposeSql(const QString &sql, const QString &) override { proposed << sql; return true; }
+        bool writeEditor(const QString &text, WriteMode) override { written << text; return true; }
         bool sampleRowsAllowed() const override { return false; }
         bool hasTransaction() const override { return false; }
-        QStringList ran, proposed;
+        QStringList ran, proposed, written;
         bool fail = false;
 };
 
@@ -163,6 +164,21 @@ int main(int argc, char **argv)
     answer = ask(mcp, request(52, "tools/call", { { "name", "list_objects" }, { "arguments", QJsonObject { { "name_lik", "E%" } } } }));
     check(answer.value("result").toObject().value("isError").toBool() && database.ran.isEmpty(),
           "an unknown input of a tool without required ones is refused too");
+
+    // write_editor's sql may be given empty, for replace: the tool judges it, not the check of required inputs
+    database.written.clear();
+    answer = ask(mcp, request(53, "tools/call", { { "name", "write_editor" }, { "arguments", QJsonObject { { "sql", "" }, { "mode", "replace" } } } }));
+    check(!answer.value("result").toObject().value("isError").toBool() && database.written == QStringList { QString() },
+          "write_editor replace with an empty sql empties the tab: " + QString::fromUtf8(QJsonDocument(answer).toJson(QJsonDocument::Compact)).left(300));
+    answer = ask(mcp, request(54, "tools/call", { { "name", "write_editor" }, { "arguments", QJsonObject { { "sql", "" } } } }));
+    {
+        const QString said = answer.value("result").toObject().value("content").toArray().at(0).toObject().value("text").toString();
+        check(answer.value("result").toObject().value("isError").toBool() && said.contains("no SQL given") && database.proposed.isEmpty(),
+              "write_editor with an empty sql to append is refused by the tool: " + said);
+    }
+    answer = ask(mcp, request(55, "tools/call", { { "name", "write_editor" }, { "arguments", QJsonObject { { "mode", "replace" } } } }));
+    check(answer.value("result").toObject().value("content").toArray().at(0).toObject().value("text").toString().contains("missing required input: sql"),
+          "write_editor without sql is refused as missing, also for replace");
 
     answer = ask(mcp, request(6, "tools/call", { { "name", "read_editor" }, { "arguments", QJsonObject() } }));
     check(answer.value("result").toObject().value("isError").toBool(), "a tool that could not do its work answers with isError");
