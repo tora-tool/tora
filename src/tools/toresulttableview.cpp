@@ -414,6 +414,11 @@ void toResultTableView::setFetchLine(bool shown)
 
 namespace
 {
+    QString rowsOf(qint64 rows)
+    {
+        return rows == 1 ? QObject::tr("1 row") : QObject::tr("%L1 rows").arg(rows);
+    }
+
     QString fetchLineOf(const toResultModel::FetchInfo &fetch, qint64 shown)
     {
         switch (fetch.state)
@@ -422,8 +427,8 @@ namespace
                 return QObject::tr("%L1 rows shown; %L2 received, still reading").arg(shown).arg(fetch.received);
             case toEventQuery::Fetch::Complete:
                 return shown < fetch.received
-                       ? QObject::tr("%L1 rows; %L2 shown").arg(fetch.received).arg(shown)
-                       : QObject::tr("%L1 rows").arg(fetch.received);
+                       ? QObject::tr("%1; %L2 shown").arg(rowsOf(fetch.received)).arg(shown)
+                       : rowsOf(fetch.received);
             case toEventQuery::Fetch::Stopped:
                 // at a limit the text says what was kept and what to do
                 // (a statement that may have written ends by Cancel and Undo,
