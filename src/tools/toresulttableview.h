@@ -102,6 +102,7 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         void placeFetchLine();
         int fetchLineHeight() const;
     protected:
+        bool eventFilter(QObject *watched, QEvent *event) override;
         void updateGeometries() override;
     public:
 
