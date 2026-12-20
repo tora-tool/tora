@@ -128,7 +128,7 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   so on, so that two of them can be told apart.
 - SQL Editor: Messages has one row selected, the newest; before, every row
   stayed selected.
-- The line under a result says "1 row", not "1 rows".
+- The line under a result and the messages about rows received, kept, copied or exported say "1 row", not "1 rows".
 - Preferences: the pages of the databases are named "MySQL and MariaDB" and
   "PostgreSQL", not by their drivers, and the size of the assistant's chat
   text reads as a difference from the program's ("+0 pt").

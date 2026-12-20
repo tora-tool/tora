@@ -447,11 +447,18 @@ void toSmokeTest::runPart5()
                         rollBack(sheet);
                         continue;
                     }
+                    // one row in: said in the singular
+                    const QString pausedLine = grid() ? grid()->fetchLineText() : QString();
+                    if (c.rows == 2 && !pausedLine.contains(": 1 row received."))
+                        wrong << c.what + ": the paused line does not say \"1 row received\": " + pausedLine.left(120);
                     if (QPushButton *b = button(c.choice.toLatin1().constData()))
                         b->click();
                     waitUntil([&] { const toEventQuery::Fetch f = stateOf(); return f != toEventQuery::Fetch::Paused && f != toEventQuery::Fetch::Reading
                                                                                   && f != toEventQuery::Fetch::Skipping; }, 30);
                     const toEventQuery::Fetch end = stateOf();
+                    const QString endLine = grid() ? grid()->fetchLineText() : QString();
+                    if (c.rows == 2 && c.choice == "resultFetchUndo" && !endLine.contains("at your choice: 1 row received;"))
+                        wrong << c.what + ": the line after the undo does not say \"1 row received\": " + endLine.left(120);
                     const QString have = ids();
                     if (end != c.end || have != c.want)
                         wrong << QString("%1: ended %2 (%3 wanted); the session holds ids %4 (%5 wanted)")

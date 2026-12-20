@@ -457,6 +457,11 @@ namespace Utils
         return true;
     }
 
+    QString toRows(qint64 rows)
+    {
+        return rows == 1 ? QObject::tr("1 row") : QObject::tr("%L1 rows").arg(rows);
+    }
+
     void toStatusMessage(const QString &str, bool save, bool log)
     {
         // If there is no main widget yet (e.g. style init error)
