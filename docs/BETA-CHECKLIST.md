@@ -211,10 +211,36 @@ round of testing.
 | D5d | MySQL `sql_mode`, what no step provokes or the code does not cover: a session whose `sql_mode` cannot be read (the assistant then reads a text every way and refuses what any reading refuses; auto commit commits a WITH only when it writes in every reading), tested by unit tests only; a script whose rest cannot be cut before a statement has run is stopped there by Run Script only when the mode is then unknown too (unit tests and one step with a mode set by an expression; the stop itself is not provoked through the window); the statement at the cursor and the margin's numbers are cut by the script splitter for every database, with a blank line ending a statement only between statements (steps on all databases for Execute, Step and Format; a block counts as finished when it ends in `END;`, so a blank line right behind an inner `END;` still cuts it there and the server refuses the part; Step past a refused statement, Explain and Describe at a refused statement, text with CR LF line ends and the margin's numbers for these cases have no step) and by the tab's mode (one step for the statement; the margin is numbered again only when the text changes, so after a mode change it shows the old cut until then); the refusals where the mode is unknown and a statement's end depends on it (Execute, a selection, Run Script from its first statement) have unit tests of the cut only; the script step for a mode set in an executable comment passes with the old code too, since the driver sends a merged pair as it is, and the unit tests are its control; a mode changed inside a stored routine or by a trigger is read again after every statement that is no plain INSERT, UPDATE, DELETE or REPLACE, so one changed by a trigger of such a statement is not seen | open |
 | D5e | PostgreSQL definitions inside the transaction, what no step provokes: the backend ids of a tool's session and the observer's are not compared (a pool session is rolled back when given back, and the look is repeated after the connection is quiet); a concurrent index build depends on no grid of TOra holding unread rows (the steps read them to the end first; the result store ends that); a failing auto commit after a definition is provoked for a row change only; Server Tuning's ALTER SYSTEM and the Schema Browser's drop actions are covered by the provider's refusal and commit rules, not by a step each | open |
 | D6 | Every tool opened on every database (`TORA_SMOKE_ONLY=audit`): rerun at the baseline, differences from 2026-12-14 looked at | run once |
-| D7 | Installed-package tests of the baseline and of the beta (release rule), with upgrades from the release before, both Windows installers | every release |
+| D7 | Installed-package tests of the baseline and of the beta, by the release test rule below | every release |
 | D8 | By hand, by Mark: the cleaned copy, the chat during Run Script and an open question, the "This tab keeps its session" label, the PL/SQL Editor's Compile, the DBA screens on MySQL, MariaDB and PostgreSQL, the debugger's firewall prompt on macOS, the installer's debugger page | open |
 | D9 | A tester round on the installed baseline, from a written brief | open |
 | D10 | Agents other than Claude Code (Codex, Copilot CLI, Gemini CLI, Antigravity, Grok): untried; said so in the notes unless someone has one | open |
+
+## The release test rule
+
+Decided 2026-12-20. Every file to be published is installed the way a
+user installs it (a fresh container of its system for a Linux package)
+and run from the installed copy, never from a build tree. Each one gets
+one of two checks:
+
+- **Full suites:** the whole smoke test against Oracle, MySQL, MariaDB and
+  PostgreSQL. A package gets them when its Qt version, or a database
+  client library it links (libpq, the MariaDB or MySQL client), differs
+  from every package already given the full suites in this release. The
+  all-users Windows installer and the Mac download always get them.
+- **Packaging check:** TOra starts, connects to each database, runs a
+  query, exports a result, logs in with a saved password, and is installed
+  as an upgrade over the release before. Every other file gets this.
+
+Rotation: a file that got only the packaging check in one release gets
+the full suites in the next.
+
+Each release adds its row below: which files got which check, and the
+versions that decided it.
+
+| Release | Full suites | Packaging check | Deciding versions |
+|---|---|---|---|
+| alpha.13 | every file: six Linux packages (MySQL, MariaDB and PostgreSQL in full, Oracle with the debugger steps), both Windows installers and the zip, the Mac download | none (the rule came after) | |
 
 ## E. Release tasks for the beta
 

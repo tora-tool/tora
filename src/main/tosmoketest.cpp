@@ -1716,12 +1716,23 @@ void toSmokeTest::run()
         return;
     }
 
-    if (alive && m_oracle)
+    if (alive && m_oracle && qEnvironmentVariable("TORA_SMOKE_ONLY") != QLatin1String("package"))
         debuggerTest();
     // TORA_SMOKE_ONLY=import: the import of table data alone, to work on it
     if (alive && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("import"))
     {
         importTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
+    // TORA_SMOKE_ONLY=package: the steps up to here (start, saved passwords,
+    // connect, the look) and a query with an export: the release's
+    // packaging check
+    if (alive && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("package"))
+    {
+        packageTest();
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);
         leave(m_failed ? 1 : 0);
