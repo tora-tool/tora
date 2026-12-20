@@ -381,15 +381,17 @@ void toSmokeTest::runPart5()
                     const QRect at(b->mapTo(line, QPoint(0, 0)), b->size());
                     if (!line->rect().contains(at) || b->width() < b->sizeHint().width() || b->height() < b->sizeHint().height()
                             || at.top() < text->mapTo(line, QPoint(0, 0)).y() + text->height())
-                        bad << QString("%1 at %2,%3 %4x%5").arg(name).arg(at.x()).arg(at.y()).arg(at.width()).arg(at.height());
+                        bad << QString("%1 at %2,%3 %4x%5 (wants %6x%7)").arg(name).arg(at.x()).arg(at.y()).arg(at.width()).arg(at.height())
+                               .arg(b->sizeHint().width()).arg(b->sizeHint().height());
                 }
                 const QRect whole(line->mapTo(v, QPoint(0, 0)), line->size());
                 if (!QRect(QPoint(0, 0), v->size()).contains(whole))
                     bad << QString("the line itself at %1,%2 %3x%4 in a grid of %5x%6").arg(whole.x()).arg(whole.y())
                                .arg(whole.width()).arg(whole.height()).arg(v->width()).arg(v->height());
                 if (shown != 3 || !bad.isEmpty())
-                    wrong << QString("%1: %2 choices shown, cut or beside the text: %3 (line %4x%5)")
-                             .arg(when).arg(shown).arg(bad.join(", ")).arg(line->width()).arg(line->height());
+                    wrong << QString("%1: %2 choices shown, cut or beside the text: %3 (line %4x%5, text at y %6, %7 high)")
+                             .arg(when).arg(shown).arg(bad.join(", ")).arg(line->width()).arg(line->height())
+                             .arg(text->mapTo(line, QPoint(0, 0)).y()).arg(text->height());
             };
             const auto checkLayout = [&]()
             {
@@ -411,6 +413,17 @@ void toSmokeTest::runPart5()
                     m_window->resize(721, before.height());
                     wait(300);
                     choicesFit("at 720 pixels with a font half as large again");
+                    // a font twice as large: a choice wider than the line goes over two lines
+                    QFont largest = font;
+                    largest.setPointSizeF(font.pointSizeF() * 2);
+                    line->setFont(largest);
+                    grid()->updateGeometry();
+                    // (the paused text alone is some 300 pixels high then: a taller window)
+                    m_window->resize(720, std::max(before.height(), 1100));
+                    wait(300);
+                    QPushButton *skip = grid()->findChild<QPushButton*>("resultFetchSkip");
+                    choicesFit(QString("at 720 pixels with a font twice as large (a line %1 wide, Keep Changes on %2 lines)")
+                               .arg(line->width()).arg(skip ? skip->text().count('\n') + 1 : 0));
                     line->setFont(font);
                 }
                 m_window->resize(before);

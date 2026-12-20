@@ -17,6 +17,7 @@
 #include "tools/toinvalid.h"
 #include "docklets/toquerymodel.h"
 #include "core/tolook.h"
+#include "core/toiconsizestyle.h"
 #include "core/tomainwindow.h"
 #include "widgets/toglobalsetting.h"
 #include "tools/tostorage.h"

@@ -524,6 +524,8 @@ void toResultTableView::showFetchLine()
     {
         FetchLine = new QWidget(this);
         FetchLine->setObjectName("resultFetchLine");
+        // its buttons grow with a font or style change after it was placed
+        FetchLine->installEventFilter(this);
         FetchLine->setAutoFillBackground(true);
         FetchLine->setBackgroundRole(QPalette::Window);
         // the text on the whole width; the choices of a paused statement
@@ -603,8 +605,10 @@ void toResultTableView::showFetchLine()
     }
     const bool paused = !text.isEmpty() && Model->fetchInfo().state == toEventQuery::Fetch::Paused;
     FetchRead->setVisible(paused && Model->fetchInfo().offersRead);
-    FetchSkip->setText(paused && Model->fetchInfo().skipped > 0 ? tr("Continue Skipping")
-                       : tr("Keep Changes, Skip Remaining Rows"));
+    const QString skip = paused && Model->fetchInfo().skipped > 0 ? tr("Continue Skipping")
+                       : tr("Keep Changes, Skip Remaining Rows");
+    if (QString(FetchSkip->text()).replace('\n', ' ') != skip)   // not undoing the break made to fit
+        FetchSkip->setText(skip);
     FetchSkip->setVisible(paused);
     FetchUndo->setVisible(paused);
     // a choice that waits, or rows being skipped, come first
@@ -674,16 +678,51 @@ void toResultTableView::arrangeFetchChoices(int width)
         return;
     int needed = 0, shown = 0;
     for (QPushButton *button : { FetchRead, FetchSkip, FetchUndo })
+    {
+        const QString whole = QString(button->text()).replace('\n', ' ');
+        if (button->text() != whole)
+            button->setText(whole);
         if (!button->isHidden())
         {
             needed += button->sizeHint().width();
             ++shown;
         }
+    }
     const QMargins margins = FetchLine->layout()->contentsMargins();
     needed += FetchChoices->spacing() * std::max(0, shown - 1) + margins.left() + margins.right();
     const auto direction = needed > width ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
     if (FetchChoices->direction() != direction)
         FetchChoices->setDirection(direction);
+    // one under the other and still wider than the line (a narrow grid, a
+    // large font): the text goes over two lines rather than being cut
+    const int room = width - margins.left() - margins.right();
+    if (direction == QBoxLayout::TopToBottom)
+        for (QPushButton *button : { FetchRead, FetchSkip, FetchUndo })
+        {
+            const QString whole = button->text();
+            if (button->isHidden() || button->sizeHint().width() <= room)
+                continue;
+            int at = -1;
+            for (int i = whole.indexOf(' '); i >= 0; i = whole.indexOf(' ', i + 1))
+                if (at < 0 || qAbs(i - whole.size() / 2) < qAbs(at - whole.size() / 2))
+                    at = i;
+            if (at > 0)
+            {
+                QString broken = whole;
+                broken[at] = '\n';
+                button->setText(broken);
+            }
+        }
+}
+
+bool toResultTableView::eventFilter(QObject *watched, QEvent *event)
+{
+    // the line's own layout asks for room: measure it again, but only when
+    // its height changed (placing it invalidates its layout again)
+    if (watched == FetchLine && event->type() == QEvent::LayoutRequest && !FetchLine->isHidden() && !PlacingFetchLine
+            && fetchLineHeight() != FetchBottom)
+        QMetaObject::invokeMethod(this, [this] { updateGeometries(); }, Qt::QueuedConnection);
+    return super::eventFilter(watched, event);
 }
 
 int toResultTableView::fetchLineHeight() const

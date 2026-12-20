@@ -109,6 +109,7 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
     protected:
         // the line under the rows is worded by the look
         void changeEvent(QEvent *event) override;
+        bool eventFilter(QObject *watched, QEvent *event) override;
         void updateGeometries() override;
     public:
 
