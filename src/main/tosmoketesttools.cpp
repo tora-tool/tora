@@ -2011,6 +2011,8 @@ void toSmokeTest::lookPictures()
     if (sheet && came && qEnvironmentVariableIsSet("TORA_TEST_FLOW_SCREENS"))
     {
         const auto previous = toLook::theme();
+        // the steps below go to another look and back; under a forced Flow that is System
+        const auto other = previous == toLook::Theme::Flow ? toLook::Theme::System : previous;
         toGlobalSetting page(nullptr);
         QComboBox *themes = page.findChild<QComboBox *>("Theme");
         const auto choose = [&](toLook::Theme choice) {
@@ -2040,7 +2042,7 @@ void toSmokeTest::lookPictures()
             chat.compose(draft);
             chat.show();
             save(&chat, "assistant");
-            choose(previous);
+            choose(other);
             choose(toLook::Theme::Flow);
             auto *field = chat.findChild<QPlainTextEdit*>();
             step("Flow: changing themes preserves the unsent draft", field && field->toPlainText() == draft);
@@ -2057,7 +2059,7 @@ void toSmokeTest::lookPictures()
             save(&editor, "markers");
             const auto atStop = editor.markersAtLine(1);
             const auto atError = editor.markersAtLine(2);
-            choose(previous);
+            choose(other);
             choose(toLook::Theme::Flow);
             step("Flow: stopped and diagnostic markers survive theme changes",
                  atStop && atError && editor.markersAtLine(1) == atStop && editor.markersAtLine(2) == atError
@@ -2085,7 +2087,7 @@ void toSmokeTest::lookPictures()
             pie.resize(440, 260);
             pie.show();
             save(&pie, "pie");
-            choose(previous);
+            choose(other);
             const bool ordinary = !line.property("toraFlowChart").toBool() && !pie.property("toraFlowChart").toBool();
             choose(toLook::Theme::Flow);
             step("Flow: charts change palette in place and keep their samples", ordinary
@@ -2192,7 +2194,7 @@ void toSmokeTest::lookPictures()
             }
             QPointer<QToolBar> bar = toolWindow->findChild<QToolBar*>();
             const auto actions = bar ? bar->actions() : QList<QAction*>();
-            choose(previous);
+            choose(other);
             const bool restored = toolWindow && (!bar || bar->actions() == actions);
             choose(toLook::Theme::Flow);
             step("Flow: theme switch keeps the actions of " + name, restored && toolWindow && (!bar || bar->actions() == actions));
@@ -2570,6 +2572,7 @@ void toSmokeTest::everyLookViewsTest()
         wait(300);
         auto *canvas = page->findChild<QWidget*>("flowChart");
         chart = canvas && canvas->isVisible() && same();
+        picture("every-look-chart");
         tabs->setCurrentWidget(grid);
         wait(100);
     }
@@ -2590,6 +2593,7 @@ void toSmokeTest::everyLookViewsTest()
         focus->trigger();
         wait(300);
         opened = panel->isVisible() && same() && tabs->currentWidget() == grid;
+        picture("every-look-focus");
         focus->trigger();
         wait(100);
         closed = panel->isHidden() && same();
