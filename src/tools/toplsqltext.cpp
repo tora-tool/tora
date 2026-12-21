@@ -301,6 +301,7 @@ toPLSQL::toPLSQL(QWidget *main, toConnection &connection)
     QToolButton *closeButton = new toPopupButton(Editors);
     closeButton->setIcon(toIcons::icon("close"));
     closeButton->setToolTip(tr("Close this editor"));
+    closeButton->setObjectName("plsqlCloseEditor");
     closeButton->setFixedSize(20, 18);
     // HACK: disable closing the editor tabs with the global shortcut.
     // it raises: "QAction::eventFilter: Ambiguous shortcut overload: Ctrl+W"

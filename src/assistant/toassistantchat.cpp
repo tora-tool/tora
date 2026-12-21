@@ -717,7 +717,11 @@ void toAssistantChat::restore(const QString &file)
     m_kept.session = was.session;
     m_kept.title = was.title;
     m_kept.started = was.started;
-    m_view->setEntries(was.entries);
+    // the notes at the end are those of earlier starts with nothing said after them: one set is enough
+    QJsonArray entries = was.entries;
+    while (!entries.isEmpty() && entries.last().toObject().value("kind").toString() == QLatin1String("note"))
+        entries.removeLast();
+    m_view->setEntries(entries);
     m_view->addNote(tr("The conversation of %1 goes on here.").arg(QLocale().toString(was.changed, QLocale::ShortFormat)));
 }
 

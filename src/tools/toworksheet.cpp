@@ -35,6 +35,7 @@
 #include "core/topgstatement.h"
 #include "core/toquestion.h"
 #include "tools/toworksheet.h"
+#include <QtWidgets/QHeaderView>
 #include "core/topasswordmask.h"
 #include "core/toscriptoutput.h"
 #include <QFontDatabase>
@@ -943,6 +944,12 @@ void toWorksheet::setup(bool autoLoad)
     Logging->addColumn(tr("Timestamp"));
     Logging->addColumn(tr("Duration"));
     Logging->setColumnAlignment(3, Qt::AlignRight);
+    // room for a statement and its answer from the start; the time and the duration as wide as they are
+    Logging->header()->setStretchLastSection(false);
+    Logging->setColumnWidth(0, 520);
+    Logging->setColumnWidth(1, 340);
+    Logging->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+    Logging->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
     Logging->setSelectionMode(toTreeWidget::Single);
     connect(Logging, qOverload<toTreeWidgetItem *>(&toListView::selectionChanged), this, &toWorksheet::slotExecuteLog);
     LastLogItem = NULL;
@@ -4260,7 +4267,8 @@ void toWorksheet::addLog(const QString &result, const QString &statement)
     const QString sql = statement.isEmpty() ? m_lastQuery.sql : statement;
     using namespace ToConfiguration;
     QString dur = duration(Time.elapsed());
-    QString now = QLocale::system().toString(QDateTime::currentDateTime(), QLocale::ShortFormat);
+    // whole and the same everywhere: a short local form was cut and read two ways
+    QString now = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
     toResultViewItem *item = NULL;
 
     if (!toConfigurationNewSingle::Instance().option(Worksheet::LogMultiBool).toBool())

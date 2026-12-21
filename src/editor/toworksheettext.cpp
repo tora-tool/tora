@@ -1015,11 +1015,13 @@ void toWorksheetTextWorker::process(QString text)
 toEditorTypeButton::toEditorTypeButton(QWidget *parent, const char *name)
     : toToggleButton(ENUM_REF(toWorksheetText, EditorTypeEnum), parent, name)
 {
+    setToolTip(tr("The keys and completion the editor in front uses. Click for the next kind."));
 }
 
 toEditorTypeButton::toEditorTypeButton()
     : toToggleButton(ENUM_REF(toWorksheetText, EditorTypeEnum), NULL)
 {
+    setToolTip(tr("The keys and completion the editor in front uses. Click for the next kind."));
 }
 
 // The only instance, see core/tosingleton.h

@@ -42,8 +42,9 @@ line and in Messages, says the block needs a `/` on a line of its own.
 
 1.4 **The tab keeps its session.** Run `alter session set
 nls_date_format = 'YYYY'`. Expect: the label "This tab keeps its session"
-beside the lock button, and a later `select sysdate from dual` in the same
-tab shows the year only.
+beside the lock button, and a later `select to_char(sysdate) from dual` in the same
+tab shows the year only. (Not `select sysdate`: the grid writes a date
+in its own format whatever the session's.)
 
 1.5 **Run Script.** A script of three queries, Run Script (F5). Expect: the
 Script Output tab in front, each query's rows as text, the last query's

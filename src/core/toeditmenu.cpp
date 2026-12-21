@@ -110,7 +110,7 @@ toEditMenu::toEditMenu()
 
     readAllAct = new QAction(tr("Read All &Items"), this);
 
-    readAllAct->setToolTip(tr("Read every remaining row of the result into the grid"));
+    readAllAct->setToolTip(tr("Read every remaining row of the result into the grid the keyboard is in (click the grid first)"));
 
     prefsAct = new QAction(tr("&Preferences..."), this);
 

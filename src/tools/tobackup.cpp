@@ -51,7 +51,7 @@
 //static toBackupTool BackupTool;
 
 static toSQL SQLLogSwitches("toBackup:LogSwitches",
-                            "SELECT trunc(first_time)\"Date\",\n"
+                            "SELECT to_char(trunc(first_time), 'YYYY-MM-DD')\"Date\",\n"
                             "       nvl(to_char(SUM (decode(to_number(to_char(first_time,\n"
                             "                                                 'HH24')),\n"
                             "                               0,\n"

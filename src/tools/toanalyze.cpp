@@ -748,6 +748,9 @@ void toAnalyze::slotRefresh(void)
             }
         }
 
+        // by owner and name, as the lists of the other databases are
+        if (connection().providerIs("Oracle"))
+            sql += QString::fromLatin1("\n ORDER BY 2, 3");
         Statistics->query(sql, par);
     }
     TOCATCH;

@@ -1468,11 +1468,13 @@ void toSqlTextWorker::process(QString text, toSyntaxAnalyzer *analyzer, int seri
 toHighlighterTypeButton::toHighlighterTypeButton(QWidget *parent, const char *name)
     : toToggleButton(ENUM_REF(toSqlText, HighlighterTypeEnum), parent, name)
 {
+    setToolTip(tr("How the editor in front colors its text. Click for the next way."));
 }
 
 toHighlighterTypeButton::toHighlighterTypeButton()
     : toToggleButton(ENUM_REF(toSqlText, HighlighterTypeEnum), NULL)
 {
+    setToolTip(tr("How the editor in front colors its text. Click for the next way."));
 }
 
 QColor toSqlText::lightCyan =  QColor(Qt::cyan).lighter(180);
