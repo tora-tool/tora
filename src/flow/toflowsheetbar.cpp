@@ -178,14 +178,40 @@ toFlowSheetBar::toFlowSheetBar(QToolBar *toolbar, QWidget *parent)
         row->addWidget(line);
         row->addSpacing(7);
     };
-    place("run", "run", tr("Run"), toFlowBarButton::Primary);
-    row->addSpacing(4);
-    place("debug", "bug", tr("Debug"), toFlowBarButton::Outlined);
-    place("script", "script", tr("Run script"), toFlowBarButton::Plain);
-    place("explain", "plan", tr("Explain"), toFlowBarButton::Plain);
-    place("stop", "stop", QString(), toFlowBarButton::Plain);
-    rule();
-    place("focus", "focus", tr("Focus"), toFlowBarButton::Plain);
+    // A tool that names its own row (barPlan on its toolbar: roles in order,
+    // "|" a rule) has each action say its icon, name and weight
+    const QStringList plan = toolbar->property("barPlan").toStringList();
+    if (!plan.isEmpty())
+    {
+        for (const QString &role : plan)
+        {
+            if (role == QLatin1String("|"))
+            {
+                rule();
+                continue;
+            }
+            QAction *action = withRole(toolbar, tool, role.toLatin1().constData());
+            if (!action)
+                continue;
+            const QString weight = action->property("barKind").toString();
+            place(role.toLatin1().constData(), action->property("barIcon").toString(), action->property("barName").toString(),
+                  weight == QLatin1String("primary") ? toFlowBarButton::Primary
+                  : weight == QLatin1String("outlined") ? toFlowBarButton::Outlined : toFlowBarButton::Plain);
+            if (weight == QLatin1String("primary"))
+                row->addSpacing(4);
+        }
+    }
+    else
+    {
+        place("run", "run", tr("Run"), toFlowBarButton::Primary);
+        row->addSpacing(4);
+        place("debug", "bug", tr("Debug"), toFlowBarButton::Outlined);
+        place("script", "script", tr("Run script"), toFlowBarButton::Plain);
+        place("explain", "plan", tr("Explain"), toFlowBarButton::Plain);
+        place("stop", "stop", QString(), toFlowBarButton::Plain);
+        rule();
+        place("focus", "focus", tr("Focus"), toFlowBarButton::Plain);
+    }
     More = new QToolButton(this);
     More->setObjectName("flowSheetMore");
     More->setAutoRaise(true);
@@ -218,6 +244,8 @@ toFlowSheetBar::toFlowSheetBar(QToolBar *toolbar, QWidget *parent)
     row->addSpacing(8);
     row->addWidget(ThisTab);
     row->addSpacing(2);
+    // only a tool with a transaction of its own has these
+    ThisTab->setVisible(withRole(toolbar, tool, "commit") != nullptr);
     place("commit", "tick", tr("Commit"), toFlowBarButton::Plain);
     place("rollback", "back", tr("Rollback"), toFlowBarButton::Plain);
     restyle();

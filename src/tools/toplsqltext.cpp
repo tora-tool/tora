@@ -220,6 +220,21 @@ toPLSQL::toPLSQL(QWidget *main, toConnection &connection)
     createActions();
     QToolBar *toolbar = Utils::toAllocBar(this, tr("PLSQLEditor"));
     layout()->addWidget(toolbar);
+    // what a look that draws its own row for a tool takes from this one, and in which order
+    toolbar->setObjectName("plsqlToolbar");
+    toolbar->setProperty("barPlan", QStringList { "run", "debug", "warn", "|", "new", "refresh" });
+    const auto part = [](QAction *action, const char *role, const char *icon, const QString &name, const char *kind)
+    {
+        action->setProperty("barRole", role);
+        action->setProperty("barIcon", icon);
+        action->setProperty("barName", name);
+        action->setProperty("barKind", kind);
+    };
+    part(compileAct, "run", "layers", tr("Compile"), "primary");
+    part(debugAct, "debug", "bug", tr("Debug"), "outlined");
+    part(compileWarnAct, "warn", "spark", tr("With warnings"), "plain");
+    part(newSheetAct, "new", "plus", tr("New sheet"), "plain");
+    part(refreshAct, "refresh", "refresh", tr("Refresh"), "plain");
 
     toolbar->addAction(refreshAct);
 

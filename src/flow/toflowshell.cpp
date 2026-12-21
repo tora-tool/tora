@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 #include "flow/toflowshell.h"
+#include <QtWidgets/QSplitter>
 
 #include "flow/toflowicons.h"
 #include "flow/toflowconnectiontree.h"
@@ -508,8 +509,10 @@ void toFlowShell::dress()
         return;
     const toLookTokens &t = toLook::tokens();
     // every SQL editor's own row stays out of sight; ours stands in its place
-    for (QToolBar *own : P.window->findChildren<QToolBar*>("worksheetToolbar"))
+    for (QToolBar *own : P.window->findChildren<QToolBar*>())
     {
+        if (own->objectName() != QLatin1String("worksheetToolbar") && !own->property("barPlan").isValid())
+            continue;
         QWidget *tool = own->parentWidget();
         if (!tool || !tool->layout())
             continue;
@@ -532,6 +535,14 @@ void toFlowShell::dress()
             frame = new toFlowBrowser(browser);
         frame->sync();
     }
+    // the PL/SQL Editor: its list of code as wide as a list of names, until the user sizes it
+    for (QWidget *tool : P.window->findChildren<QWidget*>())
+        if (tool->inherits("toPLSQL") && !tool->property("flowSized").toBool() && tool->isVisible())
+            if (QSplitter *split = tool->findChild<QSplitter*>(QString(), Qt::FindDirectChildrenOnly); split && split->width() > 600)
+            {
+                tool->setProperty("flowSized", true);
+                split->setSizes({ 270, split->width() - 270 });
+            }
     // the grids of every tool
     for (QWidget *space : P.window->findChildren<QWidget*>())
         if (space->inherits("toWorkSpace"))
@@ -621,9 +632,8 @@ void toFlowShell::undress()
     }
     for (toFlowSheetBar *row : P.window->findChildren<toFlowSheetBar*>())
     {
-        if (QWidget *tool = row->parentWidget())
-            if (QToolBar *own = tool->findChild<QToolBar*>("worksheetToolbar", Qt::FindDirectChildrenOnly))
-                own->show();
+        if (QToolBar *own = row->bar())
+            own->show();
         row->hide();
         row->deleteLater();
     }

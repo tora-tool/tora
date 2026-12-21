@@ -54,6 +54,8 @@ class toFlowSheetBar : public QWidget
 
         /** Colors of the appearance in effect */
         void restyle();
+        /** The tool's own row that this one stands for */
+        QToolBar *bar() const { return Bar; }
 
     protected:
         void paintEvent(QPaintEvent *event) override;
