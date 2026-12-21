@@ -159,8 +159,8 @@ QWidget *toResultItem::createTitle(QWidget *parent)
 {
     QLabel *widget = new QLabel(parent);
     widget->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    widget->setWordWrap(true);
     widget->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    widget->setForegroundRole(QPalette::PlaceholderText);
     return widget;
 }
 
@@ -202,18 +202,14 @@ void toResultItem::setValue(QWidget *widget,
             label->setFont(qApp->font());
         }
 
-        label->setText(value);
+        // the dictionary pads some of its values (DEGREE, INSTANCES)
+        label->setText(value.trimmed());
 
-        if (Right)
-        {
-            label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            label->setWordWrap(true);
-        }
-        else
-        {
-            label->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-            label->setWordWrap(true);
-        }
+        // A value stands right beside its name, the next pair a clear step
+        // away; only a long text is broken into lines.
+        label->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        label->setWordWrap(value.length() > 60);
+        label->setContentsMargins(0, 0, 36, 0);
     }
 
     Result->addWidget(widget,
@@ -333,6 +329,10 @@ void toResultItem::done(void)
     // add a label past the data to stretch.
     Result->addWidget(new QLabel(this), rows + 1, 0);
     Result->setRowStretch(rows + 1, 1);
+    // spare width goes past the last pair, not between a name and its value
+    for (int column = 0; column < Columns * 2; ++column)
+        Result->setColumnStretch(column, 0);
+    Result->setColumnStretch(Columns * 2, 1);
 
     Result->layout();
 }
@@ -404,6 +404,8 @@ void toResultItem::setup(int num, bool readable)
     setWidgetResizable(true);
 
     Result = new QGridLayout;
-    Result->setSpacing(3);
+    Result->setHorizontalSpacing(12);
+    Result->setVerticalSpacing(5);
+    Result->setContentsMargins(16, 12, 16, 12);
     w->setLayout(Result);
 }

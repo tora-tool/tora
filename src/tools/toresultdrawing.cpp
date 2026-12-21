@@ -250,6 +250,15 @@ void toResultDrawing::query(const QString &, toQueryParams const& params)
     ga["shape"] = "box";
     ga["rankdir"] = "BT"; // BOTTOM to TOP arrows
     ga["splines"] = "polyline"; // line polyline curved ortho spline
+    // the colors of the window it is drawn in, light or dark
+    const QPalette colors = palette();
+    const QString ground = colors.color(QPalette::Base).name();
+    const QString card = colors.color(QPalette::AlternateBase).name();
+    const QString ink = colors.color(QPalette::Text).name();
+    const QString line = colors.color(QPalette::Mid).name();
+    const QString chosen = colors.color(QPalette::Highlight).name();
+    ga["bgcolor"] = ground;
+    ga["fillcolor"] = ground;   // what the view takes its ground from
 
     newGraph.setGraphAttributes(ga);
 
@@ -304,6 +313,12 @@ void toResultDrawing::query(const QString &, toQueryParams const& params)
         ta["id"]= t.name;
         ta["tooltip"] = t.name;
         ta["fontname"] = fixed.family();
+        ta["shape"] = "box";
+        ta["style"] = "filled";
+        ta["fillcolor"] = card;
+        ta["fontcolor"] = ink;
+        // the table the diagram is of stands out among those it is tied to
+        ta["color"] = t.name.compare(table, Qt::CaseInsensitive) == 0 ? chosen : line;
         newGraph.addNewNode(ta);
     }
 
@@ -316,6 +331,7 @@ void toResultDrawing::query(const QString &, toQueryParams const& params)
         //ea["label"] = r.name;
         //ea["comment"] = r.name;
         ea["minlen"] = QString::number(r.minlen);
+        ea["color"] = line;
         newGraph.addNewEdge(r.from, r.to, ea);
     }
 
