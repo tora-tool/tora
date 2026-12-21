@@ -2483,6 +2483,19 @@ void toSmokeTest::runPart2()
                 list->setCurrentIndex(found);
                 wait(2000);
                 picture("schema-browser-packages");
+                {
+                    // Refresh makes the list anew: the package stays chosen
+                    bool emptied = false;
+                    const QMetaObject::Connection reset = connect(list->model(), &QAbstractItemModel::modelReset, this, [&emptied]() { emptied = true; });
+                    QMetaObject::invokeMethod(browser, "refresh");
+                    waitUntil([&] { return emptied && list->currentIndex().isValid(); }, 20);
+                    wait(1000);
+                    disconnect(reset);
+                    const QString again = list->currentIndex().data().toString();
+                    step("Schema Browser: the code chosen is chosen again after Refresh", again == package,
+                         QString("chosen before: %1; after the list was read anew: %2%3").arg(package, again.isEmpty() ? "nothing" : again,
+                                                                                         emptied ? "" : " (the list was not made anew)"));
+                }
                 load->trigger();
                 // until the editor it opens holds the package
                 waitUntil([&]

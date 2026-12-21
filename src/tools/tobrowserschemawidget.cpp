@@ -176,6 +176,44 @@ toBrowserSchemaCodeBrowser::toBrowserSchemaCodeBrowser(QWidget * parent)
     connect(m_model, &toCodeModel::dataReady, this, &toBrowserSchemaCodeBrowser::applyNameFilter);
     // the headings are made anew with the list: the one shown is found again
     connect(m_model, &QAbstractItemModel::modelReset, this, &toBrowserSchemaCodeBrowser::applyCategory);
+    connect(m_model, &toCodeModel::dataReady, this, &toBrowserSchemaCodeBrowser::chooseKept);
+}
+
+void toBrowserSchemaCodeBrowser::chooseKept()
+{
+    if (m_keptName.isEmpty() || currentIndex().isValid())
+        return;
+    for (int heading = 0; heading < m_model->rowCount(); heading++)
+    {
+        const QModelIndex parent = m_model->index(heading, 0);
+        for (int row = 0; row < m_model->rowCount(parent); row++)
+        {
+            QModelIndex found = m_model->index(row, 0, parent);
+            const toCodeModelItem *item = static_cast<const toCodeModelItem*>(found.internalPointer());
+            if (!item || item->type() != m_keptType || item->display() != m_keptName)
+                continue;
+            if (!m_keptPart.isEmpty())
+            {
+                // a package's parts are read when it is opened
+                m_model->addChildContent(found);
+                found = m_model->index(row, 0, parent);
+                for (int part = 0; part < m_model->rowCount(found); part++)
+                {
+                    const QModelIndex below = m_model->index(part, 0, found);
+                    const toCodeModelItem *one = static_cast<const toCodeModelItem*>(below.internalPointer());
+                    if (one && one->type() == m_keptPart)
+                    {
+                        expand(found);
+                        found = below;
+                        break;
+                    }
+                }
+            }
+            setCurrentIndex(found);
+            scrollTo(found);
+            return;
+        }
+    }
 }
 
 void toBrowserSchemaCodeBrowser::showCategory(const QString &type)
@@ -293,6 +331,19 @@ void toBrowserSchemaCodeBrowser::refreshWithParams(const QString & schema, const
     //          to prevent random crashing on parent-tab widget switching
     //          in toBrowser. Dunno why...
     QCoreApplication::processEvents();
+    // the list is made anew: what was chosen in this schema is chosen again
+    toCodeModelItem *item = static_cast<toCodeModelItem*>(currentIndex().internalPointer());
+    if (schema != m_keptSchema)
+        m_keptName.clear();
+    if (item && item->parent() && item->type() != "NULL")
+    {
+        const bool part = item->type() == "SPEC" || item->type() == "BODY";
+        const toCodeModelItem *object = part ? item->parent() : item;
+        m_keptName = object->display();
+        m_keptType = object->type();
+        m_keptPart = part ? item->type() : QString();
+    }
+    m_keptSchema = schema;
     m_model->refresh(toConnection::currentConnection(this), schema);
 }
 

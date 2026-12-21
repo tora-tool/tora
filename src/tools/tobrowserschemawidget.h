@@ -148,7 +148,10 @@ class toBrowserSchemaCodeBrowser : public QTreeView,
     private:
         void applyNameFilter();
         void applyCategory();
+        void chooseKept();
         QString m_category;
+        // the object chosen when the list was last read anew, to choose it again
+        QString m_keptSchema, m_keptName, m_keptType, m_keptPart;
 
         toCodeModel *m_model;
         toViewFilter *m_filter;
