@@ -879,6 +879,13 @@ void toSmokeTest::lookTest()
     {
         return tools->findChild<QToolButton*>("allToolsButton");
     };
+    // In the workspace the connections are a page of its left column, not a
+    // panel of their own: the assistant's is the one panel that shows
+    const bool workspace = toLook::theme() == toLook::Theme::Flow;
+    const QString startPanels = workspace ? QString("toAssistantDock") : QString("toAssistantDock,toViewConnections");
+    bool treeShows = false;
+    for (QWidget *each : m_window->findChildren<QWidget*>())
+        treeShows = treeShows || (each->inherits("toFlowConnectionTree") && each->isVisible());
 
     // ---- a new profile
     {
@@ -905,7 +912,7 @@ void toSmokeTest::lookTest()
                               || (qobject_cast<QProxyStyle*>(qApp->style()) && qobject_cast<QProxyStyle*>(qApp->style())->baseStyle()->name().compare(toLook::modernStyle(), Qt::CaseInsensitive) == 0));
         step("A new profile: the tools used most and a Tools button in the first row, the connections and the assistant beside the work area, the Modern theme",
              all && toolButtons() >= 4 && toolButtons() <= 6 && inMenu == offered.size() && tools->y() == connections->y()
-             && shown == "toAssistantDock,toViewConnections" && themed
+             && shown == startPanels && treeShows == workspace && themed
              && tools->iconSize().width() == (forced ? toIconSizeStyle::toolbarIconExtent() : 20) && toLook::compactTools(),
              QString("%1 tool buttons and a menu of %2 of the %3 tools; tools toolbar at y %4, connections toolbar at y %5; panels shown: %6; "
                      "theme %7, style sheet of %8 characters, toolbar icons %9 px")
@@ -927,7 +934,7 @@ void toSmokeTest::lookTest()
         wait(800);
         step("View, Reset Layout: Classic has a button for every tool in a second row and no panels, Compact is the new profile's again",
              classicButtons == offered.size() && second && classicPanels.isEmpty() && noMenu && kept
-             && allTools() && toolButtons() <= 6 && tools->y() == connections->y() && panels() == "toAssistantDock,toViewConnections" && toLook::compactTools(),
+             && allTools() && toolButtons() <= 6 && tools->y() == connections->y() && panels() == startPanels && toLook::compactTools(),
              QString("classic: %1 of %2 tool buttons, second row %3, panels \"%4\"; compact again: %5 buttons, same row %6, panels %7")
              .arg(classicButtons).arg(offered.size()).arg(second).arg(classicPanels).arg(toolButtons()).arg(tools->y() == connections->y()).arg(panels()));
     }
@@ -1114,7 +1121,10 @@ void toSmokeTest::lookTest()
         QStringList said;
         const toLook::Theme was = toLook::theme();
         bool all = connections && main && classic && compact;
-        for (int round = 0; all && round < 2; ++round)
+        // The workspace has no dock for the connections and no tabs at the
+        // side: they are a page of its left column (looked at with the new profile, above)
+        const bool inWorkspace = was == toLook::Theme::Flow;
+        for (int round = 0; all && !inWorkspace && round < 2; ++round)
         {
             if (round == 1)
             {
@@ -1166,7 +1176,8 @@ void toSmokeTest::lookTest()
                       !tab ? "not found" : back && hidden ? "shows it docked and hides it" : back ? "shows it docked, does not hide it"
                       : connections->isFloating() ? "brought it back detached" : "did not show it");
         }
-        step("Connections panel, docked: its close button closes it, its tab at the side shows it docked again and hides it", all, said.join("; "));
+        if (!inWorkspace)
+            step("Connections panel, docked: its close button closes it, its tab at the side shows it docked again and hides it", all, said.join("; "));
 
         // its list tells two servers of one host apart: the port with the host, and the kind of database
         QTableView *list = connections ? connections->findChild<QTableView*>() : nullptr;
@@ -2239,7 +2250,8 @@ void toSmokeTest::lookPictures()
             theme->setCurrentIndex(previous);
             page.saveSetting();
             wait(300);
-            restored = tabs->count() == count && tabs->currentWidget() == grid && bar->actions() == original;
+            // (a run that is in the workspace throughout goes back to no other look: the chart may stay in front)
+            restored = tabs->count() == count && (previous == flow || tabs->currentWidget() == grid) && bar->actions() == original;
         }
         // (when the whole test runs in Flow, there is no other look to go back to)
         if (sheet && restored && toLook::theme() != toLook::Theme::Flow)
@@ -2262,7 +2274,9 @@ void toSmokeTest::lookPictures()
         }
         step("Flow: worksheet shortcuts, chart of loaded rows and original toolbar and tabs restored",
              controls && chart && restored,
-             QString("controls %1, chart %2, restored %3, original rows %4").arg(controls).arg(chart).arg(restored).arg(rows));
+             QString("controls %1, chart %2, restored %3 (tabs %5 of %6, the result in front %7, the toolbar's actions as before %8), original rows %4")
+             .arg(controls).arg(chart).arg(restored).arg(rows).arg(tabs ? tabs->count() : -1).arg(count)
+             .arg(tabs && tabs->currentWidget() == grid).arg(bar && bar->actions() == original));
     }
     // The lock graph reads only the current grid. Exercise both sets of
     // result columns without blocking a database session in the test.
