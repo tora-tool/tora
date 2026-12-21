@@ -67,6 +67,13 @@ class toDocklet : public QDockWidget
         virtual ~toDocklet() {}
 
         /** The side of the main window the docklet is at until the user moves it */
+        /** Whether a start of the program shows the docklet again if it was
+         * open at the last end. One whose content is also shown elsewhere
+         * need not come back by itself. */
+        virtual bool opensAtStart() const
+        {
+            return true;
+        }
         virtual Qt::DockWidgetArea defaultArea() const
         {
             return Qt::LeftDockWidgetArea;

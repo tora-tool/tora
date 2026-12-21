@@ -59,6 +59,8 @@ public:
     // its lines are long: along the bottom, under the tools, and nowhere else
     Qt::DockWidgetArea defaultArea() const override { return Qt::BottomDockWidgetArea; }
     bool hasSideTab() const override { return false; }
+    // the SQL Editor's Log tab shows the same: the panel is there when asked for (View, Logging)
+    bool opensAtStart() const override { return false; }
 
     bool editOpen(const QString&) override { return false; };
     bool editSave(bool)  override;

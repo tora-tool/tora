@@ -760,14 +760,19 @@ void toMain::createDockbars()
 
     for (const auto dockletsCopy = toDocklet::docklets(); toDocklet *let : dockletsCopy)
     {
-        // a place kept from before the panel's sides were narrowed: where it belongs now
-        if (!(let->allowedAreas() & dockWidgetArea(let)))
+        // A place kept from before the panel's sides were narrowed: where it
+        // belongs now. Only a panel that has a place: one that was never
+        // shown has none, and is not to be put into the window here.
+        const Qt::DockWidgetArea at = dockWidgetArea(let);
+        if (at != Qt::NoDockWidgetArea && !(let->allowedAreas() & at))
         {
             const bool shown = let->isVisible();
             let->setFloating(false);
             addDockWidget(let->defaultArea(), let);
             let->setVisible(shown);
         }
+        if (!let->opensAtStart() && dockWidgetArea(let) != Qt::NoDockWidgetArea)
+            let->close();
         if (let->isVisible())
             moveDocklet(let, dockWidgetArea(let));
 
