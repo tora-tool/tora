@@ -93,7 +93,9 @@ namespace
                 // in the debugger, going on, halting and ending a run are named as the steps are
                 const bool run = bar->parentWidget()->inherits("toDebugger")
                                  && (icon == "executeall" || icon == "pause" || icon == "stop");
-                if (!run && icon != "refresh" && icon != "execute" && icon != "filter" && icon != "compile"
+                // a tool may ask for the words of a button no picture explains
+                const bool asked = button->defaultAction()->property("barLabel").toBool();
+                if (!run && !asked && icon != "refresh" && icon != "execute" && icon != "filter" && icon != "compile"
                     && icon != "todebug" && icon != "stepinto" && icon != "stepover" && icon != "returnfrom")
                     return;
                 button->setProperty("flowLabel", true);

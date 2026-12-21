@@ -738,8 +738,10 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
     toolbar->addSeparator();
 
     tabMenu = new QMenu(toolbar);
-    tabMenu->setIcon(toIcons::icon("compile"));
-    tabMenu->setTitle(tr("Enable and disable tuning tabs"));
+    tabMenu->setIcon(toIcons::icon("view"));
+    tabMenu->setTitle(tr("Pages"));
+    tabMenu->menuAction()->setToolTip(tr("Enable and disable tuning tabs"));
+    tabMenu->menuAction()->setProperty("barLabel", true);
     toolbar->addAction(tabMenu->menuAction());
 
     connect(tabMenu, &QMenu::aboutToShow, this, &toTuning::showTabMenu);
@@ -982,16 +984,36 @@ void toTuning::refresh(void)
 				{
 					parent = new toResultViewItem(Indicators, NULL, parts[2]);
 					parent->setOpen(true);
+					QFont heading = parent->font(0);
+					heading.setBold(true);
+					parent->setFont(0, heading);
 					last = NULL;
 				}
 				QStringList dsc = toSQL::description(*i).split(".");
-				QString first = dsc[0];
-				first += QString::fromLatin1(".");
-				last = new toResultViewItem(parent, last, first);
-				QString str;
+				last = new toResultViewItem(parent, last, dsc[0]);
+				QString str, whole;
 				for (toQList::iterator j = val.begin(); j != val.end(); j++)
-					str += *j;
+				{
+					// a ratio as far as it can be read: the digits the
+					// database computed stay in the tooltip
+					const QString part = *j;
+					bool number = false;
+					const double value = part.toDouble(&number);
+					whole += part;
+					if (number && part.contains('.') && part.section('.', 1).size() > 4)
+					{
+						const double size = qAbs(value);
+						str += size >= 100 ? QString::number(value, 'f', 1)
+						       : size >= 1 ? QString::number(value, 'f', 2)
+						       : size >= 0.001 ? QString::number(value, 'f', 4)
+						       : (value < 0 ? QString::fromLatin1("> -0.001") : QString::fromLatin1("< 0.001"));
+					}
+					else
+						str += part;
+				}
 				last->setText(1, str);
+				if (str != whole)
+					last->setToolTip(1, whole);
 				if (dsc.count() > 1)
 					last->setText(2, dsc[1]);
 			}
