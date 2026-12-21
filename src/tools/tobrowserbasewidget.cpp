@@ -63,6 +63,17 @@ bool toBrowserBaseWidget::maybeSave()
     return ret;
 }
 
+void toBrowserBaseWidget::showOrBlank()
+{
+    bool blank = m_schema.isEmpty() || m_object.isEmpty();
+    for (const auto values = m_tabs.values(); const PRESULT &i : values)
+        if (const toResultTableData *data = dynamic_cast<toResultTableData*>(i.first))
+            blank = blank && !data->hasPending();
+    if (QWidget *page = currentWidget())
+        if (page->isHidden() != blank)
+            page->setVisible(!blank);
+}
+
 bool toBrowserBaseWidget::mayClose()
 {
     for (const auto values = m_tabs.values(); const PRESULT &i : values)
@@ -108,6 +119,7 @@ void toBrowserBaseWidget::changeParams(const QString & schema, const QString & o
             m_type   = type;
         updateData(currentWidget()->objectName());
     }
+    showOrBlank();
 }
 
 void toBrowserBaseWidget::changeConnection()
@@ -124,6 +136,7 @@ void toBrowserBaseWidget::tabWidget_currentChanged(int ix)
 {
     // Re-read data from sql only when there is no cache for given
     // schema/object
+    showOrBlank();
     if (m_schema.isEmpty() || m_object.isEmpty())
         return;
 

@@ -104,6 +104,9 @@ class toBrowserBaseWidget : public QTabWidget
         \retval bool true on "all is save". See toResultData::maybeSave().
         */
         bool maybeSave();
+        /** With no object chosen the pages show nothing: not what the object chosen before left in them.
+         *  (A Data page with rows not committed stays on view: they are still to be ended.) */
+        void showOrBlank();
         /** Before the browser is closed: also asks about rows posted and not committed. See toResultTableData::mayClose(). */
         bool mayClose();
 

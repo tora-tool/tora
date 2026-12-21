@@ -55,6 +55,9 @@ class toFlowBrowser : public QObject
         void dressPage(QSplitter *page);
         void fillActions(const Side &side);
         const Side *front() const;
+        /** Names beside the head's pictures while there is room for them */
+        void fitActions();
+        bool eventFilter(QObject *watched, QEvent *event) override;
 
         QPointer<toBrowser> Browser;
         QPointer<QTabWidget> Main;

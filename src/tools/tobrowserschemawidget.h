@@ -84,6 +84,11 @@ class toBrowserSchemaTableView : public toResultTableView,
 
         QString ObjectType; // What type of object is displayed (TABLE, VIEW etc.)
         QString Schema;
+        // The object last chosen here, and the schema it is of: a list read
+        // again has no row chosen, and what the pages beside it show would
+        // have no name.
+        QString Kept, KeptSchema, ListSchema;
+        void chooseKept();
 
     public:
         toBrowserSchemaTableView(QWidget * parent = 0, const QString &type = 0);

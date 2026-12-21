@@ -49,6 +49,36 @@ toBrowserSchemaTableView::toBrowserSchemaTableView(QWidget * parent, const QStri
     // (synonyms, database links) are read from the database each time
     if (toCache::cacheEntryType(type) != toCache::OTHER)
         connect(this, &toResultTableView::done, this, &toBrowserSchemaTableView::updateCache);
+    connect(this, qOverload<>(&toResultTableView::selectionChanged), this, [this]()
+    {
+        const QString name = objectName();
+        if (!name.isEmpty())
+        {
+            Kept = name;
+            KeptSchema = ListSchema;
+        }
+    });
+    connect(this, &toResultTableView::done, this, &toBrowserSchemaTableView::chooseKept);
+}
+
+void toBrowserSchemaTableView::chooseKept()
+{
+    if (Kept.isEmpty() || !model() || !selectionModel() || !objectName().isEmpty())
+        return;
+    if (KeptSchema != ListSchema)
+    {
+        Kept.clear();
+        return;
+    }
+    const QModelIndexList found = model()->match(model()->index(0, 1), Qt::EditRole, Kept, 1, Qt::MatchExactly | Qt::MatchCaseSensitive);
+    if (found.isEmpty() || !found.first().isValid())
+    {
+        // it is no longer there: nothing is chosen
+        Kept.clear();
+        return;
+    }
+    selectionModel()->setCurrentIndex(found.first(), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    scrollTo(found.first());
 }
 
 QString toBrowserSchemaTableView::objectName()
@@ -66,6 +96,7 @@ QString toBrowserSchemaTableView::objectName()
 
 void toBrowserSchemaTableView::refreshWithParams(const QString & schema, const QString & filter)
 {
+    ListSchema = schema;
     // If all objects of a specific type are to be displayed, try displaying them from the cache
     // This cannot work for filtered objects yet as we do not want to re-impelement the "like" operator.
     if (filter == "%" &&
@@ -76,6 +107,7 @@ void toBrowserSchemaTableView::refreshWithParams(const QString & schema, const Q
         if (toConnection::currentConnection(this).getCache().findEntry(toCache::ObjectRef(schema, ObjectType, ""))) // search for entry of type TORA_SCHEMA_LIST
         {
             this->queryFromCache(schema, ObjectType);
+            chooseKept();
             return;
         }
     }

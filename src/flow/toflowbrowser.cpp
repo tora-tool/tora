@@ -20,6 +20,7 @@
 #include <QtWidgets/QHeaderView>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
+#include <QtCore/QEvent>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QSplitter>
 #include <QtWidgets/QTabBar>
@@ -186,6 +187,7 @@ toFlowBrowser::toFlowBrowser(toBrowser *browser)
             QApplication::clipboard()->setText(Shown);
     });
     line->addWidget(Copy);
+    Head->installEventFilter(this);
     Acts = new QHBoxLayout;
     Acts->setContentsMargins(0, 0, 0, 0);
     Acts->setSpacing(6);
@@ -201,6 +203,9 @@ toFlowBrowser::toFlowBrowser(toBrowser *browser)
             dressPage(page);
 
     restyle();
+    Copy->ensurePolished();
+    Copy->setProperty("flowFull", Copy->sizeHint().width());
+    Copy->setMinimumWidth(34);
     sync();
 }
 
@@ -306,12 +311,47 @@ const toFlowBrowser::Side *toFlowBrowser::front() const
     return nullptr;
 }
 
+bool toFlowBrowser::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == Head && event->type() == QEvent::Resize)
+        fitActions();
+    return QObject::eventFilter(watched, event);
+}
+
+void toFlowBrowser::fitActions()
+{
+    if (!Head || !Left || !Copy)
+        return;
+    QList<QToolButton*> named;
+    named << Copy;
+    int need = 0, others = 0;
+    for (const QPointer<QToolButton> &button : std::as_const(ActButtons))
+    {
+        if (!button)
+            continue;
+        if (button->property("flowFull").isValid())
+            named << button;
+        else
+            others += button->sizeHint().width() + 6;
+    }
+    for (QToolButton *button : std::as_const(named))
+        need += button->property("flowFull").toInt() + 6;
+    // margins, the mark, the least of the name and the gaps between them
+    const int room = Head->width() - Left->width() - 30 - (Mark ? Mark->sizeHint().width() : 0) - 80 - 30 - others;
+    const Qt::ToolButtonStyle style = need <= room ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly;
+    for (QToolButton *button : std::as_const(named))
+        if (button->toolButtonStyle() != style)
+            button->setToolButtonStyle(style);
+}
+
 void toFlowBrowser::fillActions(const Side &side)
 {
     for (const QPointer<QToolButton> &button : std::as_const(ActButtons))
         delete button;
     ActButtons.clear();
     const toLookTokens &t = toLook::tokens();
+    int shown = 0;
+    QToolButton *more = nullptr;
     for (const QPointer<QToolBar> &bar : side.bars)
     {
         if (!bar)
@@ -320,6 +360,23 @@ void toFlowBrowser::fillActions(const Side &side)
         {
             if (action->isSeparator() || !action->isVisible() || action->text().isEmpty())
                 continue;
+            // the rest under More, so that a kind with many does not hold the window wide
+            if (shown >= 4)
+            {
+                if (!more)
+                {
+                    more = new QToolButton(Head);
+                    more->setObjectName("flowBrowserAct");
+                    more->setToolButtonStyle(Qt::ToolButtonTextOnly);
+                    more->setText(tr("More"));
+                    more->setToolTip(tr("The other actions for this kind of object"));
+                    more->setPopupMode(QToolButton::InstantPopup);
+                    more->setMenu(new QMenu(more));
+                }
+                more->menu()->addAction(action);
+                continue;
+            }
+            ++shown;
             QToolButton *button = new QToolButton(Head);
             button->setObjectName("flowBrowserAct");
             button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
@@ -330,11 +387,20 @@ void toFlowBrowser::fillActions(const Side &side)
             button->setEnabled(action->isEnabled());
             button->setProperty("flowAction", QVariant::fromValue<QObject*>(action));
             connect(button, &QToolButton::clicked, action, &QAction::trigger);
+            button->ensurePolished();
+            button->setProperty("flowFull", button->sizeHint().width());
+            button->setMinimumWidth(34);
             Acts->addWidget(button);
             ActButtons << button;
         }
     }
+    if (more)
+    {
+        Acts->addWidget(more);
+        ActButtons << more;
+    }
     ActsOf = side.page;
+    fitActions();
 }
 
 void toFlowBrowser::sync()
@@ -411,8 +477,21 @@ void toFlowBrowser::sync()
         const int all = list->model()->rowCount();
         for (int i = 0; i < all; ++i)
             shown += list->isRowHidden(i) ? 0 : 1;
-        const QString text = shown == all ? tr("%L1 %2").arg(all).arg(kind.toLower())
-                             : tr("%L1 of %L2 %3").arg(shown).arg(all).arg(kind.toLower());
+        // "1 table", "4 tables"; a page whose name is no plural counts names
+        QString many = kind.toLower(), one = many;
+        if (many.endsWith(QLatin1String("xes")))
+            one.chop(2);
+        else if (many.endsWith(QLatin1String("ies")))
+            one = many.left(many.size() - 3) + QLatin1Char('y');
+        else if (many.endsWith(QLatin1Char('s')) && !many.endsWith(QLatin1String("ss")))
+            one.chop(1);
+        else
+        {
+            many = tr("names");
+            one = tr("name");
+        }
+        const QString text = shown == all ? tr("%L1 %2").arg(all).arg(all == 1 ? one : many)
+                             : tr("%L1 of %L2 %3").arg(shown).arg(all).arg(all == 1 ? one : many);
         if (side->count->text() != text)
             side->count->setText(text);
     }

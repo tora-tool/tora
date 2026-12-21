@@ -70,6 +70,7 @@ class toResultParam;
 class toResultStats;
 class toWaitEvents;
 class toTuningOverview;
+class QScrollArea;
 class toTuningCharts;
 class toTuningFileIO;
 
@@ -112,6 +113,7 @@ class toTuning : public toToolWidget
 
     toRefreshCombo    *Refresh;
     toTuningOverview  *Overview;
+    QScrollArea *OverviewPage;
     toTuningCharts    *Charts;
     toTuningFileIO    *FileIO;
     QWidget           *LastTab;

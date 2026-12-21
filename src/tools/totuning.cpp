@@ -69,6 +69,7 @@
 
 #include <QComboBox>
 #include <QToolBar>
+#include <QtWidgets/QScrollArea>
 #include <QtGui/QResizeEvent>
 #include <QtGui/QPixmap>
 #include <QAction>
@@ -759,7 +760,12 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
     layout()->addWidget(Tabs);
 
     Overview = new toTuningOverview(this);
-    Tabs->addTab(Overview, tr("&Overview"));
+    // the page is wider than a small window: it scrolls, the window is not held wide
+    OverviewPage = new QScrollArea(this);
+    OverviewPage->setFrameShape(QFrame::NoFrame);
+    OverviewPage->setWidgetResizable(true);
+    OverviewPage->setWidget(Overview);
+    Tabs->addTab(OverviewPage, tr("&Overview"));
 
 	///d Utils::toRefreshParse(timer());
 	///tconnect(timer(), SIGNAL(timeout()), Overview, SLOT(refresh()));
@@ -828,7 +834,7 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
 QWidget *toTuning::tabWidget(const QString &name)
 {
     if (name == CONF_OVERVIEW)
-        return Overview;
+        return OverviewPage;
     else if (name == CONF_FILEIO)
         return FileIO;
     else if (name == CONF_WAITS)
@@ -872,7 +878,7 @@ void toTuning::enableTab(const QString &name, bool enable)
     if (name == CONF_OVERVIEW)
     {
         toConfigurationNewSingle::Instance().setOption(Tuning::OverviewBool, enable);
-        widget = Overview;
+        widget = OverviewPage;
     }
     else if (name == CONF_CHART)
     {
@@ -952,7 +958,7 @@ void toTuning::refresh(void)
 {
     using namespace ToConfiguration;
     LastTab = Tabs->currentWidget();
-	if (LastTab == Overview)
+	if (LastTab == OverviewPage)
 	{
 		Overview->refresh(connection());
 	}
