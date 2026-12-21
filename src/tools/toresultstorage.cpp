@@ -273,8 +273,8 @@ static toSQL SQLShowCoalesced("toResultStorage:ShowCoalesced",
                               "       d.contents,\n"
                               "       d.logging,\n"
                               "       TO_CHAR(ROUND(NVL(a.tbs_size,0) / b.unit,2)),\n"
-                              "       TO_CHAR(ROUND(NVL(f.free_size,0) / b.unit,2)),\n"
-                              "       TO_CHAR(ROUND(NVL(f.free_size,0)/NVL(a.tbs_size,1)*100)),\n" // free%
+                              "       TO_CHAR(ROUND((NVL(a.tbs_size,0) - NVL(f.used_size,0)) / b.unit,2)),\n"
+                              "       TO_CHAR(ROUND((NVL(a.tbs_size,0) - NVL(f.used_size,0))/NVL(a.tbs_size,1)*100)),\n" // free%
                               "       TO_CHAR(ROUND(NVL(a.autoextend_size,0) / b.unit,2)),\n"
                               "       '-',\n"
                               "       '-',\n"
@@ -289,7 +289,7 @@ static toSQL SQLShowCoalesced("toResultStorage:ShowCoalesced",
                               "              GROUP BY tablespace_name) a\n"
                               "       ON d.tablespace_name = a.tablespace_name\n"
                               "  LEFT JOIN (SELECT tablespace_name,\n"
-                              "                    SUM(bytes_cached) free_size,\n"
+                              "                    SUM(bytes_used) used_size,\n"
                               "                    COUNT(1) total_extents,\n"
                               "                    MAX(bytes_cached) max_free\n"
                               "               FROM v$temp_extent_pool\n"
@@ -502,9 +502,9 @@ static toSQL SQLDatafile(
     "       ' ',\n"
     "       to_char ( round ( d.bytes / b.unit,\n"
     "                         2 ) ),\n"
-    "       to_char ( round ( ( d.user_bytes - t.bytes_cached ) / b.unit,\n"
+    "       to_char ( round ( ( d.user_bytes - NVL(t.bytes_used,0) ) / b.unit,\n"
     "                         2 ) ),\n"
-    "       TO_CHAR(ROUND(NVL(d.user_bytes - t.bytes_cached,0)/NVL(d.bytes,1)*100)),\n" // free%
+    "       TO_CHAR(ROUND(NVL(d.user_bytes - NVL(t.bytes_used,0),0)/NVL(d.bytes,1)*100)),\n" // free%
     "       to_char ( round ( d.maxbytes / b.unit,\n"
     "                         2 ) ),\n"
     "       '-',\n"

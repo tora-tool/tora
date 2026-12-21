@@ -189,7 +189,7 @@ static toSQL SQLRoleRolePrivs("toCurrent:RoleRolePrivs",
                               "Get information about roles granted to a role, must have same binds and columns");
 
 static toSQL SQLUserTabPrivs("toCurrent:UserTabPrivs",
-                             "select privilege || ' on ' || owner||'.'||table_name,grantable from user_tab_privs",
+                             "select privilege || ' on ' || owner||'.'||table_name,grantable from user_tab_privs where grantee = user",
                              "Get information about privileges granted on objects to a user, must have same columns");
 
 static toSQL SQLUserSysPrivs("toCurrent:UserSysPrivs",
