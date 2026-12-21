@@ -3108,7 +3108,8 @@ void toSmokeTest::connectionsPanelTest()
             const QStringList d = toViewConnections::compactLines(longerToo, panel->font(), width);
             if (a == b || c == d)
                 apart << QString("%1 px: %2 | %3 / %4 | %5").arg(width).arg(a.join(" / "), b.join(" / "), c.join(" / "), d.join(" / "));
-            hostShown = hostShown && a.join(' ').contains("db-prod-east-07") && a.join(' ').contains(":1521")
+            // the host may be broken anywhere: its lines read together
+            hostShown = hostShown && a.join(QString()).contains("db-prod-east-07") && a.join(QString()).contains(":1521")
                         && !a.join(' ').contains("Instant Client");
         }
         // a connection that names its Qt driver reads as its kind too
