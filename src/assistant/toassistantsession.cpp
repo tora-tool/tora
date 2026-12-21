@@ -1801,6 +1801,7 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
     // The ceiling of the connection's type: an action can change the database -
     // executing what is in the editor is one - so on production the user is asked.
     const bool production = toAssistantPermissions::of(*m_connection).production();
+    QString asked;
     if (production || ask)
     {
         QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to use TOra"),
@@ -1820,15 +1821,18 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         box.setEscapeButton(no);
         emit activity(tr("Waiting for your answer about \"%1\" ...").arg(what));
         toQuestion::exec(&box);
+        asked = box.text() + " " + what;
         if (box.clickedButton() != yes)
         {
             emit activity(tr("You declined \"%1\".").arg(what));
             result.declined = true;
+            result.asked = asked;
             done(result);
             return;
         }
     }
     emit activity(tr("Action: %1").arg(what));
+    const QString wasAsked = asked;
     // Queue actions because modal dialogs block their callers. Check for an open
     // dialog once the event loop processes the action.
     const QPointer<QAction> guarded(action);
@@ -1842,10 +1846,11 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         if (guarded && guarded->isEnabled())
             guarded->trigger();
     });
-    QTimer::singleShot(500, this, [done]()
+    QTimer::singleShot(500, this, [done, wasAsked]()
     {
         Triggered triggered;
         triggered.done = true;
+        triggered.asked = wasAsked;
         if (QWidget *dialog = toQuestion::open())
         {
             triggered.dialog = dialog->windowTitle().isEmpty() ? QString("a dialog") : dialog->windowTitle();
@@ -2097,7 +2102,8 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
         toWorkSpaceSingle::Instance().setCurrentTool(loaded);
         bool otherEncoding = false;
         loaded->copyText(&otherEncoding);
-        const auto saved = [done, otherEncoding](const QString &path, qint64 rows, const QString &error)
+        const std::shared_ptr<bool> replaced = std::make_shared<bool>(false);
+        const auto saved = [done, otherEncoding, replaced](const QString &path, qint64 rows, const QString &error)
         {
             if (path.isEmpty() || !error.isEmpty())
                 return done(QJsonObject { { "error", error.isEmpty() ? QString("no copy was written") : error } });
@@ -2109,6 +2115,11 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
             if (otherEncoding && !toImportFile::isWorkbook(path))
                 given.insert("encoding", "written as UTF-8 with a byte-order mark, not in the original's Windows-1252: a value of the rows has a "
                              "character that set lacks. Tell the user.");
+            if (replaced && *replaced)
+            {
+                given.insert("user_was_asked", true);
+                given.insert("user_answered", "replace: the file that was there has been replaced");
+            }
             done(given);
         };
         // a file of the project folder named by the assistant: no Save
@@ -2127,9 +2138,19 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
             return refuse("the file has to be inside the project folder " + project.absolutePath());
         QDir().mkpath(QFileInfo(target).absolutePath());
         emit activity(tr("Writing the cleaned copy to %1 ...").arg(QDir::toNativeSeparators(target)));
+        // a file that is there: the user is asked, and the answer told as it was
+        const bool wasThere = QFileInfo::exists(target);
+        const QString question = tr("%1 already exists. Do you want to replace it?").arg(QDir::toNativeSeparators(target));
+        *replaced = wasThere;
         const QString problem = loaded->saveCopy(target, false, saved);
         if (!problem.isEmpty())
-            refuse(problem);
+        {
+            if (wasThere && QFileInfo::exists(target))
+                done(QJsonObject { { "error", problem }, { "user_was_asked", true }, { "question", question },
+                                   { "user_answered", "keep: the file that was there is unchanged, no copy was written" } });
+            else
+                refuse(problem);
+        }
         return;
     }
     if (what == QLatin1String("load") || what == QLatin1String("loaded_rows"))
@@ -2196,7 +2217,7 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
                 out.insert("rows_that_matched_no_row_of_the_table", double(result.unmatched));
             if (!result.rejectFile.isEmpty())
                 out.insert("left_out_written_to", QDir::toNativeSeparators(result.rejectFile));
-            if (guard && guard->checked())
+            if (guard)
             {
                 // why rows were left out, as the check before the load found it
                 const toImportCheckResult &check = guard->checkResult();

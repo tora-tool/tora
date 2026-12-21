@@ -322,6 +322,9 @@ toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows, co
         const int count = model->rowCount(parent);
         for (int row = 0; row < count; ++row)
         {
+            // a row a filter of the tool keeps out of sight is not in what is shown
+            if ((table && !parent.isValid() && table->isRowHidden(row)) || (tree && tree->isRowHidden(row, parent)))
+                continue;
             if (grid.rows.size() >= maxRows)
             {
                 cut = true;

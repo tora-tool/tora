@@ -1414,6 +1414,13 @@ void toImportData::loadUncommitted(bool goodRowsOnly, const std::function<void(c
 {
     const toImportOptions o = options();
     QString refused;
+    if (!Engine->uncommitted() && idle())
+    {
+        // the choices of this load first: whether the window can load depends on them
+        CommitCombo->setCurrentIndex(2);
+        LoadCombo->setCurrentIndex(goodRowsOnly ? 1 : 0);
+        updateButtons();
+    }
     if (Engine->uncommitted())
         refused = tr("Rows are loaded and not committed in the import window: the user commits or rolls back first.");
     else if (!idle())
@@ -1426,9 +1433,6 @@ void toImportData::loadUncommitted(bool goodRowsOnly, const std::function<void(c
         refused = tr("The import window is set to empty the table before the load: that load is the user's.");
     if (!refused.isEmpty())
         return then(refused, toImportLoadResult());
-    // not committed: what is in the table for good is the user's word
-    CommitCombo->setCurrentIndex(2);
-    LoadCombo->setCurrentIndex(goodRowsOnly ? 1 : 0);
     LoadThen = then;
     load();
     if (!WantLoad && Running.isEmpty())

@@ -1926,12 +1926,14 @@ QList<toAssistantTool> makeTools()
             context.triggerAction(id, runs, ask, [done, what](const toAssistantContext::Triggered &triggered)
             {
                 if (triggered.declined)
-                    done(QJsonObject { { "done", false }, { "declined_by_user", true } });
+                    done(QJsonObject { { "done", false }, { "declined_by_user", true }, { "user_was_asked", triggered.asked } });
                 else if (!triggered.done)
                     done(error(triggered.message));
                 else if (!triggered.dialog.isEmpty())
                     done(QJsonObject { { "done", true }, { "action", what }, { "dialog_open", triggered.dialog },
                                        { "note", "A dialog has opened. read_dialog shows what it asks; answer_dialog may back out of it (Cancel, Close), never fill it in or agree. Else tell the user." } });
+                else if (!triggered.asked.isEmpty())
+                    done(QJsonObject { { "done", true }, { "action", what }, { "user_was_asked", triggered.asked }, { "user_answered", "Do it" } });
                 else
                     done(QJsonObject { { "done", true }, { "action", what } });
             });
@@ -1974,7 +1976,7 @@ QList<toAssistantTool> makeTools()
         "Choose in a control of the tool in front as the user would: an entry of a drop-down, a tab, the text of a text box, on or off for a check box, or a row of a list (by what its "
         "column says, also a row not shown by list_controls). It changes what TOra shows, nothing in the database.",
         inputSchema({ { "id!", "string", "The control, from list_controls." },
-                      { "value!", "string", "The entry, tab or row to choose, as list_controls gives it." } }),
+                      { "value!0", "string", "The entry, tab or row to choose, as list_controls gives it; for a text box its text, empty to clear it." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
@@ -3895,6 +3897,8 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
     // Server Tuning's values for the sessions of this connection's editor
     // tabs: a setting of a session, as ALTER SESSION through
     // execute_statement is. Not on Production, and never for the server.
+    if ((action.text + " | " + action.tooltip).toLower().contains(QLatin1String("drop current changes")))
+        return QString();
     if (toAssistantTools::actionSetsSession(action))
         return connectionType == toAssistantContext::Production
                ? QString("not done: \"%1\" - on a connection marked Production, changing the settings of its sessions is the user's to do").arg(action.text)
