@@ -651,6 +651,16 @@ void toFlowShell::dress()
 {
     if (!In)
         return;
+    // A maximized window on Windows takes its saved arrangement only when it
+    // is first sized, and that drops a panel added since: the column is then
+    // put back at the left.
+    if (!Side->isFloating() && P.window->dockWidgetArea(Side) == Qt::NoDockWidgetArea)
+    {
+        const bool shown = !Side->isHidden();
+        P.window->addDockWidget(Qt::LeftDockWidgetArea, Side);
+        Side->setVisible(shown);
+        P.window->resizeDocks({ Side }, { 302 }, Qt::Horizontal);
+    }
     const toLookTokens &t = toLook::tokens();
     // every SQL editor's own row stays out of sight; ours stands in its place
     for (QToolBar *own : P.window->findChildren<QToolBar*>())
