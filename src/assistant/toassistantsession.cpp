@@ -191,6 +191,9 @@ QJsonObject toAssistantSession::intercept(const QString &name)
 {
     if (m_changed.isEmpty())
         return QJsonObject();
+    // the type as it is when the notice is read: the user may have set it since the switch
+    static const char *const types[] = { "Development", "Test", "Production" };
+    m_changed.insert("connection_type", QString::fromLatin1(types[qBound(0, toAssistantPermissions::of(*m_connection).type, 2)]));
     QJsonObject changed = m_changed;
     if (name == "get_context")
     {
@@ -1139,6 +1142,15 @@ namespace
     };
 }
 
+// A tab the assistant opened is its own to throw away, until the user types in it
+void toAssistantSession::ownTab(toWorksheet *sheet)
+{
+    if (!sheet || sheet->property("assistantOwnTab").isValid())
+        return;
+    sheet->setProperty("assistantOwnTab", true);
+    sheet->editor()->installEventFilter(new OwnTabWatch(sheet));
+}
+
 QString toAssistantSession::openTabOn(const QString &connection, const QString &text)
 {
     const QString wanted = connection.trimmed();
@@ -1155,8 +1167,10 @@ QString toAssistantSession::openTabOn(const QString &connection, const QString &
     toConnection *before = m_connection;
     m_connection = found;
     const bool opened = openTab(text);
-    // the session goes over when the tab comes to the front, as for a tab the user chooses
+    // the session goes over with the tab, as for a tab the user chooses: the next call hears of it
     m_connection = before;
+    if (opened)
+        follow(*found);
     return opened ? QString() : QString("a new tab could not be opened on %1").arg(found->description(false));
 }
 
@@ -1177,9 +1191,7 @@ bool toAssistantSession::openTab(const QString &text)
             if (!text.isEmpty())
                 sheet->editor()->setText(text);
             sheet->editor()->setFocus();
-            // its own to throw away, until the user types in it
-            sheet->setProperty("assistantOwnTab", true);
-            sheet->editor()->installEventFilter(new OwnTabWatch(sheet));
+            ownTab(sheet);
             emit activity(tr("A new editor tab was opened."));
             return true;
         }
@@ -1924,6 +1936,25 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
     // dialog once the event loop processes the action.
     const QPointer<QAction> guarded(action);
     const QPointer<toConnection> on(m_connection);
+    // An editor the action opens (Connect, SQL Editor) is the assistant's own
+    // as one of open_tab is. A login takes its time: watched for a while.
+    {
+        QList<QPointer<QWidget>> before;
+        for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+            before << QPointer<QWidget>(tool);
+        QTimer *watch = new QTimer(this);
+        watch->setInterval(300);
+        auto left = std::make_shared<int>(60);
+        connect(watch, &QTimer::timeout, this, [this, watch, before, left]()
+        {
+            for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+                if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool); sheet && !before.contains(QPointer<QWidget>(tool)))
+                    ownTab(sheet);
+            if (--*left <= 0)
+                watch->deleteLater();
+        });
+        watch->start();
+    }
     QTimer::singleShot(0, this, [guarded, on]()
     {
         // a tool it opens is made for the main window's connection: the

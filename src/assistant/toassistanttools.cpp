@@ -2937,7 +2937,7 @@ QList<toAssistantTool> makeTools()
             const Done done2 = done;
             const Done done = [done2, stamped](const QJsonObject &result) { done2(stamped(result)); };
             if (outcome.declined)
-                done(QJsonObject { { "ran", false }, { "declined_by_user", true },
+                done(QJsonObject { { "ran", false }, { "declined_by_user", true }, { "user_answered", "no: nothing was done" },
                                    { "note", "The user chose not to run it. Do not ask again unless they bring it up." } });
             else if (!outcome.ran)
                 done(error(outcome.message.isEmpty() ? QString("the statement failed") : outcome.message));
@@ -3328,6 +3328,7 @@ QList<toAssistantTool> makeTools()
             if (ran.declined)
             {
                 done(QJsonObject { { "ran", false }, { "declined_by_user", true }, { "user_was_asked", true },
+                                   { "user_answered", "no: nothing was done" },
                                    { "note", "The user chose not to run it. Do not ask again unless they bring it up." } });
                 return;
             }

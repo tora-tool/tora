@@ -343,7 +343,19 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     // the session, the badge and the label follow the tab in front, and
     // the main window's connection when no tab is open
     connect(&toWorkSpaceSingle::Instance(), &toWorkSpace::activeToolChaged, this, &toAssistantDock::followFront);
-    connect(&toConnectionRegistrySing::Instance(), qOverload<int>(&toConnectionRegistry::activeConnectionChanged), this, &toAssistantDock::followFront);
+    // the connection chosen in the window without a tab of it coming to the front (a row of the connections) is followed too
+    connect(&toConnectionRegistrySing::Instance(), qOverload<int>(&toConnectionRegistry::activeConnectionChanged), this, [this]()
+    {
+        try
+        {
+            if (m_session && !toConnectionRegistrySing::Instance().isEmpty())
+                m_session->follow(toConnectionRegistrySing::Instance().currentConnection());
+        }
+        catch (...)
+        {
+        }
+        showConnection();
+    });
     connect(&toConnectionRegistrySing::Instance(), &QAbstractItemModel::rowsRemoved, this, &toAssistantDock::showConnection);
 
     m_chatForm = QSettings().value("Assistant/Mode", toTerminal::available() ? 0 : 1).toInt() == 1;

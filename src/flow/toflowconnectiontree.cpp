@@ -19,6 +19,7 @@
 #include "core/tosqlliteral.h"
 #include "core/toquestion.h"
 #include "tools/toobjectmenu.h"
+#include <QtWidgets/QApplication>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QSpinBox>
@@ -318,7 +319,37 @@ toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *br
     toConnectionRegistry *open = &toConnectionRegistrySing::Instance();
     connect(open, &QAbstractItemModel::rowsInserted, this, &toFlowConnectionTree::fill, Qt::QueuedConnection);
     connect(open, &QAbstractItemModel::rowsRemoved, this, &toFlowConnectionTree::fill, Qt::QueuedConnection);
-    connect(open, qOverload<int>(&toConnectionRegistry::activeConnectionChanged), this, &toFlowConnectionTree::fill, Qt::QueuedConnection);
+    // Another connection in front: the rows are made anew, but not between
+    // the two clicks of a double click on the row that brought it there.
+    QTimer *front = new QTimer(this);
+    front->setSingleShot(true);
+    front->setInterval(QApplication::doubleClickInterval() + 50);
+    connect(front, &QTimer::timeout, this, [this]()
+    {
+        fill();
+        // the row in front is the front connection's: what + opens next is opened on it
+        try
+        {
+            if (toConnectionRegistrySing::Instance().isEmpty())
+                return;
+            toConnection *now = &toConnectionRegistrySing::Instance().currentConnection();
+            QTreeWidgetItem *at = Tree->currentItem();
+            if (at && at->data(0, What).toInt() == SavedConnection)
+                return;
+            if (at && connectionOf(at) == now)
+                return;
+            for (int i = 0; i < Tree->topLevelItemCount(); ++i)
+                if (Tree->topLevelItem(i)->data(0, What).toInt() == OpenConnection && connectionOf(Tree->topLevelItem(i)) == now)
+                {
+                    Tree->setCurrentItem(Tree->topLevelItem(i));
+                    break;
+                }
+        }
+        catch (...)
+        {
+        }
+    });
+    connect(open, qOverload<int>(&toConnectionRegistry::activeConnectionChanged), front, qOverload<>(&QTimer::start));
     restyle();
 }
 
