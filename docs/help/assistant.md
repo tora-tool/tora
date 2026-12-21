@@ -70,6 +70,21 @@ anew.
 - **Change**: run a statement or a script, compile an object, and use
   TOra's menus and dialogs (except commit, rollback, drop, kill and
   disconnect).
+- **The window**: choose the page of the column at the left, light or
+  dark, a row of the connections tree and what its menu offers, and read
+  the Query Model and the Files panel as text (the files only inside the
+  project folder). It cannot hide the Assistant's own column.
+- **The PL/SQL Debugger**: read what it shows (where the code is, the
+  stack, the variables, the breakpoints, the output), set and take away
+  breakpoints, and, by the type of the connection, run and step code:
+
+  | Type | Running and stepping code in the debugger |
+  |---|---|
+  | **DEV** | The agent may. |
+  | **TEST** | TOra asks you for each run it starts. |
+  | **PROD** | Yours alone. |
+
+  Commit and Rollback of what a debugged run changed are always yours.
 
 The agent does not commit or roll back: TOra refuses `COMMIT` and
 `ROLLBACK` from it, also inside PL/SQL blocks, and its changes wait for
