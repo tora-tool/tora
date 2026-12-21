@@ -94,6 +94,9 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QList<Control> controls(int maxRows) override;
         QString setControl(const QString &id, const QString &value) override;
         QJsonObject readPanel(const QString &name) override;
+        int connectionTypeNow() override;
+        QJsonObject debuggerState() override;
+        QString debuggerBreakpoint(const QString &owner, const QString &unit, const QString &type, int line, bool on, bool entry) override;
         QString editorStatement() const override;
         QString editorText() const override;
         QString editorSelection() const override;

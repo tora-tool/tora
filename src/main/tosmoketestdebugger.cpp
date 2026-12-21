@@ -8,6 +8,11 @@
 
 // The smoke test, part: debugger. See tosmoketest.cpp.
 
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include "assistant/toassistanttools.h"
+#include "assistant/toassistantsession.h"
 #include "main/tosmoketestparts.h"
 #include "tools/toparamget.h"
 
@@ -2444,8 +2449,67 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
              QString("refused: %1; not refused: %2").arg(refused.join(", "), allowed.join(", ")));
     }
 
+    // The assistant reads the halted run as text, sets and takes away a
+    // breakpoint, and drives the run on a Development connection only
+    bool resumedByTool = false;
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(window);
+        const toAssistantPermissions was = toAssistantPermissions::of(*m_connection);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        const auto tool = [&](const char *toolName, const QJsonObject &input)
+        {
+            QJsonObject result;
+            bool answered = false;
+            if (const toAssistantTool *found = toAssistantTools::find(toolName))
+                found->run(input, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 30000; waited += 50)
+                wait(50);
+            if (!answered)
+                result.insert("error", "no answer");
+            return result;
+        };
+        const auto text = [](const QJsonObject &object) { return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact)); };
+        const QJsonObject state = tool("debugger_state", QJsonObject());
+        step(name + ": the assistant reads a halted run as text - status, line, variables, watches, breakpoints",
+             state.value("run").toString() == "halted" && state.value("line").toInt() == 12 && state.value("status").toString().endsWith("line 12")
+                 && !state.value("variables").toArray().isEmpty() && text(state).contains("loop done") && state.value("breakpoints").toArray().size() == 1,
+             text(state).left(900));
+
+        const int listedBefore = int(window->session()->breakpoints().size());
+        const QString unit = state.value("unit").toString();
+        const QJsonObject set = tool("debugger_breakpoint", QJsonObject { { "unit", unit }, { "line", 12 } });
+        waitUntil([&] { return window->session()->breakpoints().size() == listedBefore + 1; }, 20);
+        const int listedWith = int(window->session()->breakpoints().size());
+        const QJsonObject taken = tool("debugger_breakpoint", QJsonObject { { "unit", unit }, { "line", 12 }, { "set", false } });
+        waitUntil([&] { return window->session()->breakpoints().size() == listedBefore; }, 20);
+        const QJsonObject none = tool("debugger_breakpoint", QJsonObject { { "unit", unit }, { "line", 3 }, { "set", false } });
+        step(name + ": the assistant sets a breakpoint by unit and line and takes it away; one that is not there is said",
+             set.value("done").toBool() && listedWith == listedBefore + 1 && taken.value("done").toBool()
+                 && window->session()->breakpoints().size() == listedBefore && none.contains("error"),
+             QString("unit %1; set %2 (%3 listed); taken %4 (%5 listed); not there: %6").arg(unit, text(set)).arg(listedWith)
+                 .arg(text(taken)).arg(window->session()->breakpoints().size()).arg(text(none)));
+
+        // Production: refused, nothing runs. Development: Resume by the tool runs to the end.
+        toAssistantPermissions marked = was;
+        marked.type = toAssistantContext::Production;
+        marked.store(*m_connection);
+        const QJsonObject refusedRun = tool("trigger_action", QJsonObject { { "id", "debuggerResume" } });
+        const QJsonObject refusedPoint = tool("debugger_breakpoint", QJsonObject { { "unit", unit }, { "line", 12 } });
+        const bool stillHalted = statusText().endsWith("line 12");
+        marked.type = toAssistantContext::Development;
+        marked.store(*m_connection);
+        const QJsonObject drove = tool("trigger_action", QJsonObject { { "id", "debuggerResume" } });
+        resumedByTool = drove.value("done").toBool();
+        was.store(*m_connection);
+        step(name + ": on Production the assistant is refused Resume and breakpoints and the run stays halted; on Development Resume is done",
+             refusedRun.contains("error") && refusedPoint.contains("error") && stillHalted && resumedByTool,
+             QString("Production: %1; %2; halted still: %3. Development: %4").arg(text(refusedRun), text(refusedPoint)).arg(stillHalted).arg(text(drove)));
+        delete session.data();
+    }
+
     // To the end: what the call gave back, by the parameter's name
-    action("debuggerResume")->trigger();
+    if (!resumedByTool)
+        action("debuggerResume")->trigger();
     waitUntil([&] { return action("debuggerRun")->isEnabled(); }, 60);
     const QString shown = output ? output->toPlainText() : QString();
     step(name + ": Resume runs to the end, and the OUT value is shown by its parameter's name",

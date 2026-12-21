@@ -9,6 +9,7 @@
 #include "parsing/toscriptsplit.h"
 #include "core/toquestion.h"
 #include "assistant/toassistantsession.h"
+#include "debugger/todebugwindow.h"
 #include "core/toshellpart.h"
 #include "core/torowsmessage.h"
 
@@ -1815,6 +1816,56 @@ QString toAssistantSession::setControl(const QString &id, const QString &value)
     const QString problem = toAssistantGui::setControl(toWorkSpaceSingle::Instance().currentTool(), id, value, mainWindow());
     if (problem.isEmpty())
         emit activity(tr("Chose \"%1\" in %2.").arg(value, id));
+    return problem;
+}
+
+int toAssistantSession::connectionTypeNow()
+{
+    return m_connection ? toAssistantPermissions::of(*m_connection).type : int(Production);
+}
+
+namespace
+{
+    // The debugger of the connection that is open: the one in front, else another. None is made.
+    toDebugger *debuggerOf(QWidget *window, toConnection *connection)
+    {
+        if (!window || !connection)
+            return nullptr;
+        toDebugger *found = nullptr;
+        for (toDebugger *each : window->findChildren<toDebugger*>())
+            if (&each->connection() == connection && (!found || each == toWorkSpaceSingle::Instance().currentTool()))
+                found = each;
+        return found;
+    }
+}
+
+QJsonObject toAssistantSession::debuggerState()
+{
+    const toDebugger *debugger = debuggerOf(mainWindow(), m_connection);
+    if (!debugger)
+        return QJsonObject { { "error", "no PL/SQL Debugger is open for this connection: it opens with Debug (worksheetDebug in the SQL Editor, "
+                                        "Debug in the PL/SQL Editor, the Schema Browser or the connections tree)" } };
+    return debugger->state();
+}
+
+QString toAssistantSession::debuggerBreakpoint(const QString &owner, const QString &unit, const QString &type, int line, bool on, bool entry)
+{
+    toDebugger *debugger = debuggerOf(mainWindow(), m_connection);
+    if (!debugger)
+        return "no PL/SQL Debugger is open for this connection";
+    if (entry)
+    {
+        const int halts = debugger->entryHalts(on);
+        emit activity(tr("Debugger: the halts on entry switched %1.").arg(on ? tr("on") : tr("off")));
+        return halts > 0 ? QString() : QString("this run has no halts on entry");
+    }
+    toDebugUnit what;
+    what.owner = owner.toUpper();
+    what.name = unit.toUpper();
+    what.type = type;
+    const QString problem = debugger->breakpointAt(what, line, on);
+    if (problem.isEmpty())
+        emit activity(tr("Debugger: breakpoint at %1 line %2 %3.").arg(what.text()).arg(line).arg(on ? tr("set") : tr("taken away")));
     return problem;
 }
 

@@ -284,6 +284,24 @@ class toAssistantContext
             return "TOra's controls cannot be reached here";
         }
 
+        /** The type of the connection now: Development, Test or Production */
+        virtual int connectionTypeNow()
+        {
+            return Production;
+        }
+        /** What the PL/SQL Debugger of the connection shows, as text; "error" in it if there is none. */
+        virtual QJsonObject debuggerState()
+        {
+            return QJsonObject { { "error", "the PL/SQL Debugger cannot be reached here" } };
+        }
+        /** A breakpoint by unit and line, set or taken away; with `entry` the
+         * halts on entry of this run, switched on or off. Empty if done. */
+        virtual QString debuggerBreakpoint(const QString &owner, const QString &unit, const QString &type, int line, bool on, bool entry)
+        {
+            Q_UNUSED(owner); Q_UNUSED(unit); Q_UNUSED(type); Q_UNUSED(line); Q_UNUSED(on); Q_UNUSED(entry);
+            return "the PL/SQL Debugger cannot be reached here";
+        }
+
         /** What a panel of the window outside the tools shows, as text; "error" in it if not. */
         virtual QJsonObject readPanel(const QString &name)
         {
@@ -686,7 +704,9 @@ namespace toAssistantTools
      * else why not. */
     QString dialogAnswerRefused(const QStringList &buttons, const QString &wanted);
 
-    QString actionRefused(const toAssistantContext::GuiAction &action);
+    QString actionRefused(const toAssistantContext::GuiAction &action, int connectionType = toAssistantContext::Production);
+    /** It starts a run of the user's code (the debugger, the Test tab): on a Test connection the user is asked first */
+    bool actionStartsRun(const toAssistantContext::GuiAction &action);
     /** An action that executes what is in the editor: Execute, Execute
      * all, Run script, Refresh, Compile, a plan that runs the statement.
      * What it would run is held to the rules of execute_statement and

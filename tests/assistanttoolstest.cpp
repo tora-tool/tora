@@ -250,7 +250,7 @@ int main(int argc, char **argv)
     // The tools are those of the design, no more and no fewer. A tool added
     // has to be added here too, on purpose.
     const QStringList expected = {
-        "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "list_actions", "trigger_action", "list_controls", "set_control", "read_panel", "read_dialog", "answer_dialog", "read_results", "export_results", "screenshot", "generate_ddl", "index_status", "refresh_index", "add_schema_to_index", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
+        "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "list_actions", "trigger_action", "list_controls", "set_control", "debugger_state", "debugger_breakpoint", "read_panel", "read_dialog", "answer_dialog", "read_results", "export_results", "screenshot", "generate_ddl", "index_status", "refresh_index", "add_schema_to_index", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
         "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "running_statement", "run_query", "execute_statement", "open_tab", "write_editor", "save_editor_to_file", "compile_object", "run_script", "sample_rows",
         "import_begin", "import_add_file", "import_set_block", "import_profile", "import_test_step", "import_propose", "import_pending", "import_apply", "import_query", "import_set_target", "import_save", "import_save_copy"
     };
@@ -1236,6 +1236,27 @@ int main(int argc, char **argv)
               && fake.pictured == QStringList { "tool:shots/browser.png" }, "screenshot writes a PNG of what was asked for into the project folder");
         check(call("screenshot", {}, fake).value("saved_as").toString().contains("/screenshots/tora-") && fake.pictured.last().startsWith("window:")
               && call("screenshot", { { "what", "desktop" } }, fake).contains("error"), "by default the window under a name with the time; nothing but TOra");
+
+        // The debugger and the Test tab: driven on Development and Test, the user's alone on Production; their Commit never
+        {
+            const auto dbg = [&](const char *id, const char *text) { return action(id, "Tool in front (PL/SQL Debugger)", text); };
+            using toAssistantTools::actionRefused;
+            check(actionRefused(dbg("debuggerResume", "Resume"), toAssistantContext::Development).isEmpty()
+                  && actionRefused(dbg("debuggerStepInto", "Step Into"), toAssistantContext::Test).isEmpty()
+                  && !actionRefused(dbg("debuggerResume", "Resume"), toAssistantContext::Production).isEmpty()
+                  && !actionRefused(dbg("debuggerResume", "Resume")).isEmpty()
+                  && !actionRefused(dbg("routineTestRun", "Run"), toAssistantContext::Production).isEmpty()
+                  && actionRefused(dbg("routineTestRun", "Run"), toAssistantContext::Development).isEmpty()
+                  && !actionRefused(dbg("debuggerCommit", "Commit"), toAssistantContext::Development).isEmpty()
+                  && !actionRefused(dbg("routineTestRollback", "Rollback"), toAssistantContext::Development).isEmpty(),
+                  "the debugger is driven on Development and Test, never on Production or without a type; its Commit and Rollback never");
+            check(toAssistantTools::actionStartsRun(dbg("worksheetDebug", "Debug")) && toAssistantTools::actionStartsRun(dbg("debuggerRun", "Run..."))
+                  && !toAssistantTools::actionStartsRun(dbg("debuggerStepOver", "Step Over")) && !toAssistantTools::actionStartsRun(dbg("debuggerRunToCursor", "Run to Cursor")),
+                  "what starts a run is told from what steps one");
+            check(!toAssistantTools::actionExecutes(dbg("debuggerStop", "Stop")) && !toAssistantTools::actionExecutes(dbg("browserTestCode", "Test"))
+                  && !toAssistantTools::actionExecutes(dbg("debuggerRun", "Run...")) && toAssistantTools::actionExecutes(dbg("worksheetDebug", "Debug")),
+                  "the debugger's own actions and Test are not judged by the editor's text; Debug in the SQL Editor is");
+        }
 
         // Dialogs: read, and backed out of, never agreed to
         using toAssistantTools::dialogAnswerRefused;

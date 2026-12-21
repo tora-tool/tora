@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <QtCore/QJsonObject>
 #include "debugger/todebugtypes.h"
 #include "widgets/totoolwidget.h"
 
@@ -116,6 +117,16 @@ public:
     /** For tests: runs the call as Run does once the parameters are given */
     bool start(const toDebugCall &call, QString *why = nullptr);
 
+    /** What the window shows, as text: status, engine, where the code is,
+     * stack, variables, watches, breakpoints (the halts on entry among
+     * them) and the output. For the assistant, which reads no pictures of it. */
+    QJsonObject state() const;
+    /** Sets (on) or takes away a breakpoint on a line of a unit. The unit's
+     * type may be left empty for a unit whose source the window has loaded.
+     * @return why not, or empty */
+    QString breakpointAt(toDebugUnit unit, int line, bool on);
+    /** Switches this run's halts on entry on or off. @return how many there are */
+    int entryHalts(bool on);
     /** For tests: the session in use */
     toDebugSession *session() const
     {

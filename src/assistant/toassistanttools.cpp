@@ -1445,6 +1445,10 @@ QList<toAssistantTool> makeTools()
                            "Browser, an object of its list, another tab. NEXT: set_control, then read_results or screenshot." },
         { "set_control", "WHEN: list_controls named the drop-down, tab or row that shows what you need. "
                          "NEXT: read_results, screenshot or list_controls to see what it shows now." },
+        { "debugger_state", "WHEN: code is debugged - after each trigger_action that runs, steps or halts it, and when the user asks what the "
+                            "debugger shows. NEXT: say where the code is and what the values are, or step on with trigger_action." },
+        { "debugger_breakpoint", "WHEN: a run should halt at a line, or a loop halts on every entry to a routine and should run on. "
+                                 "NEXT: trigger_action debuggerResume, then debugger_state." },
         { "read_panel", "WHEN: the user speaks of the Query Model or the Files panel, or you want the tables and joins of the statement at the cursor. "
                         "NEXT: answer from it; shell.rail in set_control brings the page to the front for the user." },
         { "read_dialog", "WHEN: a dialog of TOra is open - trigger_action said dialog_open, or refused because one waits. "
@@ -1820,6 +1824,7 @@ QList<toAssistantTool> makeTools()
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         const QStringList words = text(input, "words").toLower().split(' ', Qt::SkipEmptyParts);
+        const int type = context.connectionTypeNow();
         QJsonArray actions;
         int left = 0;
         for (const toAssistantContext::GuiAction &action : context.guiActions())
@@ -1844,8 +1849,10 @@ QList<toAssistantTool> makeTools()
                 entry.insert("enabled", false);
             if (action.checkable)
                 entry.insert("checked", action.checked);
-            if (!toAssistantTools::actionRefused(action).isEmpty())
+            if (!toAssistantTools::actionRefused(action, type).isEmpty())
                 entry.insert("not_for_you", true);
+            else if (type == toAssistantContext::Test && toAssistantTools::actionStartsRun(action))
+                entry.insert("asks_user", "starts a run of code on a Test connection: TOra asks the user first");
             else if (toAssistantTools::actionExecutes(action))
                 // runs what is in the editor, whatever that is
                 entry.insert("destructive", true);
@@ -1877,7 +1884,8 @@ QList<toAssistantTool> makeTools()
         {
             if (action.id != id)
                 continue;
-            const QString refused = toAssistantTools::actionRefused(action);
+            const int type = context.connectionTypeNow();
+            const QString refused = toAssistantTools::actionRefused(action, type);
             if (!refused.isEmpty())
             {
                 done(error(refused));
@@ -1904,7 +1912,8 @@ QList<toAssistantTool> makeTools()
                 }
             }
             const QString what = action.path + " > " + action.text;
-            context.triggerAction(id, runs, toAssistantTools::actionBulk(action), [done, what](const toAssistantContext::Triggered &triggered)
+            const bool ask = toAssistantTools::actionBulk(action) || (type == toAssistantContext::Test && toAssistantTools::actionStartsRun(action));
+            context.triggerAction(id, runs, ask, [done, what](const toAssistantContext::Triggered &triggered)
             {
                 if (triggered.declined)
                     done(QJsonObject { { "done", false }, { "declined_by_user", true } });
@@ -1967,6 +1976,60 @@ QList<toAssistantTool> makeTools()
             return;
         }
         done(QJsonObject { { "done", true }, { "chose", value }, { "in", id } });
+    });
+
+    add("debugger_state",
+        "What the PL/SQL Debugger of this connection shows, as text: its status line, the engine, whether a run is halted, the unit and line "
+        "where the code is, the stack, the variables with type and value, the watches, the breakpoints (this run's halts on entry among them) "
+        "and the output. The run itself is driven with trigger_action: worksheetDebug in the SQL Editor, debuggerRun, debuggerResume, "
+        "debuggerStepInto, debuggerStepOver, debuggerStepOut, debuggerRunToCursor, debuggerPause, debuggerStop - on a Development connection; "
+        "on a Test one the user is asked for each run, on Production it is theirs alone. Commit and Rollback of what a run changed are the user's.",
+        inputSchema({}), true, {},
+        [](const QJsonObject &, toAssistantContext &context, const Done &done)
+    {
+        done(context.debuggerState());
+    });
+
+    add("debugger_breakpoint",
+        "Set or take away a breakpoint of the PL/SQL Debugger by unit and line, or switch this run's halts on entry on or off "
+        "(a block debugged from the SQL Editor halts each time it enters a routine it calls: off lets a loop run on). "
+        "It changes nothing in the database. Not on a Production connection.",
+        inputSchema({ { "unit", "string", "The unit, as OWNER.NAME or NAME. Left out with entry_halts." },
+                      { "type", "string", "PROCEDURE, FUNCTION, PACKAGE BODY, TYPE BODY or TRIGGER; may be left out for a unit whose source the debugger shows." },
+                      { "line", "integer", "The line of the unit's source, counted from 1." },
+                      { "set", "boolean", "true to set it (the default), false to take it away." },
+                      { "entry_halts", "string", "on or off: this run's halts on entry, all of them. Give this alone." } }),
+        false, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        if (context.connectionTypeNow() == toAssistantContext::Production)
+        {
+            done(error("not done: on a connection marked Production the PL/SQL Debugger is the user's to work"));
+            return;
+        }
+        const QString entry = text(input, "entry_halts").toLower();
+        QString problem;
+        if (!entry.isEmpty())
+        {
+            if (entry != "on" && entry != "off")
+                problem = "entry_halts is on or off";
+            else
+                problem = context.debuggerBreakpoint(QString(), QString(), QString(), 0, entry == "on", true);
+        }
+        else
+        {
+            const QString unit = text(input, "unit");
+            if (unit.isEmpty())
+                problem = "give the unit and the line, or entry_halts";
+            else
+                problem = context.debuggerBreakpoint(unit.contains('.') ? unit.section('.', 0, 0) : QString(), unit.section('.', -1),
+                                                     text(input, "type").toUpper(), input.value("line").toInt(),
+                                                     !input.contains("set") || input.value("set").toBool(), false);
+        }
+        if (!problem.isEmpty())
+            done(error(problem));
+        else
+            done(QJsonObject { { "done", true }, { "note", "debugger_state lists the breakpoints as they are now" } });
     });
 
     add("read_panel",
@@ -3713,7 +3776,13 @@ QString toAssistantTools::dialogAnswerRefused(const QStringList &buttons, const 
                    "You may only back out: %2.").arg(wanted, hasBackOut ? "Cancel or Close" : hasNo ? "No" : "nothing here");
 }
 
-QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &action)
+bool toAssistantTools::actionStartsRun(const toAssistantContext::GuiAction &action)
+{
+    static const QRegularExpression starts("worksheetdebug|debuggerrun\\b|routinetestrun|routinetestdebug");
+    return starts.match(action.id.toLower()).hasMatch();
+}
+
+QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &action, int connectionType)
 {
     // by what it says and where it is: the names of TOra's actions are made of that too
     const QString all = (action.text + " | " + action.id + " | " + action.tooltip).toLower();
@@ -3748,11 +3817,7 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
         { "helpreportbug",
           "it opens the bug form in the user's browser, which is theirs to do; tell them of Help, Report a Bug, "
           "or write up what they should report" },
-        // the PL/SQL debugger runs the user's code in a session of its own,
-        // where the code may commit; driving it is the user's for now
-        { "debugger(run|runtocursor|resume|stepinto|stepover|stepout)\\b|worksheetdebug",
-          "running and stepping code in the PL/SQL Debugger is the user's to do; tell them where to set breakpoints and what to "
-          "watch, or test the code with run_script" },
+        // (the PL/SQL debugger and the Test tab: below, by the type of the connection)
         { "browsercompilecode",
           "compiling from the Schema Browser is not done for you; use compile_object, which keeps the previous source and reports the errors" },
         // the storage of the whole database: what the Storage Manager's buttons do at once
@@ -3773,6 +3838,15 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
     for (const Rule &rule : rules)
         if (QRegularExpression(QLatin1String(rule.pattern)).match(all).hasMatch())
             return QString("not done: \"%1\" - %2").arg(action.text, QLatin1String(rule.why));
+    // The PL/SQL debugger and the Test tab run the user's code in a session of
+    // their own, where the code may commit: on a Development connection the
+    // assistant may drive them, on a Test one the user is asked for each
+    // run, on Production never. (Their Commit and Rollback: above, never.)
+    static const QRegularExpression drives("debugger(run|runtocursor|resume|stepinto|stepover|stepout|pause|stop)\\b|worksheetdebug"
+                                           "|routinetest(run|debug|stop)\\b");
+    if (connectionType == toAssistantContext::Production && drives.match(action.id.toLower()).hasMatch())
+        return QString("not done: \"%1\" - on a connection marked Production, running and stepping code in the PL/SQL Debugger or the "
+                       "Test tab is the user's to do; tell them where to set breakpoints and what to watch").arg(action.text);
     return QString();
 }
 
@@ -3795,6 +3869,14 @@ bool toAssistantTools::actionExecutes(const toAssistantContext::GuiAction &actio
     static const QRegularExpression about("\\blog\\b|\\bstatistics?\\b|\\bhistory\\b");
     if (about.match(what).hasMatch())
         return false;
+    // The debugger's window and the Test tab run a stored routine with the
+    // values given there, and Test elsewhere only opens that tab: none runs
+    // the editor's text. (Debug in the SQL Editor does: it stays below.)
+    static const QRegularExpression ownRun("^(tool\\.[a-z_]+\\.)?(debugger|routinetest)|browsertestcode|plsqltest|flowtreetest|flowtreedebug|browserdebugcode");
+    if (ownRun.match(action.id.toLower()).hasMatch())
+        return false;
+    if (action.id.toLower().contains(QLatin1String("worksheetdebug")))
+        return true;
     static const QRegularExpression runs("\\b(re-?)?execut(e|es|ing)\\b|\\bexecute_|\\brun\\b|\\bre-?run\\b|\\bcompile|\\bstep\\b|actual[_ ]plan");
     if (runs.match(what).hasMatch())
         return true;

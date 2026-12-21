@@ -8,6 +8,9 @@
 
 
 #include "debugger/todebugwindow.h"
+#include <QtCore/QJsonObject>
+#include <QtCore/QJsonArray>
+#include "core/toquestion.h"
 
 #include "assistant/toassistantsession.h"
 #include "core/toconnection.h"
@@ -1064,7 +1067,7 @@ void toDebugger::testDebugging()
     if (m_session && m_session->state() != toDebugSession::Idle && m_session->state() != toDebugSession::Dead)
         return;
     toDebugTestDialog dialog(connection(), this);
-    dialog.exec();
+    toQuestion::exec(&dialog);
     m_dbmsChosen = false;
     // What the test found, or a changed address, is used from the next run on
     if (!m_session || m_session->state() == toDebugSession::Idle || m_session->state() == toDebugSession::Dead)
@@ -1861,6 +1864,134 @@ void toDebugger::runToCursor()
         setStatus(why);
     clearCurrentLine();
     updateActions();
+}
+
+namespace
+{
+    // the rows of a tree as text, those under an open row with them
+    QJsonArray rowsOf(const QTreeWidget *tree, const QTreeWidgetItem *under, int depth, int &left)
+    {
+        QJsonArray rows;
+        const int count = under ? under->childCount() : tree->topLevelItemCount();
+        for (int i = 0; i < count && left > 0; ++i)
+        {
+            const QTreeWidgetItem *item = under ? under->child(i) : tree->topLevelItem(i);
+            QJsonObject row;
+            for (int column = 0; column < tree->columnCount(); ++column)
+                if (!item->text(column).isEmpty())
+                    row.insert(tree->headerItem()->text(column).toLower(), item->text(column));
+            --left;
+            if (item->childCount() > 0 && item->isExpanded() && depth < 4)
+                row.insert("parts", rowsOf(tree, item, depth + 1, left));
+            else if (item->childCount() > 0)
+                row.insert("has_parts", true);
+            rows << row;
+        }
+        return rows;
+    }
+}
+
+QJsonObject toDebugger::state() const
+{
+    QJsonObject said { { "status", m_status ? m_status->text() : QString() }, { "engine", m_engine ? m_engine->text() : QString() } };
+    const toDebugSession::State now = m_session ? m_session->state() : toDebugSession::Dead;
+    said.insert("run", now == toDebugSession::Paused ? "halted" : now == toDebugSession::Idle ? "no run" : now == toDebugSession::Dead ? "no session" : "running");
+    if (!m_frames.isEmpty() && now == toDebugSession::Paused)
+    {
+        const toDebugFrame &at = m_frames.at(qBound(0, m_frame, int(m_frames.size()) - 1));
+        said.insert("unit", at.unit.name.isEmpty() ? QString("the anonymous block") : at.unit.text());
+        if (!at.unit.type.isEmpty())
+            said.insert("unit_type", at.unit.type);
+        said.insert("line", at.line);
+    }
+    int left = 300;
+    said.insert("stack", rowsOf(m_stack, nullptr, 0, left));
+    said.insert("variables", rowsOf(m_variables, nullptr, 0, left));
+    said.insert("watches", rowsOf(m_watches, nullptr, 0, left));
+    if (left <= 0)
+        said.insert("note", "more rows than are given here");
+    QJsonArray breakpoints;
+    if (m_session)
+        for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
+        {
+            QJsonObject each { { "on", breakpoint.enabled } };
+            if (breakpoint.error > 0)
+                each.insert("on_error", oraText(breakpoint.error));
+            else
+            {
+                each.insert("unit", breakpoint.unit.text());
+                each.insert("unit_type", breakpoint.unit.type);
+                each.insert("line", breakpoint.line);
+            }
+            if (m_temporary.contains(breakpoint.id))
+                each.insert("halt_on_entry_of_this_run", m_temporary.value(breakpoint.id).routine);
+            breakpoints << each;
+        }
+    said.insert("breakpoints", breakpoints);
+    const QString output = m_output ? m_output->toPlainText() : QString();
+    said.insert("output", output.size() > 8000 ? QString("... ") + output.right(8000) : output);
+    if (m_uncommitted)
+        said.insert("uncommitted", "the last run left changes that are not committed in the debugged session: Commit and Rollback there are the user's");
+    return said;
+}
+
+QString toDebugger::breakpointAt(toDebugUnit unit, int line, bool on)
+{
+    if (!m_session)
+        return "the debugger has no session";
+    if (line < 1)
+        return "give the line, counted from 1";
+    if (unit.type.isEmpty())
+    {
+        // by the sources that are loaded: the unit's body before its specification
+        QList<toDebugUnit> known;
+        for (auto at = m_editorOf.cbegin(); at != m_editorOf.cend(); ++at)
+        {
+            const toDebugUnit loaded = at.value()->property("debugUnit").value<toDebugUnit>();
+            if (loaded.name.compare(unit.name, Qt::CaseInsensitive) == 0
+                    && (unit.owner.isEmpty() || loaded.owner.compare(unit.owner, Qt::CaseInsensitive) == 0))
+                known << loaded;
+        }
+        for (const toDebugUnit &each : std::as_const(known))
+            if (unit.type.isEmpty() || each.type.endsWith("BODY"))
+                unit = each;
+        if (unit.type.isEmpty())
+            return QString("the source of %1 is not loaded here: give its type too (PROCEDURE, FUNCTION, PACKAGE BODY, TYPE BODY, TRIGGER)").arg(unit.text());
+    }
+    if (unit.owner.isEmpty())
+        unit.owner = connection().user().toUpper();
+    for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
+        if (breakpoint.error == 0 && breakpoint.line == line && breakpoint.unit.type == unit.type
+                && breakpoint.unit.name.compare(unit.name, Qt::CaseInsensitive) == 0
+                && breakpoint.unit.owner.compare(unit.owner, Qt::CaseInsensitive) == 0)
+        {
+            if (on)
+            {
+                m_session->enableBreakpoint(breakpoint.id, true);
+                fillBreakpointList();
+                markBreakpoints();
+                return QString();
+            }
+            m_session->clearBreakpoint(breakpoint.id);
+            m_temporary.remove(breakpoint.id);
+            fillBreakpointList();
+            markBreakpoints();
+            return QString();
+        }
+    if (!on)
+        return QString("there is no breakpoint at %1 line %2").arg(unit.text()).arg(line);
+    m_session->setBreakpoint(unit, line);
+    return QString();
+}
+
+int toDebugger::entryHalts(bool on)
+{
+    if (m_session)
+        for (auto at = m_temporary.cbegin(); at != m_temporary.cend(); ++at)
+            m_session->enableBreakpoint(at.key(), on);
+    fillBreakpointList();
+    markBreakpoints();
+    return int(m_temporary.size());
 }
 
 void toDebugger::markBreakpoints()
