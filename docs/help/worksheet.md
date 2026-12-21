@@ -361,6 +361,11 @@ history of what you ran. Click an entry to select that statement in the
 editor, or to insert it if it is no longer there. **Previous log entry** and **Next log entry** step through it;
 **Clear execution log** empties it.
 
+The **Log** tab, the last of the group, shows the program's own log: which
+Oracle client was loaded, how the schema lists were read, and the PL/SQL
+debugger's lines when **Log the PL/SQL debugger** is checked there. The
+**Logging** panel (**View | Logging**) shows the same.
+
 ## Debugging a block {#debug}
 <!-- index: Debug, SQL Editor; F11, SQL Editor -->
 

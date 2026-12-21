@@ -703,6 +703,7 @@ set(TORA_SOURCES
   widgets/toworkingwidget.cpp
   widgets/toworkspace.cpp
   widgets/towraplayout.cpp
+  widgets/tologpane.cpp
 )
 
 set(TORA_ORACLE_FORMS

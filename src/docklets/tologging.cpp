@@ -41,6 +41,7 @@
 #include "core/toeditorconfiguration.h"
 #include "widgets/tosearchreplace.h"
 #include "debugger/todebuglog.h"
+#include "widgets/tologpane.h"
 
 #include <QtCore/QFile>
 #include <QtCore/QTextStream>
@@ -54,51 +55,16 @@ REGISTER_VIEW("Logging", toLoggingDocklet);
 toLoggingDocklet::toLoggingDocklet(QWidget *parent, toWFlags flags)
     : super(tr("Logging"), parent, flags)
     , toEditWidget()
-    , log(new QPlainTextEdit(this))
+    , log(nullptr)
 {
     setObjectName("Logging Docklet");
-
-    log->setReadOnly(true);
-    log->setMaximumBlockCount(toLog::Limit);
-    log->setLineWrapMode(QPlainTextEdit::NoWrap);
-    log->setFont(Utils::toStringToFont(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::ConfCodeFont).toString()));
-    log->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::MinimumExpanding);
-    // what was logged before the docklet was opened, then what follows;
-    // the lines come from any thread, and are added in this one
-    log->setPlainText(toLog::instance().lines().join(QLatin1Char('\n')));
-    connect(&toLog::instance(), &toLog::lineAdded, log, &QPlainTextEdit::appendPlainText, Qt::QueuedConnection);
-    setFocusProxy(log);
     // A log reads best in a wide, low window: this docklet sits under the
     // tools, where it has no tab on a side bar (View, Logging)
     setAllowedAreas(Qt::BottomDockWidgetArea);
-
-    QWidget *w = new QWidget(this);
-    QVBoxLayout *l = new QVBoxLayout();
-    l->setSpacing(0);
-    l->setContentsMargins(0, 0, 0, 0);
-    // The debugger's log is off unless wanted: the switch takes effect at
-    // once and is remembered
-    QCheckBox *debugger = new QCheckBox(tr("Log the PL/SQL debugger"), w);
-    debugger->setObjectName(QStringLiteral("debuggerLog"));
-    debugger->setToolTip(tr("Records every request, reply and change of state of the PL/SQL debugger here, with the time and the thread. "
-                            "File, Save writes the log to a file for a bug report."));
-    debugger->setChecked(toDebugLog::enabled());
-    connect(debugger, &QCheckBox::toggled, this, [](bool on) {
-        toDebugLog::setEnabled(on);
-        QSettings().setValue(QStringLiteral("Debugger/Log"), on);
-    });
-    // the debugger's Log tab has the same switch
-    connect(this, &QDockWidget::visibilityChanged, debugger, [debugger](bool shown) {
-        if (shown && debugger->isChecked() != toDebugLog::enabled())
-        {
-            const QSignalBlocker quiet(debugger);
-            debugger->setChecked(toDebugLog::enabled());
-        }
-    });
-    l->addWidget(debugger);
-    l->addWidget(log);
-    w->setLayout(l);
-    setWidget(w);
+    toLogPane *pane = new toLogPane(this);
+    log = pane->lines();
+    setFocusProxy(log);
+    setWidget(pane);
 
     FlagSet.Save = true;
     FlagSet.Copy = true;

@@ -36,6 +36,7 @@
 #include "core/toquestion.h"
 #include "tools/toworksheet.h"
 #include <QtWidgets/QHeaderView>
+#include "widgets/tologpane.h"
 #include "core/topasswordmask.h"
 #include "core/toscriptoutput.h"
 #include <QFontDatabase>
@@ -966,6 +967,11 @@ void toWorksheet::setup(bool autoLoad)
     ScriptOutput->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     ScriptOutput->setPlaceholderText(tr("Run Script (%1) writes here what each statement gave").arg(QStringLiteral("F5")));
     ResultTab->addTab(ScriptOutput, tr("Script Output"));
+
+    // the program's log, where the other answers are read: the Logging panel shows the same
+    toLogPane *log = new toLogPane(ResultTab);
+    log->setObjectName("worksheetLog");
+    ResultTab->addTab(log, tr("Log"));
     toResultFlow::attach(ResultTab, Result);
 
     connect(ResultTab, &QTabWidget::currentChanged,
