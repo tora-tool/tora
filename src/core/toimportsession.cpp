@@ -555,6 +555,17 @@ QString toImportSession::apply(QList<Result> &results)
                 // take everything back and go through the steps again
                 // without this one.
                 step.approved = toImportRecipe::Approval();
+                // what the user is asked to approve next is what it measures now
+                const QString test = step.evidence.value("test").toString();
+                if (now.ok())
+                {
+                    step.evidence = now.evidence;
+                    if (!test.isEmpty())
+                        step.evidence["test"] = test;
+                    step.evidence["at"] = ::now();
+                }
+                else
+                    step.evidence["out_of_date"] = true;
                 Reasons.insert(step.id, tr("changed by an earlier step"));
                 say(tr("Step %1 measures differently after an earlier step changed: its approval is withdrawn, it is pending again").arg(step.id));
                 AppliedSteps = before;

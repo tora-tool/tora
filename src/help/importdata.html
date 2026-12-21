@@ -75,9 +75,10 @@ code, pre { font-family: monospace; }
 <tr><td><b>Kind</b></td><td><b>Mechanical</b>: follows from a rule (spaces at the ends, one date format among others it cannot be mistaken for). <b>Judgment</b>: someone has to decide (which rows are totals, whether two names are the same customer).</td></tr>
 <tr><td><b>Tick Mechanical</b></td><td>Ticks the mechanical changes that wait. Judgment changes, and each pair of a list of pairs, are ticked one by one.</td></tr>
 <tr><td><b>Approve Ticked</b></td><td>Approves what is ticked and makes the work copy again with it. Nothing is ticked until you tick it.</td></tr>
-<tr><td><b>Take Back</b></td><td>Takes an approval back: the work copy is made again without that change.</td></tr>
-<tr><td><b>Decline</b></td><td>Removes a change that waits.</td></tr>
+<tr><td><b>Take Back</b></td><td>Takes the approval of the highlighted change back: the work copy is made again without that change. A later change that then measures differently waits again, with what it measures now.</td></tr>
+<tr><td><b>Decline</b></td><td>Declines the highlighted change that waits. It stays on the list as declined, with what it would have done and what the assistant said of it; the assistant is told and can propose it again.</td></tr>
 </table>
+<p><b>Approve Ticked</b> acts on every ticked row; <b>Take Back</b> and <b>Decline</b> act on the one highlighted row. Ticking a row highlights it.</p>
 <p>The pane on the right shows the selected change in full: what the assistant said about it, marked as its words, and what TOra measured. A change that an earlier change has altered waits again, with the reason.</p>
 <p>When the work copy is as you want it, the assistant can put it into this window as what is loaded: the <b>File</b> field then reads <b>(work copy)</b>, and the check and the load work as for a file, with the row numbers of your sheet. <b>Load</b>, <b>Commit</b> and <b>Rollback</b> are yours to press. With <b>don&#x27;t commit</b> you can look at the rows in the table first; the window says how long they have been uncommitted, since other sessions that need those rows wait meanwhile.</p>
 <p>The steps you approved can be saved as a recipe (<code>name.tora-recipe.json</code>) beside the files.</p>

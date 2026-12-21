@@ -55,4 +55,5 @@ class toImportPending : public QWidget
         QPlainTextEdit *Detail;
         QPushButton *ApproveButton, *TickButton, *DeclineButton, *TakeBackButton;
         QString Message;
+        bool Filling = false;
 };

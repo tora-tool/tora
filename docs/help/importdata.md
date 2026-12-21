@@ -179,8 +179,10 @@ itself:
 | **Kind** | **Mechanical**: follows from a rule (spaces at the ends, one date format among others it cannot be mistaken for). **Judgment**: someone has to decide (which rows are totals, whether two names are the same customer). |
 | **Tick Mechanical** | Ticks the mechanical changes that wait. Judgment changes, and each pair of a list of pairs, are ticked one by one. |
 | **Approve Ticked** | Approves what is ticked and makes the work copy again with it. Nothing is ticked until you tick it. |
-| **Take Back** | Takes an approval back: the work copy is made again without that change. |
-| **Decline** | Removes a change that waits. |
+| **Take Back** | Takes the approval of the highlighted change back: the work copy is made again without that change. A later change that then measures differently waits again, with what it measures now. |
+| **Decline** | Declines the highlighted change that waits. It stays on the list as declined, with what it would have done and what the assistant said of it; the assistant is told and can propose it again. |
+
+**Approve Ticked** acts on every ticked row; **Take Back** and **Decline** act on the one highlighted row. Ticking a row highlights it.
 
 The pane on the right shows the selected change in full: what the
 assistant said about it, marked as its words, and what TOra measured.

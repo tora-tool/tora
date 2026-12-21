@@ -24,7 +24,7 @@
 
 namespace
 {
-enum { StepRole = Qt::UserRole, ItemRole, ClassRole, StateRole };
+enum { StepRole = Qt::UserRole, ItemRole, ClassRole, StateRole, DeclinedRole };
 
 QString stateText(toImportSession::State state)
 {
@@ -106,10 +106,10 @@ toImportPending::toImportPending(toImportAssist *assist, QWidget *parent)
     TickButton->setToolTip(tr("Tick the pending changes that follow from a rule alone, such as spaces at the ends. Those that need judgment are ticked one by one."));
     DeclineButton = new QPushButton(tr("Decline"), this);
     DeclineButton->setObjectName("importPendingDecline");
-    DeclineButton->setToolTip(tr("Remove the selected change from the list. Nothing of it is applied."));
+    DeclineButton->setToolTip(tr("Decline the highlighted change (a tick highlights its row). Nothing of it is applied."));
     TakeBackButton = new QPushButton(tr("Take Back"), this);
     TakeBackButton->setObjectName("importPendingTakeBack");
-    TakeBackButton->setToolTip(tr("Take the approval of the selected change back: the work copy is made again without it."));
+    TakeBackButton->setToolTip(tr("Take the approval of the highlighted change back: the work copy is made again without it."));
     buttons->addWidget(ApproveButton);
     buttons->addWidget(TickButton);
     buttons->addSpacing(16);
@@ -123,6 +123,12 @@ toImportPending::toImportPending(toImportAssist *assist, QWidget *parent)
     connect(DeclineButton, &QPushButton::clicked, this, &toImportPending::declineSelected);
     connect(TakeBackButton, &QPushButton::clicked, this, &toImportPending::takeBackSelected);
     connect(Tree, &QTreeWidget::currentItemChanged, this, &toImportPending::showDetail);
+    // Decline and Take Back act on the row chosen: a tick chooses its row too
+    connect(Tree, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem *item, int column)
+    {
+        if (!Filling && column == 0 && (item->flags() & Qt::ItemIsUserCheckable) && item->checkState(0) == Qt::Checked)
+            Tree->setCurrentItem(item);
+    });
     connect(Assist, &toImportAssist::changed, this, &toImportPending::refresh);
     refresh();
 }
@@ -156,6 +162,7 @@ void toImportPending::refresh()
     }
     const QString selected = selectedStep();
     const toImportAssist::Snapshot &now = Assist->snapshot();
+    Filling = true;
     Tree->clear();
     int waiting = 0, approved = 0, applied = 0;
     QTreeWidgetItem *again = nullptr;
@@ -206,9 +213,11 @@ void toImportPending::refresh()
         top->setExpanded(true);
     }
     // what the user declined stays on the list, as the assistant is told it
-    for (const QString &gone : now.declined)
+    for (qsizetype d = 0; d < now.declined.size(); ++d)
     {
+        const QString &gone = now.declined.at(d);
         QTreeWidgetItem *top = new QTreeWidgetItem(Tree);
+        top->setData(0, DeclinedRole, int(d) + 1);
         top->setText(0, gone);
         top->setText(2, tr("Declined"));
         top->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
@@ -220,6 +229,7 @@ void toImportPending::refresh()
         Tree->resizeColumnToContents(c);
     if (Tree->columnWidth(0) > 520)
         Tree->setColumnWidth(0, 520);
+    Filling = false;
     if (again)
         Tree->setCurrentItem(again);
 
@@ -262,6 +272,18 @@ void toImportPending::showDetail()
             text += tr("Measured by TOra:") + QLatin1Char('\n')
                     + QString::fromUtf8(QJsonDocument(row.evidence).toJson(QJsonDocument::Indented));
         }
+    const int declined = Tree->currentItem() ? Tree->currentItem()->data(0, DeclinedRole).toInt() : 0;
+    const toImportAssist::Snapshot &all = Assist->snapshot();
+    if (!chosen && declined > 0 && declined <= all.declined.size())
+    {
+        text = all.declined.at(declined - 1) + QStringLiteral("\n\n")
+               + tr("Declined by you. It is not part of the import and was not applied; the assistant is told so and can propose it again.")
+               + QStringLiteral("\n\n");
+        if (!all.declinedNote.value(declined - 1).isEmpty())
+            text += tr("Said by the proposer (not checked by TOra):") + QLatin1Char('\n') + all.declinedNote.value(declined - 1) + QStringLiteral("\n\n");
+        text += tr("What it would have done:") + QLatin1Char('\n')
+                + QString::fromUtf8(QJsonDocument(all.declinedKeys.value(declined - 1)).toJson(QJsonDocument::Indented));
+    }
     Detail->setPlainText(text);
     DeclineButton->setEnabled(chosen && state != toImportSession::Applied && state != toImportSession::Approved);
     TakeBackButton->setEnabled(chosen && (state == toImportSession::Applied || state == toImportSession::Approved));

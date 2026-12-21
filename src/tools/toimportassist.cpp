@@ -181,6 +181,10 @@ toImportAssist::Snapshot toImportAssist::take()
         now.steps << row;
     }
     for (const QJsonObject &gone : Session->declined())
+    {
         now.declined << QStringLiteral("%1  %2 on %3").arg(gone.value("step").toString(), gone.value("op").toString(), gone.value("on").toString());
+        now.declinedNote << gone.value("note").toString();
+        now.declinedKeys << gone.value("keys").toObject();
+    }
     return now;
 }

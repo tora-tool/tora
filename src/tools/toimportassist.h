@@ -49,6 +49,8 @@ class toImportAssist : public QObject
         struct Snapshot
         {
             QList<Row> steps;
+            QStringList declinedNote;       // what the proposer said of each
+            QList<QJsonObject> declinedKeys;
             QStringList declined;   // "s1  trim on orders", the steps the user declined
             QStringList sources;    // "orders: orders.xlsx, 297 rows"
             QString stopped;        // an original was changed: why nothing runs
