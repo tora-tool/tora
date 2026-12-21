@@ -182,18 +182,6 @@ toFlowBrowser::toFlowBrowser(toBrowser *browser)
         if (page->orientation() == Qt::Horizontal && page->count() == 2 && page->widget(1)->inherits("toBrowserBaseWidget"))
             dressPage(page);
 
-    // rows with room in them, parted by a line under each
-    const int high = QFontMetrics(QApplication::font()).height() + 14;
-    for (QTableView *grid : Main->findChildren<QTableView*>())
-    {
-        QHeaderView *rows = grid->verticalHeader();
-        Heights.insert(grid, rows->defaultSectionSize());
-        grid->setShowGrid(false);
-        grid->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-        rows->setMaximumSectionSize(high);
-        rows->setDefaultSectionSize(high);
-        rows->setMinimumSectionSize(high);
-    }
     restyle();
     sync();
 }
@@ -404,37 +392,6 @@ void toFlowBrowser::sync()
             if (QLabel *title = columns->findChild<QLabel*>(); title && !title->isHidden())
                 title->hide();
 
-    // the last column that shows takes the room that is left, so the lines run to the edge
-    if (QWidget *detail = side->page->widget(1))
-        for (QTableView *grid : detail->findChildren<QTableView*>())
-        {
-            if (!grid->isVisible() || !Heights.contains(grid))
-                continue;
-            QHeaderView *head = grid->horizontalHeader();
-            // rows newly read: the columns as wide as what they hold, with the room around it
-            if (grid->model())
-            {
-                const QString now = QStringLiteral("%1/%2/%3").arg(quintptr(grid->model())).arg(grid->model()->rowCount()).arg(grid->model()->columnCount());
-                if (grid->property("flowFitted").toString() != now && grid->model()->rowCount() > 0)
-                {
-                    grid->setProperty("flowFitted", now);
-                    for (int i = 0; i < head->count(); ++i)
-                        if (!head->isSectionHidden(i) && head->sectionResizeMode(i) == QHeaderView::Interactive)
-                            head->resizeSection(i, qMin(420, qMax(head->sectionSizeHint(i), static_cast<QAbstractItemView*>(grid)->sizeHintForColumn(i)) + 14));
-                }
-            }
-            int last = -1;
-            for (int v = head->count() - 1; v >= 0 && last < 0; --v)
-                if (!head->isSectionHidden(head->logicalIndex(v)))
-                    last = head->logicalIndex(v);
-            for (int i = 0; i < head->count(); ++i)
-            {
-                const QHeaderView::ResizeMode wanted = i == last ? QHeaderView::Stretch : QHeaderView::Interactive;
-                if ((i == last || head->sectionResizeMode(i) == QHeaderView::Stretch) && head->sectionResizeMode(i) != wanted)
-                    head->setSectionResizeMode(i, wanted);
-            }
-        }
-
     const bool filtered = FilterAct && FilterAct->isChecked();
     if (side->funnel && (!side->funnel->property("flowOn").isValid() || side->funnel->property("flowOn").toBool() != filtered))
     {
@@ -486,9 +443,7 @@ void toFlowBrowser::restyle()
         "QTabBar::tab { background: transparent; color: %2; padding: 9px 13px; margin: 0; border: none; border-bottom: 2px solid transparent; }"
         "QTabBar::tab:hover { color: %3; }"
         "QTabBar::tab:selected { color: %3; border-bottom: 2px solid %4; }"
-        "QTableView { border: none; }"
-        "QTableView::item { border: none; border-bottom: 1px solid %1; padding: 7px 6px 0 6px; }"
-        "QHeaderView::section { background: %5; color: %2; border: none; border-bottom: 1px solid %1; border-right: 1px solid %1; padding: 7px 10px; }"
+        "QHeaderView::section { background: %5; color: %2; }"
         "QSplitter::handle { background: %1; }").arg(c(t.line), c(t.soft), c(t.ink), c(t.gold), c(t.panel)));
     sync();
 }
@@ -517,20 +472,6 @@ void toFlowBrowser::undo()
         delete side.wrap;
     }
     Sides.clear();
-    for (auto it = Heights.constBegin(); it != Heights.constEnd(); ++it)
-        if (Main && Main->findChildren<QTableView*>().contains(it.key()))
-        {
-            QHeaderView *rows = it.key()->verticalHeader();
-            it.key()->setShowGrid(true);
-            for (int i = 0; i < it.key()->horizontalHeader()->count(); ++i)
-                if (it.key()->horizontalHeader()->sectionResizeMode(i) == QHeaderView::Stretch)
-                    it.key()->horizontalHeader()->setSectionResizeMode(i, QHeaderView::Interactive);
-            it.key()->horizontalHeader()->setDefaultAlignment(Qt::AlignCenter);
-            rows->setMinimumSectionSize(it.value());
-            rows->setDefaultSectionSize(it.value());
-            rows->setMaximumSectionSize(it.value());
-        }
-    Heights.clear();
     if (Main)
         Main->setStyleSheet(QString());
     delete Head;

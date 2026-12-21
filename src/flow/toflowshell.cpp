@@ -11,6 +11,7 @@
 #include "flow/toflowconnectiontree.h"
 #include "flow/toflowsheetbar.h"
 #include "flow/toflowbrowser.h"
+#include "flow/toflowgrids.h"
 #include "tools/tobrowser.h"
 #include "flow/toflowquerycards.h"
 #include "flow/toflowfiles.h"
@@ -531,6 +532,10 @@ void toFlowShell::dress()
             frame = new toFlowBrowser(browser);
         frame->sync();
     }
+    // the grids of every tool
+    for (QWidget *space : P.window->findChildren<QWidget*>())
+        if (space->inherits("toWorkSpace"))
+            toFlowGrids::dress(space);
     // the tabs of the tools
     if (!Tabs)
     {
@@ -606,6 +611,9 @@ void toFlowShell::undress()
 {
     if (Tick)
         Tick->stop();
+    for (QWidget *space : P.window->findChildren<QWidget*>())
+        if (space->inherits("toWorkSpace"))
+            toFlowGrids::undress(space);
     for (toFlowBrowser *frame : P.window->findChildren<toFlowBrowser*>())
     {
         frame->undo();

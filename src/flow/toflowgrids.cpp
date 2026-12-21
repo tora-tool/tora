@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+#include "flow/toflowgrids.h"
+
+#include <QtGui/QFontMetrics>
+#include <QtWidgets/QHeaderView>
+#include <QtWidgets/QStyle>
+#include <QtWidgets/QTableView>
+
+namespace
+{
+    // the room around a cell's text that the sheet gives it (QTableView[flowGrid] in toLook)
+    const int Around = 14;
+
+    void repolish(QWidget *widget)
+    {
+        widget->style()->unpolish(widget);
+        widget->style()->polish(widget);
+        widget->update();
+    }
+
+    void take(QTableView *grid)
+    {
+        QHeaderView *rows = grid->verticalHeader();
+        grid->setProperty("flowRowWas", rows->defaultSectionSize());
+        grid->setProperty("flowLinesWas", grid->showGrid());
+        grid->setProperty("flowHeadWas", int(grid->horizontalHeader()->defaultAlignment()));
+        grid->setProperty("flowGrid", true);
+        const int high = QFontMetrics(grid->font()).height() + Around;
+        rows->setMaximumSectionSize(high);
+        rows->setDefaultSectionSize(high);
+        rows->setMinimumSectionSize(high);
+        grid->setShowGrid(false);
+        grid->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        repolish(grid);
+    }
+
+    void follow(QTableView *grid)
+    {
+        if (!grid->isVisible() || !grid->model())
+            return;
+        QHeaderView *head = grid->horizontalHeader();
+        // rows newly read: the columns as wide as what they hold, with the room around it
+        const QString now = QStringLiteral("%1/%2/%3").arg(quintptr(grid->model())).arg(grid->model()->rowCount()).arg(grid->model()->columnCount());
+        if (grid->property("flowFitted").toString() != now && grid->model()->rowCount() > 0)
+        {
+            grid->setProperty("flowFitted", now);
+            for (int i = 0; i < head->count(); ++i)
+                if (!head->isSectionHidden(i) && head->sectionResizeMode(i) == QHeaderView::Interactive)
+                    head->resizeSection(i, qMin(420, qMax(head->sectionSizeHint(i), static_cast<QAbstractItemView*>(grid)->sizeHintForColumn(i)) + Around));
+        }
+        // the last column that shows takes the room that is left, so the lines run to the edge
+        int last = -1;
+        for (int v = head->count() - 1; v >= 0 && last < 0; --v)
+            if (!head->isSectionHidden(head->logicalIndex(v)))
+                last = head->logicalIndex(v);
+        // not where the columns are wider than the grid: there it would be cut to nothing
+        if (last >= 0 && head->sectionResizeMode(last) != QHeaderView::Stretch
+                && head->length() - head->sectionSize(last) + 60 > grid->viewport()->width())
+            last = -1;
+        for (int i = 0; i < head->count(); ++i)
+        {
+            const bool stretched = head->sectionResizeMode(i) == QHeaderView::Stretch;
+            if (i == last && !stretched && head->sectionResizeMode(i) == QHeaderView::Interactive)
+            {
+                head->setProperty("flowStretched", i);
+                head->setSectionResizeMode(i, QHeaderView::Stretch);
+            }
+            else if (i != last && stretched && head->property("flowStretched").toInt() == i && head->property("flowStretched").isValid())
+            {
+                head->setSectionResizeMode(i, QHeaderView::Interactive);
+                head->setProperty("flowStretched", QVariant());
+            }
+        }
+    }
+}
+
+void toFlowGrids::dress(QWidget *root)
+{
+    if (!root)
+        return;
+    for (QTableView *grid : root->findChildren<QTableView*>())
+    {
+        if (!grid->property("flowGrid").toBool())
+            take(grid);
+        follow(grid);
+    }
+}
+
+void toFlowGrids::undress(QWidget *root)
+{
+    if (!root)
+        return;
+    for (QTableView *grid : root->findChildren<QTableView*>())
+    {
+        if (!grid->property("flowGrid").toBool())
+            continue;
+        QHeaderView *rows = grid->verticalHeader(), *head = grid->horizontalHeader();
+        const int was = grid->property("flowRowWas").toInt();
+        rows->setMinimumSectionSize(was);
+        rows->setDefaultSectionSize(was);
+        rows->setMaximumSectionSize(was);
+        grid->setShowGrid(grid->property("flowLinesWas").toBool());
+        head->setDefaultAlignment(Qt::Alignment(grid->property("flowHeadWas").toInt()));
+        if (head->property("flowStretched").isValid())
+        {
+            const int i = head->property("flowStretched").toInt();
+            if (i >= 0 && i < head->count())
+                head->setSectionResizeMode(i, QHeaderView::Interactive);
+            head->setProperty("flowStretched", QVariant());
+        }
+        grid->setProperty("flowGrid", QVariant());
+        grid->setProperty("flowFitted", QVariant());
+        repolish(grid);
+    }
+}

@@ -169,6 +169,7 @@ set(TORA_HEADERS
   flow/toflowconnectiontree.h
   flow/toflowshell.h
   flow/toflowbrowser.h
+  flow/toflowgrids.h
   docklets/toviewdirectory.h
   editor/tocomplpopup.h
   editor/todebugtext.h
@@ -501,6 +502,7 @@ set(TORA_SOURCES
   flow/toflowsheetbar.cpp
   flow/toflowshell.cpp
   flow/toflowbrowser.cpp
+  flow/toflowgrids.cpp
   docklets/toviewdirectory.cpp
   editor/tocomplpopup.cpp
   editor/todebugtext.cpp

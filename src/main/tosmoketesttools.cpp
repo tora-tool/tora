@@ -1426,6 +1426,15 @@ void toSmokeTest::shot()
     trigger(sheet, "Execute current statement");
     waitForRows(sheet, 20);
     wait(1500);
+    // TORA_TEST_SHOT_TOOL=name: the tool of that menu name is opened
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_TOOL"))
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QLatin1String(tool->menuItem()) == qEnvironmentVariable("TORA_TEST_SHOT_TOOL") && tool->getAction())
+            {
+                tool->getAction()->trigger();
+                wait(4000);
+                break;
+            }
     // TORA_TEST_SHOT_TAB=text: the tab of that name of what the Schema Browser shows of an object
     if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_TAB"))
         for (QTabWidget *tabs : m_window->findChildren<QTabWidget*>())

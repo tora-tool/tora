@@ -68,8 +68,6 @@ class toFlowBrowser : public QObject
         QPointer<QAction> FilterAct, ClearAct;
         QPointer<QLineEdit> Quick;
         QList<Side> Sides;
-        // rows as high as they were, by grid
-        QHash<QTableView*, int> Heights;
         QString Shown;
         bool Undone = false;
 };

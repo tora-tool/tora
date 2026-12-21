@@ -219,6 +219,10 @@ static QString flowControls(bool dark)
             border: 1px solid %3; selection-background-color: %7; selection-color: %4;
         }
         QTableView { gridline-color: %3; }
+        QTableView[flowGrid="true"] { border: none; }
+        QTableView[flowGrid="true"]::item { border: none; border-bottom: 1px solid %3; padding: 7px 6px 0 6px; }
+        QTableView[flowGrid="true"] QHeaderView::section:horizontal {
+            padding: 7px 10px; border-right: 1px solid %3; border-bottom: 1px solid %3; }
         QTableCornerButton::section { background: %2; border: none; border-bottom: 1px solid %3; }
         QTreeView:focus, QListView:focus, QTableView:focus { border-color: %6; }
         QTreeView:disabled, QListView:disabled, QTableView:disabled { color: %5; }
