@@ -865,6 +865,20 @@ void toFlowConnectionTree::menu(const QPoint &where)
             changes->columns(menu.addMenu(tr("Col&umn")));
             changes->constraints(menu.addMenu(tr("Co&nstraint")));
             changes->indexes(menu.addMenu(tr("Inde&x")));
+            changes->triggers(menu.addMenu(tr("Tri&gger")));
+            changes->statistics(menu.addMenu(tr("&Statistics")));
+            connect(changes, &toObjectMenu::scriptWanted, this, [connection](const QString &text)
+            {
+                // written, not run: the user sends it
+                toConnectionRegistrySing::Instance().changeConnection(*connection);
+                for (toTool *tool : ToolsRegistrySing::Instance())
+                    if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*connection))
+                        if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool->createWindow()))
+                        {
+                            sheet->editor()->setText(text);
+                            sheet->editor()->setFocus();
+                        }
+            });
         }
         menu.addSeparator();
         menu.addAction(tr("&Copy Name"), this, [name]() { QGuiApplication::clipboard()->setText(name); })->setObjectName("flowTreeCopy");

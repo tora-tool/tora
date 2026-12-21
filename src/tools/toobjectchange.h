@@ -47,6 +47,13 @@ class toObjectChange : public QDialog
         QSpinBox *addNumber(const QString &label, int low, int high, int value);
         /** A line above the statements for a change that cannot be taken back */
         void setCaution(const QString &text);
+        /** What stands under the statements in place of the line about committing: for
+         * what changes nothing, or commits in a way of its own */
+        void setPolicy(const QString &text)
+        {
+            Stated = text;
+            made();
+        }
         /** A quiet line about what the change covers */
         void setNote(const QString &text);
         /** The object the change is made to, as the statements name it; shown
@@ -97,5 +104,6 @@ class toObjectChange : public QDialog
         QPushButton *Apply, *Cancel;
         std::function<QStringList()> Make;
         QStringList Now, Left;
+        QString Stated;
         QPointer<toEventQuery> Running;
 };

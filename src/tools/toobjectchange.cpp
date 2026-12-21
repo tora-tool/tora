@@ -306,11 +306,13 @@ void toObjectChange::made()
     Now = Make();
     QString text;
     for (const QString &one : std::as_const(Now))
-        text += one + QLatin1String(";\n");
+        // a block ends itself: shown as a script would hold it
+        text += one + (one.trimmed().endsWith(QLatin1Char(';')) ? QLatin1String("\n/\n") : QLatin1String(";\n"));
     Shown->setPlainText(text);
     // a field whose start could not be read would send a guess
     Policy->setText(Failed ? tr("Something this window needs could not be read. Close it and open it again.")
                     : Reads ? tr("Reading from the database...")
+                    : !Stated.isEmpty() ? Stated
                     : Now.size() > 1 ? tr("Each statement commits separately.") : tr("Committed as soon as it is done."));
     Apply->setEnabled(!Now.isEmpty() && !Reads && !Failed);
 }

@@ -39,7 +39,11 @@ class toObjectMenu : public QObject
         void columns(QMenu *menu);
         void constraints(QMenu *menu);
         void indexes(QMenu *menu);
+        void triggers(QMenu *menu);
+        void statistics(QMenu *menu);
     signals:
+        /** A text to be put before the user in an editor, not sent: a trigger to write */
+        void scriptWanted(const QString &text);
         /** A table came, went or changed its name */
         void listChanged();
     private:
@@ -48,7 +52,11 @@ class toObjectMenu : public QObject
         // "a, b" as typed to a list of names for a statement
         QString quotedList(const QString &typed) const;
         // shows the window until its statements are done or it is given up
-        bool ask(toObjectChange &window, bool list);
+        // @param done what the status line says after it, in place of the statements
+        bool ask(toObjectChange &window, bool list, const QString &done = QString());
+        // name, ENABLED or DISABLED, and the name as a statement writes it
+        QString triggersSql() const;
+        QComboBox *triggerChoice(toObjectChange &window) const;
         QString columnsSql() const;
         // name, kind as the dictionary's letter, and on Oracle whether it is enabled
         QString constraintsSql() const;

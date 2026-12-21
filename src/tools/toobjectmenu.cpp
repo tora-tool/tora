@@ -54,12 +54,12 @@ QString toObjectMenu::quotedList(const QString &typed) const
     return names.join(QLatin1String(", "));
 }
 
-bool toObjectMenu::ask(toObjectChange &window, bool list)
+bool toObjectMenu::ask(toObjectChange &window, bool list, const QString &done)
 {
     window.setTarget(Full);
     if (toQuestion::exec(&window) != QDialog::Accepted)
         return false;
-    Utils::toStatusMessage(tr("Done: %1").arg(window.statements().join("; ").simplified().left(200)), false, false);
+    Utils::toStatusMessage(done.isEmpty() ? tr("Done: %1").arg(window.statements().join("; ").simplified().left(200)) : done, false, false);
     if (list)
         emit listChanged();
     return true;
@@ -624,4 +624,218 @@ void toObjectMenu::indexes(QMenu *menu)
         });
         ask(window, false);
     })->setObjectName("flowIndexDrop");
+}
+
+QString toObjectMenu::triggersSql() const
+{
+    // a trigger of Oracle has an owner of its own; the others are named within the table or its schema
+    return Oracle
+           ? QStringLiteral("select trigger_name, status, owner from sys.all_triggers where table_owner = :o<char[128]> and table_name = :t<char[128]> order by trigger_name")
+           : Postgres
+           ? QStringLiteral("select g.tgname, case when g.tgenabled = 'D' then 'DISABLED' else 'ENABLED' end, '' from pg_catalog.pg_trigger g"
+                            " join pg_catalog.pg_class c on c.oid = g.tgrelid join pg_catalog.pg_namespace n on n.oid = c.relnamespace"
+                            " where n.nspname = :o<char[128]> and c.relname = :t<char[128]> and not g.tgisinternal order by g.tgname")
+           : QStringLiteral("select trigger_name, 'ENABLED', trigger_schema from information_schema.triggers"
+                            " where event_object_schema = :o<char[128]> and event_object_table = :t<char[128]> order by trigger_name");
+}
+
+QComboBox *toObjectMenu::triggerChoice(toObjectChange &window) const
+{
+    QComboBox *which = window.addChoice(tr("Trigger"), QStringList());
+    toObjectChange *shown = &window;
+    const bool states = !MySql;
+    const QString none = tr("%1 has no triggers").arg(Name);
+    window.read(triggersSql(), toQueryParams() << Schema << Name, 3, [which, shown, states, none](const QList<QStringList> &all)
+    {
+        // the name as its data, its owner beside it, whether it is enabled in the third place
+        for (const QStringList &row : all)
+        {
+            which->addItem(states ? tr("%1 (%2)").arg(row[0], row[1].toLower()) : row[0], row[0]);
+            which->setItemData(which->count() - 1, row[2], Qt::UserRole + 1);
+            which->setItemData(which->count() - 1, row[1], Qt::UserRole + 2);
+        }
+        if (all.isEmpty())
+            shown->say(none);
+    });
+    return which;
+}
+
+void toObjectMenu::triggers(QMenu *menu)
+{
+    menu->setObjectName("flowTreeTrigger");
+    if (!Oracle && !MySql && !Postgres)
+    {
+        menu->menuAction()->setVisible(false);
+        return;
+    }
+    // a trigger as a statement names it: with its own owner on Oracle
+    const auto named = [this](const QComboBox *which)
+    {
+        const QString owner = which->currentData(Qt::UserRole + 1).toString();
+        return (owner.isEmpty() ? Owner : quoted(owner) + QLatin1Char('.')) + quoted(which->currentData().toString());
+    };
+
+    menu->addAction(tr("&Create in an Editor Tab"), this, [this]()
+    {
+        // a trigger is code: written in an editor, where it is seen whole and sent by the user
+        const QString name = Oracle ? Name + "_TRG" : Name + "_trg";
+        QString text;
+        if (Oracle)
+            text = QStringLiteral("CREATE OR REPLACE TRIGGER %1%2\n  BEFORE INSERT OR UPDATE ON %3\n  FOR EACH ROW\nBEGIN\n  NULL; -- :new and :old hold the row\nEND;\n/\n")
+                   .arg(Owner, quoted(name), Full);
+        else if (Postgres)
+            text = QStringLiteral("CREATE OR REPLACE FUNCTION %1%2() RETURNS trigger AS $$\nBEGIN\n  -- NEW and OLD hold the row\n  RETURN NEW;\nEND;\n$$ LANGUAGE plpgsql;\n\n"
+                                  "CREATE TRIGGER %2\n  BEFORE INSERT OR UPDATE ON %3\n  FOR EACH ROW EXECUTE FUNCTION %1%2();\n")
+                   .arg(Owner, quoted(name), Full);
+        else
+            text = QStringLiteral("CREATE TRIGGER %1%2\n  BEFORE INSERT ON %3\n  FOR EACH ROW\n  SET NEW.some_column = NEW.some_column;\n")
+                   .arg(Owner, quoted(name), Full);
+        emit scriptWanted(text);
+    })->setObjectName("flowTriggerCreate");
+
+    if (Oracle)
+        menu->addAction(tr("Create, Key from a &Sequence..."), this, [this]()
+        {
+            toObjectChange window(Connection, tr("Create a trigger that fills a key of %1").arg(Name), tr("Create trigger"), Parent);
+            QComboBox *which = choice(window, tr("Column to fill when it is empty"), columnsSql(), tr("%1 has no columns to choose from").arg(Name));
+            QLineEdit *sequence = window.addText(tr("Sequence (it must exist)"), Name + "_SEQ");
+            QLineEdit *name = window.addText(tr("Name of the trigger"), Name + "_BI");
+            window.setNote(tr("An insert that leaves the column empty gets the next value of the sequence."));
+            window.setStatements([=, this]() -> QStringList
+            {
+                if (which->currentIndex() < 0 || sequence->text().trimmed().isEmpty() || name->text().trimmed().isEmpty())
+                    return {};
+                const QString column = quoted(which->currentData().toString());
+                QString from = sequence->text().trimmed();
+                from = from.contains(QLatin1Char('.')) ? from : Owner + quoted(from);
+                return { QStringLiteral("CREATE OR REPLACE TRIGGER %1%2\n  BEFORE INSERT ON %3\n  FOR EACH ROW\n  WHEN (new.%4 IS NULL)\nBEGIN\n  :new.%4 := %5.NEXTVAL;\nEND;")
+                         .arg(Owner, quoted(name->text().trimmed()), Full, column, from) };
+            });
+            ask(window, false);
+        })->setObjectName("flowTriggerSequence");
+
+    if (!MySql)
+    {
+        menu->addSeparator();
+        menu->addAction(tr("&Enable or Disable..."), this, [this, named]()
+        {
+            toObjectChange window(Connection, tr("Enable or disable a trigger of %1").arg(Name), tr("Set"), Parent);
+            QComboBox *which = triggerChoice(window);
+            QComboBox *how = window.addChoice(tr("It is to be"), { tr("Enabled"), tr("Disabled") });
+            window.setStatements([=, this]() -> QStringList
+            {
+                if (which->currentIndex() < 0)
+                    return {};
+                const bool off = how->currentIndex() == 1;
+                // as it is already: nothing to send
+                if ((which->currentData(Qt::UserRole + 2).toString() == QLatin1String("DISABLED")) == off)
+                    return {};
+                if (Oracle)
+                    return { QStringLiteral("ALTER TRIGGER %1 %2").arg(named(which), off ? QStringLiteral("DISABLE") : QStringLiteral("ENABLE")) };
+                return { QStringLiteral("ALTER TABLE %1 %2 TRIGGER %3").arg(Full, off ? QStringLiteral("DISABLE") : QStringLiteral("ENABLE"), quoted(which->currentData().toString())) };
+            });
+            ask(window, false);
+        })->setObjectName("flowTriggerEnable");
+
+        // every trigger of the table in one statement; the window names them and counts them first
+        const auto every = [this, menu](const QString &entry, bool enable, const char *id)
+        {
+            menu->addAction(entry, this, [this, enable]()
+            {
+                toObjectChange window(Connection, enable ? tr("Enable every trigger of %1").arg(Name) : tr("Disable every trigger of %1").arg(Name),
+                                      enable ? tr("Enable all triggers") : tr("Disable all triggers"), Parent);
+                auto affected = std::make_shared<int>(0);
+                toObjectChange *shown = &window;
+                const QString name = Name;
+                window.read(triggersSql(), toQueryParams() << Schema << Name, 3, [=](const QList<QStringList> &all)
+                {
+                    QStringList names;
+                    for (const QStringList &row : all)
+                        if ((row[1] == QLatin1String("ENABLED")) != enable)
+                            names << row[0];
+                    *affected = names.size();
+                    if (names.isEmpty())
+                        shown->say(all.isEmpty() ? tr("%1 has no triggers").arg(name)
+                                   : enable ? tr("No trigger of %1 is disabled").arg(name) : tr("No trigger of %1 is enabled").arg(name));
+                    else
+                    {
+                        const QString what = names.size() == 1 ? tr("1 trigger of %1").arg(name) : tr("%1 triggers of %2").arg(names.size()).arg(name);
+                        shown->setNote((enable ? tr("%1 will be enabled: %2") : tr("%1 will be disabled: %2")).arg(what, names.join(QLatin1String(", "))));
+                    }
+                });
+                window.setStatements([=, this]() -> QStringList
+                {
+                    if (!*affected)
+                        return {};
+                    // PostgreSQL: USER leaves out the triggers that carry its foreign keys
+                    return { QStringLiteral("ALTER TABLE %1 %2 %3").arg(Full, enable ? QStringLiteral("ENABLE") : QStringLiteral("DISABLE"),
+                             Oracle ? QStringLiteral("ALL TRIGGERS") : QStringLiteral("TRIGGER USER")) };
+                });
+                ask(window, false);
+            })->setObjectName(id);
+        };
+        every(tr("Enable &All..."), true, "flowTriggerEnableAll");
+        every(tr("Disable A&ll..."), false, "flowTriggerDisableAll");
+    }
+
+    menu->addSeparator();
+    menu->addAction(tr("&Drop..."), this, [this, named]()
+    {
+        toObjectChange window(Connection, tr("Drop a trigger of %1").arg(Name), tr("Drop trigger"), Parent);
+        window.setDestructive();
+        QComboBox *which = triggerChoice(window);
+        window.setStatements([=, this]() -> QStringList
+        {
+            if (which->currentIndex() < 0)
+                return {};
+            if (Postgres)
+                return { QStringLiteral("DROP TRIGGER %1 ON %2").arg(quoted(which->currentData().toString()), Full) };
+            return { QStringLiteral("DROP TRIGGER %1").arg(named(which)) };
+        });
+        ask(window, false);
+    })->setObjectName("flowTriggerDrop");
+}
+
+void toObjectMenu::statistics(QMenu *menu)
+{
+    menu->setObjectName("flowTreeStatistics");
+    if (!Oracle && !MySql && !Postgres)
+    {
+        menu->menuAction()->setVisible(false);
+        return;
+    }
+    menu->addAction(tr("&Gather Optimizer Statistics..."), this, [this]()
+    {
+        toObjectChange window(Connection, tr("Gather optimizer statistics of %1").arg(Name), tr("Gather statistics"), Parent);
+        QCheckBox *indexes = Oracle ? window.addCheck(tr("Also of its indexes"), true) : nullptr;
+        QComboBox *sample = Oracle ? window.addChoice(tr("Rows looked at"), { tr("As many as the database chooses"), tr("Every row") }) : nullptr;
+        window.setNote(tr("Covers this table%1. The statistics there are replaced; plans of statements that use the table may change.")
+                       .arg(Oracle ? tr(" and, if chosen, its indexes") : Postgres ? QString() : tr(" and its indexes")));
+        window.setPolicy(Oracle ? tr("DBMS_STATS commits what it writes, and anything else waiting in its session.") : tr("Committed as soon as it is done."));
+        window.setStatements([=, this]() -> QStringList
+        {
+            if (Oracle)
+                return { QStringLiteral("BEGIN\n  DBMS_STATS.GATHER_TABLE_STATS(ownname => %1, tabname => %2, cascade => %3%4);\nEND;")
+                         .arg(toSqlLiteral::text(Dialect, Schema), toSqlLiteral::text(Dialect, Name), indexes->isChecked() ? QStringLiteral("TRUE") : QStringLiteral("FALSE"),
+                              sample->currentIndex() ? QStringLiteral(", estimate_percent => 100") : QString()) };
+            return { MySql ? QStringLiteral("ANALYZE TABLE %1").arg(Full) : QStringLiteral("ANALYZE %1").arg(Full) };
+        });
+        ask(window, false, tr("Optimizer statistics of %1 gathered").arg(Name));
+    })->setObjectName("flowStatisticsGather");
+
+    if (Oracle)
+        menu->addAction(tr("&Validate Structure..."), this, [this]()
+        {
+            toObjectChange window(Connection, tr("Validate the structure of %1").arg(Name), tr("Validate"), Parent);
+            QCheckBox *indexes = window.addCheck(tr("Also its indexes, against the table (CASCADE)"));
+            QCheckBox *online = window.addCheck(tr("While the table stays in use (ONLINE)"), true);
+            window.setNote(tr("A check of this table's blocks and rows. It answers with an error when something is wrong and with nothing when all is well. On a large table it takes long."));
+            window.setPolicy(tr("Nothing of the table is changed."));
+            window.setStatements([=, this]() -> QStringList
+            {
+                return { QStringLiteral("ANALYZE TABLE %1 VALIDATE STRUCTURE%2%3").arg(Full, indexes->isChecked() ? QStringLiteral(" CASCADE") : QString(),
+                         online->isChecked() ? QStringLiteral(" ONLINE") : QString()) };
+            });
+            ask(window, false, tr("The structure of %1 is valid").arg(Name));
+        })->setObjectName("flowStatisticsValidate");
 }
