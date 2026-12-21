@@ -10,6 +10,7 @@
 
 #include "main/tosmoketestparts.h"
 #include "dotgraph.h"
+#include "core/tolook.h"
 #include "docklets/toviewconnections.h"
 #include <QtWidgets/QListView>
 #include <Qsci/qscilexersql.h>
@@ -1419,6 +1420,19 @@ void toSmokeTest::shot()
     }
     sheet->editor()->setModified(false);
     picture("shot-query");
+    // TORA_TEST_SHOT_SWITCH=light|dark: the other appearance taken on with the text there
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_SWITCH"))
+    {
+        toLook::setAppearance(qEnvironmentVariable("TORA_TEST_SHOT_SWITCH") == QLatin1String("dark")
+                              ? toLook::Appearance::Dark : toLook::Appearance::Light);
+        toLook::apply();
+        if (toMainWindow *main = toMainWindow::lookup())
+            main->lookChanged();
+        // a selection would cover the ground of the text
+        sheet->editor()->setCursorPosition(0, 0);
+        wait(1500);
+        picture("shot-switched");
+    }
 }
 
 void toSmokeTest::lookPictures()

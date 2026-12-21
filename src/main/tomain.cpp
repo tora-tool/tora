@@ -598,8 +598,9 @@ void toMain::lookChanged()
 {
     applyFrame();
     // what took its colors when it was made takes them again
+    // a lexer holds a color and a ground for each kind of word from when it was made
     for (toSqlText *editor : findChildren<toSqlText*>())
-        editor->applyTheme();
+        editor->setHighlighter(editor->highlighter());
     for (QWidget *widget : QApplication::allWidgets())
         if (widget->inherits("toAssistantChat") || widget->inherits("toAssistantChatView"))
         {
