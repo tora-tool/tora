@@ -89,6 +89,19 @@ toFlowBrowser::toFlowBrowser(toBrowser *browser)
     FilterAct = browser->findChild<QAction*>("browserFilter");
     ClearAct = browser->findChild<QAction*>("browserClearFilter");
     Quick = browser->findChild<QLineEdit*>("browserQuickFilter");
+    // the browser's key for its filter lands in the field that is on screen
+    if (QAction *toQuick = browser->findChild<QAction*>("browserFocusQuickFilter"))
+        connect(toQuick, &QAction::triggered, this, [this]()
+        {
+            if (Undone)
+                return;
+            for (const Side &side : std::as_const(Sides))
+                if (side.names && side.names->isVisible())
+                {
+                    side.names->setFocus();
+                    side.names->selectAll();
+                }
+        });
 
     Head = new QWidget(browser);
     Head->setObjectName("flowBrowserHead");
@@ -205,6 +218,13 @@ void toFlowBrowser::dressPage(QSplitter *page)
     side.names->setObjectName("flowBrowserNames");
     side.names->setPlaceholderText(tr("Filter names"));
     side.names->setClearButtonEnabled(true);
+    {
+        QAction *empty = new QAction(side.names);
+        empty->setShortcut(Qt::Key_Escape);
+        empty->setShortcutContext(Qt::WidgetShortcut);
+        connect(empty, &QAction::triggered, side.names, &QLineEdit::clear);
+        side.names->addAction(empty);
+    }
     if (Quick)
     {
         side.names->setToolTip(Quick->toolTip());

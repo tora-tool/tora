@@ -25,6 +25,7 @@
 #include <QtCore/QSettings>
 #include <QtCore/QThread>
 #include <QtWidgets/QApplication>
+#include <QtWidgets/QLineEdit>
 #include <QtGui/QAction>
 #include <QtGui/QCloseEvent>
 #include <QtGui/QFontDatabase>
@@ -179,7 +180,17 @@ toRoutineTest::toRoutineTest(QWidget *parent, toConnection &connection)
     Overloads = new QComboBox(named);
     Overloads->setObjectName("routineTestOverload");
     Overloads->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    connect(Overloads, &QComboBox::activated, this, &toRoutineTest::showOverload);
+    connect(Overloads, &QComboBox::activated, this, [this](int index)
+    {
+        if (index == Overload)
+            return;
+        const int chosen = index;
+        remember();     // this overload's values and script, for when it is chosen again
+        showOverload(chosen);
+        // remember() noted the overload left as the one to open with
+        if (const toDebugRoutine *called = routine())
+            QSettings().setValue(QStringLiteral("Debugger/Calls/%1/overload").arg(toDebugCallDialog::routineText(*called)), Overload);
+    });
     across->addWidget(Overloads);
     layout()->addWidget(named);
 
@@ -210,14 +221,17 @@ toRoutineTest::toRoutineTest(QWidget *parent, toConnection &connection)
     Reset = new QPushButton(tr("Reset values"));
     Reset->setObjectName("routineTestReset");
     Reset->setFlat(true);
-    Reset->setToolTip(tr("Empty every value and leave the parameters that have a default to it"));
+    Reset->setToolTip(tr("Empty every value and leave the parameters that have a default to it. A script edited by hand stays."));
     connect(Reset, &QPushButton::clicked, this, [this]()
     {
+        // the values go; a script written by hand is not a value
+        const QString written = Edited ? Script->text() : QString();
         QSettings settings;
         settings.beginGroup(settingsGroup());
         settings.remove(QString());
+        if (Edited)
+            settings.setValue(QStringLiteral("block"), written);
         settings.endGroup();
-        Edited = false;
         showOverload(Overload);
     });
     upper->addWidget(headed(tr("Parameters"), given, { Reset }, upper));
@@ -648,6 +662,12 @@ void toRoutineTest::remember() const
     const toDebugRoutine *called = routine();
     if (!called)
         return;
+    // a value still being typed is the value meant
+    for (QLineEdit *typing : Grid->viewport()->findChildren<QLineEdit*>())
+        if (typing->isVisible())
+            // the view enters an editor's text only when the event loop runs next
+            if (QTableWidgetItem *cell = Grid->itemAt(typing->geometry().center()))
+                cell->setText(typing->text());
     QSettings settings;
     settings.setValue(QStringLiteral("Debugger/Calls/%1/overload").arg(toDebugCallDialog::routineText(*called)), Overload);
     settings.beginGroup(settingsGroup());
@@ -1004,6 +1024,7 @@ void toRoutineTest::closeEvent(QCloseEvent *event)
         event->ignore();
         return;
     }
+    remember();     // a script written here is there again when the routine is tested next
     delete Query;
     Session.clear();
     toToolWidget::closeEvent(event);
