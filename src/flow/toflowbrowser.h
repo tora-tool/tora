@@ -69,5 +69,6 @@ class toFlowBrowser : public QObject
         QPointer<QLineEdit> Quick;
         QList<Side> Sides;
         QString Shown;
+        int ShownWidth = -1;
         bool Undone = false;
 };

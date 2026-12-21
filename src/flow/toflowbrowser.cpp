@@ -383,12 +383,20 @@ void toFlowBrowser::sync()
     {
     }
     const QString full = name.isEmpty() ? QString() : schema + QLatin1Char('.') + name;
-    if (full != Shown || Name->text().isEmpty())
+    if (full != Shown || Name->text().isEmpty() || Name->width() != ShownWidth)
     {
         Shown = full;
+        ShownWidth = Name->width();
+        // a name wider than its place is cut in the middle, with a mark; the tooltip has it whole
+        QFont strong = Name->font();
+        strong.setPixelSize(16);
+        const int owner = QFontMetrics(strong).horizontalAdvance(schema + QLatin1Char('.'));
+        strong.setBold(true);
+        const QString cut = QFontMetrics(strong).elidedText(name, Qt::ElideMiddle, qMax(60, Name->width() - owner - 6));
+        Name->setToolTip(cut == name ? QString() : full);
         Name->setText(name.isEmpty()
                       ? QStringLiteral("<span style='color:%1'>%2</span>").arg(t.soft.name(), tr("Nothing chosen").toHtmlEscaped())
-                      : QStringLiteral("<span style='color:%1'>%2.</span><b>%3</b>").arg(t.soft.name(), schema.toHtmlEscaped(), name.toHtmlEscaped()));
+                      : QStringLiteral("<span style='color:%1'>%2.</span><b>%3</b>").arg(t.soft.name(), schema.toHtmlEscaped(), cut.toHtmlEscaped()));
         Copy->setEnabled(!name.isEmpty());
     }
 
