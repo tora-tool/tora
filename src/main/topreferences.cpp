@@ -49,6 +49,7 @@
 #include <QLayout>
 #include <QVBoxLayout>
 #include <QListWidget>
+#include <QScrollArea>
 
 #include "main/tosyntaxsetup.h"
 #include "widgets/tohelp.h"
@@ -56,17 +57,23 @@
 
 void toPreferences::addWidget(QListWidgetItem *item, QWidget *widget)
 {
-    Parent->layout()->addWidget(widget);
+    // a page taller than the screen scrolls: the buttons below stay in reach
+    QScrollArea *scroll = new QScrollArea(Parent);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(widget);
+    Parent->layout()->addWidget(scroll);
     Tabs[item] = widget;
+    Scrolls[item] = scroll;
     if (!Shown)
-        Shown = widget;
+        Shown = scroll;
     else
-        widget->hide();
+        scroll->hide();
 }
 
 void toPreferences::selectTab(QListWidgetItem *item)
 {
-    QWidget *tab = Tabs[item];
+    QWidget *tab = Scrolls[item];
     if (tab)
     {
         if (Shown)

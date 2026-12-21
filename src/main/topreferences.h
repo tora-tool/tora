@@ -54,6 +54,7 @@ class toPreferences : public QDialog
         QWidget *Shown;
 
         std::map<QListWidgetItem *, QWidget *> Tabs;
+        std::map<QListWidgetItem *, QWidget *> Scrolls;   // what is shown of each: the page in a scrolling frame
 
         void addWidget(QListWidgetItem *, QWidget *);
         void fitToPages();
