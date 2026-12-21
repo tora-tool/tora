@@ -355,7 +355,7 @@ toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows, co
     };
     read(QModelIndex(), 0);
     grid.unread = model->canFetchMore(QModelIndex());
-    grid.more = cut || rows > maxRows || grid.unread;
+    grid.more = cut || grid.unread;
     grid.loaded = qMax(rows, int(grid.rows.size()));   // a tree has more rows than its top level
     grid.ok = true;
     return grid;

@@ -201,7 +201,7 @@ QJsonObject toAssistantSession::intercept(const QString &name)
     }
     QJsonObject answer
     {
-        { "error", QString("The user went over to another connection: TOra's tools work on %1 now, no longer on %2. "
+        { "error", QString("The connection in front changed: TOra's tools work on %1 now, no longer on %2. "
                            "This call was not run.").arg(changed.value("to").toString(), changed.value("from").toString()) },
         { "connection_changed", changed },
         { "next", QString("Call get_context to see the new connection, its type and its tabs, before anything else. "
@@ -1042,7 +1042,11 @@ toAssistantContext::Situation toAssistantSession::situation() const
         now.tabs << tab;
         try
         {
-            now.uncommitted = now.uncommitted || sheet->hasTransaction();
+            if (sheet->hasTransaction())
+            {
+                now.uncommitted = true;
+                now.uncommittedIn << sheet->windowTitle();
+            }
         }
         catch (...)
         {
@@ -1054,7 +1058,11 @@ toAssistantContext::Situation toAssistantSession::situation() const
         if (&tool->connection() == m_connection && !qobject_cast<toWorksheet*>(tool))
             try
             {
-                now.uncommitted = now.uncommitted || tool->hasTransaction();
+                if (tool->hasTransaction())
+                {
+                    now.uncommitted = true;
+                    now.uncommittedIn << tool->windowTitle() + QStringLiteral(": its own Commit and Rollback, inside that tool");
+                }
             }
             catch (...)
             {
@@ -1213,7 +1221,7 @@ void toAssistantSession::endSession(const QString &id, std::function<void(const 
                 if (self)
                     emit self->activity(tr("Session %1 was ended.").arg(asked));
                 done(QJsonObject { { "ended", true }, { "session", described }, { "asked_the_user", ask },
-                                   { "note", "a tab of TOra that used it says so at its next statement and takes another session" } });
+                                   { "note", "a tool of TOra that was using it shows the server's error (ORA-03113 or the like) at its next read; its Refresh then takes another session" } });
             };
             self->m_jobs << end;
             if (!self->m_running)

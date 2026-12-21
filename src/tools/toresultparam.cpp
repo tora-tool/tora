@@ -265,6 +265,11 @@ void toResultParam::query(const QString &sql, const toQueryParams &param)
 void toResultParam::dropChanges(void)
 {
     NewValues.clear();
+    // the field held a value that is dropped with the rest
+    LastItem = QString();
+    LastValue = QString();
+    Value->clear();
+    Value->setEnabled(false);
     refresh();
 }
 

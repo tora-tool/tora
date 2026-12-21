@@ -1600,6 +1600,8 @@ QList<toAssistantTool> makeTools()
             { "your_own_tools", QJsonObject { { "web", now.web }, { "shell_commands", now.shell } } },
             { "editor_tabs", tabs }, { "user_has_uncommitted_changes", now.uncommitted },
         };
+        if (!now.uncommittedIn.isEmpty())
+            result.insert("uncommitted_in", QJsonArray::fromStringList(now.uncommittedIn));
         if (!now.front.isEmpty())
             result.insert("tool_in_front", now.front);
         if (!now.selection.isEmpty())
@@ -1926,14 +1928,16 @@ QList<toAssistantTool> makeTools()
             context.triggerAction(id, runs, ask, [done, what](const toAssistantContext::Triggered &triggered)
             {
                 if (triggered.declined)
-                    done(QJsonObject { { "done", false }, { "declined_by_user", true }, { "user_was_asked", triggered.asked } });
+                    done(QJsonObject { { "done", false }, { "declined_by_user", true }, { "user_was_asked", true }, { "question", triggered.asked },
+                                       { "user_answered", "no: nothing was done" } });
                 else if (!triggered.done)
                     done(error(triggered.message));
                 else if (!triggered.dialog.isEmpty())
                     done(QJsonObject { { "done", true }, { "action", what }, { "dialog_open", triggered.dialog },
                                        { "note", "A dialog has opened. read_dialog shows what it asks; answer_dialog may back out of it (Cancel, Close), never fill it in or agree. Else tell the user." } });
                 else if (!triggered.asked.isEmpty())
-                    done(QJsonObject { { "done", true }, { "action", what }, { "user_was_asked", triggered.asked }, { "user_answered", "Do it" } });
+                    done(QJsonObject { { "done", true }, { "action", what }, { "user_was_asked", true }, { "question", triggered.asked },
+                                       { "user_answered", "yes: it was done" } });
                 else
                     done(QJsonObject { { "done", true }, { "action", what } });
             });
@@ -3311,6 +3315,8 @@ QList<toAssistantTool> makeTools()
             }
             QJsonArray statements;
             bool allOk = true, mayHaveChanged = false, calledUnseen = false;
+            // a setting of the session is no change to commit
+            static const QRegularExpression sessionSetting("^\\s*(ALTER\\s+SESSION|SET)\\b", QRegularExpression::CaseInsensitiveOption);
             for (const toAssistantContext::ScriptStatement &statement : ran.statements)
             {
                 calledUnseen = calledUnseen || (dialect == toAssistantContext::MySql && !mariaDb && statement.ok
@@ -3333,7 +3339,8 @@ QList<toAssistantTool> makeTools()
                         entry.insert("rows_cut", true);
                 }
                 // a query changes nothing, nor DML that touched no row; a block may do anything
-                else if (statement.ok && !(toAssistantTools::classify(statement.sql, dialect) == toAssistantTools::Change && statement.processed == 0))
+                else if (statement.ok && !(toAssistantTools::classify(statement.sql, dialect) == toAssistantTools::Change && statement.processed == 0)
+                         && !sessionSetting.match(statement.sql).hasMatch())
                     mayHaveChanged = true;
                 if (!statement.outputError.isEmpty())
                     entry.insert("dbms_output_error", statement.outputError);
@@ -4172,7 +4179,13 @@ QString toAssistantTools::transactionInBlock(const QString &sql, toAssistantCont
         return QString();
     static const QRegularExpression control("\\b(COMMIT|ROLLBACK)\\b");
     const QRegularExpressionMatch found = control.match(bareSql(sql, dialect));
-    return found.hasMatch() ? found.captured(1) : QString();
+    if (found.hasMatch())
+        return found.captured(1);
+    // the same written as dynamic SQL in plain sight
+    static const QRegularExpression dynamic("\\bEXECUTE\\s+IMMEDIATE\\s*\\(?\\s*N?(?:Q'.|')\\s*(COMMIT|ROLLBACK)\\b",
+                                            QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch hidden = dynamic.match(sql);
+    return hidden.hasMatch() ? hidden.captured(1).toUpper() : QString();
 }
 
 toAssistantTools::Kind toAssistantTools::classify(const QString &sql, toAssistantContext::Dialect dialect)

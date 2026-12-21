@@ -128,6 +128,8 @@ class toAssistantContext
             QString front;
             QString selection;
             bool uncommitted = false;
+            /** The tools that hold it, by their titles */
+            QStringList uncommittedIn;
             /** The folder the agent's own file tools work in */
             QString projectFolder;
         };
