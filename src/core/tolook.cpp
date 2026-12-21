@@ -222,7 +222,10 @@ static QString flowControls(bool dark)
         QTableView[flowGrid="true"] { border: none; }
         QTableView[flowGrid="true"]::item { border: none; border-bottom: 1px solid %3; padding: 7px 6px 0 6px; }
         QTableView[flowGrid="true"] QHeaderView::section:horizontal {
-            padding: 7px 10px; border-right: 1px solid %3; border-bottom: 1px solid %3; }
+            padding: 7px 10px; border-bottom: 1px solid %3; }
+        /* where a column ends and can be dragged wider or narrower */
+        QHeaderView::section:horizontal { border-right: 1px solid %10; }
+        QHeaderView::section:horizontal:last, QHeaderView::section:horizontal:only-one { border-right: none; }
         QTableCornerButton::section { background: %2; border: none; border-bottom: 1px solid %3; }
         QTreeView:focus, QListView:focus, QTableView:focus { border-color: %6; }
         QTreeView:disabled, QListView:disabled, QTableView:disabled { color: %5; }
@@ -265,7 +268,8 @@ static QString flowControls(bool dark)
         QTabBar::tab:disabled { color: %5; }
         QProgressBar { background: %1; color: %4; border: 1px solid %3; border-radius: 4px; text-align: center; }
         QProgressBar::chunk { background-color: %7; border-right: 2px solid %6; }
-    )QSS").arg(paper, panel, border, ink, soft, accent, selected, accentText, amber);
+    )QSS").arg(paper, panel, border, ink, soft, accent, selected, accentText, amber)
+     .arg(dark ? QStringLiteral("#34506e") : QStringLiteral("#b9c6d4"));
 }
 
 QString toLook::styleSheet()
