@@ -1713,7 +1713,7 @@ void toImportSteps::perform(Run &run)
         const QString otherSign = decimal == QLatin1String(".") ? QStringLiteral(",") : QStringLiteral(".");
         other["decimal"] = otherSign;
         other["thousands"] = decimal;
-        qint64 parsed = 0, either = 0, numbers = 0;
+        qint64 parsed = 0, either = 0, numbers = 0, zeros = 0;
         QHash<QString, qint64> byForm;
         QString smallest, largest;
         cells(QList<int> { run.index(step.keys.value("column").toString()) }, [&](const Cell &cell)
@@ -1734,6 +1734,11 @@ void toImportSteps::perform(Run &run)
                 return made;
             }
             ++parsed;
+            // "42.10" becomes the number 42.1: the same amount, other text
+            const QString written = cell.value->trimmed();
+            const qsizetype sign = written.lastIndexOf(decimal);
+            if (sign >= 0 && written.endsWith(QLatin1Char('0')) && !plain.endsWith(written.mid(sign + 1)))
+                ++zeros;
             for (const QString &form : std::as_const(forms))
                 ++byForm[form];
             // one sign before exactly three digits ("1.234", "1,234") reads both ways, as another number
@@ -1760,6 +1765,8 @@ void toImportSteps::perform(Run &run)
             out.evidence["numbers_already"] = numbers;
         out.evidence["by_form"] = by;
         out.evidence["could_be_either"] = either;
+        if (zeros)
+            out.evidence["closing_zeros_not_kept"] = zeros;
         if (!smallest.isEmpty())
         {
             out.evidence["smallest"] = smallest;

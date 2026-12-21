@@ -3355,7 +3355,7 @@ QList<toAssistantTool> makeTools()
             QJsonArray array;
             for (const QStringList &row : rows.rows)
                 array << QJsonArray::fromStringList(row);
-            QJsonObject result { { "rows", array } };
+            QJsonObject result { { "columns", QJsonArray::fromStringList(rows.columns) }, { "rows", array } };
             if (unseen)
                 result.insert("uncommitted_not_seen", UncommittedNotSeen);
             done(result);
@@ -3748,11 +3748,12 @@ QString toAssistantTools::dialogAnswerRefused(const QStringList &buttons, const 
 {
     const auto is = [](const QString &button, const char *pattern)
     {
-        return QRegularExpression(QString("^(%1)$").arg(QLatin1String(pattern)), QRegularExpression::CaseInsensitiveOption)
+        return QRegularExpression(QString("^(%1)$").arg(QString::fromUtf8(pattern)), QRegularExpression::CaseInsensitiveOption)
                .match(button.simplified()).hasMatch();
     };
     static const char *const BackOut = "cancel|close|abort|dismiss|stop";
-    static const char *const No = "no|don't|do not|no to all";
+    // "Don't Create", "Do Not Save": a refusal that names what it refuses
+    static const char *const No = "no|no to all|not now|later|(don't|don\u2019t|do not)( .*)?";
     bool known = false, hasBackOut = false, hasNo = false;
     for (const QString &button : buttons)
     {

@@ -1262,6 +1262,12 @@ int main(int argc, char **argv)
         // Dialogs: read, and backed out of, never agreed to
         using toAssistantTools::dialogAnswerRefused;
         // a script's error question: Continue runs more statements, so only Stop backs out
+        check(dialogAnswerRefused({ "Create", "Don't Create" }, "Don't Create").isEmpty()
+              && dialogAnswerRefused({ "Create", QString::fromUtf8("Don\u2019t Create") }, QString::fromUtf8("Don\u2019t Create")).isEmpty()
+              && dialogAnswerRefused({ "Build Now", "Not now" }, "Not now").isEmpty()
+              && !dialogAnswerRefused({ "Create", "Don't Create" }, "Create").isEmpty()
+              && !dialogAnswerRefused({ "Save", "Don't Save", "Cancel" }, "Don't Save").isEmpty(),
+              "a refusal that names what it refuses is a way out, unless a Cancel is there");
         check(dialogAnswerRefused({ "Stop", "Continue" }, "Stop").isEmpty() && !dialogAnswerRefused({ "Stop", "Continue" }, "Continue").isEmpty(),
               "of Stop and Continue only Stop may be pressed");
         check(dialogAnswerRefused({ "Yes", "No" }, "No").isEmpty() && !dialogAnswerRefused({ "Yes", "No" }, "Yes").isEmpty()

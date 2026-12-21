@@ -604,6 +604,22 @@ QString toImportSession::apply(QList<Result> &results)
         AppliedSteps << step.id;
         results << applied;
     }
+    // A step that waits was measured on the rows as they were when it was
+    // proposed: what the user is asked to approve is what it does to them now.
+    for (toImportRecipe::Step &step : Recipe.steps)
+    {
+        if (state(step) != Pending || step.evidence.isEmpty() || (!step.on.isEmpty() && !Steps->hasTable(step.on)))
+            continue;
+        toImportRecipe::Step probe = step;
+        const toImportSteps::Outcome measured = Steps->test(probe);
+        if (!measured.ok() || sameNumbers(measured.evidence, step.evidence))
+            continue;
+        const QString test = step.evidence.value("test").toString();
+        step.evidence = measured.evidence;
+        if (!test.isEmpty())
+            step.evidence["test"] = test;
+        step.evidence["at"] = now();
+    }
     return QString();
 }
 

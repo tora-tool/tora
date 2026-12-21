@@ -1991,8 +1991,14 @@ QJsonObject toDebugger::state() const
     // the debugger's log, when the user has it on: the Log tab's last lines
     if (toDebugLog::enabled() && m_log)
     {
-        const QString log = m_log->toPlainText();
-        said.insert("log", log.size() > 6000 ? QString("... ") + log.right(6000) : log);
+        // enough to see what the engine did last; the whole of it is on the screen
+        QStringList lines = m_log->toPlainText().split('\n', Qt::SkipEmptyParts).mid(0);
+        if (lines.size() > 20)
+            lines = lines.mid(lines.size() - 20);
+        for (QString &line : lines)
+            if (line.size() > 160)
+                line = line.left(160) + QString::fromUtf8("\u2026");
+        said.insert("log", QJsonArray::fromStringList(lines));
     }
     else
         said.insert("log", "off: the user switches it on in the Log tab");

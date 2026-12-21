@@ -2504,14 +2504,17 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
             toLog::instance().append("another part of the program: not the debugger's");
             waitUntil([&] { return lines && lines->toPlainText().contains("a line for the Log tab"); }, 5);
             const QString shown = lines ? lines->toPlainText() : QString();
-            const QString told = tool("debugger_state", QJsonObject()).value("log").toString();
+            const QJsonArray toldLines = tool("debugger_state", QJsonObject()).value("log").toArray();
+            QString told;
+            for (const QJsonValue &line : toldLines)
+                told += line.toString() + '\n';
             if (logOn)
                 logOn->click();
             const bool off = !toDebugLog::enabled();
             const QString toldOff = tool("debugger_state", QJsonObject()).value("log").toString();
             step(name + ": the Log tab shows the debugger's lines and no others, its switch works, and the assistant is given them",
                  logOn && lines && on && off && shown.contains("a line for the Log tab") && !shown.contains("not the debugger's")
-                     && told.contains("a line for the Log tab") && toldOff.startsWith("off"),
+                     && told.contains("a line for the Log tab") && toldLines.size() <= 20 && toldOff.startsWith("off"),
                  QString("switch %1, lines %2; on %3, off %4; shown %5 characters; told %6; told when off: %7").arg(logOn ? "found" : "missing", lines ? "found" : "missing")
                      .arg(on).arg(off).arg(shown.size()).arg(told.right(80), toldOff));
             if (wasOn != toDebugLog::enabled())
