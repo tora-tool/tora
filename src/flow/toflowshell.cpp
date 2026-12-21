@@ -652,8 +652,13 @@ void toFlowShell::dress()
     if (!In)
         return;
     // A maximized window on Windows takes its saved arrangement only when it
-    // is first sized, and that drops a panel added since: the column is then
-    // put back at the left.
+    // is first sized, and that drops what was added since: the row of
+    // commands is then put back at the top and the column at the left.
+    if (P.window->toolBarArea(Bar) == Qt::NoToolBarArea)
+    {
+        P.window->addToolBar(Qt::TopToolBarArea, Bar);
+        Bar->show();
+    }
     if (!Side->isFloating() && P.window->dockWidgetArea(Side) == Qt::NoDockWidgetArea)
     {
         const bool shown = !Side->isHidden();
