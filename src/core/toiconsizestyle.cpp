@@ -386,6 +386,13 @@ bool toIconSizeStyle::setStyle(const QString &name)
     // the Modern theme names the style where the system has one made for it
     if (toLook::modern() && !toLook::modernStyle().isEmpty())
         key = toLook::modernStyle();
+#ifdef Q_OS_WIN
+    // The workspace has colors of its own, light or dark whatever the system
+    // is. Windows' styles draw lists and grids in the system's colors and
+    // pass over the palette; Fusion draws with the palette it is given.
+    if (toLook::theme() == toLook::Theme::Flow)
+        key = QStringLiteral("Fusion");
+#endif
     if (key.isEmpty())
     {
         const QStyle *current = QApplication::style();
