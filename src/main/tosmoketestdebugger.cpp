@@ -1632,7 +1632,7 @@ void toSmokeTest::debuggerKeysTest(const QString &owner, bool jdwpWorks)
         for (const toDebugger::Key &key : toDebugger::keys())
             if (!listed.contains(key.key.toString(QKeySequence::NativeText).toHtmlEscaped()))
                 missing.append(key.key.toString());
-        step(name + ": Preferences, PL/SQL Debugger lists every key of the debugger", !listed.isEmpty() && missing.isEmpty() && toDebugger::keys().size() == 10,
+        step(name + ": Preferences, PL/SQL Debugger lists every key of the debugger", !listed.isEmpty() && missing.isEmpty() && toDebugger::keys().size() == 11,
              listed.isEmpty() ? QString("no list") : QString("missing: %1").arg(missing.join(", ")));
     }
     if (!idle() && window->findChild<QAction*>("debuggerStop")->isEnabled())
@@ -2793,15 +2793,15 @@ void toSmokeTest::debuggerEditorTest(const QString &owner, bool jdwpWorks)
             if (!list)
                 return false;
             for (int i = 0; i < list->topLevelItemCount(); i++)
-                for (int column = 0; column < list->columnCount(); column++)
-                    if (list->topLevelItem(i)->text(column).contains("TORA_DBG_SMOKE_E", Qt::CaseInsensitive))
-                        return false;
+                if (list->topLevelItem(i)->text(0).contains("TORA_DBG_SMOKE_E", Qt::CaseInsensitive)
+                        && !list->topLevelItem(i)->text(2).startsWith("on entry"))
+                    return false;
             return true;
         }();
         step(name + ": a block halts on entry to the procedure it calls, on its header line, before the procedure's declarations run",
              status.startsWith("On entry to " + owner + ".TORA_DBG_SMOKE_ED") && status.endsWith("line 1") && effects.isEmpty() && block && entries.size() == 1
                  && listedNot && asked.contains("binds"),
-             QString("status: %1; client info at the halt [%2]; block tab %3; entries %4; listed as the user's: %5; asked %6")
+             QString("status: %1; client info at the halt [%2]; block tab %3; entries %4; listed as a breakpoint of the user's (not as a halt on entry): %5; asked %6")
                  .arg(status, effects).arg(block).arg(entries.size()).arg(!listedNot).arg(asked.join(",")));
         toEnd();
         QTreeWidget *stackList = window->findChild<QTreeWidget*>("debuggerStack");

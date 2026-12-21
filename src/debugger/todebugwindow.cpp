@@ -672,6 +672,7 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
         if (QTreeWidgetItem *item = m_breakpoints->currentItem(); item && m_session)
         {
             m_session->clearBreakpoint(item->data(0, Qt::UserRole).toInt());
+            m_temporary.remove(item->data(0, Qt::UserRole).toInt());
             fillBreakpointList();
             markBreakpoints();
         }
@@ -777,6 +778,7 @@ QList<toDebugger::Key> toDebugger::keys()
         {"debuggerStepOver", tr("Step over"), QKeySequence(Qt::Key_F8)},
         {"debuggerStepOut", tr("Step out"), QKeySequence(Qt::SHIFT | Qt::Key_F8)},
         {"debuggerRunToCursor", tr("Run to the cursor"), QKeySequence(Qt::Key_F4)},
+        {"debuggerResume", tr("Resume a halted run"), QKeySequence(Qt::Key_F9)},
         {"debuggerPause", tr("Pause running code (JDWP)"), QKeySequence(Qt::SHIFT | Qt::Key_F11)},
         {"debuggerStop", tr("Stop the run"), QKeySequence(Qt::SHIFT | Qt::Key_F5)},
         {"debuggerBreakpoint", tr("Set or clear a breakpoint on the line"), QKeySequence(Qt::Key_F5)},
@@ -1884,14 +1886,16 @@ void toDebugger::fillBreakpointList()
         return;
     for (const toDebugBreakpoint &breakpoint : m_session->breakpoints())
     {
-        if (m_temporary.contains(breakpoint.id))
-            continue;
+        // the halts on entry to what a run calls are listed too: they can be switched off or removed
+        const bool entry = m_temporary.contains(breakpoint.id);
         auto *item = breakpoint.error > 0 ? new QTreeWidgetItem(m_breakpoints, {tr("Break on %1").arg(oraText(breakpoint.error)), QString(), QString()})
                                           : new QTreeWidgetItem(m_breakpoints, {titleOf(breakpoint.unit), QString::number(breakpoint.line), QString()});
         item->setData(0, Qt::UserRole, breakpoint.id);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(0, breakpoint.enabled ? Qt::Checked : Qt::Unchecked);
-        item->setText(2, breakpoint.enabled ? tr("on") : tr("off"));
+        item->setText(2, entry ? (breakpoint.enabled ? tr("on entry, this run") : tr("on entry, off")) : breakpoint.enabled ? tr("on") : tr("off"));
+        if (entry)
+            item->setToolTip(2, tr("The run halts each time it enters %1. Untick it, or remove it, to let the run go on.").arg(m_temporary.value(breakpoint.id).routine));
     }
     m_breakpoints->resizeColumnToContents(0);
     m_breakpoints->resizeColumnToContents(1);

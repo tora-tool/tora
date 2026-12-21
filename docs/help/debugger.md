@@ -155,7 +155,7 @@ For a package, Run first asks which of its routines to call.
 | **Step Over** | F8 | Runs one line, the routines it calls with it. |
 | **Step Out** | Shift+F8 | Runs to the line after the call of this routine. |
 | **Run to Cursor** | F4 | Runs to the line the cursor is on. |
-| **Resume** | | Runs to the next breakpoint or to the end. |
+| **Resume** | F9 | Runs to the next breakpoint or to the end. |
 | **Pause** | Shift+F11 | Halts running code at its next line (JDWP engine only). |
 | **Stop** | Shift+F5 | Ends the run. |
 | **Toggle Breakpoint** | F5 | Sets or clears a breakpoint on the line. |

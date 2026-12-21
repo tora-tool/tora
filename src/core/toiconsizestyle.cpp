@@ -87,7 +87,10 @@ namespace
                     || button->toolButtonStyle() != Qt::ToolButtonIconOnly)
                     return;
                 const QString icon = toIcons::name(button->defaultAction()->icon());
-                if (icon != "refresh" && icon != "execute" && icon != "filter" && icon != "compile"
+                // in the debugger, going on, halting and ending a run are named as the steps are
+                const bool run = bar->parentWidget()->inherits("toDebugger")
+                                 && (icon == "executeall" || icon == "pause" || icon == "stop");
+                if (!run && icon != "refresh" && icon != "execute" && icon != "filter" && icon != "compile"
                     && icon != "todebug" && icon != "stepinto" && icon != "stepover" && icon != "returnfrom")
                     return;
                 button->setProperty("flowLabel", true);
