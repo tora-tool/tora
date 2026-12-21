@@ -330,8 +330,10 @@ namespace
                             break;
                         case Thought:
                             // the agent's summary of its thinking, not what it said: named, so it is not read as the answer
+                            // nearer the text's own color than the tool lines: it may hold a request to the user
                             html += QString("<p style=\"color:%1; font-size:%3pt\">%4 <i>%2</i></p>")
-                                    .arg(dim, entry.text.toHtmlEscaped().replace('\n', "<br>"), smallSize, tr("Thinking:").toHtmlEscaped());
+                                    .arg(QColor((5 * text.red() + ground.red()) / 6, (5 * text.green() + ground.green()) / 6,
+                                                (5 * text.blue() + ground.blue()) / 6).name(), entry.text.toHtmlEscaped().replace('\n', "<br>"), smallSize, tr("Thinking:").toHtmlEscaped());
                             break;
                         case Tool:
                             html += QString("<p style=\"color:%1; font-size:%4pt; margin-bottom:4px\">&#9881; %2%3</p>")
