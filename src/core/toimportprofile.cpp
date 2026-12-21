@@ -469,13 +469,15 @@ QJsonObject table(toImportScratch &scratch, const QString &name, const QHash<QSt
         // what it mostly is, by what its values read as
         QString reads = QStringLiteral("text");
         const qint64 numbers = column.numberCells + column.numberLike, dates = column.dateCells + column.dateLike;
+        // a word that stands for nothing says nothing about what the others are
+        const qint64 said = column.filled - column.emptyWords.count;
         if (column.filled == 0)
             reads = QStringLiteral("empty");
-        else if (dates * 10 >= column.filled * 8 && dates >= numbers / 2)
+        else if (said > 0 && dates * 10 >= said * 8 && dates >= numbers / 2)
             reads = QStringLiteral("date");
-        else if (numbers * 10 >= column.filled * 8)
+        else if (said > 0 && numbers * 10 >= said * 8)
             reads = QStringLiteral("number");
-        else if (column.booleans.count * 10 >= column.filled * 9 && column.values.size() <= 12)
+        else if (said > 0 && column.booleans.count * 10 >= said * 9 && column.values.size() <= 12)
             reads = QStringLiteral("boolean");
         one["reads_as"] = reads;
 

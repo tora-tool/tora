@@ -229,6 +229,17 @@ int main(int argc, char **argv)
         check(comma, "numbers with a decimal comma are a finding", text(westProfile));
         check(days, "dates that all fit day first are counted as day first: the rows that read one way settle the others", text(westProfile));
     }
+    // ---- a column of numbers with one word that means nothing and one that is no number
+    {
+        toCsvReader mixed;
+        const bool opened = mixed.open(fixtures + "/mixed-amounts.csv");
+        const QString loaded = opened ? scratch.loadSource("mixed", mixed).error : QStringLiteral("not opened");
+        check(loaded.isEmpty() && scratch.resetWorking("mixed", 1, 2, 0), "the mixed file", loaded + scratch.error());
+        const QJsonObject amount = toImportProfile::table(scratch, "w_mixed", {}, options, error).value("columns").toArray().at(2).toObject();
+        check(amount.value("reads_as").toString() == "number" && finding(amount, "texts that are no number").value("count").toInt() == 1
+              && finding(amount, "numbers written as text").value("count").toInt() >= 1 && finding(amount, "words that may mean nothing").value("count").toInt() == 1,
+              "a word that means nothing does not stop a column of numbers from being read as one", text(amount));
+    }
     check(finding(c.at(1).toObject(), "characters that cannot be seen").value("by").toObject().value("zero_width").toInt()
           == customers.value("name_zero_width").toArray().size(), "a character of no width in a name", text(c.at(1)));
 

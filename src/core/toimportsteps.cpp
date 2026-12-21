@@ -788,7 +788,7 @@ struct toImportSteps::Run
     QStringList ids;            // its columns
     Condition where;
     bool hasWhere = false;
-    qint64 rowsIn = 0, matched = 0, changed = 0, failed = 0;
+    qint64 rowsIn = 0, matched = 0, changed = 0, sameText = 0, failed = 0;
     QJsonArray failures, samples;   // failures first
     qint64 sampled = 0;
     std::mt19937 dice { 20261210 };
@@ -921,6 +921,8 @@ toImportSteps::Outcome toImportSteps::run(const toImportRecipe::Step &step, bool
         if (run.hasWhere)
             common["rows_matched"] = run.matched;
         common["rows_changed"] = run.changed;
+        if (run.sameText)
+            common["rows_read_and_left_as_written"] = run.sameText;
         common["rows_failed"] = run.failed;
         common["rows_out"] = Scratch.rowCount(run.table);
         QJsonArray samples = run.failures;
@@ -1070,7 +1072,7 @@ void toImportSteps::perform(Run &run)
         {
             if (!chosen)
                 return;
-            bool rowChanged = false, rowFailed = false;
+            bool rowChanged = false, rowFailed = false, rowRead = false;
             for (const int c : columns)
             {
                 const Cell &cell = row.cells.at(c);
@@ -1082,12 +1084,19 @@ void toImportSteps::perform(Run &run)
                 }
                 else if (made.what == Made::Changed)
                 {
-                    rowChanged = true;
                     change(row.number, run.ids.at(c), made.value, made.kind);
+                    // read as a date or a number and written as it was: its kind is new, its text is not
+                    if (made.value == cell.value)
+                    {
+                        rowRead = true;
+                        continue;
+                    }
+                    rowChanged = true;
                     run.sample(row.number, run.ids.at(c), cell.value, made.value);
                 }
             }
             run.changed += rowChanged;
+            run.sameText += rowRead && !rowChanged;
             run.failed += rowFailed;
         });
         changesEnd(touched);
