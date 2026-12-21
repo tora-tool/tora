@@ -53,7 +53,15 @@ toBrowserSchemaTableView::toBrowserSchemaTableView(QWidget * parent, const QStri
 
 QString toBrowserSchemaTableView::objectName()
 {
-    return selectedIndex(1).data(Qt::EditRole).toString();
+    // The object chosen stays the one shown when the name filter hides its
+    // row: the view's own list of chosen cells leaves hidden rows out.
+    if (selectionModel() && model())
+    {
+        const QModelIndexList chosen = selectionModel()->selectedIndexes();
+        if (!chosen.isEmpty())
+            return model()->index(chosen.first().row(), 1).data(Qt::EditRole).toString();
+    }
+    return QString();
 }
 
 void toBrowserSchemaTableView::refreshWithParams(const QString & schema, const QString & filter)
