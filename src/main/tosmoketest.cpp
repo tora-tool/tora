@@ -241,7 +241,7 @@ void toSmokeTest::watch()
     if (says.contains("Build a local index") || (says.contains("index", Qt::CaseInsensitive) && m_doing == "connect"))
         step("connect: the local index is offered", true, says);
     // a tool that needs tables of its own asks before it makes them; the test says no
-    else if (says.contains("tables doesn't exist", Qt::CaseInsensitive) || says.contains("table doesn't exist", Qt::CaseInsensitive))
+    else if (says.contains("tables doesn't exist", Qt::CaseInsensitive) || says.contains("tables do not exist", Qt::CaseInsensitive) || says.contains("table doesn't exist", Qt::CaseInsensitive))
         step(m_doing + ": asks to create its tables (answered no)", true, says);
     // the assistant's gate, which the step that wants it judges: seen, said no to
     else if (m_doing == "assistant: the Production gate" && dialog->property("assistantGate").toBool())

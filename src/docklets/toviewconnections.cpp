@@ -242,7 +242,7 @@ QStringList toViewConnections::compactLines(const toConnectionOptions &opt, cons
 
     // the host and port tell two rows apart: whole, on one line with the
     // provider when both fit, else on lines of their own, broken after a
-    // dot or a dash; only a host longer than two lines is shortened
+    // dot or a dash; only a host longer than four lines is shortened
     const QString address = opt.port ? opt.host + QLatin1Char(':') + QString::number(opt.port) : opt.host;
     const QString together = tr("%1 · %2").arg(address, tail);
     if (fm.horizontalAdvance(together) <= width)
@@ -254,20 +254,27 @@ QStringList toViewConnections::compactLines(const toConnectionOptions &opt, cons
         lines << address;
     else
     {
-        // the longest start that fits, ended at a dot or a dash where one is
-        int cut = 0, at = 0;
-        for (int i = 1; i <= address.size(); ++i)
+        QString rest = address;
+        for (int line = 0; line < 3 && fm.horizontalAdvance(rest) > width; ++line)
         {
-            if (fm.horizontalAdvance(address.left(i)) > width)
+            // the longest start that fits, ended at a dot or a dash where one is
+            int cut = 0, at = 0;
+            for (int i = 1; i <= rest.size(); ++i)
+            {
+                if (fm.horizontalAdvance(rest.left(i)) > width)
+                    break;
+                cut = i;
+                if (rest.at(i - 1) == QLatin1Char('.') || rest.at(i - 1) == QLatin1Char('-'))
+                    at = i;
+            }
+            if (at > 0)
+                cut = at;
+            if (cut == 0)
                 break;
-            cut = i;
-            if (address.at(i - 1) == QLatin1Char('.') || address.at(i - 1) == QLatin1Char('-'))
-                at = i;
+            lines << rest.left(cut);
+            rest = rest.mid(cut);
         }
-        if (at > 0)
-            cut = at;
-        const QString rest = address.mid(cut);
-        lines << address.left(cut) << fm.elidedText(rest, Qt::ElideMiddle, width);
+        lines << fm.elidedText(rest, Qt::ElideMiddle, width);
     }
     lines << fm.elidedText(tail, Qt::ElideRight, width);
     return lines;
