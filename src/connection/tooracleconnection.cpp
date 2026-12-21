@@ -72,6 +72,26 @@ _Noreturn void ReThrowException(const ::trotl::OciException &exc)
     throw ret;
 }
 
+_Noreturn void ReThrowInSession(const ::trotl::OciException &exc)
+{
+    // The session is gone: what helps is what to do next. The server's own
+    // line stays, the statement that happened to meet it does not.
+    switch (exc.get_code())
+    {
+        case 28: case 1012: case 2396: case 2399: case 3113: case 3114: case 3135:
+        {
+            TLOG(5, toDecorator, __HERE__) << "Session lost, what:" << exc.what() << std::endl;
+            const QString server = QString::fromUtf8(exc.get_mesg()).split('\n', Qt::SkipEmptyParts).value(0).trimmed();
+            throw toConnection::exception(QObject::tr("The server closed this session: it was ended, it was idle for longer than "
+                                                      "the server allows, or the server restarted. What it had not committed is lost. "
+                                                      "Run the statement again: TOra opens a new session.")
+                                          + QString::fromLatin1("\n\n") + server);
+        }
+        default:
+            ReThrowException(exc);
+    }
+}
+
 toOracleConnectionImpl::toOracleConnectionImpl(toConnection &conn, ::trotl::OciEnv &env)
     : toConnection::connectionImpl(conn)
     , _env(env)

@@ -1310,7 +1310,7 @@ void toAssistantSession::endSession(const QString &id, std::function<void(const 
                 if (self)
                     emit self->activity(tr("Session %1 was ended.").arg(asked));
                 done(QJsonObject { { "ended", true }, { "session", described }, { "asked_the_user", ask },
-                                   { "note", "a tool of TOra that was using it shows the server's error (ORA-03113 or the like) at its next read; its Refresh then takes another session" } });
+                                   { "note", "a tool of TOra that was using it says at its next read that the server closed its session; its Refresh then takes another session" } });
             };
             self->m_jobs << end;
             if (!self->m_running)

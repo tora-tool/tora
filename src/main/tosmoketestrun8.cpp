@@ -69,7 +69,10 @@ void toSmokeTest::runPart8()
             }
             catch (const QString &gone)
             {
-                after = "gone: " + gone.simplified().left(60);
+                // said as a closed session, with the server's line and
+                // without the statement that met it
+                const bool plain = !m_oracle || (gone.contains("server closed this session") && gone.contains("ORA-") && !gone.contains("from dual"));
+                after = (plain ? "gone: " : "raw: ") + gone.simplified().left(60) + " ... " + gone.simplified().right(80);
             }
             (*lent)->setBroken();
             if (!wrong.contains("error") || !ended.value("ended").toBool() || !after.startsWith("gone")

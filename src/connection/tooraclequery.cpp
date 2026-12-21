@@ -86,7 +86,7 @@ void oracleQuery::execute(void)
         Running = false;
         if (exc.is_critical())
             conn->Broken = true;
-        ReThrowException(exc);
+        ReThrowInSession(exc);
     }
     try
     {
@@ -175,7 +175,7 @@ void oracleQuery::execute(void)
         Running = false;
         if (exc.is_critical())
             conn->Broken = true;
-        ReThrowException(exc);
+        ReThrowInSession(exc);
     }
 }
 
@@ -208,7 +208,7 @@ void oracleQuery::execute(QString const& sql)
         Running = false;
         if (exc.is_critical())
             conn->Broken = true;
-        ReThrowException(exc);
+        ReThrowInSession(exc);
     }
 }
 
@@ -228,7 +228,7 @@ toQValue oracleQuery::readValue(void)
         Running = false;
         if (exc.is_critical())
             conn->Broken = true;
-        ReThrowException(exc);
+        ReThrowInSession(exc);
     }
 }
 
@@ -278,7 +278,7 @@ bool oracleQuery::eof(void)
             {
                 if (exc.is_critical())
                     conn->Broken = true;
-                ReThrowException(exc);
+                ReThrowInSession(exc);
             }
         }
         return true;

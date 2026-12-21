@@ -64,6 +64,8 @@ namespace trotl
 * into @ref toConnection::exception
 */
 _Noreturn void ReThrowException(const ::trotl::OciException &exc);
+// For a statement of a session that was open: a lost session is said as such.
+_Noreturn void ReThrowInSession(const ::trotl::OciException &exc);
 
 class toOracleConnectionImpl: public toConnection::connectionImpl
 {
