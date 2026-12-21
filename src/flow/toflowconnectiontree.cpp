@@ -252,6 +252,10 @@ toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *br
     {
         if (item && item->parent() && item->data(0, What).toInt() == NoteRow && !item->data(0, Row).toBool())
             activated(item);
+        // The connection whose row is chosen is the one in front: what is
+        // opened next (an editor, a tool) is opened on it. After the click:
+        // the rows are read anew when the connection changes.
+        QTimer::singleShot(0, this, [this]() { takeChosen(); });
     });
     const auto noted = [this](QTreeWidgetItem *item, bool open)
     {
@@ -694,13 +698,10 @@ void toFlowConnectionTree::activated(QTreeWidgetItem *item)
                 catch (...)
                 {
                 }
-                if (front)
-                    item->setExpanded(!item->isExpanded());
-                else
-                {
-                    Open << item->data(0, Key).toString();
-                    toConnectionRegistrySing::Instance().changeConnection(*connection);
-                }
+                Q_UNUSED(front);
+                // to work on it: its editor. The arrow opens and closes its objects.
+                Open << item->data(0, Key).toString();
+                editorOn(connection, false);
             }
             break;
         case KindRow:
@@ -720,6 +721,51 @@ void toFlowConnectionTree::activated(QTreeWidgetItem *item)
             }
             break;
     }
+}
+
+toConnection *toFlowConnectionTree::takeChosen()
+{
+    QTreeWidgetItem *item = Tree ? Tree->currentItem() : nullptr;
+    if (!item || item->data(0, What).toInt() == SavedConnection)
+        return nullptr;
+    toConnection *connection = connectionOf(item);
+    if (connection)
+        try
+        {
+            if (connection != &toConnectionRegistrySing::Instance().currentConnection())
+                toConnectionRegistrySing::Instance().changeConnection(*connection);
+        }
+        catch (...)
+        {
+            return nullptr;
+        }
+    return connection;
+}
+
+void toFlowConnectionTree::editorOn(toConnection *connection, bool another)
+{
+    if (!connection)
+        return;
+    try
+    {
+        toConnectionRegistrySing::Instance().changeConnection(*connection);
+        if (!another)
+            for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+                if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool); sheet && &sheet->connection() == connection)
+                {
+                    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+                    sheet->editor()->setFocus();
+                    return;
+                }
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*connection))
+            {
+                if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool->createWindow()))
+                    sheet->editor()->setFocus();
+                return;
+            }
+    }
+    TOCATCH
 }
 
 void toFlowConnectionTree::fillColumns(QTreeWidgetItem *row)
@@ -1129,6 +1175,7 @@ void toFlowConnectionTree::fillMenu(QMenu &menu, QTreeWidgetItem *item)
     {
         if (!menu.isEmpty())
             menu.addSeparator();
+        menu.addAction(tr("Open SQL &Editor"), this, [this, connection]() { editorOn(connection, true); })->setObjectName("flowTreeEditor");
         menu.addAction(tr("&Read the Objects Again"), this, [this, connection]() { read(connection, schemaOf(connection)); })
             ->setObjectName("flowTreeRefresh");
     }
@@ -1197,5 +1244,6 @@ QString toFlowConnectionTree::choosePath(const QString &path)
         at->setExpanded(true);
     Tree->setCurrentItem(at);
     Tree->scrollToItem(at);
+    QTimer::singleShot(0, this, [this]() { takeChosen(); });
     return QString();
 }

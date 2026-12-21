@@ -39,6 +39,10 @@ class toFlowConnectionTree : public QWidget
         void reload();
         /** Colors of the appearance in effect */
         void restyle();
+        /** The open connection of the row chosen, made the one in front; nullptr if the row has none */
+        toConnection *takeChosen();
+        /** An SQL Editor on that connection: the one it has, or with @a another (or none there) a new one */
+        void editorOn(toConnection *connection, bool another);
 
     private:
         void fill();

@@ -379,7 +379,12 @@ void toFlowShell::build()
             return nullptr;
         };
         if (QAction *editor = tool("SQL Editor"))
-            line->addWidget(barButton(inner, "plus", tr("SQL Editor"), editor));
+        {
+            QToolButton *add = barButton(inner, "plus", tr("SQL Editor"), editor);
+            // on the connection chosen in the tree, made the one in front before the action opens it
+            connect(add, &QToolButton::pressed, this, [this]() { if (Schema) Schema->takeChosen(); });
+            line->addWidget(add);
+        }
         P.browser = tool("Schema Browser");
         if (P.browser)
             line->addWidget(barButton(inner, "tables", tr("Schema Browser"), P.browser));
@@ -701,6 +706,8 @@ void toFlowShell::dress()
             NewTab->setIconSize(QSize(17, 17));
             connect(NewTab, &QToolButton::clicked, this, [this]()
             {
+                if (Schema)
+                    Schema->takeChosen();
                 for (toTool *tool : ToolsRegistrySing::Instance())
                     if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->getAction())
                     {
