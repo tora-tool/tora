@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "tools/toimportdata.h"
+#include "widgets/towraplayout.h"
 
 #include "assistant/toassistantlog.h"
 #include "core/toconnection.h"
@@ -147,14 +148,19 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     connect(pasteButton, &QPushButton::clicked, this, &toImportData::paste);
     grid->addWidget(pasteButton, 0, 7);
 
-    QHBoxLayout *details = new QHBoxLayout;
+    // these go on in a second line in a narrow window
+    toWrapLayout *details = new toWrapLayout;
     const auto labeled = [&](const QString &text, QWidget *widget, const QString &tip)
     {
-        QLabel *label = new QLabel(text, top);
+        QWidget *pair = new QWidget(top);
+        QHBoxLayout *both = new QHBoxLayout(pair);
+        both->setContentsMargins(0, 0, 0, 0);
+        QLabel *label = new QLabel(text, pair);
         label->setBuddy(widget);
         widget->setToolTip(tip);
-        details->addWidget(label);
-        details->addWidget(widget);
+        both->addWidget(label);
+        both->addWidget(widget);
+        details->addWidget(pair);
     };
     SheetCombo = new QComboBox(top);
     SheetCombo->setObjectName("importSheet");
@@ -190,7 +196,6 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     EncodingCombo->addItem(QStringLiteral("UTF-16 BE"), int(toCsvReader::Utf16BE));
     EncodingCombo->addItem(QStringLiteral("Windows-1252"), int(toCsvReader::Windows1252));
     labeled(tr("Encoding"), EncodingCombo, tr("The character encoding of a text file"));
-    details->addStretch(1);
     grid->addLayout(details, 1, 1, 1, 7);
     FileNote = new QLabel(top);
     FileNote->setObjectName("importFileNote");
@@ -330,14 +335,19 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     bottom->setObjectName("importBottom");
     QVBoxLayout *bottomLayout = new QVBoxLayout(bottom);
     bottomLayout->setContentsMargins(4, 0, 4, 4);
-    QHBoxLayout *choices = new QHBoxLayout;
+    toWrapLayout *choices = new toWrapLayout;
+    QHBoxLayout *lastPair = nullptr;
     const auto choice = [&](const QString &text, QWidget *widget, const QString &tip)
     {
-        QLabel *label = new QLabel(text, bottom);
+        QWidget *pair = new QWidget(bottom);
+        lastPair = new QHBoxLayout(pair);
+        lastPair->setContentsMargins(0, 0, 0, 0);
+        QLabel *label = new QLabel(text, pair);
         label->setBuddy(widget);
         widget->setToolTip(tip);
-        choices->addWidget(label);
-        choices->addWidget(widget);
+        lastPair->addWidget(label);
+        lastPair->addWidget(widget);
+        choices->addWidget(pair);
     };
     ModeCombo = new QComboBox(bottom);
     ModeCombo->setObjectName("importMode");
@@ -365,7 +375,7 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     EverySpin->setValue(1000);
     EverySpin->setEnabled(false);
     EverySpin->setToolTip(tr("The rows between two commits"));
-    choices->addWidget(EverySpin);
+    lastPair->addWidget(EverySpin);   // beside Commit, whose "every N rows" it belongs to
     BeforeCombo = new QComboBox(bottom);
     BeforeCombo->setObjectName("importBefore");
     BeforeCombo->addItem(tr("nothing"));
@@ -381,7 +391,6 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     OutputCombo->addItem(tr("the table"));
     OutputCombo->addItem(tr("a file of SQL statements"));
     choice(tr("Output"), OutputCombo, tr("Load the table, or write the statements to a file and send nothing to the database"));
-    choices->addStretch(1);
     bottomLayout->addLayout(choices);
     for (QComboBox *combo : { ModeCombo, LoadCombo, CommitCombo, BeforeCombo, OutputCombo })
         connect(combo, &QComboBox::activated, this, [this, combo]()
