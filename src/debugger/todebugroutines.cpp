@@ -22,33 +22,37 @@ static toSQL SQLArguments("toDebug:Arguments",
                           " ORDER BY subprogram_id, TO_NUMBER(NVL(overload, '0')), sequence",
                           "Debugger: the parameters of a routine to call, an overload after the other");
 
-QList<toDebugRoutine> toDebugRoutines(toConnectionSubLoan &loan, const QString &owner, const QString &package, const QString &name)
+QString toDebugRoutinesSql(toConnection &connection)
 {
-    auto text = [](const toQValue &value) { return value.isNull() ? QString() : value.displayData(); };
+    return toSQL::string(SQLArguments, connection);
+}
+
+QList<toDebugRoutine> toDebugRoutinesOf(const QList<QStringList> &rows, const QString &owner, const QString &package, const QString &name)
+{
     QList<toDebugRoutine> routines;
     QString overload;
-    toQuery query(loan, SQLArguments, toQueryParams() << toQValue(owner) << toQValue(name) << toQValue(package));
-    while (!query.eof())
+    for (const QStringList &row : rows)
     {
-        const QString thisOverload = text(query.readValue());
+        if (row.size() < 10)
+            continue;
         toDebugArgument argument;
-        argument.position = text(query.readValue()).toInt();
-        argument.name = text(query.readValue());
-        argument.dataType = text(query.readValue());
-        argument.plsType = text(query.readValue());
-        argument.typeOwner = text(query.readValue());
-        argument.typeName = text(query.readValue());
-        argument.typeSubname = text(query.readValue());
-        argument.inOut = text(query.readValue());
-        argument.defaulted = text(query.readValue()) == QLatin1String("Y");
-        if (routines.isEmpty() || thisOverload != overload)
+        argument.position = row.at(1).toInt();
+        argument.name = row.at(2);
+        argument.dataType = row.at(3);
+        argument.plsType = row.at(4);
+        argument.typeOwner = row.at(5);
+        argument.typeName = row.at(6);
+        argument.typeSubname = row.at(7);
+        argument.inOut = row.at(8);
+        argument.defaulted = row.at(9) == QLatin1String("Y");
+        if (routines.isEmpty() || row.at(0) != overload)
         {
             toDebugRoutine routine;
             routine.owner = owner;
             routine.package = package;
             routine.name = name;
             routines.append(routine);
-            overload = thisOverload;
+            overload = row.at(0);
         }
         routines.last().arguments.append(argument);
     }
@@ -61,4 +65,19 @@ QList<toDebugRoutine> toDebugRoutines(toConnectionSubLoan &loan, const QString &
         routines.append(routine);
     }
     return routines;
+}
+
+QList<toDebugRoutine> toDebugRoutines(toConnectionSubLoan &loan, const QString &owner, const QString &package, const QString &name)
+{
+    auto text = [](const toQValue &value) { return value.isNull() ? QString() : value.displayData(); };
+    QList<QStringList> rows;
+    toQuery query(loan, SQLArguments, toQueryParams() << toQValue(owner) << toQValue(name) << toQValue(package));
+    while (!query.eof())
+    {
+        QStringList row;
+        for (int i = 0; i < 10; ++i)
+            row << text(query.readValue());
+        rows << row;
+    }
+    return toDebugRoutinesOf(rows, owner, package, name);
 }

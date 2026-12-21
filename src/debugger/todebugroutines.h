@@ -19,3 +19,11 @@ class toConnectionSubLoan;
  * with no parameters. A database call: never on the UI thread.
  */
 QList<toDebugRoutine> toDebugRoutines(toConnectionSubLoan &loan, const QString &owner, const QString &package, const QString &name);
+
+class toConnection;
+/** The statement toDebugRoutines() reads, for those who read it in the
+ * background themselves: binds owner, name, package; ten values a row.
+ */
+QString toDebugRoutinesSql(toConnection &connection);
+/** The overloads made of the rows of that statement, as toDebugRoutines() gives them */
+QList<toDebugRoutine> toDebugRoutinesOf(const QList<QStringList> &rows, const QString &owner, const QString &package, const QString &name);

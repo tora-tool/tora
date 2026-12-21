@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 #include "flow/toflowconnectiontree.h"
+#include "tools/toroutinetest.h"
 #include "tools/tobrowser.h"
 #include "tools/todescribe.h"
 #include "widgets/toconnectionwidget.h"
@@ -924,6 +925,19 @@ void toFlowConnectionTree::menu(const QPoint &where)
             menu.addAction(tr("Co&mpile"), this, [act]() { act(toBrowser::CodeAct::Compile); })->setObjectName("flowTreeCompile");
             if (kind != "TYPE")
                 menu.addAction(tr("De&bug..."), this, [act]() { act(toBrowser::CodeAct::Debug); })->setObjectName("flowTreeDebug");
+            // run it with values typed in, in a tab of its own
+            if (kind == "PROCEDURE" || kind == "FUNCTION" || kind == "PACKAGE")
+            {
+                const QString owner = schemaOf(connection);
+                menu.addAction(kind == "PACKAGE" ? tr("&Test a Routine...") : tr("&Test"), this, [connection, owner, kind, name]()
+                {
+                    toConnectionRegistrySing::Instance().changeConnection(*connection);
+                    if (kind == "PACKAGE")
+                        toRoutineTest::choose(*connection, owner, name);
+                    else
+                        toRoutineTest::open(*connection, owner, QString(), name);
+                })->setObjectName("flowTreeTest");
+            }
         }
         menu.addSeparator();
         if (kind == "TABLE")

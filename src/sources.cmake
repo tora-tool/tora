@@ -244,6 +244,7 @@ set(TORA_HEADERS
   tools/toimportdata.h
   tools/toobjectchange.h
   tools/toobjectmenu.h
+  tools/toroutinetest.h
   tools/toimportengine.h
   tools/toimportpending.h
   tools/toinvalid.h
@@ -597,6 +598,7 @@ set(TORA_SOURCES
   tools/toimportdata.cpp
   tools/toobjectchange.cpp
   tools/toobjectmenu.cpp
+  tools/toroutinetest.cpp
   tools/toimportengine.cpp
   tools/toimportpending.cpp
   tools/toinvalid.cpp
