@@ -908,7 +908,18 @@ const toMetadataIndex *toAssistantSession::index() const
 
 namespace
 {
+    // One login to one server: the provider, the host with its port and the
+    // database are all in it. A MySQL, a MariaDB and a PostgreSQL server may
+    // each have the same user and database name.
     QString permissionsKey(const toConnection &connection, const char *name)
+    {
+        QString id = connection.provider() + ":" + connection.user().toUpper() + "@" + connection.host() + "|" + connection.database();
+        id.replace('/', '_').replace('\\', '_');
+        return "Assistant/" + id + "/" + QLatin1String(name);
+    }
+    // As it was written before: user and database alone. Read where the
+    // login has no entry of its own yet, never written.
+    QString earlierKey(const toConnection &connection, const char *name)
     {
         QString id = connection.user().toUpper() + "@" + connection.database();
         id.replace('/', '_').replace('\\', '_');
@@ -943,7 +954,8 @@ toAssistantPermissions toAssistantPermissions::of(const toConnection &connection
 {
     QSettings settings;
     toAssistantPermissions permissions;
-    int type = settings.value(permissionsKey(connection, "type"), int(toAssistantContext::Development)).toInt();
+    int type = settings.value(permissionsKey(connection, "type"),
+                              settings.value(earlierKey(connection, "type"), int(toAssistantContext::Development))).toInt();
     const QString environment = environmentKey(connection);
     if (!environment.isEmpty())
     {
@@ -963,16 +975,24 @@ void toAssistantPermissions::store(const toConnection &connection) const
 {
     QSettings settings;
     settings.setValue(permissionsKey(connection, "type"), type);
-    const QString environment = environmentKey(connection);
+    QString environment = environmentKey(connection);
+    // the index does not know its database just now: what this login was
+    // seen to be a login to. Else the database's stricter type came back.
     if (environment.isEmpty())
+    {
+        const QString known = settings.value(permissionsKey(connection, "database")).toString();
+        if (!known.isEmpty())
+            settings.setValue("Assistant/Database/" + known + "/type", type);
         return;
+    }
     settings.setValue(environment, type);
     // every login known to be to this database says the same now: else the
     // stricter type of another login would come back at the next look
     const QString database = databaseOf(connection);
     settings.beginGroup("Assistant");
     for (const QString &login : settings.childGroups())
-        if (login != "Database" && settings.value(login + "/database").toString() == database)
+        // not an entry of the earlier form: other servers may still read it
+        if (login != "Database" && login.contains('|') && settings.value(login + "/database").toString() == database)
             settings.setValue(login + "/type", type);
     settings.endGroup();
 }

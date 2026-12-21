@@ -572,6 +572,33 @@ void toSmokeTest::runPart3()
         for (int waited = 0; !answered && waited < 10000; waited += 100)
             wait(100);
         const QString shown = m_seen;
+        // the type is the login's to this server: not kept under the user and
+        // the database name alone, which another server's login may share
+        QString sharedName = m_connection->user().toUpper() + "@" + m_connection->database();
+        sharedName.replace('/', '_').replace('\\', '_');
+        bool sharedWritten = false, ownWritten = false;
+        int readBack = -1;
+        {
+            QSettings settings;
+            settings.beginGroup("Assistant");
+            sharedWritten = settings.contains(sharedName + "/type") && !said.contains(sharedName + "/type");
+            for (const QString &key : settings.allKeys())
+                if (key.endsWith("/type") && key.contains(m_connection->provider() + ":")
+                        && settings.value(key).toInt() == int(toAssistantContext::Production))
+                    ownWritten = true;
+            // an entry of the earlier form is still read where the login has none of its own
+            for (const QString &key : settings.allKeys())
+                if ((key.endsWith("/type") || key.endsWith("/database")) && !said.contains(key))
+                    settings.remove(key);
+            settings.setValue(sharedName + "/type", int(toAssistantContext::Test));
+            settings.endGroup();
+            settings.sync();
+            readBack = toAssistantPermissions::of(*m_connection).type;
+        }
+        step("Assistant: a connection's type is kept for the login to this server, and an entry of the earlier form is read, not written",
+             !sharedWritten && ownWritten && readBack >= int(toAssistantContext::Test),
+             QString("shared entry written: %1; own entry written: %2; read back from the earlier form: %3")
+             .arg(sharedWritten ? "yes" : "no", ownWritten ? "yes" : "no").arg(readBack));
         {
             QSettings settings;
             settings.beginGroup("Assistant");
