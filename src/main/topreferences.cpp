@@ -177,6 +177,10 @@ void toPreferences::fitToPages()
     const int listWidth = TabSelection->sizeHintForColumn(0) + 2 * TabSelection->frameWidth()
                           + TabSelection->verticalScrollBar()->sizeHint().width() + 8;
     TabSelection->setMinimumWidth(listWidth);
+    // the list takes what its longest name needs, the page the rest: also of a window made wider
+    splitter->setStretchFactor(0, 0);
+    splitter->setStretchFactor(1, 1);
+    splitter->setSizes({ listWidth, 100000 });
     QSize need;
     for (const auto &page : Tabs)
         if (page.second)
@@ -190,6 +194,7 @@ void toPreferences::fitToPages()
     const QByteArray kept = QSettings().value("toPreferences/geometry").toByteArray();
     if (!kept.isEmpty())
         restoreGeometry(kept);
+    splitter->setSizes({ listWidth, 100000 });
 }
 
 void toPreferences::done(int result)
