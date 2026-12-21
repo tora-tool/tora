@@ -12,6 +12,7 @@
 #include "flow/toflowconnectiontree.h"
 #include "flow/toflowsheetbar.h"
 #include "flow/toflowbrowser.h"
+#include "flow/toflowbars.h"
 #include "flow/toflowgrids.h"
 #include "tools/tobrowser.h"
 #include "flow/toflowquerycards.h"
@@ -546,7 +547,10 @@ void toFlowShell::dress()
     // the grids of every tool
     for (QWidget *space : P.window->findChildren<QWidget*>())
         if (space->inherits("toWorkSpace"))
+        {
             toFlowGrids::dress(space);
+            toFlowBars::dress(space);
+        }
     // the tabs of the tools
     if (!Tabs)
     {
@@ -624,7 +628,10 @@ void toFlowShell::undress()
         Tick->stop();
     for (QWidget *space : P.window->findChildren<QWidget*>())
         if (space->inherits("toWorkSpace"))
+        {
             toFlowGrids::undress(space);
+            toFlowBars::undress(space);
+        }
     for (toFlowBrowser *frame : P.window->findChildren<toFlowBrowser*>())
     {
         frame->undo();
@@ -908,6 +915,9 @@ void toFlowShell::restyle()
     Tone = dark ? QStringLiteral("dark") : QStringLiteral("light");
     for (toFlowSheetBar *row : P.window->findChildren<toFlowSheetBar*>())
         row->restyle();
+    for (QWidget *space : P.window->findChildren<QWidget*>())
+        if (space->inherits("toWorkSpace"))
+            toFlowBars::restyle(space);
     for (toFlowBrowser *frame : P.window->findChildren<toFlowBrowser*>())
         frame->restyle();
     for (toFlowFiles *files : P.window->findChildren<toFlowFiles*>())

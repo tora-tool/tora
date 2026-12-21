@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program
+// with the Oracle Client libraries and distribute executables, as long
+// as you follow the requirements of the GNU GPL in regard to all of the
+// software in the executable aside from Oracle client libraries.
+
+#include "flow/toflowbars.h"
+
+#include "core/toicons.h"
+#include "core/tolook.h"
+#include "core/tolooktokens.h"
+#include "flow/toflowicons.h"
+
+#include <QtCore/QHash>
+#include <QtGui/QAction>
+#include <QtWidgets/QToolBar>
+#include <QtWidgets/QToolButton>
+
+namespace
+{
+    const char Name[] = "flowBarIcon";      // the tool's picture, by name
+    const char Was[] = "flowBarWas";        // the tool's picture
+    const char Key[] = "flowBarKey";        // the picture given in its place
+
+    /** The outline mark that stands for one of the tools' pictures */
+    QString markOf(const QString &name)
+    {
+        static const QHash<QString, QString> marks =
+        {
+            { "refresh", "refresh" }, { "execute", "run" }, { "executestep", "step" }, { "executeall", "script" },
+            { "stop", "stop" }, { "filesave", "save" }, { "fileopen", "folder" }, { "commit", "commit" },
+            { "rollback", "rollback" }, { "changeconnect", "db" }, { "trash", "trash" }, { "eraselog", "fileoff" }, { "minus", "minus" },
+            { "new", "plus" }, { "plus", "plus" }, { "todebug", "bug" }, { "compile", "layers" },
+            { "chart", "chart" }, { "sql", "code" }, { "sqlid", "code" }, { "tosqledit", "code" },
+            { "toworksheet", "code" }, { "kill", "kill" }, { "close", "x" }, { "filter", "filter" },
+            { "nofilter", "nofilter" }, { "describe", "eye" }, { "clock", "clock" }, { "noclock", "clock" },
+            { "search", "search" }, { "scansource", "search" }, { "explainplan", "plan" }, { "importdata", "import" },
+            { "duplicaterecord", "copy" }, { "saverecord", "tick" }, { "up", "up" }, { "down", "down" },
+            { "next", "next" }, { "previous", "previous" }, { "forward", "last" }, { "rewind", "first" },
+            { "online", "power" }, { "offline", "off" }, { "adduser", "adduser" }, { "tree", "list" },
+            { "grid", "tables" }, { "single", "list" }, { "lockconnection", "lock" }, { "modtable", "pencil" },
+            { "modindex", "pencil" }, { "modconstraint", "pencil" }, { "modfile", "filepen" },
+            { "modtablespace", "pencil" }, { "addindex", "plus" }, { "addtable", "plus" }, { "tooutput", "file" },
+            { "recall", "clock" }, { "copy", "copy" }, { "export", "export" }, { "print", "file" },
+            { "tocurrent", "user" }, { "connect", "plug" }, { "disconnect", "plug" }, { "addrecord", "plus" },
+            { "canceledit", "undo" }, { "undo", "undo" }, { "nextbug", "next" }, { "prevbug", "previous" },
+            { "findnext", "down" }, { "tosecurity", "key" },
+            { "addfile", "fileplus" }, { "addrole", "shield" }, { "addtablespace", "plus" }, { "coalesce", "merge" },
+            { "copyuser", "copy" }, { "database", "db" }, { "droptablespace", "trash" }, { "logging", "file" },
+            { "movefile", "move" }, { "storageextents", "layers" }, { "tostorage", "list" },
+            { "writetablespace", "unlock" }, { "findprevious", "up" }, { "readtablespace", "lock" },
+        };
+        return marks.value(name);
+    }
+
+    QIcon drawn(const QString &mark, bool checkable)
+    {
+        const toLookTokens t = toLook::tokens();
+        QIcon icon = toFlowIcons::icon(mark, t.soft, t.faint, 18);
+        if (checkable)
+            icon.addPixmap(toFlowIcons::pixmap(mark, t.gold, 18), QIcon::Normal, QIcon::On);
+        return icon;
+    }
+
+    /** Whether the workspace leaves this toolbar's pictures to another part of it */
+    bool othersWork(const QToolBar *bar)
+    {
+        return bar->property("barPlan").isValid() || bar->objectName() == QLatin1String("worksheetToolbar");
+    }
+
+    template <class Holder>
+    void give(Holder *holder, bool again)
+    {
+        const QIcon now = holder->icon();
+        if (now.isNull())
+            return;
+        const bool ours = holder->property(Key).isValid() && holder->property(Key).toLongLong() == now.cacheKey();
+        if (ours && !again)
+            return;
+        QString name = ours ? holder->property(Name).toString() : toIcons::name(now);
+        const QString mark = markOf(name);
+        if (mark.isEmpty())
+            return;
+        if (!ours)
+        {
+            holder->setProperty(Name, name);
+            holder->setProperty(Was, now);
+        }
+        const QIcon icon = drawn(mark, holder->isCheckable());
+        holder->setProperty(Key, icon.cacheKey());
+        holder->setIcon(icon);
+    }
+
+    template <class Holder>
+    void takeBack(Holder *holder)
+    {
+        if (!holder->property(Key).isValid())
+            return;
+        if (holder->property(Key).toLongLong() == holder->icon().cacheKey())
+            holder->setIcon(holder->property(Was).template value<QIcon>());
+        holder->setProperty(Key, QVariant());
+        holder->setProperty(Was, QVariant());
+        holder->setProperty(Name, QVariant());
+    }
+
+    template <class Work>
+    void each(QWidget *root, Work work)
+    {
+        for (QToolBar *bar : root->findChildren<QToolBar*>())
+        {
+            if (othersWork(bar))
+                continue;
+            for (QAction *action : bar->actions())
+                work(action);
+            // a button put in as a widget: its action is not among the bar's
+            for (QToolButton *button : bar->findChildren<QToolButton*>())
+                if (!button->defaultAction())
+                    work(button);
+                else if (!bar->actions().contains(button->defaultAction()))
+                    work(button->defaultAction());
+        }
+    }
+}
+
+void toFlowBars::dress(QWidget *root)
+{
+    each(root, [](auto *holder) { give(holder, false); });
+}
+
+void toFlowBars::restyle(QWidget *root)
+{
+    each(root, [](auto *holder) { give(holder, true); });
+}
+
+void toFlowBars::undress(QWidget *root)
+{
+    each(root, [](auto *holder) { takeBack(holder); });
+}
