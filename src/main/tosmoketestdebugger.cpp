@@ -11,6 +11,9 @@
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <QtWidgets/QCheckBox>
+#include <QtWidgets/QPlainTextEdit>
+#include "core/tolog.h"
 #include "assistant/toassistanttools.h"
 #include "assistant/toassistantsession.h"
 #include "main/tosmoketestparts.h"
@@ -2488,6 +2491,32 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
                  && window->session()->breakpoints().size() == listedBefore && none.contains("error"),
              QString("unit %1; set %2 (%3 listed); taken %4 (%5 listed); not there: %6").arg(unit, text(set)).arg(listedWith)
                  .arg(text(taken)).arg(window->session()->breakpoints().size()).arg(text(none)));
+
+        // the Log tab: the debugger's lines of the log and no others, its switch, and what the assistant is told
+        {
+            QCheckBox *logOn = window->findChild<QCheckBox*>("debuggerLogHere");
+            QPlainTextEdit *lines = window->findChild<QPlainTextEdit*>("debuggerLogLines");
+            const bool wasOn = toDebugLog::enabled();
+            if (logOn && !logOn->isChecked())
+                logOn->click();
+            const bool on = toDebugLog::enabled();
+            toLog::instance().append("12:00:00.000 [smoke] debugger smoke test: a line for the Log tab");
+            toLog::instance().append("another part of the program: not the debugger's");
+            waitUntil([&] { return lines && lines->toPlainText().contains("a line for the Log tab"); }, 5);
+            const QString shown = lines ? lines->toPlainText() : QString();
+            const QString told = tool("debugger_state", QJsonObject()).value("log").toString();
+            if (logOn)
+                logOn->click();
+            const bool off = !toDebugLog::enabled();
+            const QString toldOff = tool("debugger_state", QJsonObject()).value("log").toString();
+            step(name + ": the Log tab shows the debugger's lines and no others, its switch works, and the assistant is given them",
+                 logOn && lines && on && off && shown.contains("a line for the Log tab") && !shown.contains("not the debugger's")
+                     && told.contains("a line for the Log tab") && toldOff.startsWith("off"),
+                 QString("switch %1, lines %2; on %3, off %4; shown %5 characters; told %6; told when off: %7").arg(logOn ? "found" : "missing", lines ? "found" : "missing")
+                     .arg(on).arg(off).arg(shown.size()).arg(told.right(80), toldOff));
+            if (wasOn != toDebugLog::enabled())
+                toDebugLog::setEnabled(wasOn);
+        }
 
         // Production: refused, nothing runs. Development: Resume by the tool runs to the end.
         toAssistantPermissions marked = was;

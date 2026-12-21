@@ -87,6 +87,14 @@ toLoggingDocklet::toLoggingDocklet(QWidget *parent, toWFlags flags)
         toDebugLog::setEnabled(on);
         QSettings().setValue(QStringLiteral("Debugger/Log"), on);
     });
+    // the debugger's Log tab has the same switch
+    connect(this, &QDockWidget::visibilityChanged, debugger, [debugger](bool shown) {
+        if (shown && debugger->isChecked() != toDebugLog::enabled())
+        {
+            const QSignalBlocker quiet(debugger);
+            debugger->setChecked(toDebugLog::enabled());
+        }
+    });
     l->addWidget(debugger);
     l->addWidget(log);
     w->setLayout(l);

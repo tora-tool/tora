@@ -38,6 +38,10 @@
 #include "debugger/todebugsession.h"
 #include "editor/todebugtext.h"
 
+#include "core/tolog.h"
+#include "debugger/todebuglog.h"
+#include <QApplication>
+#include <QSignalBlocker>
 #include <QCheckBox>
 #include <QListWidget>
 #include <QLineEdit>
@@ -701,6 +705,60 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
     m_output->setReadOnly(true);
     m_output->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     m_panes->addTab(m_output, tr("Output"));
+
+    // The debugger's own lines of the log, where the run is watched: the
+    // Logging panel holds them too, among the program's other lines
+    auto *logPage = new QWidget(m_panes);
+    auto *logLayout = new QVBoxLayout(logPage);
+    logLayout->setContentsMargins(0, 0, 0, 0);
+    logLayout->setSpacing(2);
+    m_logOn = new QCheckBox(tr("Log the PL/SQL debugger"), logPage);
+    m_logOn->setObjectName(QStringLiteral("debuggerLogHere"));
+    m_logOn->setToolTip(tr("Records every request, reply and change of state of the PL/SQL debugger, with the time and the thread. "
+                           "Off by default; the choice is kept."));
+    m_logOn->setChecked(toDebugLog::enabled());
+    m_log = new QPlainTextEdit(logPage);
+    m_log->setObjectName(QStringLiteral("debuggerLogLines"));
+    m_log->setReadOnly(true);
+    m_log->setMaximumBlockCount(toLog::Limit);
+    m_log->setLineWrapMode(QPlainTextEdit::NoWrap);
+    m_log->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    logLayout->addWidget(m_logOn);
+    logLayout->addWidget(m_log, 1);
+    m_panes->addTab(logPage, tr("Log"));
+    const auto ours = [](const QString &line) { return line.contains(QLatin1String("] debugger ")); };
+    {
+        QStringList before;
+        for (const QString &line : toLog::instance().lines())
+            if (ours(line))
+                before << line;
+        m_log->setPlainText(before.join(QLatin1Char('\n')));
+    }
+    // the lines come from any thread, and are added in this one
+    connect(&toLog::instance(), &toLog::lineAdded, m_log, [this, ours](const QString &line)
+    {
+        if (ours(line))
+            m_log->appendPlainText(line);
+    }, Qt::QueuedConnection);
+    connect(m_logOn, &QCheckBox::toggled, this, [this](bool on)
+    {
+        toDebugLog::setEnabled(on);
+        QSettings().setValue(QStringLiteral("Debugger/Log"), on);
+        // the Logging panel has the same switch
+        for (QWidget *top : QApplication::topLevelWidgets())
+            for (QCheckBox *other : top->findChildren<QCheckBox*>(QStringLiteral("debuggerLog")))
+                if (other->isChecked() != on)
+                {
+                    const QSignalBlocker quiet(other);
+                    other->setChecked(on);
+                }
+    });
+    // switched in the Logging panel meanwhile: this one shows what holds
+    connect(m_panes, &QTabWidget::currentChanged, this, [this]()
+    {
+        const QSignalBlocker quiet(m_logOn);
+        m_logOn->setChecked(toDebugLog::enabled());
+    });
 
     auto *statusLine = new QWidget(this);
     auto *statusLayout = new QHBoxLayout(statusLine);
@@ -1930,6 +1988,14 @@ QJsonObject toDebugger::state() const
     said.insert("breakpoints", breakpoints);
     const QString output = m_output ? m_output->toPlainText() : QString();
     said.insert("output", output.size() > 8000 ? QString("... ") + output.right(8000) : output);
+    // the debugger's log, when the user has it on: the Log tab's last lines
+    if (toDebugLog::enabled() && m_log)
+    {
+        const QString log = m_log->toPlainText();
+        said.insert("log", log.size() > 6000 ? QString("... ") + log.right(6000) : log);
+    }
+    else
+        said.insert("log", "off: the user switches it on in the Log tab");
     if (m_uncommitted)
         said.insert("uncommitted", "the last run left changes that are not committed in the debugged session: Commit and Rollback there are the user's");
     return said;

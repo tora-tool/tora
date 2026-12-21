@@ -326,6 +326,8 @@ the **Engine**; **Address the database connects to** and **Ports**;
 **Break on exceptions** and the **Errors that never halt**; and the list of
 the debugger's keys.
 
-The debugger writes what it does to the **Logging** panel (**View >
-Logging**) when **Log the PL/SQL debugger** is checked there: useful when
+The debugger writes what it does to its **Log** tab, beside **Output**,
+when **Log the PL/SQL debugger** is checked there. The same lines, among
+the program's others, are in the **Logging** panel (**View > Logging**),
+which has the same check box: useful when
 you report a problem.

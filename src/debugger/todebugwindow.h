@@ -24,6 +24,7 @@
 class QAction;
 class QLabel;
 class QPlainTextEdit;
+class QCheckBox;
 class QTabWidget;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -222,6 +223,8 @@ private:
     QTreeWidget *m_watches = nullptr;
     QTreeWidget *m_breakpoints = nullptr;
     QPlainTextEdit *m_output = nullptr;
+    QPlainTextEdit *m_log = nullptr;
+    QCheckBox *m_logOn = nullptr;
     QTabWidget *m_panes = nullptr;
     QLabel *m_status = nullptr;
     QLabel *m_engine = nullptr;
