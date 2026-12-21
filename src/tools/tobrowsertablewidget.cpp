@@ -32,6 +32,9 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include <QtCore/QTimer>
+#include <QtWidgets/QApplication>
+#include "core/toeventquery.h"
 #include "tools/tobrowsertablewidget.h"
 #include "core/topgddl.h"
 #include "tools/toresulttableindexes.h"
@@ -415,6 +418,16 @@ static toSQL SQLTableStatist__("toBrowser:TableStatstics",
                                "Table Statistics",
                                "1001");
 
+// For a login that may not read the history of statistics
+static toSQL SQLTableStatisticNow("toBrowser:TableStatsticsNow",
+                                  "select NUM_ROWS as rowcnt, AVG_ROW_LEN as avgrln, SAMPLE_SIZE as samplesize, \n"
+                                  "       LAST_ANALYZED as analyzetime, 'CURRENT' as savtime \n"
+                                  "from all_all_tables \n"
+                                  "where owner=:f1<char[101]> \n"
+                                  "and table_name=:f2<char[101]> \n",
+                                  "Table statistics as they are now, without their history",
+                                  "1001");
+
 static toSQL SQLTableStatistic("toBrowser:TableStatstics",
                                "SELECT description \"Description\", value(char_value,numeric_value) \"Value\" \n"
                                " FROM tablestatistics \n"
@@ -525,6 +538,45 @@ toBrowserTableWidget::toBrowserTableWidget(QWidget * parent)
     statisticsView = new toResultTableView(this);
     statisticsView->setObjectName("statisticsView");
     statisticsView->setSQL(SQLTableStatistic);
+    // The history is in tables of SYS that few logins may read: such a login
+    // gets the statistics of now, and is told once why, not an error each time.
+    static bool watching = false;
+    if (!watching)
+    {
+        watching = true;
+        toEventQuery::setErrorFilter([](toEventQuery &query, const QString &message)
+        {
+            if (!query.sql().contains(QLatin1String("WRI$_OPTSTAT_TAB_HISTORY"))
+                || !(message.contains(QLatin1String("ORA-00942")) || message.contains(QLatin1String("ORA-01031"))))
+                return false;
+            const toConnection *asked = &query.connection();
+            // the view keeps the schema and table only of a read that began well
+            const toQueryParams wanted = query.params();
+            QTimer::singleShot(400, qApp, [asked, wanted]()
+            {
+                bool told = false;
+                for (QWidget *widget : QApplication::allWidgets())
+                    if (toResultTableView *view = qobject_cast<toResultTableView*>(widget))
+                        if (view->objectName() == QLatin1String("statisticsView") && view->sqlName() == QLatin1String("toBrowser:TableStatstics"))
+                        {
+                            try
+                            {
+                                if (&toConnection::currentConnection(view) != asked)
+                                    continue;
+                                view->setSQL(SQLTableStatisticNow);
+                                view->refreshWithParams(wanted);
+                                told = true;
+                            }
+                            catch (...)
+                            {
+                            }
+                        }
+                if (told)
+                    Utils::toStatusMessage(QObject::tr("This login may not read the history of statistics (tables of SYS): the statistics as they are now are shown"), false, false);
+            });
+            return true;
+        });
+    }
     statisticsView->setReadAll(true);
 
     partitionsView = new toResultTableView(this);

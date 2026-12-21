@@ -302,6 +302,9 @@ class toEventQuery : public QObject
          */
         QString const& sql(void) const;
 
+        /** The values the statement was given for its binds */
+        toQueryParams const& params(void) const { return Param; }
+
         /**
          * Returns true if more data is available for readValue()
          */
