@@ -45,7 +45,9 @@
 #include "docklets/toviewconnections.h"
 
 #include <QtCore/QAbstractItemModel>
+#include <QtCore/QHash>
 #include <QtCore/QMap>
+#include <QtCore/QSet>
 #include <QtCore/QPersistentModelIndex>
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
@@ -138,9 +140,43 @@ namespace
         return type;
     }
 
-    QString nameOf(toConnection *connection)
+    // One way of naming a connection, open or saved: user@database. The place (host and port)
+    // is kept beside it and shown only where two rows would read the same without it.
+    struct Named
     {
-        return connection->description(false);
+        QString name, place;
+    };
+    Named named(const QString &user, QString database, QString host, int port)
+    {
+        Named n;
+        // Oracle's //host:port/service
+        if (database.startsWith(QLatin1String("//")))
+        {
+            const int cut = database.lastIndexOf(QLatin1Char('/'));
+            if (cut > 1)
+            {
+                if (host.isEmpty())
+                    host = database.mid(2, cut - 2);
+                database = database.mid(cut + 1);
+            }
+        }
+        n.name = database.isEmpty() ? user : user + QLatin1Char('@') + database;
+        n.place = host;
+        if (port > 0 && !host.isEmpty() && !host.contains(QLatin1Char(':')))
+            n.place += QLatin1Char(':') + QString::number(port);
+        return n;
+    }
+    Named named(toConnection *connection)
+    {
+        return named(connection->user(), connection->database(), connection->host(), 0);
+    }
+    Named named(const toConnectionOptions &saved)
+    {
+        return named(saved.username, saved.database, saved.host, saved.port);
+    }
+    QString shown(const Named &n, const QHash<QString, QSet<QString>> &places)
+    {
+        return places.value(n.name).size() > 1 && !n.place.isEmpty() ? n.name + QStringLiteral(" · ") + n.place : n.name;
     }
 
     // What tells one saved connection from every other
@@ -375,10 +411,19 @@ void toFlowConnectionTree::fill()
     }
     QFont strong = Tree->font();
     strong.setWeight(QFont::DemiBold);
+    QHash<QString, QSet<QString>> places;
+    for (toConnection *connection : open)
+        places[named(connection).name] << named(connection).place;
+    if (Panel && Panel->rows())
+        for (int i = 0; i < Panel->rows()->rowCount(); ++i)
+        {
+            const Named n = named(Panel->optionsAt(Panel->rows()->index(i, 0)));
+            places[n.name] << n.place;
+        }
     for (toConnection *connection : open)
     {
         QTreeWidgetItem *row = new QTreeWidgetItem(Tree);
-        const QString name = nameOf(connection);
+        const QString name = shown(named(connection), places);
         row->setText(0, name);
         row->setFont(0, strong);
         row->setData(0, What, OpenConnection);
@@ -416,8 +461,7 @@ void toFlowConnectionTree::fill()
                 continue;
             QTreeWidgetItem *row = new QTreeWidgetItem(Tree);
             const QStringList lines = toViewConnections::compactLines(saved, Tree->font(), 4000);
-            // the host, port and provider tell rows of one database and user apart
-            row->setText(0, lines.join(tr(" · ")));
+            row->setText(0, shown(named(saved), places));
             row->setToolTip(0, lines.join(QLatin1Char('\n')) + QLatin1Char('\n') + tr("Double click to connect"));
             row->setData(0, What, SavedConnection);
             row->setData(0, Key, keyOf(saved));
