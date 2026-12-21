@@ -272,6 +272,9 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     Map->verticalHeader()->hide();
     Map->setSelectionMode(QAbstractItemView::NoSelection);
     Map->horizontalHeader()->setStretchLastSection(true);
+    // in a low window the two panes below give way first: three columns of the table stay whole above the scroll bar
+    Map->setMinimumHeight(Map->horizontalHeader()->sizeHint().height() + 3 * Map->verticalHeader()->defaultSectionSize()
+                          + Map->style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 2 * Map->frameWidth());
     Map->horizontalHeaderItem(MapKey)->setToolTip(tr("The columns rows are found by for Update, Merge and Delete"));
     Map->horizontalHeaderItem(MapRequired)->setToolTip(tr("NOT NULL without a default: something has to feed it"));
     connect(Map, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item)

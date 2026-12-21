@@ -227,8 +227,11 @@ void toImportPending::refresh()
     }
     for (int c = 0; c < 3; ++c)
         Tree->resizeColumnToContents(c);
-    if (Tree->columnWidth(0) > 520)
-        Tree->setColumnWidth(0, 520);
+    // the change gives way first: Kind and State stay whole in a narrow pane
+    const int room = Tree->viewport()->width() - Tree->columnWidth(1) - Tree->columnWidth(2) - 120;
+    const int most = qMax(160, qMin(520, room));
+    if (Tree->columnWidth(0) > most)
+        Tree->setColumnWidth(0, most);
     Filling = false;
     if (again)
         Tree->setCurrentItem(again);
