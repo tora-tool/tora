@@ -38,6 +38,7 @@
 #include "flow/toflowicons.h"
 #include "core/tolooktokens.h"
 #include "core/toconnection.h"
+#include "core/tocache.h"
 #include "core/toconnectionoptions.h"
 #include "core/toconnectionregistry.h"
 #include "core/tometadataindex.h"
@@ -376,7 +377,26 @@ void toFlowConnectionTree::read(toConnection *connection, const QString &schema)
         else
         {
             QStringList extra = indexer.extraSchemas();
-            if (!schema.isEmpty() && !extra.contains(schema, Qt::CaseInsensitive)
+            // the text beside "Schema" is a tool's own choice at times ("All", "(no schema)"):
+            // only a name the database has as a user is a schema to read
+            toCache &cache = connection->getCache();
+            const bool real = cache.userList(toCache::USERS).contains(schema, Qt::CaseInsensitive)
+                              || cache.userList(toCache::DATABASES).contains(schema, Qt::CaseInsensitive);
+            // such a text an earlier build took for a schema is dropped again
+            const QStringList known = cache.userList(toCache::USERS) + cache.userList(toCache::DATABASES);
+            if (!known.isEmpty())
+            {
+                QStringList kept;
+                for (const QString &one : std::as_const(extra))
+                    if (known.contains(one, Qt::CaseInsensitive))
+                        kept << one;
+                if (kept != extra)
+                {
+                    extra = kept;
+                    indexer.setExtraSchemas(extra);
+                }
+            }
+            if (real && !extra.contains(schema, Qt::CaseInsensitive)
                     && schema.compare(indexer.ownSchema(), Qt::CaseInsensitive))
             {
                 extra << schema;
