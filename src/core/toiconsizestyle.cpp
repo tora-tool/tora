@@ -386,10 +386,11 @@ bool toIconSizeStyle::setStyle(const QString &name)
     // the Modern theme names the style where the system has one made for it
     if (toLook::modern() && !toLook::modernStyle().isEmpty())
         key = toLook::modernStyle();
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     // The workspace has colors of its own, light or dark whatever the system
-    // is. Windows' styles draw lists and grids in the system's colors and
-    // pass over the palette; Fusion draws with the palette it is given.
+    // is. The styles of Windows and macOS draw lists, scroll bars and boxes
+    // in the system's colors and pass over the palette; Fusion draws with
+    // the palette it is given.
     if (toLook::theme() == toLook::Theme::Flow)
         key = QStringLiteral("Fusion");
 #endif
