@@ -132,7 +132,17 @@ int main(int argc, char **argv)
             check(!hints.value("readOnlyHint").toBool() && !hints.value("destructiveHint").toBool(), "write_editor neither only reads nor destroys");
     }
     check(names.contains("describe_table") && names.contains("write_editor") && names.contains("run_query") && names.contains("search_schema"), "the tools are listed: " + names.join(' '));
-    check(!names.contains("sample_rows"), "sample_rows is not listed unless switched on");
+    {
+        // a tool the host leaves out is neither listed nor run
+        QStringList fewer = names;
+        fewer.removeAll("sample_rows");
+        mcp.setEnabledTools(fewer);
+        QStringList listed;
+        for (const QJsonValue &tool : ask(mcp, request(40, "tools/list", {})).value("result").toObject().value("tools").toArray())
+            listed << tool.toObject().value("name").toString();
+        check(names.contains("sample_rows") && !listed.contains("sample_rows") && listed.size() == names.size() - 1, "a tool left out is not listed");
+        mcp.setEnabledTools(names);
+    }
 
     answer = ask(mcp, request(5, "tools/call", { { "name", "list_objects" }, { "arguments", QJsonObject { { "name_like", "E%" } } } }));
     result = answer.value("result").toObject();
@@ -184,8 +194,14 @@ int main(int argc, char **argv)
     check(answer.value("result").toObject().value("isError").toBool(), "a tool that could not do its work answers with isError");
 
     database.ran.clear();
-    answer = ask(mcp, request(7, "tools/call", { { "name", "sample_rows" }, { "arguments", QJsonObject { { "table", "EMP" } } } }));
-    check(answer.contains("error") && database.ran.isEmpty(), "a tool that is switched off is refused and runs nothing");
+    {
+        QStringList fewer = names;
+        fewer.removeAll("sample_rows");
+        mcp.setEnabledTools(fewer);
+        answer = ask(mcp, request(7, "tools/call", { { "name", "sample_rows" }, { "arguments", QJsonObject { { "table", "EMP" } } } }));
+        check(answer.contains("error") && database.ran.isEmpty(), "a tool that is switched off is refused and runs nothing");
+        mcp.setEnabledTools(names);
+    }
     check(ask(mcp, request(8, "tools/call", { { "name", "drop_everything" } })).value("error").toObject().value("code").toInt() == -32602, "an unknown tool is refused");
     check(ask(mcp, request(9, "resources/list")).value("error").toObject().value("code").toInt() == -32601, "what is not offered is not found");
 

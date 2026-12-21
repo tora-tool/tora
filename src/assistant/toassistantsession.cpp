@@ -857,7 +857,8 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
 
 bool toAssistantSession::sampleRowsAllowed() const
 {
-    return true; // run_query reads rows as well; whether to ask is the agent's own mode
+    // run_query reads rows as well; whether to ask is the agent's own mode
+    return !toPolicy::isSet(QStringLiteral("DisableAssistantRowData"));
 }
 
 bool toAssistantSession::hasTransaction() const

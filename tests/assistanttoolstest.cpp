@@ -270,7 +270,8 @@ int main(int argc, char **argv)
         }
     }
     check(names == expected, "the tools are those expected, in their order: " + names.join(' '));
-    check(toAssistantTools::find("sample_rows") && !toAssistantTools::find("sample_rows")->enabledByDefault, "sample_rows is off by default");
+    for (const toAssistantTool &tool : toAssistantTools::all())
+        check(tool.enabledByDefault, tool.name + " is offered: nothing in TOra switches a tool on");
     // MariaDB: its own statement where it differs, MySQL's where it does not
     {
         const toAssistantStatement *indexes = toAssistantTools::statement("indexes", toAssistantContext::MySql, true);

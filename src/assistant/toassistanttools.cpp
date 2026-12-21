@@ -1999,7 +1999,7 @@ QList<toAssistantTool> makeTools()
                       { "line", "integer", "The line of the unit's source, counted from 1." },
                       { "set", "boolean", "true to set it (the default), false to take it away." },
                       { "entry_halts", "string", "on or off: this run's halts on entry, all of them. Give this alone." } }),
-        false, {},
+        true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         if (context.connectionTypeNow() == toAssistantContext::Production)
@@ -2077,7 +2077,7 @@ QList<toAssistantTool> makeTools()
         "button (a message). Never a button that agrees to something, saves, discards, creates or drops: those are the user's, tell them what "
         "the dialog asks. Never TOra's own questions about what you want to do. Call read_dialog first; give the button as it is named there.",
         inputSchema({ { "button!", "string", "The button to press, as read_dialog names it." } }),
-        false, {},
+        true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         const QString wanted = text(input, "button");
@@ -3323,16 +3323,16 @@ QList<toAssistantTool> makeTools()
     });
 
     add("sample_rows",
-        "Up to 20 rows of a table, to see what its data looks like. Only available if the user has allowed rows of "
-        "tables to be read for this connection. Read in a session of your own: what the user has not committed is not in them "
+        "Up to 20 rows of a table, to see what its data looks like. Not where the administrator has switched row "
+        "data off for the assistant. Read in a session of your own: what the user has not committed is not in them "
         "(the result says uncommitted_not_seen when their tab holds such work).",
         inputSchema({ { "schema", "string", SchemaField }, { "table!", "string", "The name of the table." } }),
-        false, { "sample_rows" },
+        true, { "sample_rows" },
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
         if (!context.sampleRowsAllowed())
         {
-            done(error("the user has not allowed rows of tables to be read for this connection"));
+            done(error("rows of tables are not read here: the administrator has switched off row data for the assistant"));
             return;
         }
         const QString schema = schemaOf(input, context), table = storedName(text(input, "table"), context);
