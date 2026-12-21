@@ -86,7 +86,10 @@ namespace
                     || bar->objectName() == "worksheetToolbar" || !button->defaultAction()
                     || button->toolButtonStyle() != Qt::ToolButtonIconOnly)
                     return;
-                const QString icon = toIcons::name(button->defaultAction()->icon());
+                // the workspace may have drawn its own mark already: the action then says which picture it was
+                QString icon = toIcons::name(button->defaultAction()->icon());
+                if (icon.isEmpty())
+                    icon = button->defaultAction()->property("flowBarIcon").toString();
                 // in the debugger, going on, halting and ending a run are named as the steps are
                 const bool run = bar->parentWidget()->inherits("toDebugger")
                                  && (icon == "executeall" || icon == "pause" || icon == "stop");

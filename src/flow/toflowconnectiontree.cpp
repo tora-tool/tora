@@ -404,11 +404,11 @@ void toFlowConnectionTree::read(toConnection *connection, const QString &schema)
                               || cache.userList(toCache::DATABASES).contains(schema, Qt::CaseInsensitive);
             // such a text an earlier build took for a schema is dropped again
             const QStringList known = cache.userList(toCache::USERS) + cache.userList(toCache::DATABASES);
-            if (!known.isEmpty())
             {
                 QStringList kept;
                 for (const QString &one : std::as_const(extra))
-                    if (known.contains(one, Qt::CaseInsensitive))
+                    // a word in brackets is never a schema, whether the list of users has been read or not
+                    if (!one.startsWith(QLatin1Char('(')) && (known.isEmpty() || known.contains(one, Qt::CaseInsensitive)))
                         kept << one;
                 if (kept != extra)
                 {

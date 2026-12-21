@@ -1150,7 +1150,8 @@ void toFlowShell::refresh()
     const QString schema = P.schema->currentText();
     SchemaChip->set(schema.isEmpty() ? tr("none") : schema, QString(), "user", false);
     SchemaChip->setEnabled(connected && P.schema->count() > 0);
-    if (Schema)
+    // a tool without a schema of its own (the box is off and holds a word for that): the tree keeps what it shows
+    if (Schema && (!connected || P.schema->isEnabled()))
         Schema->setSchema(connected ? schema : QString());
     State->setText(QStringLiteral("<span style='color:%1'>&#9679;</span>&nbsp;&nbsp;%2")
                    .arg(connected ? t.live.name() : t.faint.name(), connected ? tr("Connected") : tr("Not connected")));
