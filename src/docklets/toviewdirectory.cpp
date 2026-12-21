@@ -33,6 +33,11 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "docklets/toviewdirectory.h"
+#include <QtCore/QFileInfo>
+#include <QtCore/QDir>
+#include <QtCore/QJsonObject>
+#include <QtCore/QJsonArray>
+#include "core/toshellpart.h"
 #include "core/toicons.h"
 #include "tools/toworksheet.h"
 #include "core/tomainwindow.h"
@@ -57,6 +62,26 @@ toViewDirectory::toViewDirectory(QWidget *parent,
 {
     using namespace ToConfiguration;
     setObjectName("Directory Docklet");
+    // what it shows, as text: the folder and the names in it
+    toShellPart *said = new toShellPart("files", tr("The folder the Files panel shows"), toShellPart::Panel, this);
+    said->read = [this]()
+    {
+        const QString folder = Model ? Model->rootPath() : QString();
+        QJsonArray entries;
+        int left = 0;
+        if (!folder.isEmpty())
+            for (const QFileInfo &each : QDir(folder).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name))
+            {
+                if (entries.size() >= 500)
+                    ++left;
+                else
+                    entries << (each.isDir() ? each.fileName() + QLatin1Char('/') : each.fileName());
+            }
+        QJsonObject result { { "folder", folder }, { "entries", entries } };
+        if (left)
+            result.insert("more_not_shown", left);
+        return result;
+    };
 
     QWidget *panel = new QWidget(this);
     QVBoxLayout *layout = new QVBoxLayout(panel);

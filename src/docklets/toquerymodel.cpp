@@ -33,6 +33,10 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "docklets/toquerymodel.h"
+#include <QtCore/QJsonObject>
+#include <QtCore/QJsonArray>
+#include "widgets/toworkspace.h"
+#include "core/toshellpart.h"
 #include "core/tolook.h"
 #include "core/tomainwindow.h"
 #include "core/utils.h"
@@ -146,6 +150,24 @@ toQueryModel::toQueryModel(QWidget *parent, toWFlags flags)
         //m_widget->graph()->update();
     }
 
+    // what it shows, as text
+    toShellPart *said = new toShellPart("query_model", tr("The tables of the query at the cursor and how it joins them"), toShellPart::Panel, this);
+    said->read = [this]()
+    {
+        QJsonArray tables, joins;
+        for (const toQueryShape::Table &table : m_shape.tables)
+            tables << QJsonObject { { "table", table.name }, { "alias", table.alias }, { "join_columns", QJsonArray::fromStringList(table.keys) } };
+        for (const toQueryShape::Join &join : m_shape.joins)
+            joins << QString("%1 = %2").arg(join.left, join.right);
+        QJsonObject result { { "statement", m_lastText.left(4000) }, { "tables", tables }, { "joins", joins } };
+        if (m_shape.nested)
+            result.insert("has_subqueries", true);
+        if (!isEnabled())
+            result.insert("note", "the Query Model needs Graphviz (the program dot), which was not found");
+        else if (m_lastText.isEmpty())
+            result.insert("note", "nothing read yet: it follows the statement at the cursor of the SQL Editor in front, within five seconds, while it shows");
+        return result;
+    };
     if (DotGraph::hasValidPath())
     {
         m_timerID = startTimer(5000);
@@ -183,6 +205,10 @@ void toQueryModel::timerEvent(QTimerEvent *e)
         return;
 
     m_currentEditor = toEditWidget::findEdit(QApplication::focusWidget());
+    // the keyboard is elsewhere (in the Assistant, in a side panel): the SQL Editor in front it is
+    if (m_currentEditor == NULL)
+        if (toWorksheet *sheet = qobject_cast<toWorksheet*>(toWorkSpaceSingle::Instance().currentTool()))
+            m_currentEditor = sheet->editor();
     if ( m_currentEditor == NULL)
         return;
 
@@ -239,6 +265,7 @@ void toQueryModel::timerEvent(QTimerEvent *e)
         toQueryShape shape;
         toASTWalk(stat.get(), m_widget->graph(), &shape);
         m_widget->prepareSelectSinlgeElement();
+        m_shape = shape;
         emit shapeChanged(shape);
     }
     catch ( SQLParser::ParseException const &e)

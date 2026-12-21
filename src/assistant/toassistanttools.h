@@ -284,6 +284,13 @@ class toAssistantContext
             return "TOra's controls cannot be reached here";
         }
 
+        /** What a panel of the window outside the tools shows, as text; "error" in it if not. */
+        virtual QJsonObject readPanel(const QString &name)
+        {
+            Q_UNUSED(name);
+            return QJsonObject { { "error", "TOra's panels cannot be reached here" } };
+        }
+
         /** @param name the grid by its first column; the largest that shows if empty */
         virtual Grid readResults(int maxRows, const QString &name = QString())
         {

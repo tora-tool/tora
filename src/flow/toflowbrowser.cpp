@@ -80,6 +80,9 @@ toFlowBrowser::toFlowBrowser(toBrowser *browser)
     setObjectName("flowBrowser");
     Main = browser->findChild<QTabWidget*>(QString(), Qt::FindDirectChildrenOnly);
     OwnBar = browser->ObjectType ? qobject_cast<QToolBar*>(browser->ObjectType->parentWidget()) : nullptr;
+    // out of sight here, the heading standing for it: still the control that chooses the kind
+    if (browser->ObjectType)
+        browser->ObjectType->setProperty("assistantShown", true);
     QBoxLayout *down = qobject_cast<QBoxLayout*>(browser->layout());
     if (!Main || !OwnBar || !down)
     {
@@ -483,6 +486,8 @@ void toFlowBrowser::undo()
     if (Undone)
         return;
     Undone = true;
+    if (Browser && Browser->ObjectType)
+        Browser->ObjectType->setProperty("assistantShown", QVariant());
     for (const Side &side : std::as_const(Sides))
     {
         if (!side.page || !side.wrap || !side.old)

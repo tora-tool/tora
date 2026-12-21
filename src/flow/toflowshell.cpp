@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 #include "flow/toflowshell.h"
+#include "core/toshellpart.h"
 #include <QtWidgets/QSplitter>
 
 #include "flow/toflowicons.h"
@@ -482,6 +483,80 @@ void toFlowShell::build()
     window->addDockWidget(Qt::LeftDockWidgetArea, Side);
     Side->hide();
     connect(LeftToggle, &QToolButton::toggled, Side, &QWidget::setVisible);
+
+    // ---- what the assistant may choose here, as the user does with the mouse
+    {
+        const auto here = [this]() { return In; };
+        toShellPart *rail = new toShellPart("shell.rail", tr("The page of the column at the left"), toShellPart::Choice, this);
+        rail->shown = here;
+        rail->options = [this](int)
+        {
+            QStringList names;
+            for (const QAbstractButton *row : Rows->buttons())
+                names << row->property("flowName").toString();
+            return names;
+        };
+        rail->current = [this]() { return Rows->checkedButton() ? Rows->checkedButton()->property("flowName").toString() : QString(); };
+        rail->choose = [this](const QString &wanted)
+        {
+            for (QAbstractButton *row : Rows->buttons())
+                if (row->property("flowName").toString().compare(wanted, Qt::CaseInsensitive) == 0)
+                {
+                    LeftToggle->setChecked(true);
+                    choosePage(Rows->id(row));
+                    return QString();
+                }
+            return QString("the column has no page \"%1\"").arg(wanted);
+        };
+        toShellPart *look = new toShellPart("shell.appearance", tr("Light or dark for all of TOra; say what it was, so that it can be put back"), toShellPart::Choice, this);
+        look->shown = here;
+        look->options = [](int) { return QStringList { "System", "Light", "Dark" }; };
+        look->current = []()
+        {
+            const toLook::Appearance now = toLook::appearance();
+            return QString(now == toLook::Appearance::Dark ? "Dark" : now == toLook::Appearance::Light ? "Light" : "System");
+        };
+        look->choose = [](const QString &wanted)
+        {
+            toLook::Appearance choice;
+            if (wanted.compare("dark", Qt::CaseInsensitive) == 0)
+                choice = toLook::Appearance::Dark;
+            else if (wanted.compare("light", Qt::CaseInsensitive) == 0)
+                choice = toLook::Appearance::Light;
+            else if (wanted.compare("system", Qt::CaseInsensitive) == 0)
+                choice = toLook::Appearance::System;
+            else
+                return QString("it is System, Light or Dark");
+            toLook::setAppearance(choice);
+            toLook::apply();
+            if (toMainWindow *main = toMainWindow::lookup())
+                main->lookChanged();
+            return QString();
+        };
+        toShellPart *left = new toShellPart("shell.panel.left", tr("The column at the left shows"), toShellPart::Toggle, this);
+        left->shown = here;
+        left->current = [this]() { return QString(LeftToggle->isChecked() ? "on" : "off"); };
+        left->choose = [this](const QString &wanted)
+        {
+            if (wanted != "on" && wanted != "off")
+                return QString("it is on or off");
+            LeftToggle->setChecked(wanted == "on");
+            return QString();
+        };
+        toShellPart *right = new toShellPart("shell.panel.right", tr("The Assistant's column shows"), toShellPart::Toggle, this);
+        right->shown = here;
+        right->current = [this]() { return QString(RightToggle->isChecked() ? "on" : "off"); };
+        right->choose = [this](const QString &wanted)
+        {
+            if (wanted == "off")
+                return QString("not done: that hides the Assistant, and with it this conversation from the user; it is theirs to hide");
+            if (wanted != "on")
+                return QString("it is on or off");
+            if (!RightToggle->isChecked())
+                RightToggle->click();
+            return QString();
+        };
+    }
 
     // ---- the status bar: the connection at its left, the message beside it
     Status = new QWidget(window->statusBar());

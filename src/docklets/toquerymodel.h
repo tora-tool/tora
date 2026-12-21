@@ -55,6 +55,7 @@ class toQueryModel : public toDocklet
         DotGraphView *m_widget;
         toEditWidget *m_currentEditor;
         QString m_lastText;
+        toQueryShape m_shape;   // of that text
         int m_timerID;
         QPointer<QWidget> m_standIn;
     public:

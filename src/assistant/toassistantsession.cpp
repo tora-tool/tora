@@ -9,6 +9,7 @@
 #include "parsing/toscriptsplit.h"
 #include "core/toquestion.h"
 #include "assistant/toassistantsession.h"
+#include "core/toshellpart.h"
 #include "core/torowsmessage.h"
 
 #include "assistant/toassistantgui.h"
@@ -1803,7 +1804,7 @@ QString toAssistantSession::pressDialogButton(const QString &wanted)
 
 QList<toAssistantContext::Control> toAssistantSession::controls(int maxRows)
 {
-    return toAssistantGui::controls(toWorkSpaceSingle::Instance().currentTool(), maxRows);
+    return toAssistantGui::controls(toWorkSpaceSingle::Instance().currentTool(), maxRows, mainWindow());
 }
 
 QString toAssistantSession::setControl(const QString &id, const QString &value)
@@ -1811,10 +1812,39 @@ QString toAssistantSession::setControl(const QString &id, const QString &value)
     // a dialog waits for an answer: what is behind it is not to be changed
     if (QWidget *dialog = toQuestion::open())
         return QString("not done: the dialog \"%1\" is open and waits for an answer; read_dialog shows it").arg(dialog->windowTitle());
-    const QString problem = toAssistantGui::setControl(toWorkSpaceSingle::Instance().currentTool(), id, value);
+    const QString problem = toAssistantGui::setControl(toWorkSpaceSingle::Instance().currentTool(), id, value, mainWindow());
     if (problem.isEmpty())
         emit activity(tr("Chose \"%1\" in %2.").arg(value, id));
     return problem;
+}
+
+QJsonObject toAssistantSession::readPanel(const QString &name)
+{
+    QStringList known;
+    for (const toShellPart *part : toShellPart::of(mainWindow()))
+    {
+        if (part->kind != toShellPart::Panel || !part->read)
+            continue;
+        known << part->id;
+        if (part->id != name)
+            continue;
+        QJsonObject said = part->read();
+        // the files the assistant may see are those of the project folder
+        if (said.contains("folder") && said.contains("entries"))
+        {
+            const QString project = QDir(toAssistantPermissions::projectFolder()).canonicalPath();
+            const QString shown = QDir(said.value("folder").toString()).canonicalPath();
+            if (project.isEmpty() || shown.isEmpty() || (shown != project && !shown.startsWith(project + QLatin1Char('/'))))
+            {
+                said.remove("entries");
+                said.remove("more_not_shown");
+                said.insert("note", QString("this folder is outside the project folder (%1): what is in it is the user's to tell you").arg(project));
+            }
+        }
+        return said;
+    }
+    return QJsonObject { { "error", known.isEmpty() ? QString("TOra shows no such panel now")
+                                    : QString("there is no panel \"%1\"; there are: %2").arg(name, known.join(", ")) } };
 }
 
 toAssistantContext::Grid toAssistantSession::readResults(int maxRows, const QString &name)

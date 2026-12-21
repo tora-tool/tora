@@ -1445,6 +1445,8 @@ QList<toAssistantTool> makeTools()
                            "Browser, an object of its list, another tab. NEXT: set_control, then read_results or screenshot." },
         { "set_control", "WHEN: list_controls named the drop-down, tab or row that shows what you need. "
                          "NEXT: read_results, screenshot or list_controls to see what it shows now." },
+        { "read_panel", "WHEN: the user speaks of the Query Model or the Files panel, or you want the tables and joins of the statement at the cursor. "
+                        "NEXT: answer from it; shell.rail in set_control brings the page to the front for the user." },
         { "read_dialog", "WHEN: a dialog of TOra is open - trigger_action said dialog_open, or refused because one waits. "
                          "NEXT: tell the user what it asks; if it is only in the way and yours_to_answer names a button, answer_dialog." },
         { "answer_dialog", "WHEN: an open dialog is in the way and read_dialog named a button that backs out of it. "
@@ -1922,7 +1924,10 @@ QList<toAssistantTool> makeTools()
     add("list_controls",
         "The controls of the tool in front that choose what it shows: its drop-downs (in the Schema Browser the kind of object: "
         "Tables, Views, Code ...), its sets of tabs, and its lists (the objects of that kind), each with an id, what may be chosen "
-        "and what is chosen now. A list gives its first rows by the column it is known by.",
+        "and what is chosen now. A list gives its first rows by the column it is known by. Before them, those of the window itself "
+        "(ids that begin with shell.): the page of the column at the left, light or dark, the two side columns, and the tree of "
+        "connections with each row by its path (connection \u203a kind \u203a object). Choosing a row of that tree selects it and opens "
+        "what is under it; list_actions then has the menu of that row.",
         inputSchema({ { "max_rows", "integer", "How many rows of each list, 20 if left out, at most 200." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
@@ -1962,6 +1967,17 @@ QList<toAssistantTool> makeTools()
             return;
         }
         done(QJsonObject { { "done", true }, { "chose", value }, { "in", id } });
+    });
+
+    add("read_panel",
+        "What a panel of TOra's window shows, as text: \"query_model\" - the tables of the statement at the cursor of the SQL Editor in front, "
+        "their aliases and how they are joined; \"files\" - the folder the Files panel shows and the names in it (only inside the project folder). "
+        "Which page of the column at the left shows is a control: list_controls, shell.rail.",
+        inputSchema({ { "panel!", "string", "query_model or files." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        done(context.readPanel(text(input, "panel")));
     });
 
     add("read_dialog",

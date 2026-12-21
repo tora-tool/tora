@@ -73,6 +73,7 @@ set(TORA_HEADERS
   core/tometadata.h
   core/tometadataindex.h
   core/toquestion.h
+  core/toshellpart.h
   core/tomissingrights.h
   core/toscriptoutput.h
   parsing/toscriptsplit.h

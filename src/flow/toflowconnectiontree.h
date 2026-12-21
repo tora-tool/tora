@@ -50,6 +50,11 @@ class toFlowConnectionTree : public QWidget
         void activated(QTreeWidgetItem *item);
         /** What can be done with the row, at a right click */
         void menu(const QPoint &where);
+        void fillMenu(QMenu &menu, QTreeWidgetItem *item);
+        /** The rows that show, each by the texts from its connection down; a row chosen by such a path */
+        QStringList paths(int most) const;
+        QString pathOf(const QTreeWidgetItem *item) const;
+        QString choosePath(const QString &path);
         /** The object of a row in the Schema Browser of its connection */
         void browse(QTreeWidgetItem *item);
         /** Has the index built, or the schema added to it */
@@ -63,6 +68,7 @@ class toFlowConnectionTree : public QWidget
         QAction *Browser;
         QLineEdit *Filter;
         QTreeWidget *Tree;
+        QMenu *RowMenu = nullptr;
         QString Schema;
         // connections whose row the user opened, and what was read for that: once each
         QSet<QString> Asked, Tried;

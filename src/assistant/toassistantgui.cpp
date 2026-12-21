@@ -8,6 +8,7 @@
 
 #include "core/toxlsxwriter.h"
 #include "assistant/toassistantgui.h"
+#include "core/toshellpart.h"
 #include "widgets/toresultmodel.h"
 
 #include "core/tolistviewformatter.h"
@@ -174,6 +175,13 @@ QList<toAssistantGui::Found> toAssistantGui::actions(QMainWindow *window, QWidge
             const QString title = plain(top->text());
             walk.menu(top->menu(), slug(title), title);
         }
+    // a menu that belongs to no menu bar and says so: of the row chosen in a tree of the window
+    for (QMenu *menu : window->findChildren<QMenu*>())
+    {
+        const QString title = menu->property("assistantMenu").toString();
+        if (!title.isEmpty() && menu->parentWidget() && menu->parentWidget()->isVisible())
+            walk.menu(menu, slug(title), title);
+    }
     for (QToolBar *bar : window->findChildren<QToolBar*>())
     {
         if (tool && tool->isAncestorOf(bar))
@@ -521,7 +529,9 @@ namespace
         {
             // (the tool's own schema list is kept out of sight, the main
             // toolbar's box standing for it: it is still the tool's control)
-            if (!widget->isVisible() && !(widget->inherits("toResultSchema") && tool->isVisible()))
+            // (and a control that something else on screen stands for, as it says itself)
+            const bool stoodFor = widget->property("assistantShown").toBool() && tool->isVisible();
+            if (!widget->isVisible() && !stoodFor && !(widget->inherits("toResultSchema") && tool->isVisible()))
                 continue;
             // what is the user's alone to answer is no control of the agent's
             bool gate = false;
@@ -533,7 +543,7 @@ namespace
             each.widget = widget;
             // (a toolbar switches a widget it keeps out of sight off as well:
             // the schema list still takes a choice, as the main toolbar's box gives it)
-            each.described.enabled = widget->isEnabled() || (!widget->isVisible() && widget->inherits("toResultSchema"));
+            each.described.enabled = widget->isEnabled() || (!widget->isVisible() && (stoodFor || widget->inherits("toResultSchema")));
             if (QComboBox *box = qobject_cast<QComboBox*>(widget))
             {
                 if (box->count() == 0)
@@ -612,16 +622,42 @@ namespace
     }
 }
 
-QList<toAssistantContext::Control> toAssistantGui::controls(QWidget *tool, int maxRows)
+QList<toAssistantContext::Control> toAssistantGui::controls(QWidget *tool, int maxRows, const QObject *window)
 {
     QList<toAssistantContext::Control> result;
+    for (const toShellPart *part : toShellPart::of(window))
+    {
+        if (part->kind == toShellPart::Panel)
+            continue;
+        toAssistantContext::Control each;
+        each.id = part->id;
+        each.label = part->label;
+        each.kind = part->kind == toShellPart::Choice ? "pages" : part->kind == toShellPart::Toggle ? "switch" : "list";
+        if (part->kind == toShellPart::Toggle)
+            each.options = QStringList { "on", "off" };
+        else if (part->options)
+        {
+            // one more than asked for tells that there are more
+            each.options = part->options(maxRows + 1);
+            each.more = each.options.size() > maxRows;
+            if (each.more)
+                each.options.removeLast();
+        }
+        if (part->current)
+            each.current = part->current();
+        each.enabled = bool(part->choose);
+        result << each;
+    }
     for (const ControlFound &each : findControls(tool, maxRows))
         result << each.described;
     return result;
 }
 
-QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QString &value)
+QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QString &value, const QObject *window)
 {
+    for (const toShellPart *part : toShellPart::of(window))
+        if (part->id == id && part->kind != toShellPart::Panel)
+            return part->choose ? part->choose(value.trimmed()) : QString("\"%1\" cannot be set").arg(id);
     if (!tool)
         return "no tool is open in TOra";
     QWidget *widget = nullptr;

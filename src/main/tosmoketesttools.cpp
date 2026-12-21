@@ -17,6 +17,11 @@
 #include "tools/towaitpanel.h"
 #include "assistant/toassistantacp.h"
 #include "assistant/toassistantchat.h"
+#include <QtCore/QJsonObject>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonArray>
+#include "assistant/toassistanttools.h"
+#include "assistant/toassistantsession.h"
 #include "editor/todebugtext.h"
 #include "tools/tolinechart.h"
 #include "tools/tobarchart.h"
@@ -1472,6 +1477,120 @@ void toSmokeTest::shot()
         sheet->editor()->setCursorPosition(0, 0);
         wait(1500);
         picture("shot-switched");
+    }
+    // TORA_TEST_SHELL_TOOLS=1 (with TORA_TEST_THEME=flow): what the assistant reaches of the window outside the tools
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHELL_TOOLS"))
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        const auto tool = [&](const char *name, const QJsonObject &input)
+        {
+            QJsonObject result;
+            bool answered = false;
+            if (const toAssistantTool *found = toAssistantTools::find(name))
+                found->run(input, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 30000; waited += 50)
+                wait(50);
+            if (!answered)
+                result.insert("error", "no answer");
+            return result;
+        };
+        const auto text = [](const QJsonObject &object) { return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact)); };
+        const auto control = [&](const QString &id)
+        {
+            for (const QJsonValue &each : tool("list_controls", QJsonObject { { "max_rows", 200 } }).value("controls").toArray())
+                if (each.toObject().value("id").toString() == id)
+                    return each.toObject();
+            return QJsonObject();
+        };
+        const auto set = [&](const QString &id, const QString &value) { return tool("set_control", QJsonObject { { "id", id }, { "value", value } }); };
+
+        // the pages of the column at the left
+        const QJsonObject rail = control("shell.rail");
+        const QJsonObject toModel = set("shell.rail", "Query Model");
+        wait(300);
+        const QString onModel = control("shell.rail").value("current").toString();
+        const QJsonObject noPage = set("shell.rail", "Nowhere");
+        step("Assistant, window: the pages of the column at the left are listed and chosen, a page that is not there refused",
+             rail.value("options").toArray().size() == 3 && toModel.value("done").toBool() && onModel == "Query Model" && noPage.contains("error"),
+             QString("listed %1; chose %2 -> now [%3]; a wrong one: %4").arg(text(rail), text(toModel), onModel, text(noPage)));
+
+        // the Query Model as text, without a click into the editor
+        m_window->setFocus();
+        QJsonObject model;
+        waitUntil([&] { model = tool("read_panel", QJsonObject { { "panel", "query_model" } }); return model.value("tables").toArray().size() == 2; }, 15);
+        step("Assistant, window: the Query Model is read as text, the keyboard not in the editor",
+             model.value("tables").toArray().size() == 2 && model.value("joins").toArray().size() == 1, text(model).left(600));
+
+        // light and dark
+        const QString was = control("shell.appearance").value("current").toString();
+        const QString other = was == "Light" ? "Dark" : "Light";
+        const QJsonObject switched = set("shell.appearance", other);
+        wait(800);
+        const QString now = control("shell.appearance").value("current").toString();
+        set("shell.appearance", was);
+        wait(800);
+        step("Assistant, window: light and dark are read, changed and put back",
+             !was.isEmpty() && switched.value("done").toBool() && now == other && control("shell.appearance").value("current").toString() == was,
+             QString("was %1; chose %2 -> %3").arg(was, other, now));
+
+        // the side columns: the left one may be hidden and shown, the Assistant's may not be hidden
+        const QJsonObject hid = set("shell.panel.left", "off");
+        wait(300);
+        const QString hidden = control("shell.panel.left").value("current").toString();
+        set("shell.panel.left", "on");
+        wait(300);
+        const QJsonObject assistantOff = set("shell.panel.right", "off");
+        step("Assistant, window: the left column is hidden and shown; hiding the Assistant is refused",
+             hid.value("done").toBool() && hidden == "off" && control("shell.panel.left").value("current").toString() == "on" && assistantOff.contains("error"),
+             QString("hidden: %1; hiding the Assistant: %2").arg(hidden, text(assistantOff)));
+
+        // the tree of connections: rows by path, and the menu of the row chosen
+        set("shell.rail", "Connections");
+        wait(500);
+        QJsonObject tree;
+        QString tables;
+        waitUntil([&]
+        {
+            tree = control("shell.connections");
+            for (const QJsonValue &row : tree.value("rows").toArray())
+                if (row.toString().endsWith(QString::fromUtf8(" \u203a Tables")))
+                    tables = row.toString();
+            return !tables.isEmpty();
+        }, 30);
+        const QJsonObject openedKind = set("shell.connections", tables);
+        QString table;
+        waitUntil([&]
+        {
+            for (const QJsonValue &row : control("shell.connections").value("rows").toArray())
+                if (row.toString().startsWith(tables + QString::fromUtf8(" \u203a ")) && row.toString().endsWith("employees", Qt::CaseInsensitive))
+                    table = row.toString();
+            return !table.isEmpty();
+        }, 20);
+        const QJsonObject chose = set("shell.connections", table);
+        wait(300);
+        const QString current = control("shell.connections").value("current").toString();
+        QStringList menu, refusedOnes;
+        for (const QJsonValue &each : tool("list_actions", QJsonObject { { "words", "connections tree" } }).value("actions").toArray())
+        {
+            menu << each.toObject().value("text").toString();
+            if (each.toObject().value("not_for_you").toBool())
+                refusedOnes << each.toObject().value("text").toString();
+        }
+        const QJsonObject noRow = set("shell.connections", "nobody@nowhere");
+        step("Assistant, window: a table of the connections tree is chosen by its path, and the menu of that row is among the actions",
+             !tables.isEmpty() && openedKind.value("done").toBool() && chose.value("done").toBool() && current == table
+                 && menu.contains("Describe") && menu.contains("Open in Schema Browser") && noRow.contains("error"),
+             QString("kind [%1]; table [%2]; current [%3]; menu: %4; refused to the assistant: %5; a wrong path: %6")
+                 .arg(tables, table, current, menu.join(", "), refusedOnes.join(", "), text(noRow)));
+
+        // the files panel: only inside the project folder
+        const QJsonObject files = tool("read_panel", QJsonObject { { "panel", "files" } });
+        const QJsonObject noPanel = tool("read_panel", QJsonObject { { "panel", "nothing" } });
+        step("Assistant, window: the Files panel says its folder, the names in it only inside the project folder; a panel that is not there is refused",
+             files.contains("folder") && (files.contains("entries") || files.contains("note")) && noPanel.contains("error"),
+             QString("%1; %2").arg(text(files).left(300), text(noPanel)));
+        delete session.data();
     }
 }
 

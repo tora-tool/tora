@@ -38,6 +38,7 @@
 #include "flow/toflowicons.h"
 #include "core/tolooktokens.h"
 #include "core/toconnection.h"
+#include "core/toshellpart.h"
 #include "core/tocache.h"
 #include "core/toconnectionoptions.h"
 #include "core/toconnectionregistry.h"
@@ -52,6 +53,8 @@
 #include <QtCore/QPersistentModelIndex>
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
+
+#include <functional>
 #include <QtGui/QAction>
 #include <QtGui/QPainter>
 #include <QtWidgets/QHeaderView>
@@ -227,6 +230,23 @@ toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *br
     connect(Tree, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item, int) { activated(item); });
     Tree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(Tree, &QWidget::customContextMenuRequested, this, &toFlowConnectionTree::menu);
+    // the same menu for the assistant, of the row that is chosen: filled when it is read
+    RowMenu = new QMenu(Tree);
+    RowMenu->setProperty("assistantMenu", tr("Connections tree, the row chosen"));
+    connect(RowMenu, &QMenu::aboutToShow, this, [this]()
+    {
+        if (RowMenu->isVisible())
+            return;
+        RowMenu->clear();
+        qDeleteAll(RowMenu->findChildren<toObjectMenu*>(QString(), Qt::FindDirectChildrenOnly));
+        if (QTreeWidgetItem *item = Tree->currentItem())
+            fillMenu(*RowMenu, item);
+    });
+    toShellPart *rows = new toShellPart("shell.connections", tr("The connections and their objects, each row by its path"), toShellPart::List, this);
+    rows->shown = [this]() { return Tree->isVisible(); };
+    rows->options = [this](int most) { return paths(most); };
+    rows->current = [this]() { return Tree->currentItem() ? pathOf(Tree->currentItem()) : QString(); };
+    rows->choose = [this](const QString &path) { return choosePath(path); };
     // the row that offers to list the objects takes one click
     connect(Tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem *item, int)
     {
@@ -880,9 +900,16 @@ void toFlowConnectionTree::menu(const QPoint &where)
     QTreeWidgetItem *item = Tree->itemAt(where);
     if (!item)
         return;
+    QMenu menu(this);
+    fillMenu(menu, item);
+    if (!menu.isEmpty())
+        menu.exec(Tree->viewport()->mapToGlobal(where));
+}
+
+void toFlowConnectionTree::fillMenu(QMenu &menu, QTreeWidgetItem *item)
+{
     toConnection *connection = connectionOf(item);
     const int what = item->data(0, What).toInt();
-    QMenu menu(this);
     if (what == ColumnRow)
     {
         // the line that says there are none has no type beside it
@@ -893,7 +920,6 @@ void toFlowConnectionTree::menu(const QPoint &where)
                 ->setObjectName("flowTreeColumnCopy");
             menu.addAction(tr("Copy Name with &Table"), this, [name, table]() { QApplication::clipboard()->setText(table + QLatin1Char('.') + name); })
                 ->setObjectName("flowTreeColumnCopyFull");
-            menu.exec(Tree->viewport()->mapToGlobal(where));
         }
         return;
     }
@@ -1106,6 +1132,70 @@ void toFlowConnectionTree::menu(const QPoint &where)
         menu.addAction(tr("&Read the Objects Again"), this, [this, connection]() { read(connection, schemaOf(connection)); })
             ->setObjectName("flowTreeRefresh");
     }
-    if (!menu.isEmpty())
-        menu.exec(Tree->viewport()->mapToGlobal(where));
+}
+
+// A row by the texts from its connection down to it
+static const QString PathStep = QStringLiteral(" \u203a ");
+
+QString toFlowConnectionTree::pathOf(const QTreeWidgetItem *item) const
+{
+    QStringList steps;
+    for (; item; item = item->parent())
+        steps.prepend(item->text(0));
+    return steps.join(PathStep);
+}
+
+QStringList toFlowConnectionTree::paths(int most) const
+{
+    // the rows as they show: those under a closed row are not listed
+    QStringList all;
+    const std::function<void(const QTreeWidgetItem *)> under = [&](const QTreeWidgetItem *row)
+    {
+        for (int i = 0; i < row->childCount() && all.size() < most; ++i)
+        {
+            const QTreeWidgetItem *child = row->child(i);
+            if (child->isHidden() || child->data(0, What).toInt() == NoteRow)
+                continue;
+            all << pathOf(child);
+            if (child->isExpanded())
+                under(child);
+        }
+    };
+    under(Tree->invisibleRootItem());
+    return all;
+}
+
+QString toFlowConnectionTree::choosePath(const QString &path)
+{
+    const QStringList steps = path.split(PathStep.trimmed(), Qt::SkipEmptyParts);
+    QTreeWidgetItem *at = Tree->invisibleRootItem();
+    for (int step = 0; step < steps.size(); ++step)
+    {
+        const QString wanted = steps.at(step).trimmed();
+        QTreeWidgetItem *next = nullptr;
+        for (int i = 0; i < at->childCount() && !next; ++i)
+            if (at->child(i)->data(0, What).toInt() != NoteRow && at->child(i)->text(0).compare(wanted, Qt::CaseInsensitive) == 0)
+                next = at->child(i);
+        if (!next)
+        {
+            if (at != Tree->invisibleRootItem() && !at->isExpanded() && at->data(0, What).toInt() != SavedConnection)
+            {
+                // opened as the user opens it; what is under it is read then
+                at->setExpanded(true);
+                Tree->setCurrentItem(at);
+                return QString("\"%1\" was closed and is open now: its rows are being read. Call list_controls and choose again.").arg(at->text(0));
+            }
+            return QString("there is no row \"%1\"%2; list_controls gives the rows that show").arg(wanted,
+                           at == Tree->invisibleRootItem() ? QString() : QString(" under \"%1\"").arg(at->text(0)));
+        }
+        at = next;
+    }
+    if (at == Tree->invisibleRootItem())
+        return "give the row as list_controls names it";
+    // a saved connection is chosen, not opened: opening it connects, which is the user's to do
+    if (at->data(0, What).toInt() != SavedConnection && at->childCount() > 0)
+        at->setExpanded(true);
+    Tree->setCurrentItem(at);
+    Tree->scrollToItem(at);
+    return QString();
 }
