@@ -277,6 +277,7 @@ class toBrowser : public toToolWidget
         /** The Code tab: show what is chosen in the PL/SQL Editor of the connection */
         void loadCode(void);
         void debugCode(void);
+        void testCode(void);
     private:
         // the unit named from outside while one of the three above runs for it
         QString m_forName, m_forType;
@@ -349,6 +350,7 @@ class toBrowser : public toToolWidget
         QAction *compileCodeAct;
         QAction *loadCodeAct;
         QAction *debugCodeAct;
+        QAction *testCodeAct;
         QAction *importDataAct;
         QAction *FilterButton;
         QAction *clearFilterAct;

@@ -60,6 +60,7 @@
 #include "assistant/toassistanttools.h"
 #include "debugger/todebugscope.h"
 #include "debugger/todebugwindow.h"
+#include "tools/toroutinetest.h"
 #include "widgets/toworkspace.h"
 
 #include <QtCore/QRegularExpression>
@@ -222,7 +223,7 @@ toPLSQL::toPLSQL(QWidget *main, toConnection &connection)
     layout()->addWidget(toolbar);
     // what a look that draws its own row for a tool takes from this one, and in which order
     toolbar->setObjectName("plsqlToolbar");
-    toolbar->setProperty("barPlan", QStringList { "run", "debug", "warn", "|", "new", "refresh" });
+    toolbar->setProperty("barPlan", QStringList { "run", "test", "debug", "warn", "|", "new", "refresh" });
     const auto part = [](QAction *action, const char *role, const char *icon, const QString &name, const char *kind)
     {
         action->setProperty("barRole", role);
@@ -231,6 +232,7 @@ toPLSQL::toPLSQL(QWidget *main, toConnection &connection)
         action->setProperty("barKind", kind);
     };
     part(compileAct, "run", "layers", tr("Compile"), "primary");
+    part(testAct, "test", "test", tr("Test"), "outlined");
     part(debugAct, "debug", "bug", tr("Debug"), "outlined");
     part(compileWarnAct, "warn", "spark", tr("With warnings"), "plain");
     part(newSheetAct, "new", "plus", tr("New sheet"), "plain");
@@ -253,6 +255,7 @@ toPLSQL::toPLSQL(QWidget *main, toConnection &connection)
     toolbar->addAction(newSheetAct);
     toolbar->addAction(compileAct);
     toolbar->addAction(compileWarnAct);
+    toolbar->addAction(testAct);
     toolbar->addAction(debugAct);
     // only show static check button when static checker is specified
 // TODO
@@ -367,6 +370,11 @@ void toPLSQL::createActions(void)
             this,
             &toPLSQL::compileWarn,
             Qt::QueuedConnection);
+
+    testAct = new QAction(toIcons::icon("unittest"), tr("&Test"), this);
+    testAct->setObjectName("plsqlTest");
+    testAct->setToolTip(tr("Run the routine under the cursor with values for its parameters"));
+    connect(testAct, &QAction::triggered, this, &toPLSQL::test);
 
     debugAct = new QAction(toIcons::icon("todebug"),
                            tr("&Debug"),
@@ -899,6 +907,47 @@ void toPLSQL::checkCode(void)
     currentEditor()->applyResult("STATIC", Observations);
     currentEditor()->resizeResults();
 } // checkCode
+
+void toPLSQL::test(void)
+{
+    toPLSQLWidget *current = currentEditor();
+    if (!current)
+        return;
+    toPLSQLEditor *editor = current->editor();
+    const QString text = editor->text();
+    toAssistantContext::Unit unit;
+    int keywordLine = 0;
+    if (!toAssistantTools::compileTarget(text, unit, &keywordLine)
+        || !(unit.type == "PROCEDURE" || unit.type == "FUNCTION" || unit.type.startsWith("PACKAGE")))
+    {
+        Utils::toStatusMessage(tr("A test runs a procedure, a function or a routine of a package: the editor holds none"));
+        return;
+    }
+    const QString owner = (unit.owner.isEmpty() ? (editor->schema().isEmpty() ? schema() : editor->schema()) : unit.owner).toUpper();
+    // the database runs what was compiled last
+    if (editor->isModified())
+        Utils::toStatusMessage(tr("The test runs the code as it was compiled last: compile first to test what the editor holds"), false, false);
+    if (!unit.type.startsWith("PACKAGE"))
+    {
+        toRoutineTest::open(connection(), owner, QString(), unit.name);
+        return;
+    }
+    // the routine under the cursor, as Debug finds it
+    int line = 0, column = 0;
+    editor->getCursorPosition(&line, &column);
+    QStringList lines = text.split('\n').mid(keywordLine);
+    static const QRegularExpression create("^\\s*CREATE\\s+(OR\\s+REPLACE\\s+)?((NON)?EDITIONABLE\\s+)?", QRegularExpression::CaseInsensitiveOption);
+    if (!lines.isEmpty())
+        lines[0].remove(create);
+    QString routine = toDebugScopeAt(lines.join('\n'), line - keywordLine + 1).routine;
+    if (!routine.isEmpty())
+        routine = toDebugNormalName(routine);
+    // a routine nested in another is not one the package offers
+    if (routine.isEmpty() || routine.contains(QLatin1Char('.')))
+        toRoutineTest::choose(connection(), owner, unit.name);
+    else
+        toRoutineTest::open(connection(), owner, unit.name, routine);
+}
 
 void toPLSQL::debug(void)
 {

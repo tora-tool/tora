@@ -47,7 +47,7 @@ namespace
             { "tocurrent", "user" }, { "connect", "plug" }, { "disconnect", "plug" }, { "addrecord", "plus" },
             { "canceledit", "undo" }, { "undo", "undo" }, { "nextbug", "next" }, { "prevbug", "previous" },
             { "findnext", "down" }, { "stepinto", "stepinto" }, { "stepover", "stepover" },
-            { "returnfrom", "stepout" }, { "pause", "pause" }, { "togglebreak", "breakpoint" }, { "addwatch", "eye" }, { "tosecurity", "key" },
+            { "returnfrom", "stepout" }, { "pause", "pause" }, { "togglebreak", "breakpoint" }, { "addwatch", "eye" }, { "tosecurity", "key" }, { "unittest", "test" },
             { "addfile", "fileplus" }, { "addrole", "shield" }, { "addtablespace", "plus" }, { "coalesce", "merge" },
             { "copyuser", "copy" }, { "database", "db" }, { "droptablespace", "trash" }, { "logging", "file" },
             { "movefile", "move" }, { "storageextents", "layers" }, { "tostorage", "list" },

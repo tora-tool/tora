@@ -65,6 +65,7 @@ namespace
             { "filter", "M3 5h18l-7 8v6l-4 2v-8z" },
             { "trash", "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" },
             { "minus", "M5 12h14" },
+            { "test", "M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8" },
             { "stepinto", "M12 3v11M7 9l5 5 5-5M12 20h.01" },
             { "stepover", "M4.5 13a7.5 7.5 0 0 1 14.3-3M19.5 4.5v5.5H14M12 20h.01" },
             { "stepout", "M12 14V3M7 8l5-5 5 5M12 20h.01" },

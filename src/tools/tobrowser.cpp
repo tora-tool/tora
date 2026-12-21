@@ -68,6 +68,7 @@
 #include "core/totool.h"
 #include "tools/toplsqltext.h"
 #include "debugger/todebugwindow.h"
+#include "tools/toroutinetest.h"
 #include "widgets/toworkspace.h"
 #include "core/toconfiguration.h"
 #include "toresultview.h"
@@ -1265,8 +1266,14 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     connect(debugCodeAct, &QAction::triggered, this, &toBrowser::debugCode);
     codeToolbar->addAction(debugCodeAct);
     codeView = new toBrowserSchemaCodeBrowser(codeWidget);
+    testCodeAct = new QAction(toIcons::icon("unittest"), tr("Test"), codeWidget);
+    testCodeAct->setObjectName("browserTestCode");
+    testCodeAct->setToolTip(tr("Run the procedure or function chosen, or a routine of the package, with values for its parameters"));
+    connect(testCodeAct, &QAction::triggered, this, &toBrowser::testCode);
+    codeToolbar->addAction(testCodeAct);
+
     // the same on a right click of the list: Debug where one looks for it
-    codeView->addActions({loadCodeAct, compileCodeAct, debugCodeAct});
+    codeView->addActions({loadCodeAct, compileCodeAct, testCodeAct, debugCodeAct});
     codeView->setContextMenuPolicy(Qt::ActionsContextMenu);
     codeLayout->addWidget(codeView);
 //     codeView->setReadAll(true);
@@ -1655,6 +1662,7 @@ void toBrowser::changeConnection(void)
         // the PL/SQL Editor is Oracle's too
         loadCodeAct->setVisible(connection().providerIs("Oracle"));
         debugCodeAct->setVisible(connection().providerIs("Oracle") && toDebugger::enabled());
+        testCodeAct->setVisible(connection().providerIs("Oracle"));
         // as is the page of database links
         testDBLinkAct->setVisible(connection().providerIs("Oracle"));
 
@@ -2092,6 +2100,21 @@ void toBrowser::importData(void)
         const toConnectionTraits &traits = connection().getTraits();
         window->setTable(traits.quote(traits.unQuote(schema())) + QLatin1Char('.') + traits.quote(name));
     }
+}
+
+void toBrowser::testCode(void)
+{
+    QString name, type;
+    bool whole = false;
+    if (!chosenCode(name, type, whole) || !connection().providerIs("Oracle"))
+        return;
+    const QString owner = connection().getTraits().unQuote(schema());
+    if (type == "PROCEDURE" || type == "FUNCTION")
+        toRoutineTest::open(connection(), owner, QString(), name);
+    else if (type.startsWith("PACKAGE"))
+        toRoutineTest::choose(connection(), owner, name);
+    else
+        Utils::toStatusMessage(tr("A test runs a procedure, a function or a routine of a package"), false, false);
 }
 
 void toBrowser::debugCode(void)
