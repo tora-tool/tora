@@ -18,6 +18,76 @@ void toSmokeTest::runPart8()
     const QString &editTable = m_editTable;
     Q_UNUSED(alive); Q_UNUSED(sheet); Q_UNUSED(browser); Q_UNUSED(editTable);
 
+    // The assistant ends a session of the database: one of this TOra's own
+    // that holds no work goes without a question where TOra can know it is
+    // its own (Oracle), else the user is asked; never a name that is no id.
+    if (alive && m_connection)
+    {
+        m_doing = "assistant: end_session";
+        QPointer<toAssistantSession> ender = new toAssistantSession(*m_connection, nullptr);
+        const auto end = [&](const QString &id)
+        {
+            QJsonObject result;
+            bool answered = false;
+            toAssistantTools::find("end_session")->run(QJsonObject { { "id", id } }, *ender, [&](const QJsonObject &given) { result = given; answered = true; });
+            for (int waited = 0; !answered && waited < 30000; waited += 50)
+                wait(50);
+            return result;
+        };
+        QString id, problem, after;
+        bool asked = false;
+        try
+        {
+            auto lent = std::make_unique<toConnectionSubLoan>(*m_connection);
+            const toQueryParams ids = (*lent)->sessionId();
+            id = m_oracle && ids.size() >= 2 ? QString("%1,%2").arg((QString) ids.at(0), (QString) ids.at(1)) : (QString) ids.value(0);
+            m_answersOwn = true;
+            QTimer *answer = new QTimer(this);
+            connect(answer, &QTimer::timeout, this, [&asked]()
+            {
+                if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
+                    if (box->property("assistantGate").toBool())
+                        for (QAbstractButton *b : box->buttons())
+                            if (b->text().remove('&') == "End Session")
+                            {
+                                asked = true;
+                                b->click();
+                                return;
+                            }
+            });
+            answer->start(200);
+            const QJsonObject wrong = end("1 or 1=1");
+            const QJsonObject ended = end(id);
+            answer->stop();
+            answer->deleteLater();
+            m_answersOwn = false;
+            try
+            {
+                toQuery still(*lent, m_oracle ? QString("select 1 from dual") : QString("select 1"), toQueryParams());
+                still.eof();
+                after = "it still answers";
+            }
+            catch (const QString &gone)
+            {
+                after = "gone: " + gone.simplified().left(60);
+            }
+            (*lent)->setBroken();
+            if (!wrong.contains("error") || !ended.value("ended").toBool() || !after.startsWith("gone")
+                    || ended.value("asked_the_user").toBool() != asked || (m_oracle ? asked : !asked))
+                problem = QString("an id that is none: %1 | ended: %2").arg(QString::fromUtf8(QJsonDocument(wrong).toJson(QJsonDocument::Compact)).left(120),
+                                                                            QString::fromUtf8(QJsonDocument(ended).toJson(QJsonDocument::Compact)).left(300));
+        }
+        catch (const QString &error)
+        {
+            m_answersOwn = false;
+            problem = "the test's own session: " + error.simplified();
+        }
+        delete ender.data();
+        step("Assistant: end_session ends the session named, asks the user unless it is plainly this TOra's own and idle, and takes nothing that is no id",
+             problem.isEmpty(), QString("session %1, the user was asked: %2, afterwards %3. %4").arg(id).arg(asked).arg(after, problem));
+        alive = look("assistant: end_session");
+    }
+
     // The assistant while a statement of the worksheet runs: its reading
     // tools answer from their own session, the window stays alive, and the
     // statement goes on. The tools that need the worksheet's session say that

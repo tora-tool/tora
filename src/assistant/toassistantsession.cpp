@@ -1114,6 +1114,117 @@ bool toAssistantSession::openTab(const QString &text)
     return false;
 }
 
+// Ending a session of the database. Its work that is not committed is rolled
+// back by the server, so whoever's it is: a session that is not plainly this
+// TOra's own and idle is the user's to agree to, in TOra's question.
+void toAssistantSession::endSession(const QString &id, std::function<void(const QJsonObject &)> done)
+{
+    const auto refuse = [&done](const QString &why) { done(QJsonObject { { "error", why } }); };
+    const toAssistantContext::Dialect kind = dialect();
+    const QString asked = QString(id).remove(' ');
+    static const QRegularExpression pair("^[0-9]{1,10},[0-9]{1,10}$"), one("^[0-9]{1,12}$");
+    if (kind == Oracle ? !pair.match(asked).hasMatch() : !one.match(asked).hasMatch())
+        return refuse(kind == Oracle ? "id: the session as \"sid,serial#\", two numbers as the Sessions list gives them"
+                                     : "id: the number of the session as the Sessions list gives it");
+    const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
+    if (permissions.production())
+        return refuse("not on a connection marked Production: ending a session there is the user's to do, in the Sessions tool");
+    // who it is, whether it is the session this is asked in, whether it holds a transaction, and (Oracle) the
+    // client process and machine, to know a session of this TOra's own
+    QString who, kill;
+    if (kind == Oracle)
+    {
+        const QString sid = asked.section(',', 0, 0), serial = asked.section(',', 1, 1);
+        who = QString("select s.username, s.program, s.machine, case when s.sid = sys_context('userenv', 'sid') then 1 else 0 end, "
+                      "(select count(*) from v$transaction t where t.ses_addr = s.saddr), s.process, "
+                      "(select m.machine from v$session m where m.sid = sys_context('userenv', 'sid')) "
+                      "from v$session s where s.sid = %1 and s.serial# = %2").arg(sid, serial);
+        kill = QString("alter system disconnect session '%1,%2' immediate").arg(sid, serial);
+    }
+    else if (kind == Postgres)
+    {
+        who = QString("select usename, application_name, coalesce(client_addr::text, 'local'), case when pid = pg_backend_pid() then 1 else 0 end, "
+                      "case when backend_xid is null then 0 else 1 end, '', '' from pg_stat_activity where pid = %1").arg(asked);
+        kill = QString("select pg_terminate_backend(%1)").arg(asked);
+    }
+    else
+    {
+        who = QString("select user, coalesce(db, ''), host, case when id = connection_id() then 1 else 0 end, 0, '', '' "
+                      "from information_schema.processlist where id = %1").arg(asked);
+        kill = QString("kill %1").arg(asked);
+    }
+    const QPointer<toAssistantSession> self(this);
+    const QString on = m_connection->description(false);
+    const bool development = permissions.type == Development;
+    Job look;
+    look.sql = who;
+    look.maxRows = 2;
+    look.done = [self, done, asked, kill, on, development, kind](const Rows &rows)
+    {
+        if (!self)
+            return;
+        if (!rows.ok)
+            return done(QJsonObject { { "error", "the sessions could not be read: " + rows.error } });
+        if (rows.rows.isEmpty())
+            return done(QJsonObject { { "error", QString("there is no session %1 now").arg(asked) } });
+        const QStringList row = rows.rows.first();
+        if (row.value(3) == "1")
+            return done(QJsonObject { { "error", "that is the session of your own reading tools; it is not ended" } });
+        const bool working = row.value(4).toInt() > 0;
+        const QString pid = QString::number(QCoreApplication::applicationPid());
+        const bool ours = kind == Oracle && !row.value(6).isEmpty() && row.value(2) == row.value(6)
+                          && (row.value(5) == pid || row.value(5).startsWith(pid + ":"));
+        // after this answer: a question may not open inside the reading of a result
+        QTimer::singleShot(0, self.data(), [self, done, asked, kill, on, development, kind, row, working, ours]()
+        {
+            if (!self)
+                return;
+            const QString described = QString("%1 (%2, %3, from %4)").arg(asked, row.value(0).isEmpty() ? QString("no user") : row.value(0),
+                                                                          row.value(1).isEmpty() ? QString("no program named") : row.value(1), row.value(2));
+            const bool ask = !(development && ours && !working);
+            if (ask)
+            {
+                QMessageBox box(QMessageBox::Warning, tr("The assistant asks to end a session"),
+                                tr("The assistant wants to end session %1 on %2.").arg(described, on), QMessageBox::NoButton, QApplication::activeWindow());
+                box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
+                box.setInformativeText((working ? tr("It has work that is not committed: ending it rolls that back.") + " "
+                                                : kind == Oracle ? QString() : tr("Whether it has work that is not committed is not always known: ending it rolls that back.") + " ")
+                                       + (ours ? tr("It is a session of this TOra.") : tr("It is not known to be a session of this TOra: it may be another user's or another program's.")));
+                QPushButton *yes = box.addButton(tr("End Session"), QMessageBox::ActionRole);
+                QPushButton *no = box.addButton(tr("Don't End"), QMessageBox::RejectRole);
+                box.setDefaultButton(no);
+                box.setEscapeButton(no);
+                emit self->activity(tr("Waiting for your answer about ending session %1 ...").arg(asked));
+                toQuestion::exec(&box);
+                if (!self)
+                    return;
+                if (box.clickedButton() != yes)
+                {
+                    emit self->activity(tr("You declined to end session %1.").arg(asked));
+                    return done(QJsonObject { { "ended", false }, { "declined_by_user", true } });
+                }
+            }
+            Job end;
+            end.sql = kill;
+            end.done = [self, done, asked, described, ask](const Rows &ended)
+            {
+                if (!ended.ok)
+                    return done(QJsonObject { { "error", "the session was not ended: " + ended.error } });
+                if (self)
+                    emit self->activity(tr("Session %1 was ended.").arg(asked));
+                done(QJsonObject { { "ended", true }, { "session", described }, { "asked_the_user", ask },
+                                   { "note", "a tab of TOra that used it says so at its next statement and takes another session" } });
+            };
+            self->m_jobs << end;
+            if (!self->m_running)
+                self->next();
+        });
+    };
+    m_jobs << look;
+    if (!m_running)
+        next();
+}
+
 QString toAssistantSession::openFile(const QString &path, QString &opened, int &lines)
 {
     const QDir project(toAssistantPermissions::projectFolder());

@@ -1480,6 +1480,7 @@ QList<toAssistantTool> makeTools()
                        "NEXT: if the user wanted the query itself, also put it in the editor with write_editor." },
         { "execute_statement", "WHEN: one INSERT, UPDATE, DELETE, MERGE or DDL statement should run. For PL/SQL units use compile_object; for several statements run_script. "
                                "NEXT: tell the user what happened and that committing is theirs." },
+        { "end_session", "WHEN: the user asks for a session to be ended - a blocker, a test session, one that hangs. NEXT: sessions_and_locks to see that it is gone." },
         { "open_file", "WHEN: code or a script the user keeps in the project folder is to be read, compiled or run. NEXT: read_editor, then compile_object or run_script." },
         { "open_tab", "WHEN: you start a new piece of code - a new package, a script - so that the user's current tab is left alone. NEXT: compile_object or run_script on it." },
         { "write_editor", "WHEN: you have code for the user: always here, never pasted into the chat. Use mode replace when you fix code after a compile error. "
@@ -1536,6 +1537,7 @@ QList<toAssistantTool> makeTools()
         { "trigger_action", { toAssistantTool::Changes, false } },
         { "open_tab", { toAssistantTool::Writes, false } },
         { "open_file", { toAssistantTool::Writes, false } },
+        { "end_session", { toAssistantTool::Changes, false } },
         { "write_editor", { toAssistantTool::Writes, false } },
         { "save_editor_to_file", { toAssistantTool::Writes, true } },
         { "compile_object", { toAssistantTool::Changes, true } }, // the same source compiled twice leaves the same object
@@ -1919,7 +1921,8 @@ QList<toAssistantTool> makeTools()
                 }
             }
             const QString what = action.path + " > " + action.text;
-            const bool ask = toAssistantTools::actionBulk(action) || (type == toAssistantContext::Test && toAssistantTools::actionStartsRun(action));
+            const bool ask = toAssistantTools::actionBulk(action)
+                             || (type == toAssistantContext::Test && (toAssistantTools::actionStartsRun(action) || toAssistantTools::actionSetsSession(action)));
             context.triggerAction(id, runs, ask, [done, what](const toAssistantContext::Triggered &triggered)
             {
                 if (triggered.declined)
@@ -2964,6 +2967,21 @@ QList<toAssistantTool> makeTools()
             done(error("a new tab could not be opened"));
     });
 
+    add("end_session",
+        "End one session of the database, as the Sessions tool's Disconnect or Kill does: what it had not committed is rolled back by "
+        "the server. On a Development connection a session of this TOra's own that holds no uncommitted work is ended without asking "
+        "(known on Oracle only); for every other session, and always on a Test connection, TOra asks the user first. Refused on "
+        "Production, and for the session of your own reading tools. The id comes from sessions_and_locks or the Sessions tool.",
+        inputSchema({ { "id!", "string", "Oracle: \"sid,serial#\". MySQL, MariaDB: the connection id. PostgreSQL: the pid." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        context.endSession(text(input, "id"), [done](const QJsonObject &result)
+        {
+            done(result.contains("error") && result.size() == 1 ? error(result.value("error").toString()) : result);
+        });
+    });
+
     add("open_file",
         "Open a file of the user's project folder in a new editor tab, as File, Open File does, and bring it to the front. "
         "Nothing is run and nothing in the database changes. A file with several units (a .pls with a package and its body) "
@@ -3871,8 +3889,16 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
         { "\\b(lock|unlock): the role\\b|\\bvalid until\\b|\\bthe password expires\\b",
           "locking roles and setting when passwords expire is the user's to do; if the user wants it, write the statement "
           "(ALTER ROLE) and use execute_statement, where they decide" },
-        { "\\bkill\\b|\\bshutdown\\b|\\bshut down\\b|\\bstartup\\b|restart (the )?database", "ending sessions and stopping or starting the database is the user's to do" },
+        { "\\bkill\\b|\\bshutdown\\b|\\bshut down\\b|\\bstartup\\b|restart (the )?database",
+          "this button is the user's; to end one session use end_session, where the connection type decides. Stopping or starting the database is the user's to do" },
     };
+    // Server Tuning's values for the sessions of this connection's editor
+    // tabs: a setting of a session, as ALTER SESSION through
+    // execute_statement is. Not on Production, and never for the server.
+    if (toAssistantTools::actionSetsSession(action))
+        return connectionType == toAssistantContext::Production
+               ? QString("not done: \"%1\" - on a connection marked Production, changing the settings of its sessions is the user's to do").arg(action.text)
+               : QString();
     for (const Rule &rule : rules)
         if (QRegularExpression(QLatin1String(rule.pattern)).match(all).hasMatch())
             return QString("not done: \"%1\" - %2").arg(action.text, QLatin1String(rule.why));
@@ -3886,6 +3912,11 @@ QString toAssistantTools::actionRefused(const toAssistantContext::GuiAction &act
         return QString("not done: \"%1\" - on a connection marked Production, running and stepping code in the PL/SQL Debugger or the "
                        "Test tab is the user's to do; tell them where to set breakpoints and what to watch").arg(action.text);
     return QString();
+}
+
+bool toAssistantTools::actionSetsSession(const toAssistantContext::GuiAction &action)
+{
+    return (action.text + " | " + action.tooltip).toLower().contains(QLatin1String("apply changes to session"));
 }
 
 bool toAssistantTools::actionBulk(const toAssistantContext::GuiAction &action)

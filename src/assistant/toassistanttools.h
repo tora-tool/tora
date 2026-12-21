@@ -292,6 +292,13 @@ class toAssistantContext
             return "TOra's controls cannot be reached here";
         }
 
+        /** End a session of the database, by its id as the Sessions list gives it. The type of the
+         *  connection and whose session it is decide whether the user is asked. */
+        virtual void endSession(const QString &id, std::function<void(const QJsonObject &)> done)
+        {
+            Q_UNUSED(id);
+            done(QJsonObject { { "error", "not possible here" } });
+        }
         /** The type of the connection now: Development, Test or Production */
         virtual int connectionTypeNow()
         {
@@ -724,6 +731,8 @@ namespace toAssistantTools
      * is invalid, analyze, reverse a schema, extract: the user is asked
      * before it is triggered, on a connection of any type. */
     bool actionBulk(const toAssistantContext::GuiAction &action);
+    /** Server Tuning's "Apply changes to session": allowed by the type of the connection */
+    bool actionSetsSession(const toAssistantContext::GuiAction &action);
     /** Whether the editor's text may be executed through an action, by
      * those rules: nothing that commits or rolls back, no DDL (code goes
      * through compile_object, other DDL through execute_statement), no
