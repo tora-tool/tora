@@ -481,7 +481,7 @@ void toSqlText::applyTheme()
             QByteArray words(lexer->keywords(1));
             if (m_postgreSqlHighlighting)
                 words += " generated always comment jsonb";
-            SendScintilla(QsciScintilla::SCI_SETKEYWORDS, 0UL, words.constData());
+            SendScintilla(QsciScintilla::SCI_SETKEYWORDS, static_cast<uintptr_t>(0), words.constData());
             SendScintilla(QsciScintilla::SCI_INDICSETSTYLE, DOLLAR_INDICATOR, QsciScintilla::INDIC_TEXTFORE);
             SendScintilla(QsciScintilla::SCI_INDICSETFORE, DOLLAR_INDICATOR, lexer->color(QsciLexerSQL::SingleQuotedString));
         }
