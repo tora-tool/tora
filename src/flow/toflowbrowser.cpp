@@ -167,8 +167,10 @@ toFlowBrowser::toFlowBrowser(toBrowser *browser)
     Name->setObjectName("flowBrowserName");
     Name->setTextFormat(Qt::RichText);
     Name->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    line->addWidget(Name);
-    line->addStretch(1);
+    // a long name is cut in a narrow window, not the window held wide
+    Name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    Name->setMinimumWidth(80);
+    line->addWidget(Name, 1);
     Copy = new QToolButton(right);
     Copy->setObjectName("flowBrowserCopy");
     Copy->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);

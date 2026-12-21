@@ -10,6 +10,8 @@
 #include "flow/toflowicons.h"
 #include "core/tolooktokens.h"
 
+#include <QtGui/QResizeEvent>
+#include <QtWidgets/QLayout>
 #include <QtGui/QAction>
 #include <QtGui/QPainter>
 #include <QtWidgets/QHBoxLayout>
@@ -61,7 +63,8 @@ void toFlowBarButton::follow()
         return;
     Key = Action->shortcut().toString(QKeySequence::NativeText);
     setEnabled(Action->isEnabled());
-    setVisible(Action->isVisible());
+    // the row may have put the action under More for want of room
+    setVisible(Action->isVisible() && !property("flowDropped").toBool());
     setCheckable(Action->isCheckable());
     setChecked(Action->isChecked());
     setToolTip(Action->toolTip());
@@ -167,6 +170,7 @@ toFlowSheetBar::toFlowSheetBar(QToolBar *toolbar, QWidget *parent)
         button->setObjectName(QStringLiteral("flowSheet_") + QLatin1String(role));
         row->addWidget(button);
         Placed << action;
+        Parts << Part { button, action, QLatin1String(role), kind == toFlowBarButton::Plain };
         return button;
     };
     const auto rule = [&]()
@@ -245,10 +249,53 @@ toFlowSheetBar::toFlowSheetBar(QToolBar *toolbar, QWidget *parent)
     row->addWidget(ThisTab);
     row->addSpacing(2);
     // only a tool with a transaction of its own has these
-    ThisTab->setVisible(withRole(toolbar, tool, "commit") != nullptr);
+    TabWord = withRole(toolbar, tool, "commit") != nullptr;
+    ThisTab->setVisible(TabWord);
     place("commit", "tick", tr("Commit"), toFlowBarButton::Plain);
     place("rollback", "back", tr("Rollback"), toFlowBarButton::Plain);
     restyle();
+}
+
+void toFlowSheetBar::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    fit();
+}
+
+void toFlowSheetBar::fit()
+{
+    if (!layout())
+        return;
+    const auto tooWide = [this]()
+    {
+        layout()->invalidate();
+        // room for each button as it wants to be drawn, not as far as it can be squeezed
+        return layout()->sizeHint().width() > width();
+    };
+    Dropped.clear();
+    for (const Part &part : std::as_const(Parts))
+        if (part.button && part.action)
+        {
+            part.button->setProperty("flowDropped", false);
+            part.button->setVisible(part.action->isVisible());
+        }
+    ThisTab->setVisible(TabWord);
+    // first the words before Commit and Rollback, then the lesser actions
+    // from the right, then the outlined ones; never the first action, Stop
+    // or the transaction's two
+    if (tooWide())
+        ThisTab->setVisible(false);
+    for (int round = 0; round < 2; ++round)
+        for (int i = Parts.size() - 1; i > 0 && tooWide(); --i)
+        {
+            const Part &part = Parts.at(i);
+            if (!part.button || part.button->isHidden() || part.plain != (round == 0)
+                || part.role == QLatin1String("stop") || part.role == QLatin1String("commit") || part.role == QLatin1String("rollback"))
+                continue;
+            part.button->setProperty("flowDropped", true);
+            part.button->setVisible(false);
+            Dropped.prepend(part.action);
+        }
 }
 
 void toFlowSheetBar::fillMore()
@@ -256,6 +303,11 @@ void toFlowSheetBar::fillMore()
     MoreMenu->clear();
     if (!Bar)
         return;
+    // what the row had no room for comes first
+    for (QAction *action : std::as_const(Dropped))
+        MoreMenu->addAction(action);
+    if (!Dropped.isEmpty())
+        MoreMenu->addSeparator();
     // everything else of the tool's row, in its order
     bool rule = false;
     for (QAction *action : Bar->actions())

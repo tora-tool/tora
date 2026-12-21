@@ -149,6 +149,47 @@ class toFlowChip : public QToolButton
         bool Dot = false;
 };
 
+namespace
+{
+    /** The command row in less room: first without the word before the
+     * schema, then its buttons by their marks alone. Their tips name them. */
+    class toFlowNarrowRow : public QObject
+    {
+        public:
+            toFlowNarrowRow(QWidget *row, QWidget *word) : QObject(row), Row(row), Word(word) {}
+        protected:
+            bool eventFilter(QObject *, QEvent *event) override
+            {
+                if (event->type() == QEvent::Resize && !Fitting)
+                {
+                    Fitting = true;
+                    words(true);
+                    Word->setVisible(true);
+                    if (!fits())
+                        Word->setVisible(false);
+                    if (!fits())
+                        words(false);
+                    Fitting = false;
+                }
+                return false;
+            }
+        private:
+            bool fits() const
+            {
+                Row->layout()->invalidate();
+                return Row->layout()->minimumSize().width() <= Row->width();
+            }
+            void words(bool shown)
+            {
+                for (QToolButton *button : Row->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly))
+                    if (!button->text().isEmpty() && !button->inherits("toFlowChip") && button->property("flowWords").toBool())
+                        button->setToolButtonStyle(shown ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonIconOnly);
+            }
+            QWidget *Row, *Word;
+            bool Fitting = false;
+    };
+}
+
 toFlowShell::toFlowShell(const Parts &parts, QObject *parent)
     : QObject(parent)
     , P(parts)
@@ -161,6 +202,7 @@ QToolButton *toFlowShell::barButton(QWidget *parent, const QString &icon, const 
     button->setObjectName("flowBarButton");
     button->setAutoRaise(true);
     button->setToolButtonStyle(text.isEmpty() ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+    button->setProperty("flowWords", !text.isEmpty());
     button->setText(text.isEmpty() ? text : QStringLiteral(" ") + text);
     button->setIconSize(QSize(17, 17));
     button->setFocusPolicy(Qt::TabFocus);
@@ -266,7 +308,9 @@ void toFlowShell::build()
     {
         QWidget *inner = new QWidget(Bar);
         inner->setObjectName("flowCommands");
-        inner->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        // as narrow as the window gets: the row drops words before it holds the window wide
+        inner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        inner->setMinimumWidth(320);
         QHBoxLayout *line = new QHBoxLayout(inner);
         line->setContentsMargins(14, 0, 14, 0);
         line->setSpacing(3);
@@ -360,6 +404,7 @@ void toFlowShell::build()
         gap();
         line->addWidget(barButton(inner, "search", QString(), P.search));
         Bar->addWidget(inner);
+        inner->installEventFilter(new toFlowNarrowRow(inner, schemaLabel));
     }
     window->addToolBar(Qt::TopToolBarArea, Bar);
     Bar->hide();

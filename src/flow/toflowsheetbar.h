@@ -59,9 +59,25 @@ class toFlowSheetBar : public QWidget
 
     protected:
         void paintEvent(QPaintEvent *event) override;
+        void resizeEvent(QResizeEvent *event) override;
+        /** Narrow enough for a small window: what does not fit goes under More */
+        QSize minimumSizeHint() const override { return QSize(300, sizeHint().height()); }
 
     private:
         void fillMore();
+        /** Show what the width has room for, the rest under More */
+        void fit();
+
+        struct Part
+        {
+            QPointer<QWidget> button;
+            QAction *action;
+            QString role;
+            bool plain;
+        };
+        QList<Part> Parts;
+        QList<QAction*> Dropped;
+        bool TabWord = false;
 
         QPointer<QToolBar> Bar;
         QList<QAction*> Placed;
