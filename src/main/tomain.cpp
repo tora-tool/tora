@@ -706,10 +706,12 @@ void toMain::createStatusbar()
     RowLabel = new QLabel(statusBar());
     statusBar()->addPermanentWidget(RowLabel);
     RowLabel->setMinimumWidth(60);
+    RowLabel->setToolTip(tr("The line of the text the cursor is on"));
 
     ColumnLabel = new QLabel(statusBar());
     statusBar()->addPermanentWidget(ColumnLabel);
     ColumnLabel->setMinimumWidth(60);
+    ColumnLabel->setToolTip(tr("The cursor's place in its line"));
 
     QToolButton *dispStatus = new toPopupButton(statusBar(), "dispStatus");
     dispStatus->setIcon(toIcons::icon("up"));
