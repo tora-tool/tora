@@ -17,6 +17,8 @@
 #include "tools/towaitpanel.h"
 #include "assistant/toassistantacp.h"
 #include "assistant/toassistantchat.h"
+#include "tools/toplsqltext.h"
+#include "tools/toplsqleditor.h"
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonArray>
@@ -1563,8 +1565,8 @@ void toSmokeTest::shot()
         waitUntil([&]
         {
             for (const QJsonValue &row : control("shell.connections").value("rows").toArray())
-                if (row.toString().startsWith(tables + QString::fromUtf8(" \u203a ")) && row.toString().endsWith("employees", Qt::CaseInsensitive))
-                    table = row.toString();
+                if (table.isEmpty() && row.toString().startsWith(tables + QString::fromUtf8(" \u203a ")))
+                    table = row.toString();   // the first table, whatever the schema holds
             return !table.isEmpty();
         }, 20);
         const QJsonObject chose = set("shell.connections", table);
@@ -1590,6 +1592,24 @@ void toSmokeTest::shot()
         step("Assistant, window: the Files panel says its folder, the names in it only inside the project folder; a panel that is not there is refused",
              files.contains("folder") && (files.contains("entries") || files.contains("note")) && noPanel.contains("error"),
              QString("%1; %2").arg(text(files).left(300), text(noPanel)));
+        // the PL/SQL Editor's sheet is written like a SQL Editor's
+        for (toTool *each : ToolsRegistrySing::Instance())
+            if (each->menuItem() && QString::fromLatin1(each->menuItem()) == "PL/SQL Editor" && each->canHandle(*m_connection))
+                if (toPLSQL *code = qobject_cast<toPLSQL*>(each->createWindow()))
+                {
+                    wait(800);
+                    toWorkSpaceSingle::Instance().setCurrentTool(code);
+                    const QString unit = "procedure tora_shell_probe is\nbegin\n  null;\nend;\n";
+                    const QJsonObject wrote = tool("write_editor", QJsonObject { { "sql", unit }, { "mode", "replace" }, { "reason", "smoke test" } });
+                    const QString has = code->currentEditor() ? code->currentEditor()->editor()->text() : QString("(no sheet)");
+                    const QJsonObject read = tool("read_editor", QJsonObject());
+                    step("Assistant, window: the sheet of the PL/SQL Editor is written and read like a SQL Editor's",
+                         wrote.value("placed_in_editor").toBool() && has == unit && text(read).contains("tora_shell_probe"),
+                         QString("%1; the sheet holds [%2]").arg(text(wrote), QString(has).replace('\n', " / ")));
+                    code->currentEditor()->editor()->setModified(false);
+                    toWorkSpaceSingle::Instance().closeToolWidget(code);
+                    wait(300);
+                }
         delete session.data();
     }
 }

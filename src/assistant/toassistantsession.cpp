@@ -536,8 +536,8 @@ toWorksheet *toAssistantSession::worksheet() const
 }
 
 // The editor of the PL/SQL Editor, if that tool is in front on this
-// connection: it can be read like a worksheet's. Writing into it and
-// compiling go through compile_object and the worksheet as before.
+// connection: it is read and written like a worksheet's. Compiling goes
+// through compile_object, which keeps the source the unit had before.
 toPLSQLEditor *toAssistantSession::plsqlEditor() const
 {
     toPLSQL *tool = qobject_cast<toPLSQL*>(toWorkSpaceSingle::Instance().currentTool());
@@ -1114,10 +1114,11 @@ bool toAssistantSession::openTab(const QString &text)
 // Through the editor's own operations, so that Undo takes it back
 bool toAssistantSession::writeEditor(const QString &text, WriteMode mode)
 {
+    // the SQL Editor in front, or the sheet of the PL/SQL Editor that shows
     toWorksheet *sheet = worksheet();
-    if (!sheet)
+    QsciScintilla *editor = sheet ? static_cast<QsciScintilla*>(sheet->editor()) : static_cast<QsciScintilla*>(plsqlEditor());
+    if (!editor)
         return false;
-    toWorksheetText *editor = sheet->editor();
     if (mode == ReplaceAll)
     {
         editor->selectAll(true);
@@ -1152,9 +1153,8 @@ bool toAssistantSession::writeEditor(const QString &text, WriteMode mode)
 
 QString toAssistantSession::saveEditor(const QString &path, QString &saved)
 {
-    toWorksheet *sheet = worksheet();
-    if (!sheet)
-        return "there is no SQL editor of this connection in front in TOra";
+    if (!worksheet() && !plsqlEditor())
+        return "there is no SQL editor or PL/SQL Editor of this connection in front in TOra";
     const QDir project(toAssistantPermissions::projectFolder());
     // "~" is no home folder here: it would be a folder of that name in the project
     if (path.isEmpty() || QDir::isAbsolutePath(path) || path.startsWith('~'))
@@ -1164,7 +1164,7 @@ QString toAssistantSession::saveEditor(const QString &path, QString &saved)
         return "the file has to be inside the project folder " + project.absolutePath();
     QDir().mkpath(QFileInfo(target).absolutePath());
     QFile file(target);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(sheet->editor()->text().toUtf8()) < 0)
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(editorText().toUtf8()) < 0)
         return "the file could not be written: " + file.errorString();
     saved = target;
     emit activity(tr("The editor's text was saved as %1.").arg(QDir::toNativeSeparators(target)));

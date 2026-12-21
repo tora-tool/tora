@@ -2999,7 +2999,7 @@ QList<toAssistantTool> makeTools()
         if (written)
             done(QJsonObject { { "placed_in_editor", true } });
         else
-            done(error("there is no SQL editor of this connection in front in TOra; open one with open_tab"));
+            done(error("there is no SQL editor or PL/SQL Editor of this connection in front in TOra; open one with open_tab"));
     });
 
     add("save_editor_to_file",
