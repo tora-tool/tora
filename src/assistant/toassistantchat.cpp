@@ -299,7 +299,8 @@ namespace
                 const QString mine = m_flow ? QString(m_dark ? "#1c2e44" : "#dceaf6")
                                             : QColor((highlight.red() + 5 * ground.red()) / 6, (highlight.green() + 5 * ground.green()) / 6,
                                             (highlight.blue() + 5 * ground.blue()) / 6).name();
-                const QString smallSize = QString::number(size * 0.9, 'f', 1), code = QString::number(size * 0.93, 'f', 1);
+                // notes, tool lines and thinking: dimmed, at the size of the rest
+                const QString smallSize = QString::number(size, 'f', 1), code = QString::number(size * 0.93, 'f', 1);
                 m_browser->document()->setDefaultStyleSheet(
                     QString("p, li { line-height: 138%; }"
                             " p { margin-top: 0px; margin-bottom: 9px; }"
@@ -588,7 +589,7 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
                     return;
                 const QString text = m_queued.join("\n\n");
                 m_queued.clear();
-                m_view->addUser(text);
+                // each stands in the chat already, where it was typed
                 setBusy(true);
                 m_acp->prompt(text);
             });
@@ -701,7 +702,9 @@ void toAssistantChat::send()
         // a turn is running: kept, and sent when it ends
         m_queued << text;
         m_input->clear();
-        m_view->addNote(tr("Queued, sent when this turn ends: %1").arg(text.size() > 300 ? text.left(300) + QString::fromUtf8("\u2026") : text));
+        // shown as what the user said, where it was said
+        m_view->addUser(text);
+        m_view->addNote(tr("Queued: sent when this turn ends."));
         return;
     }
     m_input->clear();
