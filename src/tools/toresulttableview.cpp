@@ -40,6 +40,7 @@
 #include "core/toglobalevent.h"
 #include "core/toicons.h"
 #include "tools/toresulttableview.h"
+#include <QtWidgets/QStyledItemDelegate>
 #include <QMouseEvent>
 
 #include "widgets/toresultmodel.h"
@@ -86,6 +87,26 @@
 #include <QProgressDialog>
 
 QMap<QString, toResultTableView*> toResultTableView::Registry;
+
+// A row is one line high: of a value of several lines the first is shown, with a mark that
+// there is more. The value itself, and what is copied, exported or edited, stays whole.
+class toResultOneLine : public QStyledItemDelegate
+{
+    public:
+        using QStyledItemDelegate::QStyledItemDelegate;
+        QString displayText(const QVariant &value, const QLocale &locale) const override
+        {
+            const QString text = QStyledItemDelegate::displayText(value, locale);
+            qsizetype end = 0;
+            // Qt has turned line ends into line separators by now
+            while (end < text.size() && text.at(end) != QChar('\n') && text.at(end) != QChar('\r')
+                    && text.at(end) != QChar::LineSeparator && text.at(end) != QChar::ParagraphSeparator)
+                ++end;
+            if (end == text.size())
+                return text;
+            return text.left(end) + QChar(0x2026);
+        }
+};
 
 toResultTableView::toResultTableView(QWidget * parent)
     : QTableView(parent)
@@ -196,6 +217,7 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
 #endif
     Views::setCompactTableRows(*this);
     setWordWrap(false);
+    setItemDelegate(new toResultOneLine(this));
 
     connect(horizontalHeader(),
             &QHeaderView::sectionResized,
