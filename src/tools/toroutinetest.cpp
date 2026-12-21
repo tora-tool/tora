@@ -48,10 +48,8 @@ namespace
 
     class toRoutineTestTool : public toTool
     {
-            const char *iconName() override
-            {
-                return "todebug";
-            }
+        // no picture: a tool with one gets a button among the tools, and this
+        // one is opened for a routine, never by itself
         public:
             toRoutineTestTool()
                 : toTool(112, "Routine Test")
