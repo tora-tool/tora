@@ -43,6 +43,69 @@ Three pieces of work were agreed after the freeze (Mark, 2026-12-16,
 | PL/SQL Debugger from the SQL Editor: debug the PL/SQL block or CALL at the cursor (toolbar, right-click, one key), handed to the debugger window halted at its first line; plus easier ways in (a Debug entry on a routine's right-click menu in the Schema Browser, hints in the SQL Editor and the empty debugger window). Asked for after a tester's report (#172, B20) | done, accepted by the reviewer 2026-12-19 (pass 59); design note `docs/DEBUG-FROM-EDITOR.md`; smoke steps on 26ai and 19c | nothing; in alpha.13 |
 | Result store, stage 2: exports read from the store | done, accepted by the reviewer 2026-12-19 (pass 62, after the fixes of passes 60 and 61); "Stage 2 as built" in `docs/RESULT-STORE.md`; ctest `exportsink`, smoke `TORA_SMOKE_ONLY=storeexport` (PostgreSQL) | nothing; in alpha.13 |
 
+## Alpha.14: the workspace
+
+Alpha.14 is the release of the new workspace (the "Flow" look: one top
+row, a left column with the connections tree, the Query Model and the
+files, the tools as tabs, the assistant at the right) and of what was
+built with it: the Test tab for one routine, the table menus of the
+connections tree, the Log tab, the assistant's tools for the window and
+the debugger. It is published when every line below is done or written
+into its notes as a known limit.
+
+### Screens
+
+Each screen is agreed from pictures of the running program, one at a
+time, before any suite is run on it.
+
+| Screen | State |
+|---|---|
+| Top rows, left column, tabs, SQL Editor with its row and result tabs | built, in daily use |
+| Connections tree (objects, columns, menus), Query Model, Files | built, in daily use |
+| Light and dark | built; the switch while running needs a look on each platform |
+| Schema Browser | built, to be reviewed |
+| Grids in every tool | built, to be reviewed |
+| PL/SQL Editor row, PL/SQL Debugger row and its Log tab | built, to be reviewed |
+| Test tab for a routine | built, to be reviewed; open: its own session or the editor's |
+| Toolbars inside the tools | built, to be reviewed |
+| Import Table Data | built, to be reviewed |
+| Preferences | fits a window 1024 wide; no pass over its looks |
+| Server Tuning's pages | not done |
+| Storage Manager and Security Manager dialogs | not done |
+| Connection dialog | not done |
+| Assistant panel's header | not done |
+| SQL Editor: the line under the result, the Chart page | not done |
+
+### Before the tag
+
+1. The tester's rounds on the installed build closed: each finding fixed,
+   or left with its reason.
+2. The screens above reviewed and the open decisions taken.
+3. The reviewer's adversarial pass over the finished screens: sizes down
+   to 1024 by 768, light and dark, long names, empty and failing states.
+4. The smoke test's look steps brought up to the workspace (four still
+   expect the layout before it), and the steps that read the SQL
+   Editor's tabs run with the Log tab there.
+5. Full suites on Linux under each look: Oracle 26ai and 19c, MySQL,
+   MariaDB, PostgreSQL. Identical results under every look.
+6. Windows and macOS: a first build and the look steps early, before the
+   last screens, since the workspace has never run there; the full
+   suites before the tag.
+7. Help pages read against the new screens; the changelog brought to
+   what a user of the last release needs to know.
+8. The release test rule, on the installed files.
+
+### Known, to fix or to write into the notes
+
+- After the assistant compiles a unit, the PL/SQL Editor's own list of
+  errors is not read again.
+- The administrator's policy that keeps row data from the assistant
+  stops `sample_rows` and the import tools; `run_query` does not look
+  at it.
+- A statement margin 0 pixels wide in one step under the workspace: not
+  looked into.
+- No terminal tab: asked about, left for after the tester's rounds.
+
 ## The baseline
 
 - Branch `tora4`, and one release that is the baseline: everything built
