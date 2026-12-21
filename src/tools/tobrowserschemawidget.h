@@ -89,6 +89,7 @@ class toBrowserSchemaTableView : public toResultTableView,
         // have no name.
         QString Kept, KeptSchema, ListSchema;
         void chooseKept();
+        bool namesOfAnotherKind();
 
     public:
         toBrowserSchemaTableView(QWidget * parent = 0, const QString &type = 0);

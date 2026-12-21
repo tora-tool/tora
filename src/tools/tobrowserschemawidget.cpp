@@ -94,6 +94,21 @@ QString toBrowserSchemaTableView::objectName()
     return QString();
 }
 
+bool toBrowserSchemaTableView::namesOfAnotherKind()
+{
+    // MySQL's and MariaDB's list of indexes names the tables that have one.
+    // The cache knows an object by owner and name alone: kept there as
+    // indexes, those names would take the place of the tables.
+    try
+    {
+        return ObjectType == QLatin1String("INDEX") && toConnection::currentConnection(this).providerIs("QMYSQL");
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
 void toBrowserSchemaTableView::refreshWithParams(const QString & schema, const QString & filter)
 {
     ListSchema = schema;
@@ -101,6 +116,7 @@ void toBrowserSchemaTableView::refreshWithParams(const QString & schema, const Q
     // This cannot work for filtered objects yet as we do not want to re-impelement the "like" operator.
     if (filter == "%" &&
             !ObjectType.isEmpty() &&
+            !namesOfAnotherKind() &&
             !ForceRequery
             /* && toConnection::currentConnection(this).cacheAvailable(false)*/)
     {
@@ -121,6 +137,8 @@ void toBrowserSchemaTableView::updateCache(void)
 {
     // if toEventQuery creation thrown an exception, Model == NULL
     if (this->Model == NULL)
+        return;
+    if (namesOfAnotherKind())
         return;
 
     // Update list of objects
