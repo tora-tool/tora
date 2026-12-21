@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toreturnactivates.h"
 #include "docklets/toviewconnections.h"
 #include "core/toicons.h"
 #include "core/toconnectionmodel.h"
@@ -354,7 +355,10 @@ toViewConnections::toViewConnections(QWidget *parent,
     connect(Model, &QAbstractItemModel::rowsRemoved, this, &toViewConnections::showEmpty);
 
     for (QAbstractItemView *view : { static_cast<QAbstractItemView*>(TableView), static_cast<QAbstractItemView*>(ListView) })
+    {
         connect(view, &QAbstractItemView::activated, this, &toViewConnections::handleActivated);
+        new toReturnActivates(view);
+    }
 
     setWidget(box);
     Flow = !(toLook::theme() == toLook::Theme::Flow);

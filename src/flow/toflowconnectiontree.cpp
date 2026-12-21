@@ -5,6 +5,7 @@
 // Oracle Client libraries and distribute executables, as long as you follow
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
+#include "core/toreturnactivates.h"
 #include "flow/toflowconnectiontree.h"
 #include "tools/toroutinetest.h"
 #include "tools/tobrowser.h"
@@ -228,6 +229,7 @@ toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *br
     down->addWidget(Tree, 1);
     connect(Filter, &QLineEdit::textChanged, this, &toFlowConnectionTree::filter);
     connect(Tree, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item, int) { activated(item); });
+    new toReturnActivates(Tree);
     Tree->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(Tree, &QWidget::customContextMenuRequested, this, &toFlowConnectionTree::menu);
     // the same menu for the assistant, of the row that is chosen: filled when it is read
