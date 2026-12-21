@@ -106,6 +106,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         void runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done) override;
         Situation situation() const override;
         bool openTab(const QString &text) override;
+        QString openFile(const QString &path, QString &opened, int &lines) override;
         bool writeEditor(const QString &text, WriteMode mode) override;
         QString saveEditor(const QString &path, QString &saved) override;
         void compile(const QString &sql, const Unit &unit, std::function<void(const Compiled &)> done) override;

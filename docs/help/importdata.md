@@ -149,8 +149,9 @@ others, to a file of your own to keep.
   a load in the mode Delete or one that wrote a file of statements.
 
 In an assisted import you can also ask the assistant for "the file that
-was loaded": it opens the same dialog for you to choose the name in, and
-answers with a link to the file.
+was loaded": it writes the copy to a file of the project folder, or opens
+the same dialog for you to choose the name in, and answers with a link to
+the file. You are asked before a file that is there is replaced.
 
 ## Assisted import {#assisted}
 <!-- index: assisted import; Pending Changes; work copy; recipe; assistant, files to load -->
@@ -191,10 +192,13 @@ A change that an earlier change has altered waits again, with the reason.
 When the work copy is as you want it, the assistant can put it into this
 window as what is loaded: the **File** field then reads **(work copy)**,
 and the check and the load work as for a file, with the row numbers of
-your sheet. **Load**, **Commit** and **Rollback** are yours to press. With
-**don't commit** you can look at the rows in the table first; the window
-says how long they have been uncommitted, since other sessions that need
-those rows wait meanwhile.
+your sheet. **Commit** and **Rollback** are yours to press. **Load** is
+yours too, or the assistant's when you ask it: it then loads without
+committing (on a Test connection TOra asks you first, on Production it
+is refused), and can show you the rows as this window's session sees
+them. With **don't commit** you can look at the rows in the table first;
+the window says how long they have been uncommitted, since other sessions
+that need those rows wait meanwhile.
 
 The steps you approved can be saved as a recipe
 (`name.tora-recipe.json`) beside the files.

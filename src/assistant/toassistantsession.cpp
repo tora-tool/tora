@@ -35,6 +35,8 @@
 #include "tools/toplsqleditor.h"
 #include "widgets/toworkspace.h"
 
+#include <QtWidgets/QDialog>
+#include <Qsci/qsciscintilla.h>
 #include <QtCore/QCoreApplication>
 #include <QtGui/QTextDocument>
 #include <QtWidgets/QLabel>
@@ -1112,6 +1114,30 @@ bool toAssistantSession::openTab(const QString &text)
     return false;
 }
 
+QString toAssistantSession::openFile(const QString &path, QString &opened, int &lines)
+{
+    const QDir project(toAssistantPermissions::projectFolder());
+    if (path.isEmpty() || QDir::isAbsolutePath(path) || path.startsWith('~'))
+        return "give a path relative to the project folder " + project.absolutePath();
+    const QString target = QDir::cleanPath(project.absoluteFilePath(path));
+    if (!target.startsWith(project.absolutePath() + "/"))
+        return "the file has to be inside the project folder " + project.absolutePath();
+    const QFileInfo file(target);
+    if (!file.isFile())
+        return "there is no file " + QDir::toNativeSeparators(target);
+    if (file.size() > 16 * 1024 * 1024)
+        return "the file is larger than 16 MB: that is the user's to open";
+    if (!openTab(QString()))
+        return "a new tab could not be opened";
+    toWorksheet *sheet = worksheet();
+    if (!sheet || !sheet->editor()->editOpen(target))
+        return "the file could not be read into the new tab";
+    opened = target;
+    lines = sheet->editor()->lines();
+    emit activity(tr("%1 was opened in a new editor tab.").arg(QDir::toNativeSeparators(target)));
+    return QString();
+}
+
 // Through the editor's own operations, so that Undo takes it back
 bool toAssistantSession::writeEditor(const QString &text, WriteMode mode)
 {
@@ -1164,9 +1190,20 @@ QString toAssistantSession::saveEditor(const QString &path, QString &saved)
     if (!target.startsWith(project.absolutePath() + "/"))
         return "the file has to be inside the project folder " + project.absolutePath();
     QDir().mkpath(QFileInfo(target).absolutePath());
-    QFile file(target);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(editorText().toUtf8()) < 0)
-        return "the file could not be written: " + file.errorString();
+    if (toPLSQLEditor *code = worksheet() ? nullptr : plsqlEditor())
+    {
+        // by the editor's own rule of Save As: a package saved as .pls goes
+        // there with its other part
+        QString why;
+        if (!code->saveTo(target, true, why))
+            return why.isEmpty() ? QString("the file could not be written") : why;
+    }
+    else
+    {
+        QFile file(target);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(editorText().toUtf8()) < 0)
+            return "the file could not be written: " + file.errorString();
+    }
     saved = target;
     emit activity(tr("The editor's text was saved as %1.").arg(QDir::toNativeSeparators(target)));
     return QString();
@@ -1670,9 +1707,11 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         QPushButton *no = box.addButton(tr("Don't"), QMessageBox::RejectRole);
         box.setDefaultButton(no);
         box.setEscapeButton(no);
+        emit activity(tr("Waiting for your answer about \"%1\" ...").arg(what));
         toQuestion::exec(&box);
         if (box.clickedButton() != yes)
         {
+            emit activity(tr("You declined \"%1\".").arg(what));
             result.declined = true;
             done(result);
             return;
@@ -1727,10 +1766,26 @@ namespace
     }
 }
 
+namespace
+{
+    // What read_dialog reads: the question that waits, else a window that
+    // stands open beside the tools (the memo editor showing generated SQL).
+    QWidget *dialogShown()
+    {
+        if (QWidget *question = toQuestion::open())
+            return question;
+        const QWidgetList tops = QApplication::topLevelWidgets();
+        for (auto it = tops.crbegin(); it != tops.crend(); ++it)
+            if (qobject_cast<QDialog*>(*it) && (*it)->isVisible())
+                return *it;
+        return nullptr;
+    }
+}
+
 toAssistantContext::Dialog toAssistantSession::readDialog()
 {
     Dialog found;
-    QWidget *dialog = toQuestion::open();
+    QWidget *dialog = dialogShown();
     if (!dialog)
         return found;
     found.open = true;
@@ -1774,6 +1829,9 @@ toAssistantContext::Dialog toAssistantSession::readDialog()
         for (const QPlainTextEdit *view : dialog->findChildren<QPlainTextEdit*>())
             if (view->isVisible() && view->isReadOnly() && !view->toPlainText().trimmed().isEmpty())
                 lines << view->toPlainText().trimmed();
+        for (const QsciScintilla *view : dialog->findChildren<QsciScintilla*>())
+            if (view->isVisible() && !view->text().trimmed().isEmpty())
+                lines << view->text().trimmed();
         found.text = lines.join("\n");
     }
     // a picture in rich text is the object replacement character as text
@@ -1785,7 +1843,7 @@ toAssistantContext::Dialog toAssistantSession::readDialog()
 
 QString toAssistantSession::pressDialogButton(const QString &wanted)
 {
-    QWidget *dialog = toQuestion::open();
+    QWidget *dialog = dialogShown();
     if (!dialog)
         return "no dialog is open";
     for (QAbstractButton *button : answerButtons(dialog))
@@ -1928,7 +1986,7 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
         toWorkSpaceSingle::Instance().setCurrentTool(loaded);
         bool otherEncoding = false;
         loaded->copyText(&otherEncoding);
-        loaded->saveCopyChosen([done, otherEncoding](const QString &path, qint64 rows, const QString &error)
+        const auto saved = [done, otherEncoding](const QString &path, qint64 rows, const QString &error)
         {
             if (path.isEmpty() || !error.isEmpty())
                 return done(QJsonObject { { "error", error.isEmpty() ? QString("no copy was written") : error } });
@@ -1941,6 +1999,115 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
                 given.insert("encoding", "written as UTF-8 with a byte-order mark, not in the original's Windows-1252: a value of the rows has a "
                              "character that set lacks. Tell the user.");
             done(given);
+        };
+        // a file of the project folder named by the assistant: no Save
+        // dialog; a file that is there already is still the user's to replace
+        const QString asked = input.value("path").toString().trimmed();
+        if (asked.isEmpty())
+        {
+            loaded->saveCopyChosen(saved);
+            return;
+        }
+        const QDir project(toAssistantPermissions::projectFolder());
+        if (QDir::isAbsolutePath(asked) || asked.startsWith('~'))
+            return refuse("give a path relative to the project folder " + project.absolutePath());
+        const QString target = QDir::cleanPath(project.absoluteFilePath(asked));
+        if (!target.startsWith(project.absolutePath() + "/"))
+            return refuse("the file has to be inside the project folder " + project.absolutePath());
+        QDir().mkpath(QFileInfo(target).absolutePath());
+        emit activity(tr("Writing the cleaned copy to %1 ...").arg(QDir::toNativeSeparators(target)));
+        const QString problem = loaded->saveCopy(target, false, saved);
+        if (!problem.isEmpty())
+            refuse(problem);
+        return;
+    }
+    if (what == QLatin1String("load") || what == QLatin1String("loaded_rows"))
+    {
+        toImportData *shown = nullptr;
+        for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+            if (toImportData *each = qobject_cast<toImportData*>(tool))
+                if (&each->connection() == m_connection && (!shown || each->hasTable()))
+                    shown = each;
+        if (!shown)
+            return refuse("no import window is open on this connection");
+        if (what == QLatin1String("loaded_rows"))
+        {
+            if (!sampleRowsAllowed())
+                return refuse("rows of tables are not read here: the administrator has switched off row data for the assistant");
+            shown->lookLoaded(qBound(1, input.value("max_rows").toInt(20), 200), done);
+            return;
+        }
+        if (!shown->hasTable())
+            return refuse("the import window has no table to load into: import_set_target first, or the user chooses file and table there");
+        const toImport::Table &into = shown->targetTable();
+        const QString table = into.schema + "." + into.name;
+        // The ceiling of the connection's type: on production a load is the
+        // user's own, on test the user is asked, development is not asked about.
+        const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
+        if (permissions.production())
+            return refuse("not on a Production connection: the user presses Load in the import window");
+        toWorkSpaceSingle::Instance().setCurrentTool(shown);
+        if (permissions.type != Development)
+        {
+            QMessageBox box(QMessageBox::Warning, tr("The assistant asks to load rows"),
+                            tr("The assistant wants to load the rows shown in the import window into %1 on %2.").arg(table, m_connection->description(false)),
+                            QMessageBox::NoButton, shown->window());
+            box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
+            box.setInformativeText(tr("The rows are not committed: afterwards Commit or Rollback in the import window are yours."));
+            QPushButton *yes = box.addButton(tr("Load"), QMessageBox::ActionRole);
+            QPushButton *no = box.addButton(tr("Don't load"), QMessageBox::RejectRole);
+            box.setDefaultButton(no);
+            box.setEscapeButton(no);
+            emit activity(tr("Waiting for your answer about loading into %1 ...").arg(table));
+            toQuestion::exec(&box);
+            if (box.clickedButton() != yes)
+            {
+                emit activity(tr("You declined the load into %1.").arg(table));
+                return done(QJsonObject { { "declined", true }, { "note", "the user declined in TOra: nothing was loaded" } });
+            }
+        }
+        emit activity(tr("Loading into %1, not committed ...").arg(table));
+        const QPointer<toImportData> guard(shown);
+        const bool values = sampleRowsAllowed();
+        shown->loadUncommitted(!input.contains("good_rows_only") || input.value("good_rows_only").toBool(),
+                               [done, guard, table, values](const QString &refused, const toImportLoadResult &result)
+        {
+            if (!refused.isEmpty())
+                return done(QJsonObject { { "error", refused } });
+            QJsonObject out { { "table", table }, { "rows_read", double(result.rows) },
+                              { "rows_loaded", double(result.done - result.unmatched) }, { "rows_left_out", double(result.rejected) },
+                              { "seconds", result.seconds } };
+            if (!result.error.isEmpty())
+                out.insert("stopped_by", result.error);
+            if (result.error.isEmpty() || result.errorRow <= 0) {} else
+                out.insert("stopped_at_row", double(result.errorRow));
+            if (result.unmatched > 0)
+                out.insert("rows_that_matched_no_row_of_the_table", double(result.unmatched));
+            if (!result.rejectFile.isEmpty())
+                out.insert("left_out_written_to", QDir::toNativeSeparators(result.rejectFile));
+            if (guard && guard->checked())
+            {
+                // why rows were left out, as the check before the load found it
+                const toImportCheckResult &check = guard->checkResult();
+                QJsonArray first;
+                for (qsizetype i = 0; i < check.first.size() && i < 40; ++i)
+                {
+                    const toImport::Failure &failure = check.first.at(i);
+                    QJsonObject one { { "row", failure.row }, { "reason", failure.reason },
+                                      { "column", failure.column >= 0 ? guard->targetTable().columns.value(failure.column).name : QStringLiteral("(the row)") } };
+                    if (values)
+                        one.insert("value", failure.value.left(200));
+                    first << one;
+                }
+                if (!first.isEmpty())
+                    out.insert("left_out", first);
+            }
+            out.insert("committed", false);
+            out.insert("note", result.uncommitted
+                       ? "the rows are in the import window's session and NOT committed: Commit or Rollback there are the user's. "
+                         "import_loaded_rows shows the table as that session sees it"
+                       : "nothing is held uncommitted: the load put no row into the table, or it was rolled back");
+            done(out);
         });
         return;
     }

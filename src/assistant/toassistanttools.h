@@ -142,6 +142,14 @@ class toAssistantContext
             Q_UNUSED(text);
             return false;
         }
+        /** Open a file of the project folder in a new editor tab, as File, Open File does. Empty if done, else why not. */
+        virtual QString openFile(const QString &path, QString &opened, int &lines)
+        {
+            Q_UNUSED(path);
+            Q_UNUSED(opened);
+            Q_UNUSED(lines);
+            return "not possible here";
+        }
         /** Change the text of the active editor. Nothing is run. False if there is no editor. */
         enum WriteMode { ReplaceAll, InsertAtCursor, ReplaceSelection };
         virtual bool writeEditor(const QString &text, WriteMode mode)

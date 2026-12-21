@@ -265,6 +265,7 @@ void toImportAssistTools::target(toImportData *window, const QJsonObject &input,
             out.insert("columns_of_the_table", columns);
             out.insert("columns_of_the_file_not_used", unused);
             out.insert("matched_by", "heading; the user can change it in the window");
+            out.insert("check_column_of_the_window", window->checkLines());
             const toImportCheckResult &check = window->checkResult();
             if (window->checked())
             {
@@ -295,7 +296,7 @@ void toImportAssistTools::target(toImportData *window, const QJsonObject &input,
                         says = note->text() + QLatin1Char('\n') + says;
                 out.insert("check", QJsonObject { { "not_run", says.isEmpty() ? QStringLiteral("the import window shows what is missing") : says } });
             }
-            out.insert("note", "nothing was loaded. The user presses Load in the import window; with \"do not commit\" chosen the rows stay "
+            out.insert("note", "nothing was loaded. import_load loads it uncommitted (or the user presses Load in the import window); with \"do not commit\" chosen the rows stay "
                                "uncommitted for a look, and Commit or Rollback there are the user's alone");
             answer->give(out);
         });

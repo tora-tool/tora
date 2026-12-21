@@ -1607,6 +1607,23 @@ void toSmokeTest::shot()
                          wrote.value("placed_in_editor").toBool() && has == unit && text(read).contains("tora_shell_probe"),
                          QString("%1; the sheet holds [%2]").arg(text(wrote), QString(has).replace('\n', " / ")));
                     code->currentEditor()->editor()->setModified(false);
+                    if (m_oracle)
+                    {
+                        // Another schema's unit names its owner: saved or compiled as it stands it stays that schema's
+                        code->openObject("SYS", "DBMS_OUTPUT", "PACKAGE", false);
+                        wait(500);
+                        waitUntil([&] { return code->currentEditor() && code->currentEditor()->editor()->text().contains("dbms_output", Qt::CaseInsensitive); }, 20);
+                        const QString loaded = code->currentEditor() ? code->currentEditor()->editor()->text() : QString();
+                        const QJsonObject kept = tool("save_editor_to_file", QJsonObject { { "path", "probe/dbms_output_spec.sql" } });
+                        QFile written(kept.value("saved_as").toString());
+                        const QString inFile = written.open(QIODevice::ReadOnly) ? QString::fromUtf8(written.readAll()) : QString("(not written)");
+                        static const QRegularExpression owned("^CREATE OR REPLACE PACKAGE SYS\\.\"?dbms_output\"?\\b", QRegularExpression::CaseInsensitiveOption);
+                        step("PL/SQL Editor: the source of another schema's unit names its owner, in the sheet and in the file the assistant saves",
+                             owned.match(loaded).hasMatch() && inFile == loaded,
+                             QString("the sheet begins [%1]; saved: %2; the file begins [%3]").arg(loaded.left(60).simplified(), text(kept).left(160), inFile.left(60).simplified()));
+                        if (code->currentEditor())
+                            code->currentEditor()->editor()->setModified(false);
+                    }
                     toWorkSpaceSingle::Instance().closeToolWidget(code);
                     wait(300);
                 }

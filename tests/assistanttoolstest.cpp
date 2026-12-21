@@ -251,8 +251,8 @@ int main(int argc, char **argv)
     // has to be added here too, on purpose.
     const QStringList expected = {
         "get_context", "list_objects", "describe_table", "search_schema", "find_columns", "list_actions", "trigger_action", "list_controls", "set_control", "debugger_state", "debugger_breakpoint", "read_panel", "read_dialog", "answer_dialog", "read_results", "export_results", "screenshot", "generate_ddl", "index_status", "refresh_index", "add_schema_to_index", "get_ddl", "describe_routine", "get_source", "find_dependencies", "table_stats",
-        "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "running_statement", "run_query", "execute_statement", "open_tab", "write_editor", "save_editor_to_file", "compile_object", "run_script", "sample_rows",
-        "import_begin", "import_add_file", "import_set_block", "import_profile", "import_test_step", "import_propose", "import_pending", "import_apply", "import_query", "import_set_target", "import_save", "import_save_copy"
+        "read_editor", "explain_plan", "actual_plan", "top_sql", "sessions_and_locks", "running_statement", "run_query", "execute_statement", "open_tab", "open_file", "write_editor", "save_editor_to_file", "compile_object", "run_script", "sample_rows",
+        "import_begin", "import_add_file", "import_set_block", "import_profile", "import_test_step", "import_propose", "import_pending", "import_apply", "import_query", "import_set_target", "import_load", "import_loaded_rows", "import_save", "import_save_copy"
     };
     QStringList names, usedStatements;
     for (const toAssistantTool &tool : toAssistantTools::all())
@@ -296,8 +296,8 @@ int main(int argc, char **argv)
     for (const toAssistantTool &tool : toAssistantTools::all())
     {
         const bool changes = tool.name == "execute_statement" || tool.name == "run_script" || tool.name == "compile_object"
-                             || tool.name == "trigger_action";
-        const bool writes = tool.name == "write_editor" || tool.name == "open_tab" || tool.name == "save_editor_to_file"
+                             || tool.name == "trigger_action" || tool.name == "import_load";
+        const bool writes = tool.name == "write_editor" || tool.name == "open_tab" || tool.name == "open_file" || tool.name == "save_editor_to_file"
                             || tool.name == "add_schema_to_index" || tool.name == "export_results" || tool.name == "import_save"
                             || tool.name == "import_save_copy";
         check(tool.effect == (changes ? toAssistantTool::Changes : writes ? toAssistantTool::Writes : toAssistantTool::Reads),

@@ -15,6 +15,7 @@
 
 #include <QtCore/QMetaType>
 #include <QtCore/QObject>
+#include <QtCore/QJsonArray>
 
 #include <functional>
 #include <memory>
@@ -146,6 +147,9 @@ class toImportEngine : public QObject
         bool uncommitted() const;
         bool commit();
         bool rollback();
+        // What the session of a load not committed sees in a table: how many
+        // rows, and the first of them. Reads only. Ends with looked().
+        bool look(const QString &table, int rows);
 
         // The rows the last load put into the table for good (inserted,
         // updated or merged, and committed) can be written out as a copy
@@ -173,6 +177,7 @@ class toImportEngine : public QObject
         void progress(qint64 rows, qint64 failing, qint64 done);
         void loaded(const toImportLoadResult &result);
         void transactionEnded(bool committed, const QString &error);
+        void looked(qint64 count, const QJsonArray &columns, const QJsonArray &rows, const QString &error);
         void copySaved(const QString &path, qint64 rows, const QString &error);
 
     private:

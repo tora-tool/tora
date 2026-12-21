@@ -1523,8 +1523,39 @@ void toSmokeTest::importTest()
              && mended.value("check").toObject().value("rows").toInt() == 4 && mended.value("check").toObject().value("failing_rows").toInt() == 0
              && opened->checked(), text(amounts).left(300) + text(dates).left(300) + text(mended).left(600));
 
-        // the user loads without committing, looks, rolls back; then loads and commits
         const auto rest = [&]() { return waitUntil([&]() { return opened->idle(); }, 60); };
+        {
+            // the assistant loads: uncommitted, seen in the window's session only, ended by the user
+            const toAssistantTool *loadTool = toAssistantTools::find("import_load");
+            const QJsonObject loadedNow = tool("import_load", QJsonObject());
+            rest();
+            const bool heldNow = opened->hasTransaction() && otherSession(count) == "0";
+            const QJsonObject seen = tool("import_loaded_rows", QJsonObject { { "max_rows", 2 } });
+            rest();
+            const QJsonObject again = tool("import_load", QJsonObject());
+            QTimer::singleShot(300, this, []()
+            {
+                if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
+                    for (QAbstractButton *b : box->buttons())
+                        if (box->objectName() == "importEndQuestion" && box->buttonRole(b) == QMessageBox::AcceptRole)
+                            b->click();
+            });
+            opened->rollback();
+            rest();
+            const QJsonObject none = tool("import_loaded_rows", QJsonObject());
+            step("Assistant, import: import_load loads the rows without committing, import_loaded_rows shows them as the window's session sees them, "
+                 "and ending them stays the user's",
+                 loadTool && loadTool->effect == toAssistantTool::Changes
+                 && loadedNow.value("rows_loaded").toInt() == 4 && loadedNow.value("committed").toBool() == false && !loadedNow.contains("error")
+                 && heldNow && seen.value("rows_in_the_table_as_this_session_sees_it").toInt() == 4 && seen.value("first_rows").toArray().size() == 2
+                 && seen.value("columns").toArray().size() >= 4 && again.contains("error")
+                 && !opened->hasTransaction() && otherSession(count) == "0" && none.contains("error"),
+                 QString("load: %1 | held %2 | seen: %3 | a second load: %4 | after the rollback: %5").arg(text(loadedNow).left(300)).arg(heldNow)
+                 .arg(text(seen).left(300), text(again).left(160), text(none).left(120)));
+            opened->check();
+            rest();
+        }
+        // the user loads without committing, looks, rolls back; then loads and commits
         QComboBox *commitCombo = opened->findChild<QComboBox*>("importCommit");
         commitCombo->setCurrentIndex(2);
         emit commitCombo->activated(2);
@@ -1585,6 +1616,31 @@ void toSmokeTest::importTest()
                  && copyText.contains("9003") && copyText.contains("-50") && !copyText.contains("Subtotal") && !copyText.contains("Monthly orders")
                  && originalFile.open(QIODevice::ReadOnly) && originalFile.readAll() == bytes,
                  QString("before the commit: %1 | after: %2 | the copy: %3").arg(text(copyEarly).left(120), text(copied).left(300), QString(copyText).replace('\n', " / ").left(260)));
+        }
+        {
+            // named by the assistant, inside the project: no dialog; a file that is there is the user's to replace
+            const QJsonObject named = tool("import_save_copy", QJsonObject { { "path", "monthly/kept/orders_named.csv" } });
+            const QJsonObject outside = tool("import_save_copy", QJsonObject { { "path", "../orders_out.csv" } });
+            QFile namedFile(project.filePath("monthly/kept/orders_named.csv"));
+            const QByteArray first = namedFile.open(QIODevice::ReadOnly) ? namedFile.readAll() : QByteArray();
+            namedFile.close();
+            bool asked = false;
+            m_answersOwn = true;
+            QTimer::singleShot(400, this, [&asked]()
+            {
+                if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+                    if (box->objectName() == "importCopyReplaceQuestion")
+                    {
+                        asked = box->property("assistantGate").toBool();
+                        box->button(QMessageBox::Cancel)->click();
+                    }
+            });
+            const QJsonObject second = tool("import_save_copy", QJsonObject { { "path", "monthly/kept/orders_named.csv" } });
+            m_answersOwn = false;
+            step("Assistant, import: the cleaned copy goes to a file of the project the assistant names, and replacing one asks the user",
+                 named.value("rows").toInt() == 4 && first.count('\n') == 5 && outside.contains("error") && asked && second.contains("error"),
+                 QString("named: %1 | outside: %2 | lines %3 | asked %4 | second: %5").arg(text(named).left(200), text(outside).left(120))
+                 .arg(first.count('\n')).arg(asked).arg(text(second).left(160)));
         }
         runAll(QStringList() << "delete from " + table);
 

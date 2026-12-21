@@ -108,6 +108,21 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     connect(Engine, &toImportEngine::loaded, this, &toImportData::loadDone);
     connect(Engine, &toImportEngine::transactionEnded, this, &toImportData::ended);
     connect(Engine, &toImportEngine::copySaved, this, &toImportData::copySaved);
+    connect(Engine, &toImportEngine::looked, this, [this](qint64 count, const QJsonArray &columns, const QJsonArray &rows, const QString &error)
+    {
+        Running.clear();
+        updateButtons();
+        const auto then = LookThen;
+        LookThen = nullptr;
+        if (!then)
+            return;
+        if (!error.isEmpty())
+            return then(QJsonObject { { "error", error } });
+        then(QJsonObject { { "table", LoadedInto }, { "rows_in_the_table_as_this_session_sees_it", double(count) },
+                           { "columns", columns }, { "first_rows", rows },
+                           { "note", "read in the import window's own session: rows it loaded and has not committed are in it. "
+                                     "Commit and Rollback there are the user's." } });
+    });
     connect(Engine, &toImportEngine::progress, this, &toImportData::progress);
 
     CheckTimer = new QTimer(this);
@@ -1160,6 +1175,16 @@ void toImportData::checkDone(const toImportCheckResult &result)
     pump();
 }
 
+QJsonArray toImportData::checkLines() const
+{
+    QJsonArray lines;
+    for (int row = 0; row < Map->rowCount() && row < Table.columns.size(); ++row)
+        if (const QTableWidgetItem *item = Map->item(row, MapCheck))
+            lines << QJsonObject { { "column", Table.columns.at(row).name }, { "says", item->text() },
+                                   { "shown_as", item->text().isEmpty() ? "nothing" : item->foreground().style() == Qt::NoBrush ? "passes" : "fails (red)" } };
+    return lines;
+}
+
 void toImportData::showChecks()
 {
     if (!HaveTable)
@@ -1385,10 +1410,60 @@ static QString rowsText(qint64 rows)
     return rows == 1 ? toImportData::tr("1 row") : toImportData::tr("%1 rows").arg(grouped(rows));
 }
 
+void toImportData::loadUncommitted(bool goodRowsOnly, const std::function<void(const QString &, const toImportLoadResult &)> &then)
+{
+    const toImportOptions o = options();
+    QString refused;
+    if (Engine->uncommitted())
+        refused = tr("Rows are loaded and not committed in the import window: the user commits or rolls back first.");
+    else if (!idle())
+        refused = tr("The import window is busy: wait for it to end.");
+    else if (!LoadButton->isEnabled())
+        refused = tr("The import window cannot load now: %1").arg(Status->text().isEmpty() ? tr("a file, a table and a mapping are needed") : Status->text());
+    else if (o.toFile)
+        refused = tr("The import window is set to write a file of statements: that load is the user's.");
+    else if (o.before != toImportOptions::Keep)
+        refused = tr("The import window is set to empty the table before the load: that load is the user's.");
+    if (!refused.isEmpty())
+        return then(refused, toImportLoadResult());
+    // not committed: what is in the table for good is the user's word
+    CommitCombo->setCurrentIndex(2);
+    LoadCombo->setCurrentIndex(goodRowsOnly ? 1 : 0);
+    LoadThen = then;
+    load();
+    if (!WantLoad && Running.isEmpty())
+    {
+        LoadThen = nullptr;
+        then(tr("The load did not start."), toImportLoadResult());
+    }
+}
+
+void toImportData::lookLoaded(int rows, const std::function<void(const QJsonObject &)> &then)
+{
+    if (!Engine->uncommitted())
+        return then(QJsonObject { { "error", "no rows are loaded and uncommitted in the import window: what is committed is read with run_query" } });
+    if (!idle() || LoadedInto.isEmpty())
+        return then(QJsonObject { { "error", "the import window is busy" } });
+    LookThen = then;
+    if (!Engine->look(LoadedInto, rows))
+    {
+        LookThen = nullptr;
+        return then(QJsonObject { { "error", "the import window is busy" } });
+    }
+    Running = QStringLiteral("look");
+    updateButtons();
+}
+
 void toImportData::loadDone(const toImportLoadResult &result)
 {
     Running.clear();
     Loaded = result;
+    if (const auto then = LoadThen)
+    {
+        LoadThen = nullptr;
+        // after the window has said and shown it
+        QTimer::singleShot(0, this, [then, result]() { then(QString(), result); });
+    }
     const toImportOptions o = options();
     QStringList says;
     if (result.canceled)

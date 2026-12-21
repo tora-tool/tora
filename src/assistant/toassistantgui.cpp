@@ -22,6 +22,9 @@
 #include <QtGui/QAction>
 #include <QtWidgets/QAbstractItemView>
 #include <QtWidgets/QComboBox>
+#include <QtWidgets/QAbstractSpinBox>
+#include <QtWidgets/QCheckBox>
+#include <QtWidgets/QLineEdit>
 #include <QtWidgets/QHeaderView>
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QMainWindow>
@@ -607,6 +610,25 @@ namespace
                 if (view->currentIndex().isValid())
                     each.described.current = keyOf(view->currentIndex().row(), view->currentIndex().parent());
             }
+            else if (QLineEdit *line = qobject_cast<QLineEdit*>(widget))
+            {
+                // a box of its own, not the inside of a drop-down, a number
+                // box or a cell being edited; never one that hides what is typed
+                QWidget *holder = line->parentWidget();
+                if (line->echoMode() != QLineEdit::Normal || line->isReadOnly() || qobject_cast<QComboBox*>(holder)
+                    || qobject_cast<QAbstractSpinBox*>(holder) || (holder && qobject_cast<QAbstractItemView*>(holder->parentWidget())))
+                    continue;
+                each.described.kind = "text box";
+                each.described.label = plain(line->toolTip().isEmpty() ? line->placeholderText() : line->toolTip());
+                each.described.current = line->text();
+            }
+            else if (QCheckBox *check = qobject_cast<QCheckBox*>(widget))
+            {
+                each.described.kind = "check box";
+                each.described.label = plain(check->text().isEmpty() ? check->toolTip() : check->text());
+                each.described.options = QStringList { "on", "off" };
+                each.described.current = check->isChecked() ? "on" : "off";
+            }
             else
                 continue;
             // a list is known by its grid (its first column), not by the
@@ -720,6 +742,24 @@ QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QStri
         view->setCurrentIndex(found);
         view->scrollTo(found);
         emit view->clicked(found);
+        return QString();
+    }
+    if (QLineEdit *line = qobject_cast<QLineEdit*>(widget))
+    {
+        // as typed and confirmed: tools listen to one or the other
+        line->setText(value);
+        emit line->textEdited(value);
+        emit line->returnPressed();
+        emit line->editingFinished();
+        return QString();
+    }
+    if (QCheckBox *check = qobject_cast<QCheckBox*>(widget))
+    {
+        const bool on = wanted.compare("on", Qt::CaseInsensitive) == 0;
+        if (!on && wanted.compare("off", Qt::CaseInsensitive) != 0)
+            return QString("\"%1\" is a check box: on or off").arg(id);
+        if (check->isChecked() != on)
+            check->click();
         return QString();
     }
     return QString("\"%1\" cannot be set").arg(id);

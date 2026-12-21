@@ -130,6 +130,12 @@ protected:
     // Re-implement this in order to handle saving of
     // package specification and body in one file
     bool editSave(bool askfile) override;
+public:
+    /** Write this sheet to fn by the rule of Save: as .pls a package or type
+     *  goes there with its other part. askfile: the file was chosen now
+     *  (Save As). why: the reason when nothing was saved. */
+    bool saveTo(const QString &fn, bool askfile, QString &why);
+protected:
 
     // Pointer to a parent PLSQLEditor tool.
     // This is later used when saving one part of package (spec or body) to

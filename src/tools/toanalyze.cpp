@@ -623,6 +623,8 @@ void toAnalyze::slotExecute(void)
     slotStop();
 
     Pending = getSQL();
+    Finished = 0;
+    Said.clear();
 
     if (Pending.isEmpty())
         return;
@@ -646,13 +648,20 @@ void toAnalyze::slotExecute(void)
 
 void toAnalyze::receiveData(toEventQuery* q)
 {
-    // This function will probably never be called as table statistics
-    // calculation is a statement and it does not return any values.
+    // Oracle and PostgreSQL answer with nothing. MySQL and MariaDB answer
+    // with a row for each table: Table, Op, Msg_type, Msg_text, and say there
+    // what went wrong or what was done in its place.
     try
     {
-        int cols = q->describe().size();
-        for (int j = 0; j < cols; j++)
-            q->readValue();  // Eat the output if any.
+        const int cols = int(q->describe().size());
+        while (cols > 0 && q->hasMore())
+        {
+            QStringList row;
+            for (int j = 0; j < cols; j++)
+                row << QString(q->readValue());
+            if (cols == 4 && !(row.at(2).compare("status", Qt::CaseInsensitive) == 0 && row.at(3).compare("OK", Qt::CaseInsensitive) == 0))
+                Said << QString("%1: %2").arg(row.at(0), row.at(3));
+        }
 
         Current->setText(tr("Running %1 Pending %2").arg(Running.size()).arg(Pending.size()));
     }
@@ -663,6 +672,7 @@ void toAnalyze::queryDone(toEventQuery* q)
 {
     Running.removeOne(q);
     delete q;
+    Finished++;
 
     if (!Pending.isEmpty())
     {
@@ -676,8 +686,14 @@ void toAnalyze::queryDone(toEventQuery* q)
     {
         if (Running.isEmpty())
         {
+            const int finished = Finished;
+            const QStringList said = Said;
             slotRefresh();
             slotStop();
+            // what was done: nothing else on the screen tells
+            Utils::toStatusMessage(said.isEmpty() ? tr("Done: %n statement(s).", nullptr, finished)
+                                   : tr("Done: %n statement(s). The server said: %1", nullptr, finished).arg(said.join("; ")),
+                                   false, false);
         }
     }
 } // queryDone

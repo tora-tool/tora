@@ -1443,7 +1443,7 @@ QList<toAssistantTool> makeTools()
                             "NEXT: read_results or read_editor to see what it did; if a dialog opened, read_dialog." },
         { "list_controls", "WHEN: you need to see something in a tool that is not on the page it shows - another kind of object in the Schema "
                            "Browser, an object of its list, another tab. NEXT: set_control, then read_results or screenshot." },
-        { "set_control", "WHEN: list_controls named the drop-down, tab or row that shows what you need. "
+        { "set_control", "WHEN: list_controls named the drop-down, tab, row, text box or check box that shows what you need. "
                          "NEXT: read_results, screenshot or list_controls to see what it shows now." },
         { "debugger_state", "WHEN: code is debugged - after each trigger_action that runs, steps or halts it, and when the user asks what the "
                             "debugger shows. NEXT: say where the code is and what the values are, or step on with trigger_action." },
@@ -1480,6 +1480,7 @@ QList<toAssistantTool> makeTools()
                        "NEXT: if the user wanted the query itself, also put it in the editor with write_editor." },
         { "execute_statement", "WHEN: one INSERT, UPDATE, DELETE, MERGE or DDL statement should run. For PL/SQL units use compile_object; for several statements run_script. "
                                "NEXT: tell the user what happened and that committing is theirs." },
+        { "open_file", "WHEN: code or a script the user keeps in the project folder is to be read, compiled or run. NEXT: read_editor, then compile_object or run_script." },
         { "open_tab", "WHEN: you start a new piece of code - a new package, a script - so that the user's current tab is left alone. NEXT: compile_object or run_script on it." },
         { "write_editor", "WHEN: you have code for the user: always here, never pasted into the chat. Use mode replace when you fix code after a compile error. "
                           "NEXT: compile_object for a PL/SQL unit or view; run_script for a script; or leave it for the user to run." },
@@ -1512,6 +1513,9 @@ QList<toAssistantTool> makeTools()
                                "NEXT: if rows fail the check, look at the reasons - a failure is a finding: test and propose the step that mends it, "
                                "or tell the user what cannot be mended. When none fail, tell the user the file is ready and that Load is theirs to press." },
         { "import_save", "WHEN: the user wants to keep the steps for the next file of this kind. NEXT: say where the recipe is, and that it holds real values of the file." },
+        { "import_load", "WHEN: import_set_target has put rows and a table into the import window and the user wants them loaded. "
+                         "NEXT: import_loaded_rows to see them; tell the user that Commit or Rollback in the import window is theirs." },
+        { "import_loaded_rows", "WHEN: rows were loaded and are not committed, and you need to see them. NEXT: tell the user what is there." },
         { "import_save_copy", "WHEN: rows are loaded and committed and the user asks for the file that was loaded - the cleaned or corrected file, "
                               "a copy to keep. Never unasked. NEXT: give the user the link from the answer as a Markdown link, so a click opens the file, "
                               "and say how many rows it holds." },
@@ -1526,9 +1530,12 @@ QList<toAssistantTool> makeTools()
         { "import_save", { toAssistantTool::Writes, true } },
         // a file of the user's own choosing, in TOra's Save dialog
         { "import_save_copy", { toAssistantTool::Writes, false } },
+        { "import_load", { toAssistantTool::Changes, false } },
+        { "import_loaded_rows", { toAssistantTool::Reads, true } },
         // an action can be anything the user can click: executing the editor's statement among them
         { "trigger_action", { toAssistantTool::Changes, false } },
         { "open_tab", { toAssistantTool::Writes, false } },
+        { "open_file", { toAssistantTool::Writes, false } },
         { "write_editor", { toAssistantTool::Writes, false } },
         { "save_editor_to_file", { toAssistantTool::Writes, true } },
         { "compile_object", { toAssistantTool::Changes, true } }, // the same source compiled twice leaves the same object
@@ -1956,12 +1963,12 @@ QList<toAssistantTool> makeTools()
         }
         QJsonObject result { { "controls", controls } };
         if (controls.isEmpty())
-            result.insert("note", "the tool in front shows no drop-down, tabs or list; open one with trigger_action");
+            result.insert("note", "the tool in front shows no drop-down, tabs, list, text box or check box; open one with trigger_action");
         done(result);
     });
 
     add("set_control",
-        "Choose in a control of the tool in front as the user would: an entry of a drop-down, a tab, or a row of a list (by what its "
+        "Choose in a control of the tool in front as the user would: an entry of a drop-down, a tab, the text of a text box, on or off for a check box, or a row of a list (by what its "
         "column says, also a row not shown by list_controls). It changes what TOra shows, nothing in the database.",
         inputSchema({ { "id!", "string", "The control, from list_controls." },
                       { "value!", "string", "The entry, tab or row to choose, as list_controls gives it." } }),
@@ -2957,6 +2964,22 @@ QList<toAssistantTool> makeTools()
             done(error("a new tab could not be opened"));
     });
 
+    add("open_file",
+        "Open a file of the user's project folder in a new editor tab, as File, Open File does, and bring it to the front. "
+        "Nothing is run and nothing in the database changes. A file with several units (a .pls with a package and its body) "
+        "opens as one text, its units separated by a line with / alone; compile_object compiles them in order.",
+        inputSchema({ { "path!", "string", "The file, relative to the project folder." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        QString opened;
+        int lines = 0;
+        const QString problem = context.openFile(text(input, "path"), opened, lines);
+        done(problem.isEmpty() ? QJsonObject { { "opened", opened }, { "tab", "SQL Editor" }, { "lines", lines },
+                                               { "note", "The new tab is in front; read_editor, compile_object and run_script work on it now." } }
+                               : error(problem));
+    });
+
     add("write_editor",
         "Write SQL or PL/SQL into the editor tab that is in front. Nothing is run. "
         "mode append (the default) adds it as a new block at the end; replace puts it in place of the whole text of the tab; "
@@ -3463,6 +3486,18 @@ QList<toAssistantTool> makeTools()
         inputSchema({ { "table!", "string", "The table of the work copy: a name given in import_add_file, or what a combine step made." },
                       { "into!", "string", "The table of the database, schema.table or just the table." } }),
         true, {}, import("set_target"));
+    add("import_load",
+        "Load what the import window shows into its table, as the user's Load button does, and leave the rows UNCOMMITTED in the import "
+        "window's own session: Commit and Rollback there are the user's alone. On a Test connection TOra asks the user first; on "
+        "Production it is refused. A load that would empty the table first or write a file of statements is the user's own. Answers "
+        "with the rows loaded and the rows left out with their reasons.",
+        inputSchema({ { "good_rows_only", "boolean", "Load the rows that pass and leave out those that fail (the default). false: a failing row stops the load." } }),
+        true, {}, import("load"));
+    add("import_loaded_rows",
+        "The table of the last load as the import window's own session sees it, while its rows are not committed: how many rows, "
+        "and the first of them. Reads only. Your other reading tools run in a session of your own and do not see those rows.",
+        inputSchema({ { "max_rows", "integer", "At most this many rows, 20 if left out, at most 200." } }),
+        true, {}, import("loaded_rows"));
     add("import_save",
         "Write the recipe - the files, the steps, their evidence and the user's approvals - as <name>.tora-recipe.json beside the files. "
         "A recipe holds real values of the files (examples, pairs): who is given the recipe is given those.",
@@ -3470,10 +3505,11 @@ QList<toAssistantTool> makeTools()
         true, {}, import("save"));
     add("import_save_copy",
         "Write the cleaned copy of what the import window loaded: exactly the rows that are in the table from the last load, as they went "
-        "in (after the approved repairs), in a file of the kind of the original - a workbook or a text file. TOra opens its Save dialog "
-        "with a name beside the original ending _cleaned; the user chooses the name and the folder there, and is asked before a file is "
-        "replaced. An original is never written over. Refused while the rows are not committed. Answers with the file and a link to it.",
-        inputSchema({}),
+        "in (after the approved repairs), in a file of the kind of the original - a workbook or a text file. With path it is written "
+        "there, inside the project folder; without, TOra opens its Save dialog with a name beside the original ending _cleaned and the "
+        "user chooses. Either way the user is asked by TOra before a file is replaced. An original is never written over. Refused "
+        "while the rows are not committed. Answers with the file and a link to it.",
+        inputSchema({ { "path", "string", "The file, relative to the project folder, ending .csv, .txt or .xlsx as the original. Leave out for TOra's Save dialog." } }),
         true, {}, import("save_copy"));
 
     return tools;

@@ -414,6 +414,15 @@ bool toPLSQLEditor::readData(toConnection &conn/*, toTreeWidget *Stack*/)
                 }
                 while (pos >= 0 && pos < s.length() && s.at(pos) == ' ')
                     s.remove(pos, 1); // remove all extra spaces between unit type and unit name
+                // Another schema's unit says whose it is: the text compiled
+                // or saved as it stands would else make one of the login's.
+                static const QRegularExpression qualified("^(\"[^\"]+\"|[\\w$#]+)\\s*\\.");
+                if (pos >= 0 && pos < s.length() && Schema.compare(conn.user(), Qt::CaseInsensitive) != 0
+                        && !qualified.match(s.mid(pos)).hasMatch())
+                {
+                    static const QRegularExpression plainName("^[A-Z][A-Z0-9_$#]*$");
+                    s.insert(pos, (plainName.match(Schema).hasMatch() ? Schema : '"' + Schema + '"') + ".");
+                }
                 str += s;
                 firstLine = false;
             }
@@ -860,96 +869,107 @@ bool toPLSQLEditor::editSave(bool askfile)
         fn = Utils::toSaveFilename(file.dir().path(), t, this);
     }
 
-    if (!fn.isEmpty())
+    if (fn.isEmpty())
+        return false;
+    QString why;
+    const bool saved = saveTo(fn, askfile, why);
+    if (!saved && !why.isEmpty())
+        Utils::toStatusMessage(why);
+    return saved;
+} // editSave
+
+// Writes this sheet to a file as Save does: a package or type saved as
+// .pls goes there with its other part, the specification first.
+bool toPLSQLEditor::saveTo(const QString &fn, bool askfile, QString &why)
+{
+    const auto refuse = [&why](const QString &reason) { why = reason; };
+    // a sheet that is no object of the database, and code that has no
+    // second part, is saved as it is, whatever the file is called
+    if (fn.endsWith(".pls") && Editor && !Object.isEmpty()
+            && (Type == "PACKAGE" || Type == "PACKAGE BODY" || Type == "TYPE" || Type == "TYPE BODY"))
     {
-        // a sheet that is no object of the database, and code that has no
-        // second part, is saved as it is, whatever the file is called
-        if (fn.endsWith(".pls") && Editor && !Object.isEmpty()
-                && (Type == "PACKAGE" || Type == "PACKAGE BODY" || Type == "TYPE" || Type == "TYPE BODY"))
+        // if .pls was chosen - both spec and body must be saved in one file
+
+        // find another part of package
+        toPLSQLEditor * other_part = (Editor->getAnotherPart(Schema, Object, Type));
+
+        if (other_part == NULL)
         {
-            // if .pls was chosen - both spec and body must be saved in one file
-
-            // find another part of package
-            toPLSQLEditor * other_part = (Editor->getAnotherPart(Schema, Object, Type));
-
-            if (other_part == NULL)
+            // a specification without a body in the database is all
+            // there is: it is saved as such
+            const bool specAlone = (Type == "PACKAGE" || Type == "TYPE") && !Editor->hasCode(Schema, Type + " BODY", Object);
+            if (!specAlone)
             {
-                // a specification without a body in the database is all
-                // there is: it is saved as such
-                const bool specAlone = (Type == "PACKAGE" || Type == "TYPE") && !Editor->hasCode(Schema, Type + " BODY", Object);
-                if (!specAlone)
-                {
-                    Utils::toStatusMessage(qApp->translate("toPLSQLText", "The other part, specification or body, is not open in a tab: nothing was "
-                                                           "saved. Open it, or save this part alone as a .sql file."));
-                    return false;
-                }
-                if (!Utils::toWriteFile(fn, text() + "\n"))
-                    return false;
-                toGlobalEventSingle::Instance().addRecentFile(fn);
-                setFilename(fn);
-                setModified(false);
-                return true;
-            }
-            // The other part has a file of its own: Save does not move it
-            // into this one unasked. (Save As to a .pls file is the user's
-            // word that both parts go there.)
-            if (!askfile && !other_part->filename().isEmpty() && other_part->filename() != fn)
-            {
-                Utils::toStatusMessage(qApp->translate("toPLSQLText", "The other part, specification or body, is kept in a file of its own, %1, "
-                                                       "and a .pls file holds both parts: nothing was saved. Use Save As to put both into one "
-                                                       "file, or to save this part alone as a .sql file.")
-                                       .arg(QDir::toNativeSeparators(other_part->filename())));
+                refuse(qApp->translate("toPLSQLText", "The other part, specification or body, is not open in a tab: nothing was "
+                                                       "saved. Open it, or save this part alone as a .sql file."));
                 return false;
             }
-            if (other_part->discarded() && other_part->isModified())
-            {
-                Utils::toStatusMessage(qApp->translate("toPLSQLText", "The changes of the other part were discarded, and a .pls file holds both "
-                                                       "parts: nothing was saved. Save this part alone as a .sql file."));
+            if (!Utils::toWriteFile(fn, text() + "\n"))
                 return false;
-            }
-            // half a file is none: a part without text is not written as a statement
-            if (text().trimmed().isEmpty() || other_part->text().trimmed().isEmpty())
-            {
-                Utils::toStatusMessage(qApp->translate("toPLSQLText", "One of the two parts has no text: nothing was saved."));
-                return false;
-            }
-
-            // save specification first
-            if (Type == "PACKAGE" || Type == "TYPE")
-            {
-                if (!Utils::toWriteFile(fn, text() + "\n" + other_part->text() + "\n"))
-                    return false;
-            }
-            else
-            {
-                if (!Utils::toWriteFile(fn, other_part->text() + "\n" + text() + "\n"))
-                    return false;
-            }
             toGlobalEventSingle::Instance().addRecentFile(fn);
             setFilename(fn);
-            other_part->setFilename(fn);
             setModified(false);
-            other_part->setModified(false);
-#if 0
-            emit fileSaved(fn);
-            emit other_part->fileSaved(fn);
-#endif
             return true;
+        }
+        // The other part has a file of its own: Save does not move it
+        // into this one unasked. (Save As to a .pls file is the user's
+        // word that both parts go there.)
+        if (!askfile && !other_part->filename().isEmpty() && other_part->filename() != fn)
+        {
+            refuse(qApp->translate("toPLSQLText", "The other part, specification or body, is kept in a file of its own, %1, "
+                                                   "and a .pls file holds both parts: nothing was saved. Use Save As to put both into one "
+                                                   "file, or to save this part alone as a .sql file.")
+                                   .arg(QDir::toNativeSeparators(other_part->filename())));
+            return false;
+        }
+        if (other_part->discarded() && other_part->isModified())
+        {
+            refuse(qApp->translate("toPLSQLText", "The changes of the other part were discarded, and a .pls file holds both "
+                                                   "parts: nothing was saved. Save this part alone as a .sql file."));
+            return false;
+        }
+        // half a file is none: a part without text is not written as a statement
+        if (text().trimmed().isEmpty() || other_part->text().trimmed().isEmpty())
+        {
+            refuse(qApp->translate("toPLSQLText", "One of the two parts has no text: nothing was saved."));
+            return false;
+        }
+
+        // save specification first
+        if (Type == "PACKAGE" || Type == "TYPE")
+        {
+            if (!Utils::toWriteFile(fn, text() + "\n" + other_part->text() + "\n"))
+                return false;
         }
         else
         {
-            // if something else (not .pls) was chosen - then default
-            // functionality (save only current tab) must be performed
-            // set chosen file
-            // (the default save asks for a file once more, so the text is
-            // written here; nothing was written at all, with no word of it)
-            if (!Utils::toWriteFile(fn, text()))
+            if (!Utils::toWriteFile(fn, other_part->text() + "\n" + text() + "\n"))
                 return false;
-            toGlobalEventSingle::Instance().addRecentFile(fn);
-            setFilename(fn);
-            setModified(false);
-            return true;
         }
+        toGlobalEventSingle::Instance().addRecentFile(fn);
+        setFilename(fn);
+        other_part->setFilename(fn);
+        setModified(false);
+        other_part->setModified(false);
+#if 0
+        emit fileSaved(fn);
+        emit other_part->fileSaved(fn);
+#endif
+        return true;
+    }
+    else
+    {
+        // if something else (not .pls) was chosen - then default
+        // functionality (save only current tab) must be performed
+        // set chosen file
+        // (the default save asks for a file once more, so the text is
+        // written here; nothing was written at all, with no word of it)
+        if (!Utils::toWriteFile(fn, text()))
+            return false;
+        toGlobalEventSingle::Instance().addRecentFile(fn);
+        setFilename(fn);
+        setModified(false);
+        return true;
     }
     return false;
-} // editSave
+} // saveTo

@@ -13,6 +13,8 @@
 #include "tools/toimportengine.h"
 #include "widgets/totoolwidget.h"
 
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonObject>
 #include <QtCore/QDateTime>
 #include <QtCore/QTemporaryFile>
 
@@ -47,6 +49,9 @@ class toImportData : public toToolWidget
         const toImportCheckResult &checkResult() const { return Check; }
         const toImportLoadResult &loadResult() const { return Loaded; }
         bool checked() const { return Checked; }
+        // What the Check column says for each column of the table, and
+        // whether it is shown as a problem (red) or as passing
+        QJsonArray checkLines() const;
         toImport::Mapping mapping() const;
 
         bool hasTransaction() const override;
@@ -91,6 +96,14 @@ class toImportData : public toToolWidget
         // TOra's dialog, and `then` hears how it ended (no path: the user
         // gave no name, or why it was refused)
         void saveCopyChosen(const std::function<void(const QString &path, qint64 rows, const QString &error)> &then);
+        // Load for the assistant: what the window is set to, the rows left
+        // uncommitted for the user to Commit or Roll back. A load that would
+        // empty the table first or write a file is the user's own. `then`
+        // hears why not, or the result.
+        void loadUncommitted(bool goodRowsOnly, const std::function<void(const QString &refused, const toImportLoadResult &result)> &then);
+        // What the window's own session sees in the table of the last load,
+        // not committed yet: its count and first rows. Reads only.
+        void lookLoaded(int rows, const std::function<void(const QJsonObject &seen)> &then);
 
     public:
         // The cleaned copy: the rows the last load put into the table, as
@@ -179,6 +192,8 @@ class toImportData : public toToolWidget
         toImportCopy::Text CopyText;
         QStringList CopyNever;
         std::function<void(const QString &, qint64, const QString &)> CopyThen;
+        std::function<void(const QString &, const toImportLoadResult &)> LoadThen;
+        std::function<void(const QJsonObject &)> LookThen;
         QTimer *CheckTimer;
 
         std::unique_ptr<QTemporaryFile> Clipboard;  // what was pasted, as a file

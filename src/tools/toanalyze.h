@@ -89,6 +89,9 @@ class toAnalyze : public toToolWidget
         QSpinBox             *Sample;
         QSpinBox             *Parallel;
         QLabel               *Current;
+        // of the run under way: statements over, and what the server said of them
+        int                   Finished = 0;
+        QStringList           Said;
         QToolButton          *Stop;
         toResultTableView    *Plans;
         toResultPlanSaved    *CurrentPlan;

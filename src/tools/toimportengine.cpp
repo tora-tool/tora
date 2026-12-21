@@ -1398,6 +1398,51 @@ bool toImportEngine::commit()
     });
 }
 
+bool toImportEngine::look(const QString &table, int rows)
+{
+    if (!S->kept)
+        return false;
+    return start([this, state = S, table, rows]()
+    {
+        qint64 count = -1;
+        QJsonArray columns, found;
+        QString error;
+        try
+        {
+            {
+                toQuery counting(*state->kept, QStringLiteral("select count(*) from ") + table, toQueryParams());
+                if (!counting.eof())
+                    count = QString(counting.readValue()).toLongLong();
+            }
+            toQuery query(*state->kept, QStringLiteral("select * from ") + table, toQueryParams());
+            bool named = false;
+            while (!query.eof() && found.size() < rows)
+            {
+                if (!named)
+                {
+                    for (const auto &column : query.describe())
+                        columns << column.Name;
+                    named = true;
+                }
+                QJsonArray row;
+                for (qsizetype i = 0; i < columns.size(); ++i)
+                    row << QString(query.readValue()).left(200);
+                found << row;
+            }
+        }
+        catch (const QString &e)
+        {
+            error = e;
+        }
+        catch (...)
+        {
+            error = tr("The table could not be read.");
+        }
+        state->busy = false;
+        emit looked(count, columns, found, error);
+    });
+}
+
 bool toImportEngine::rollback()
 {
     if (!S->kept)

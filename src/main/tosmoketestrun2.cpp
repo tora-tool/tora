@@ -1514,6 +1514,15 @@ void toSmokeTest::runPart2()
                 if (m_oracle)
                 {
                     const QString inner = "inner61_" + tag;
+                    // (Messages lists a statement whole: the block's own row holds the line too)
+                    const auto sentAlone = [&](const QString &part)
+                    {
+                        QStringList alone;
+                        for (const QString &row : sent(part))
+                            if (!row.startsWith("begin", Qt::CaseInsensitive))
+                                alone << row;
+                        return alone;
+                    };
                     const QString block = QString("begin\n if 1 = 2 then\n   begin null; end;\n\n   dbms_output.put_line('%1');\n end if;\nend;\n/\nselect 61 as c61 from dual;\n").arg(inner);
                     for (const int line : { 4, 1 })
                     {
@@ -1522,9 +1531,9 @@ void toSmokeTest::runPart2()
                         QCoreApplication::processEvents();
                         const QString whole = sheet->editor()->currentStatementWaited().sql;
                         execute(block, line, 4);
-                        if (whole != block.left(block.indexOf("\n/")) || !sent(inner).isEmpty())
+                        if (whole != block.left(block.indexOf("\n/")) || !sentAlone(inner).isEmpty())
                             wrong << QString("%1, the cursor on line %2 of a block with an inner END and a blank line: [%3], its inner line sent [%4]")
-                                     .arg(option).arg(line + 1).arg(QString(whole).replace('\n', "\\n").left(80), sent(inner).join(" / "));
+                                     .arg(option).arg(line + 1).arg(QString(whole).replace('\n', "\\n").left(80), sentAlone(inner).join(" / "));
                     }
                     // Step runs the block once and goes on behind its "/"
                     sheet->editor()->setText(block);
@@ -1537,8 +1546,8 @@ void toSmokeTest::runPart2()
                     int line = 0, column = 0;
                     sheet->editor()->getCursorPosition(&line, &column);
                     sheet->editor()->setModified(false);
-                    if (line != 8 || !sent(inner).isEmpty())
-                        wrong << QString("%1, Step from such a block: the cursor on line %2, its inner line sent [%3]").arg(option).arg(line + 1).arg(sent(inner).join(" / "));
+                    if (line != 8 || !sentAlone(inner).isEmpty())
+                        wrong << QString("%1, Step from such a block: the cursor on line %2, its inner line sent [%3]").arg(option).arg(line + 1).arg(sentAlone(inner).join(" / "));
                 }
                 if (m_mysql)
                 {
