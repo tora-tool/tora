@@ -422,6 +422,17 @@ void toFlowShell::build()
         line->addWidget(barButton(inner, "save", QString(), P.save));
         gap();
         line->addWidget(barButton(inner, "search", QString(), P.search));
+        // Where the menus are the system's, at the top of the screen, there
+        // is no row of ours for the appearance and the two columns: they
+        // close this one.
+        TopInRow = window->menuBar()->isNativeMenuBar();
+        if (TopInRow)
+        {
+            gap();
+            TopRight->setParent(inner);
+            TopRight->layout()->setContentsMargins(0, 0, 0, 0);
+            line->addWidget(TopRight);
+        }
         Bar->addWidget(inner);
         inner->installEventFilter(new toFlowNarrowRow(inner, schemaLabel));
     }
@@ -887,9 +898,12 @@ void toFlowShell::enter()
     for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data(), FilesLet.data() })
         if (let)
             let->hide();
-    window->menuBar()->setCornerWidget(Brand, Qt::TopLeftCorner);
-    window->menuBar()->setCornerWidget(TopRight, Qt::TopRightCorner);
-    Brand->show();
+    if (!TopInRow)
+    {
+        window->menuBar()->setCornerWidget(Brand, Qt::TopLeftCorner);
+        window->menuBar()->setCornerWidget(TopRight, Qt::TopRightCorner);
+        Brand->show();
+    }
     TopRight->show();
     Bar->show();
     // the panels' own contents, as pages; the unfinished one says so
@@ -1065,7 +1079,19 @@ void toFlowShell::restyle()
         .arg(c(t.top), c(t.topInk), c(t.topLine), c(t.topHover), c(t.lookFill), c(t.lookLine)));
     BrandMark->setPixmap(toIcons::application().pixmap(QSize(28, 28)));   // TOra's own icon, in either appearance
     const bool dark = toLook::dark();
-    Look->setIcon(QIcon(toFlowIcons::pixmap(dark ? "moon" : "sun", t.lookIcon, 17)));
+    if (TopInRow)
+        // in the command row: its colors, not the top row's
+        TopRight->setStyleSheet(QStringLiteral(
+            "QWidget#flowTopRight { background: transparent; }"
+            "QFrame#flowTopRule { background: %2; border: none; }"
+            "QToolButton#flowLook { background: %1; color: %3; border: 1px solid %2; border-radius: 5px;"
+            " padding: 5px 10px; min-width: 62px; font-weight: 600; }"
+            "QToolButton#flowLook:hover { background: %4; }"
+            "QToolButton#flowLook::menu-indicator { image: none; }"
+            "QToolButton#flowTopToggle { background: transparent; border: none; border-radius: 5px; padding: 6px 8px; }"
+            "QToolButton#flowTopToggle:hover { background: %4; }")
+            .arg(c(t.paper), c(t.line), c(t.ink), c(t.hover)));
+    Look->setIcon(QIcon(toFlowIcons::pixmap(dark ? "moon" : "sun", TopInRow ? t.gold : t.lookIcon, 17)));
     Look->setText(dark ? tr("Dark") : tr("Light"));
 
     Bar->setStyleSheet(QStringLiteral(
@@ -1143,8 +1169,8 @@ void toFlowShell::restyle()
         if (one.role == OnTop)
         {
             QIcon both;
-            both.addPixmap(toFlowIcons::pixmap(one.icon, t.topSoft, extent), QIcon::Normal, QIcon::Off);
-            both.addPixmap(toFlowIcons::pixmap(one.icon, t.topInk, extent), QIcon::Normal, QIcon::On);
+            both.addPixmap(toFlowIcons::pixmap(one.icon, TopInRow ? t.faint : t.topSoft, extent), QIcon::Normal, QIcon::Off);
+            both.addPixmap(toFlowIcons::pixmap(one.icon, TopInRow ? t.ink : t.topInk, extent), QIcon::Normal, QIcon::On);
             one.button->setIcon(both);
         }
         else if (one.role == OnRow)

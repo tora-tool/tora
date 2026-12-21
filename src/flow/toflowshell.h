@@ -76,6 +76,7 @@ class toFlowShell : public QObject
 
         Parts P;
         bool Built = false, In = false;
+        bool TopInRow = false;   // the appearance and column buttons stand in the command row
         // top row
         QWidget *Brand = nullptr, *TopRight = nullptr;
         QLabel *BrandMark = nullptr;
