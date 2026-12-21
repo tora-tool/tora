@@ -449,6 +449,15 @@ void toWorksheet::updateToolbar()
 
 bool toWorksheet::eventFilter(QObject *watched, QEvent *event)
 {
+    if (Logging && watched == Logging->viewport() && event->type() == QEvent::Resize)
+    {
+        // what the time and the duration leave: a little over half to the
+        // statement, the rest to its answer, neither under a readable width
+        const int room = Logging->viewport()->width() - Logging->columnWidth(2) - Logging->columnWidth(3);
+        const int statement = qMax(90, room * 55 / 100);
+        Logging->setColumnWidth(0, statement);
+        Logging->setColumnWidth(1, qMax(120, room - statement));
+    }
     if (event->type() == QEvent::ChildAdded && watched->objectName() == QLatin1String("qt_toolbar_ext_button")
         && watched->parent() == m_worksheetToolbar)
         if (auto *menu = qobject_cast<QMenu*>(static_cast<QChildEvent*>(event)->child()))
@@ -947,10 +956,12 @@ void toWorksheet::setup(bool autoLoad)
     Logging->setColumnAlignment(3, Qt::AlignRight);
     // room for a statement and its answer from the start; the time and the duration as wide as they are
     Logging->header()->setStretchLastSection(false);
-    // the statement takes what the answer leaves: in a narrow pane the answer still shows
-    Logging->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    Logging->header()->setMinimumSectionSize(90);
+    // the statement and its answer share the room there is (see eventFilter):
+    // in a narrow pane the answer still shows, and after a wide one too
+    Logging->header()->setMinimumSectionSize(60);
+    Logging->setColumnWidth(0, 520);
     Logging->setColumnWidth(1, 340);
+    Logging->viewport()->installEventFilter(this);
     Logging->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     Logging->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
     Logging->setSelectionMode(toTreeWidget::Single);
