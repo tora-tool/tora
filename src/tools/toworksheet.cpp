@@ -2187,9 +2187,15 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                             m_scriptProgress->show();
                         m_scriptProgress->hide();
                     }
-                    const bool stop = toQuestion::ask(this, QMessageBox::Question, tr("Direct Execute Error"),
-                                                      exc + "\n\n" + tr("Stop execution ('No' to continue)?"),
-                                                      QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes;
+                    // the buttons say what they do: an answer of "No" would run the rest
+                    QMessageBox ask(QMessageBox::Question, tr("Direct Execute Error"),
+                                    exc + "\n\n" + tr("Stop the script here, or continue with the next statement?"),
+                                    QMessageBox::Yes | QMessageBox::No, this);
+                    ask.button(QMessageBox::Yes)->setText(tr("Stop"));
+                    ask.button(QMessageBox::No)->setText(tr("Continue"));
+                    ask.setDefaultButton(QMessageBox::Yes);
+                    ask.setEscapeButton(QMessageBox::Yes);
+                    const bool stop = toQuestion::exec(&ask) != QMessageBox::No;
                     if (progress && !stop)
                     {
                         // the next statement runs with the screen frozen: the window

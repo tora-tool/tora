@@ -3671,7 +3671,7 @@ QString toAssistantTools::dialogAnswerRefused(const QStringList &buttons, const 
         return QRegularExpression(QString("^(%1)$").arg(QLatin1String(pattern)), QRegularExpression::CaseInsensitiveOption)
                .match(button.simplified()).hasMatch();
     };
-    static const char *const BackOut = "cancel|close|abort|dismiss";
+    static const char *const BackOut = "cancel|close|abort|dismiss|stop";
     static const char *const No = "no|don't|do not|no to all";
     bool known = false, hasBackOut = false, hasNo = false;
     for (const QString &button : buttons)

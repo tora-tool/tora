@@ -1239,6 +1239,9 @@ int main(int argc, char **argv)
 
         // Dialogs: read, and backed out of, never agreed to
         using toAssistantTools::dialogAnswerRefused;
+        // a script's error question: Continue runs more statements, so only Stop backs out
+        check(dialogAnswerRefused({ "Stop", "Continue" }, "Stop").isEmpty() && !dialogAnswerRefused({ "Stop", "Continue" }, "Continue").isEmpty(),
+              "of Stop and Continue only Stop may be pressed");
         check(dialogAnswerRefused({ "Yes", "No" }, "No").isEmpty() && !dialogAnswerRefused({ "Yes", "No" }, "Yes").isEmpty()
               && dialogAnswerRefused({ "OK" }, "ok").isEmpty() && !dialogAnswerRefused({ "OK", "Cancel" }, "OK").isEmpty()
               && dialogAnswerRefused({ "OK", "Cancel" }, "Cancel").isEmpty()

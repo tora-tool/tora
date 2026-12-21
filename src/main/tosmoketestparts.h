@@ -257,5 +257,5 @@ inline bool isScriptQuestion(const QWidget *dialog)
     if (dialog->windowTitle() == "Direct Execute Error")
         return true;
     const QMessageBox *box = qobject_cast<const QMessageBox*>(dialog);
-    return box && box->text().contains("Stop execution ('No' to continue)?");
+    return box && box->text().contains("Stop the script here, or continue with the next statement?");
 }
