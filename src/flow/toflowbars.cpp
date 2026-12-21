@@ -46,7 +46,7 @@ namespace
             { "modindex", "pencil" }, { "modconstraint", "pencil" }, { "modfile", "filepen" },
             { "modtablespace", "pencil" }, { "addindex", "plus" }, { "addtable", "plus" }, { "tooutput", "file" },
             { "recall", "clock" }, { "copy", "copy" }, { "export", "export" }, { "print", "file" },
-            { "tocurrent", "user" }, { "connect", "plug" }, { "disconnect", "plug" }, { "addrecord", "plus" },
+            { "tocurrent", "user" }, { "connect", "plug" }, { "disconnect", "unplug" }, { "addrecord", "plus" },
             { "canceledit", "undo" }, { "undo", "undo" }, { "nextbug", "next" }, { "prevbug", "previous" },
             { "findnext", "down" }, { "stepinto", "stepinto" }, { "stepover", "stepover" },
             { "returnfrom", "stepout" }, { "pause", "pause" }, { "togglebreak", "breakpoint" }, { "addwatch", "eye" }, { "tosecurity", "key" }, { "unittest", "test" },
@@ -55,6 +55,26 @@ namespace
             { "movefile", "move" }, { "storageextents", "layers" }, { "tostorage", "list" },
             { "writetablespace", "unlock" }, { "findprevious", "up" }, { "readtablespace", "lock" },
             { "savelast", "save" }, { "insertsaved", "import" },
+            { "cut", "cut" }, { "paste", "paste" }, { "redo", "redo" }, { "filesaveas", "saveas" },
+            { "wordwrap", "wrap" }, { "xmlwrap", "wrap" }, { "indent", "indent" }, { "deindent", "deindent" },
+            { "replacenext", "replace" }, { "replaceall", "replace" }, { "checkcode", "tick" },
+            { "compilewarning", "layers" }, { "add", "plus" }, { "addproject", "fileplus" },
+            { "addtemplate", "fileplus" }, { "addrollback", "plus" }, { "alias", "synonym" },
+            { "argument", "column" }, { "column", "column" }, { "axis", "chart" }, { "legend", "chart" },
+            { "background", "clock" }, { "breakpoint", "breakpoint" }, { "disbreakpoint", "breakpoint" },
+            { "enablebreak", "breakpoint" }, { "changewatch", "pencil" }, { "delwatch", "minus" },
+            { "return", "stepout" }, { "shrink", "merge" },
+            // panels and tools, as the menus list them
+            { "connections", "db" }, { "directory", "folder" }, { "outline", "outline" },
+            { "querymodel", "graph" }, { "erschema", "graph" }, { "tobrowser", "tables" },
+            { "toscript", "script" }, { "tosession", "user" }, { "totuning", "chart" }, { "awrtool", "chart" },
+            { "toanalyze", "chart" }, { "tobackup", "save" }, { "toalert", "bell" }, { "toinvalid", "kill" },
+            { "tolongops", "clock" }, { "scheduler", "clock" }, { "torollback", "rollback" },
+            { "tosgatrace", "search" }, { "totemplate", "file" }, { "totemporary", "layers" },
+            // kinds of object
+            { "table", "tables" }, { "view", "view" }, { "index", "index" }, { "sequence", "sequence" },
+            { "synonym", "synonym" }, { "schema", "user" }, { "type", "type" },
+            { "package", "box" }, { "procedure", "proc" }, { "function", "func" },
         };
         return marks.value(name);
     }

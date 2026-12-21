@@ -223,6 +223,19 @@ QToolButton *toFlowShell::barButton(QWidget *parent, const QString &icon, const 
     return button;
 }
 
+namespace
+{
+    // editors and dialogs that are windows of their own: their toolbars follow the workspace too
+    QList<QWidget*> otherWindows(QWidget *window)
+    {
+        QList<QWidget*> found;
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (top != window && top->isVisible() && top->inherits("QDialog"))
+                found.append(top);
+        return found;
+    }
+}
+
 void toFlowShell::build()
 {
     Built = true;
@@ -691,6 +704,8 @@ void toFlowShell::dress()
             toFlowGrids::dress(space);
             toFlowBars::dress(space);
         }
+    for (QWidget *other : otherWindows(P.window))
+        toFlowBars::dress(other);
     toFlowBars::dressMenus(P.window->menuBar());
     // the tabs of the tools
     if (!Tabs)
@@ -775,6 +790,8 @@ void toFlowShell::undress()
             toFlowGrids::undress(space);
             toFlowBars::undress(space);
         }
+    for (QWidget *other : otherWindows(P.window))
+        toFlowBars::undress(other);
     toFlowBars::undressMenus(P.window->menuBar());
     for (QWidget *pane : P.window->findChildren<QWidget*>(QRegularExpression("^import(Top|Bottom)$")))
         if (pane->property("flowRoom").isValid() && pane->layout())
@@ -1069,6 +1086,8 @@ void toFlowShell::restyle()
     for (QWidget *space : P.window->findChildren<QWidget*>())
         if (space->inherits("toWorkSpace"))
             toFlowBars::restyle(space);
+    for (QWidget *other : otherWindows(P.window))
+        toFlowBars::restyle(other);
     toFlowBars::restyleMenus(P.window->menuBar());
     for (toFlowBrowser *frame : P.window->findChildren<toFlowBrowser*>())
         frame->restyle();
