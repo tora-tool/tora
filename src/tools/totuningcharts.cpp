@@ -103,6 +103,7 @@ toTuningCharts::toTuningCharts(QWidget *parent)
                 chart = new toTuningMiss(this);
             else
                 chart = new toResultLine(this);
+            chart->setTitle(parts[3].mid(3));
             chartBox->addWidget(chart);
             Charts.append(chart);
             toQueryParams par;
@@ -131,6 +132,7 @@ toTuningCharts::toTuningCharts(QWidget *parent)
         {
             toResultPie *chart = new toResultPie(this);
             chart->setTitle(parts[3].mid(3));
+            chart->setMinimumHeight(170);   // room for a circle that can be read
             chartBox->addWidget(chart);
             Charts.append(chart);
             if (parts[3].mid(2, 1) == QString::fromLatin1("S"))

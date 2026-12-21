@@ -642,41 +642,24 @@ void toTuningOverview::poll(void)
             QMap<QString, QString>::iterator i = Values.find("Background");
             if (i != Values.end())
             {
-                QList<QLabel*>::iterator labIt = Backgrounds.begin();
-
+                // One text that wraps: a label for each kind of process (sixty
+                // and more on a current database) had no room for its letters.
+                QLabel *label = Backgrounds.isEmpty() ? nullptr : Backgrounds.first();
+                if (!label)
+                {
+                    label = new QLabel(GroupBoxBackground);
+                    label->setWordWrap(true);
+                    label->setAlignment(Qt::AlignTop | Qt::AlignHCenter);
+                    label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+                    GroupBoxBackground->layout()->addWidget(label);
+                    static_cast<QBoxLayout*>(GroupBoxBackground->layout())->addStretch(1);
+                    Backgrounds.append(label);
+                }
                 QStringList lst = (*i).split(",");
-                for (int j = 0; j < lst.count(); j++)
-                {
-                    QLabel *label;
-                    if (labIt == Backgrounds.end() || *labIt == NULL)
-                    {
-                        label = new QLabel(GroupBoxBackground);
-						GroupBoxBackground->layout()->addWidget(label);
-                        label->show();
-                        if (labIt == Backgrounds.end())
-                        {
-                            Backgrounds.insert(Backgrounds.end(), label);
-                            labIt = Backgrounds.end();
-                        }
-                        else
-                        {
-                            *labIt = label;
-                            labIt++;
-                        }
-                    }
-                    else
-                    {
-                        label = *labIt;
-                        labIt++;
-                    }
-                    label->setText(lst[j]);
-                }
-                while (labIt != Backgrounds.end())
-                {
-                    delete *labIt;
-                    *labIt = NULL;
-                    labIt++;
-                }
+                for (QString &one : lst)
+                    one = one.simplified().remove(':');
+                label->setText(lst.join(QStringLiteral("  \u00b7  ")));
+                label->setToolTip(tr("Background processes: each kind and how many run"));
                 Values.erase(i);
             }
         }

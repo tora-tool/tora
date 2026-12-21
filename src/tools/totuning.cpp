@@ -659,12 +659,12 @@ static toSQL SQLLibraryCache("toTuning:LibraryCache",
                              "SELECT namespace,\n"
                              "       gets \"Gets\",\n"
                              "       gethits \"Get Hits\",\n"
-                             "       to_char(trunc(gethitratio*100,\n"
-                             "       1))||'%' \"-Ratio\",\n"
+                             "       case when gets = 0 then null else to_char(trunc(gethitratio*100,\n"
+                             "       1),'FM990.0')||'%' end \"Get Ratio\",\n"
                              "       pins \"Pins\",\n"
                              "       pinhits \"Pin Hits\",\n"
-                             "       to_char(trunc(pinhitratio*100,\n"
-                             "       1))||'%' \"-Ratio\"\n"
+                             "       case when pins = 0 then null else to_char(trunc(pinhitratio*100,\n"
+                             "       1),'FM990.0')||'%' end \"Pin Ratio\"\n"
                              "  FROM v$librarycache",
                              "Library cache view");
 
@@ -673,8 +673,8 @@ static toSQL SQLControlFiles("toTuning:ControlFileRecords",
                              "       record_size \"Size\",\n"
                              "       records_total \"Total Records\",\n"
                              "       records_used \"Used Records\",\n"
-                             "       round(record_size*records_total/:unt<int>,1)||' '||:unitstr<char[101]> \"-Allocated\",\n"
-                             "       to_char(round(records_used/records_total*100,1))||'%' \"-Used\",\n"
+                             "       to_char(round(record_size*records_total/:unt<int>,1),'FM999999999990.0')||' '||:unitstr<char[101]> \"Allocated\",\n"
+                             "       to_char(round(records_used/records_total*100,1),'FM990.0')||'%' \"Used\",\n"
                              "       type \" Sort\"\n"
                              "  FROM v$controlfile_record_section\n"
                              "UNION\n"
@@ -682,8 +682,8 @@ static toSQL SQLControlFiles("toTuning:ControlFileRecords",
                              "        round(avg(record_size),1),\n"
                              "        sum(records_total),\n"
                              "        sum(records_used),\n"
-                             "        round(sum(record_size*records_total/:unt<int>),1)||' '||:unitstr<char[101]>,\n"
-                             "        to_char(round(sum(record_size*records_used)/sum(record_size*records_total)*100,1))||'%' \"-Used\",\n"
+                             "        to_char(round(sum(record_size*records_total/:unt<int>),1),'FM999999999990.0')||' '||:unitstr<char[101]>,\n"
+                             "        to_char(round(sum(record_size*records_used)/sum(record_size*records_total)*100,1),'FM990.0')||'%' \"Used\",\n"
                              "        'ZZZZZZZZZZZZZ'\n"
                              "  FROM v$controlfile_record_section\n"
                              "ORDER BY 7",

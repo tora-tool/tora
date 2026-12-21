@@ -33,6 +33,9 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "tools/topiechart.h"
+
+#include <cmath>
+#include <QtCore/QLocale>
 #include "tools/toflowchartpalette.h"
 #include "core/toicons.h"
 
@@ -232,7 +235,9 @@ void toPieChart::paintChart(QPainter *p, QRect rect)
                     if (DisplayPercent)
                         sizstr = QString::asprintf("%0.1f", 100 * (*j) / tot);
                     else
-                        sizstr = toQValue::formatNumber(*j);
+                        sizstr = *j == std::floor(*j) && std::fabs(*j) < 9e15
+                                 ? QLocale().toString(qlonglong(*j))   // a count, whole and with its thousands
+                                 : toQValue::formatNumber(*j);
                     sizstr += Postfix;
                 }
                 if (!(*i).isEmpty())
@@ -282,7 +287,9 @@ void toPieChart::paintChart(QPainter *p, QRect rect)
                 if (DisplayPercent)
                     sizstr = QString::asprintf("%0.1f", 100 * (*j) / tot);
                 else
-                    sizstr = toQValue::formatNumber(*j);
+                    sizstr = *j == std::floor(*j) && std::fabs(*j) < 9e15
+                                 ? QLocale().toString(qlonglong(*j))   // a count, whole and with its thousands
+                                 : toQValue::formatNumber(*j);
                 sizstr += Postfix;
             }
 
@@ -328,7 +335,10 @@ void toPieChart::paintChart(QPainter *p, QRect rect)
     int cp = 0;
     int pos = 0;
     unsigned int count = 0;
-    ChartRect = p->combinedTransform().mapRect(QRect(2, 2, right - 4, bottom - 4));
+    // a circle, in the middle of the room there is
+    const int side = qMax(1, qMin(right - 4, bottom - 4));
+    const QRect round(2 + (right - 4 - side) / 2, 2 + (bottom - 4 - side) / 2, side, side);
+    ChartRect = p->combinedTransform().mapRect(round);
     Angels.clear();
     for (std::list<double>::iterator i = Values.begin(); i != Values.end(); i++)
     {
@@ -348,11 +358,11 @@ void toPieChart::paintChart(QPainter *p, QRect rect)
                 p->setPen(QPen(flow.paper(), 1));
             }
             p->setBrush(brush.color());
-            p->drawPie(2, 2, right - 4, bottom - 4, pos, size);
+            p->drawPie(round, pos, size);
             if (brush.style() != Qt::SolidPattern)
             {
                 p->setBrush(QBrush(flow.hatch(), brush.style()));
-                p->drawPie(2, 2, right - 4, bottom - 4, pos, size);
+                p->drawPie(round, pos, size);
             }
             p->restore();
             pos += size;

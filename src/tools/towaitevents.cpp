@@ -150,7 +150,11 @@ void toWaitEvents::setup(int session)
     vbox->addWidget(splitter);
 
     Types = new toTreeWidget(splitter);
+#ifdef TORA_EXPERIMENTAL
     Types->addColumn(tr("Color"));
+#else
+    Types->addColumn(tr("#"));
+#endif
     Types->addColumn(tr("Wait type"));
     Types->addColumn(tr("Delta (ms/s)"));
     Types->addColumn(tr("Total (ms)"));
@@ -161,7 +165,10 @@ void toWaitEvents::setup(int session)
     Types->setColumnAlignment(4, Qt::AlignRight);
     Types->setColumnAlignment(5, Qt::AlignRight);
     Types->setAllColumnsShowFocus(true);
+#ifdef TORA_EXPERIMENTAL
+    // the rows chosen are the ones the charts beside the list draw
     Types->setSelectionMode(toTreeWidget::Multi);
+#endif
     Types->setSizePolicy(QSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding));
     QString str(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::ListTextFont).toString());
     if (!str.isEmpty())
@@ -408,7 +415,8 @@ void toWaitEvents::receiveData(toEventQuery*)
     {
         while (Query->hasMore())
         {
-            QString cur = (QString)Query->readValue();
+            // some of the database's names begin with a blank
+            QString cur = ((QString)Query->readValue()).trimmed();
             Now = (QString)Query->readValue();
             if (First)
             {
@@ -466,7 +474,9 @@ void toWaitEvents::slotQueryDone(toEventQuery*)
             if ((*j) != 0 && types.find(*i) == types.end())
             {
                 item = new toWaitEventsItem(Types, item, *i);
+#ifdef TORA_EXPERIMENTAL
                 item->setSelected(First && HideMap.find(*i) == HideMap.end());
+#endif
                 types[*i] = true;
             }
         }
@@ -496,10 +506,13 @@ void toWaitEvents::slotQueryDone(toEventQuery*)
                 if (item->text(1) == *k)
                 {
                     item->setColor(col);
-                    item->setText(2, QString::number((*i - item->text(3).toDouble()) / (std::max)(int(now - LastTime), 1)));
-                    item->setText(3, QString::number(*i));
-                    item->setText(4, QString::number((*j - item->text(5).toDouble()) / (std::max)(int(now - LastTime), 1)));
-                    item->setText(5, QString::number(*j));
+                    // a change per second needs an earlier reading
+                    const bool earlier = LastTime != 0 && !item->text(3).isEmpty();
+                    const int seconds = (std::max)(int(now - LastTime), 1);
+                    item->setText(2, earlier ? QString::number((*i - item->text(3).toDouble()) / seconds, 'f', 2) : QString());
+                    item->setText(3, QString::number(*i, 'f', 0));
+                    item->setText(4, earlier ? QString::number((*j - item->text(5).toDouble()) / seconds, 'f', 2) : QString());
+                    item->setText(5, QString::number(*j, 'f', 0));
                     break;
                 }
                 col++;
@@ -512,6 +525,9 @@ void toWaitEvents::slotQueryDone(toEventQuery*)
 
     Relative.clear();
     RelativeTimes.clear();
+
+    for (int column = 0; column < 6; ++column)
+        Types->resizeColumnToContents(column);
 
     std::list<double>::iterator j = LastCurrent.begin();
     std::list<double>::iterator i = Current.begin();
