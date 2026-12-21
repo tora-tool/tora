@@ -848,18 +848,22 @@ QWidget *toTuning::tabWidget(const QString &name)
 
 void toTuning::showTabMenu(void)
 {
-    tabMenu->clear();
-    QList<QString> tab = TabList();
-    for (QList<QString>::iterator i = tab.begin(); i != tab.end(); i++)
+    // made once: whoever holds one of the entries (the assistant, between
+    // listing and choosing) still holds it when the menu is shown again
+    if (tabMenu->actions().isEmpty())
     {
-        QAction *act = new QAction(*i, tabMenu);
-        QWidget *widget = tabWidget(*i);
-
-        act->setCheckable(true);
-        if (widget && Tabs->isTabEnabled(Tabs->indexOf(widget)))
-            act->setChecked(true);
-
-        tabMenu->addAction(act);
+        const QList<QString> tab = TabList();
+        for (const QString &name : tab)
+        {
+            QAction *act = new QAction(name, tabMenu);
+            act->setCheckable(true);
+            tabMenu->addAction(act);
+        }
+    }
+    for (QAction *act : tabMenu->actions())
+    {
+        QWidget *widget = tabWidget(act->text());
+        act->setChecked(widget && Tabs->isTabEnabled(Tabs->indexOf(widget)));
     }
 }
 
@@ -945,6 +949,7 @@ void toTuning::slotWindowActivated(toToolWidget *widget)
 
             ToolMenu->addAction(refreshAct);
             ToolMenu->addAction(changeRefreshAct);
+            ToolMenu->addMenu(tabMenu);
 
             toGlobalEventSingle::Instance().addCustomMenu(ToolMenu);
         }
