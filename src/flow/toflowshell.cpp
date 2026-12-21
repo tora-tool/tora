@@ -1069,10 +1069,10 @@ void toFlowShell::restyle()
         "QMenuBar::item:selected, QMenuBar::item:pressed { background: %4; }"
         "QWidget#flowBrand, QWidget#flowTopRight { background: %1; }"
         "QLabel#flowBrandName { color: %2; font-size: 23px; font-weight: 700; background: transparent; }"
-        "QFrame#flowTopRule { background: #3a4f64; border: none; }"
-        "QToolButton#flowLook { background: %5; color: #ffffff; border: 1px solid %6; border-radius: 5px;"
+        "QFrame#flowTopRule { background: %6; border: none; }"
+        "QToolButton#flowLook { background: %5; color: %2; border: 1px solid %6; border-radius: 5px;"
         " padding: 6px 12px; min-width: 62px; font-weight: 600; }"
-        "QToolButton#flowLook:hover { background: #2b465f; }"
+        "QToolButton#flowLook:hover { background: %4; }"
         "QToolButton#flowLook::menu-indicator { image: none; }"
         "QToolButton#flowTopToggle { background: transparent; border: none; border-radius: 5px; padding: 6px 8px; }"
         "QToolButton#flowTopToggle:hover { background: %4; }")

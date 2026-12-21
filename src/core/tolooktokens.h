@@ -14,7 +14,7 @@
 struct toLookTokens
 {
     QColor paper, panel, sub, line, ink, soft, hover, faint, on, mint, solid, gold, blue, pink, row, mark, glow, two, top;
-    // the top row is dark in both: its own text and lines
+    // the top row's own text and lines: these are the dark ones
     QColor topInk { "#edf4ff" }, topLine { "#263b50" }, topHover { "#22394e" }, topSoft { "#90a8c1" };
     QColor lookFill { "#1e354d" }, lookLine { "#425870" }, lookIcon { "#ffbf60" }, brand { "#ffb448" }, live { "#18c495" };
 };

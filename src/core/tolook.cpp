@@ -53,9 +53,16 @@ namespace
 
 const toLookTokens &toLook::tokens(bool dark)
 {
-    static const toLookTokens light {
-        "#ffffff", "#f6f9fc", "#eef3f8", "#d5dfe9", "#152a42", "#546b82", "#e6eef7", "#788b9d", "#d8f2ee", "#007569",
-        "#ffffff", "#a55900", "#225eac", "#9045ac", "#eef5fc", "#f8a22b", "#049689", "#528ae2", "#102236" };
+    // the top row is light with the rest
+    static const toLookTokens light = []()
+    {
+        toLookTokens t {
+            "#ffffff", "#f6f9fc", "#eef3f8", "#d5dfe9", "#152a42", "#546b82", "#e6eef7", "#788b9d", "#d8f2ee", "#007569",
+            "#ffffff", "#a55900", "#225eac", "#9045ac", "#eef5fc", "#f8a22b", "#049689", "#528ae2", "#f6f9fc" };
+        t.topInk = t.ink; t.topLine = t.line; t.topHover = t.hover; t.topSoft = t.soft;
+        t.lookFill = t.paper; t.lookLine = t.line; t.lookIcon = t.gold;
+        return t;
+    }();
     static const toLookTokens night {
         "#091523", "#0e1d2e", "#102337", "#293c51", "#eaf2fc", "#a7bbd2", "#1a3048", "#849cb6", "#113e44", "#56e5c9",
         "#062227", "#ffc067", "#86bfff", "#d6a2f9", "#112841", "#ffb33e", "#51f5d2", "#89baff", "#091421" };
