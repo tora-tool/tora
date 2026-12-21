@@ -46,7 +46,8 @@ namespace
             { "recall", "clock" }, { "copy", "copy" }, { "export", "export" }, { "print", "file" },
             { "tocurrent", "user" }, { "connect", "plug" }, { "disconnect", "plug" }, { "addrecord", "plus" },
             { "canceledit", "undo" }, { "undo", "undo" }, { "nextbug", "next" }, { "prevbug", "previous" },
-            { "findnext", "down" }, { "tosecurity", "key" },
+            { "findnext", "down" }, { "stepinto", "stepinto" }, { "stepover", "stepover" },
+            { "returnfrom", "stepout" }, { "pause", "pause" }, { "togglebreak", "breakpoint" }, { "addwatch", "eye" }, { "tosecurity", "key" },
             { "addfile", "fileplus" }, { "addrole", "shield" }, { "addtablespace", "plus" }, { "coalesce", "merge" },
             { "copyuser", "copy" }, { "database", "db" }, { "droptablespace", "trash" }, { "logging", "file" },
             { "movefile", "move" }, { "storageextents", "layers" }, { "tostorage", "list" },
@@ -79,7 +80,7 @@ namespace
         const bool ours = holder->property(Key).isValid() && holder->property(Key).toLongLong() == now.cacheKey();
         if (ours && !again)
             return;
-        QString name = ours ? holder->property(Name).toString() : toIcons::name(now);
+        const QString name = ours ? holder->property(Name).toString() : toIcons::name(now);
         const QString mark = markOf(name);
         if (mark.isEmpty())
             return;

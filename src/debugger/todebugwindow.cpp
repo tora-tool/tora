@@ -820,7 +820,7 @@ void toDebugger::makeActions()
     m_runAct = make("execute", tr("&Run..."), "debuggerRun", [this] { run(); });
     m_stepIntoAct = make("stepinto", tr("Step &Into"), "debuggerStepInto", step(&toDebugSession::stepInto));
     m_stepOverAct = make("stepover", tr("Step &Over"), "debuggerStepOver", step(&toDebugSession::stepOver));
-    m_stepOutAct = make(nullptr, tr("Step O&ut"), "debuggerStepOut", step(&toDebugSession::stepOut));
+    m_stepOutAct = make("returnfrom", tr("Step O&ut"), "debuggerStepOut", step(&toDebugSession::stepOut));
     m_runToCursorAct = make("executestep", tr("Run to &Cursor"), "debuggerRunToCursor", [this] { runToCursor(); });
     m_resumeAct = make("executeall", tr("Re&sume"), "debuggerResume", step(&toDebugSession::resume));
     m_stopAct = make("stop", tr("S&top"), "debuggerStop", [this] { stopRun(); });

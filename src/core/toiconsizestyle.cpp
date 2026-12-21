@@ -88,7 +88,7 @@ namespace
                     return;
                 const QString icon = toIcons::name(button->defaultAction()->icon());
                 if (icon != "refresh" && icon != "execute" && icon != "filter" && icon != "compile"
-                    && icon != "todebug" && icon != "stepinto" && icon != "stepover")
+                    && icon != "todebug" && icon != "stepinto" && icon != "stepover" && icon != "returnfrom")
                     return;
                 button->setProperty("flowLabel", true);
                 button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
