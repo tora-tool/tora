@@ -382,8 +382,9 @@ toQColumnDescriptionList mysqlQuery::describe(QSqlRecord record)
                 type = QString::fromLatin1(length < 0 || length > 65535 ? "BLOB" : "BINARY");
                 break;
             default:
-                type = QString::fromLatin1(scale > 0 ? "DECIMAL" : "VARCHAR");
-                desc.AlignRight = scale > 0;
+                // 31 is the server's "no fixed number of digits": a text made by an expression has it
+                type = QString::fromLatin1(scale > 0 && scale < 31 ? "DECIMAL" : "VARCHAR");
+                desc.AlignRight = scale > 0 && scale < 31;
                 break;
         }
         if (length > 0 && type != QLatin1String("DATE") && type != QLatin1String("DATETIME") && type != QLatin1String("TIME"))

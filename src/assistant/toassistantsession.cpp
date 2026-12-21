@@ -704,6 +704,8 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
 void toAssistantSession::runWithConsent(const QString &sql, int kind, const QString &reason, std::function<void(const Outcome &)> done)
 {
     Outcome outcome;
+    // what the gate would see, in a refusal as well
+    outcome.connectionType = toAssistantPermissions::of(*m_connection).type;
     toWorksheet *sheet = worksheet();
     if (!sheet)
     {
@@ -1192,7 +1194,15 @@ void toAssistantSession::endSession(const QString &id, std::function<void(const 
         if (!self)
             return;
         if (!rows.ok)
-            return done(QJsonObject { { "error", "the sessions could not be read: " + rows.error } });
+        {
+            // the server's whole statement helps nobody: what is missing does
+            const bool rights = rows.error.contains("ORA-00942") || rows.error.contains("ORA-01031")
+                                || rows.error.contains("denied", Qt::CaseInsensitive);
+            return done(QJsonObject { { "error", rights
+                                        ? QString("this login may not read the sessions (on Oracle: SELECT on V$SESSION and V$TRANSACTION, as SELECT_CATALOG_ROLE "
+                                                  "gives; on MySQL and MariaDB: PROCESS), so a session cannot be looked up and is not ended here")
+                                        : "the sessions could not be read: " + rows.error.section('\n', 0, 0).left(300) } });
+        }
         if (rows.rows.isEmpty())
             return done(QJsonObject { { "error", QString("there is no session %1 now").arg(asked) } });
         const QStringList row = rows.rows.first();
@@ -1229,7 +1239,8 @@ void toAssistantSession::endSession(const QString &id, std::function<void(const 
                 if (box.clickedButton() != yes)
                 {
                     emit self->activity(tr("You declined to end session %1.").arg(asked));
-                    return done(QJsonObject { { "ended", false }, { "declined_by_user", true } });
+                    return done(QJsonObject { { "ended", false }, { "declined_by_user", true }, { "user_was_asked", true },
+                                          { "user_answered", "no: the session was not ended" } });
                 }
             }
             Job end;
@@ -1828,13 +1839,15 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
     }
     // The ceiling of the connection's type: an action can change the database -
     // executing what is in the editor is one - so on production the user is asked.
-    const bool production = toAssistantPermissions::of(*m_connection).production();
+    // Looking around changes nothing: another window in front, a panel shown or hidden
+    static const QRegularExpression onlyLooks("^(window|view|help)\\.");
+    const bool production = toAssistantPermissions::of(*m_connection).production() && !(onlyLooks.match(id).hasMatch() && !executes);
     QString asked;
     if (production || ask)
     {
         QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to use TOra"),
                         production ? tr("The assistant wants to choose this for you, on %1, which you have marked as PRODUCTION:").arg(m_connection->description(false))
-                        : tr("The assistant wants to choose this for you, on %1. It works on many objects at once:").arg(m_connection->description(false)),
+                        : tr("The assistant wants to choose this for you, on %1:").arg(m_connection->description(false)),
                         QMessageBox::NoButton, mainWindow());
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
         box.setInformativeText("<b>" + what.toHtmlEscaped() + "</b>"
@@ -2183,6 +2196,9 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
     }
     if (what == QLatin1String("load") || what == QLatin1String("loaded_rows"))
     {
+        // the type of the connection before anything of the window: a refusal that holds whatever is open
+        if (what == QLatin1String("load") && toAssistantPermissions::of(*m_connection).production())
+            return refuse("not on a Production connection: the user presses Load in the import window");
         toImportData *shown = nullptr;
         for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
             if (toImportData *each = qobject_cast<toImportData*>(tool))
@@ -2223,7 +2239,8 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
             if (box.clickedButton() != yes)
             {
                 emit activity(tr("You declined the load into %1.").arg(table));
-                return done(QJsonObject { { "declined", true }, { "note", "the user declined in TOra: nothing was loaded" } });
+                return done(QJsonObject { { "declined_by_user", true }, { "user_was_asked", true },
+                                          { "user_answered", "no: nothing was loaded" } });
             }
         }
         emit activity(tr("Loading into %1, not committed ...").arg(table));

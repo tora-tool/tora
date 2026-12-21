@@ -1715,7 +1715,17 @@ QList<toAssistantTool> makeTools()
         runSteps(context, { { "table_comment", binds, 1, "table", "the data dictionary" },
                             { "columns", binds, 1000, "columns", "the data dictionary" },
                             { "constraints", binds, 200, "keys", "the data dictionary" },
-                            { "indexes", binds, 200, "indexes", "the data dictionary" } }, done);
+                            { "indexes", binds, 200, "indexes", "the data dictionary" } },
+                 [done, binds](const QJsonObject &given)
+        {
+            // nothing at all: said, not left as empty lists
+            QJsonObject result = given;
+            if (!result.contains("error") && result.value("columns").toArray().isEmpty())
+                result.insert("note", QString("No table or view %1.%2 is visible to this reading session: the name or the schema is another, "
+                                              "or it was created in a transaction that is not committed yet (your tools read in a session "
+                                              "of their own).").arg(binds[0], binds[1]));
+            done(result);
+        });
     });
 
     add("search_schema",
@@ -3304,7 +3314,7 @@ QList<toAssistantTool> makeTools()
         {
             if (ran.declined)
             {
-                done(QJsonObject { { "ran", false }, { "declined_by_user", true },
+                done(QJsonObject { { "ran", false }, { "declined_by_user", true }, { "user_was_asked", true },
                                    { "note", "The user chose not to run it. Do not ask again unless they bring it up." } });
                 return;
             }

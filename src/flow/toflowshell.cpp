@@ -580,13 +580,16 @@ void toFlowShell::build()
         };
         State = new QLabel(Status);
         State->setTextFormat(Qt::RichText);
+        State->setToolTip(tr("Whether the connection in front is open"));
         line->addWidget(State);
         gap();
         StatusConnection = new QLabel(Status);
+        StatusConnection->setToolTip(tr("The connection in front: what is opened next is opened on it"));
         line->addWidget(StatusConnection);
         gap();
         Commit = new QLabel(Status);
         Commit->setObjectName("flowStatusCommit");
+        Commit->setToolTip(tr("Whether a statement's changes are committed at once (Auto Commit) or wait for your Commit"));
         line->addWidget(Commit);
         line->addSpacing(20);
         Message = new QLabel(Status);
