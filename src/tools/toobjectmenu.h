@@ -57,6 +57,8 @@ class toObjectMenu : public QObject
         // name, ENABLED or DISABLED, and the name as a statement writes it
         QString triggersSql() const;
         QComboBox *triggerChoice(toObjectChange &window) const;
+        // "disabled", "fires on a replica only": the dictionary's word for a trigger's state, in plain words
+        static QString stateWord(const QString &state);
         QString columnsSql() const;
         // name, kind as the dictionary's letter, and on Oracle whether it is enabled
         QString constraintsSql() const;

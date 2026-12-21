@@ -350,6 +350,26 @@ void toObjectChange::next()
     }
     // a definition joins the transaction on some databases: it is ours to end
     Running->setCommitWhenDone();
+    Answered.clear();
+    connect(Running, &toEventQuery::dataAvailable, this, [this](toEventQuery *query)
+    {
+        if (query != Running)
+            return;
+        try
+        {
+            const int values = int(query->columnCount());
+            while (values > 0 && query->hasMore())
+            {
+                QStringList row;
+                for (int i = 0; i < values; i++)
+                    row << (QString) query->readValue();
+                Answered << row;
+            }
+        }
+        catch (...)
+        {
+        }
+    });
     connect(Running, &toEventQuery::error, this, [this](toEventQuery *query, const toConnection::exception &why)
     {
         if (query != Running)
@@ -369,9 +389,16 @@ void toObjectChange::next()
         Running = nullptr;
         // a stopped statement ends as a finished one does: it is not a success
         if (Stopping)
+        {
             stopped();
-        else
+            return;
+        }
+        // some statements end without an error and tell their failure in rows
+        const QString wrong = Check ? Check(Answered) : QString();
+        if (wrong.isEmpty())
             next();
+        else
+            failed(wrong);
     });
     Running->start();
 }

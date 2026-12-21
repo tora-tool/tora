@@ -632,11 +632,18 @@ QString toObjectMenu::triggersSql() const
     return Oracle
            ? QStringLiteral("select trigger_name, status, owner from sys.all_triggers where table_owner = :o<char[128]> and table_name = :t<char[128]> order by trigger_name")
            : Postgres
-           ? QStringLiteral("select g.tgname, case when g.tgenabled = 'D' then 'DISABLED' else 'ENABLED' end, '' from pg_catalog.pg_trigger g"
+           ? QStringLiteral("select g.tgname, case g.tgenabled when 'D' then 'DISABLED' when 'R' then 'REPLICA' when 'A' then 'ALWAYS' else 'ENABLED' end, '' from pg_catalog.pg_trigger g"
                             " join pg_catalog.pg_class c on c.oid = g.tgrelid join pg_catalog.pg_namespace n on n.oid = c.relnamespace"
                             " where n.nspname = :o<char[128]> and c.relname = :t<char[128]> and not g.tgisinternal order by g.tgname")
            : QStringLiteral("select trigger_name, 'ENABLED', trigger_schema from information_schema.triggers"
                             " where event_object_schema = :o<char[128]> and event_object_table = :t<char[128]> order by trigger_name");
+}
+
+QString toObjectMenu::stateWord(const QString &state)
+{
+    // PostgreSQL has two more than on and off
+    return state == QLatin1String("REPLICA") ? tr("fires on a replica only") : state == QLatin1String("ALWAYS") ? tr("fires always, also on a replica")
+           : state == QLatin1String("DISABLED") ? tr("disabled") : tr("enabled");
 }
 
 QComboBox *toObjectMenu::triggerChoice(toObjectChange &window) const
@@ -650,7 +657,7 @@ QComboBox *toObjectMenu::triggerChoice(toObjectChange &window) const
         // the name as its data, its owner beside it, whether it is enabled in the third place
         for (const QStringList &row : all)
         {
-            which->addItem(states ? tr("%1 (%2)").arg(row[0], row[1].toLower()) : row[0], row[0]);
+            which->addItem(states ? tr("%1 (%2)").arg(row[0], stateWord(row[1])) : row[0], row[0]);
             which->setItemData(which->count() - 1, row[2], Qt::UserRole + 1);
             which->setItemData(which->count() - 1, row[1], Qt::UserRole + 2);
         }
@@ -722,13 +729,23 @@ void toObjectMenu::triggers(QMenu *menu)
             toObjectChange window(Connection, tr("Enable or disable a trigger of %1").arg(Name), tr("Set"), Parent);
             QComboBox *which = triggerChoice(window);
             QComboBox *how = window.addChoice(tr("It is to be"), { tr("Enabled"), tr("Disabled") });
+            toObjectChange *shown = &window;
             window.setStatements([=, this]() -> QStringList
             {
                 if (which->currentIndex() < 0)
                     return {};
                 const bool off = how->currentIndex() == 1;
+                const QString state = which->currentData(Qt::UserRole + 2).toString();
+                // enabling or disabling here would end a special mode for good: that is written by hand
+                if (state == QLatin1String("REPLICA") || state == QLatin1String("ALWAYS"))
+                {
+                    shown->setNote(tr("%1 %2. Enabling or disabling it here would lose that; change it in an editor (ALTER TABLE ... ENABLE REPLICA TRIGGER / ENABLE ALWAYS TRIGGER).")
+                                   .arg(which->currentData().toString(), stateWord(state)));
+                    return {};
+                }
+                shown->setNote(QString());
                 // as it is already: nothing to send
-                if ((which->currentData(Qt::UserRole + 2).toString() == QLatin1String("DISABLED")) == off)
+                if ((state == QLatin1String("DISABLED")) == off)
                     return {};
                 if (Oracle)
                     return { QStringLiteral("ALTER TRIGGER %1 %2").arg(named(which), off ? QStringLiteral("DISABLE") : QStringLiteral("ENABLE")) };
@@ -744,33 +761,42 @@ void toObjectMenu::triggers(QMenu *menu)
             {
                 toObjectChange window(Connection, enable ? tr("Enable every trigger of %1").arg(Name) : tr("Disable every trigger of %1").arg(Name),
                                       enable ? tr("Enable all triggers") : tr("Disable all triggers"), Parent);
-                auto affected = std::make_shared<int>(0);
+                auto made = std::make_shared<QStringList>();
                 toObjectChange *shown = &window;
-                const QString name = Name;
+                const QString name = Name, full = Full;
+                const bool oracle = Oracle;
+                const auto quote = [this](const QString &bare) { return quoted(bare); };
                 window.read(triggersSql(), toQueryParams() << Schema << Name, 3, [=](const QList<QStringList> &all)
                 {
-                    QStringList names;
+                    QStringList names, special;
                     for (const QStringList &row : all)
-                        if ((row[1] == QLatin1String("ENABLED")) != enable)
+                    {
+                        if (row[1] == QLatin1String("REPLICA") || row[1] == QLatin1String("ALWAYS"))
+                            special << tr("%1 (%2)").arg(row[0], stateWord(row[1]));
+                        else if ((row[1] == QLatin1String("ENABLED")) != enable)
                             names << row[0];
-                    *affected = names.size();
+                    }
                     if (names.isEmpty())
                         shown->say(all.isEmpty() ? tr("%1 has no triggers").arg(name)
                                    : enable ? tr("No trigger of %1 is disabled").arg(name) : tr("No trigger of %1 is enabled").arg(name));
+                    else if (oracle)
+                        // one statement reaches them all, and Oracle has no other state to lose
+                        *made << QStringLiteral("ALTER TABLE %1 %2 ALL TRIGGERS").arg(full, enable ? QStringLiteral("ENABLE") : QStringLiteral("DISABLE"));
                     else
+                        // by name: only the ones that change, so that a special mode is never rewritten
+                        for (const QString &one : std::as_const(names))
+                            *made << QStringLiteral("ALTER TABLE %1 %2 TRIGGER %3").arg(full, enable ? QStringLiteral("ENABLE") : QStringLiteral("DISABLE"), quote(one));
+                    QString note;
+                    if (!names.isEmpty())
                     {
                         const QString what = names.size() == 1 ? tr("1 trigger of %1").arg(name) : tr("%1 triggers of %2").arg(names.size()).arg(name);
-                        shown->setNote((enable ? tr("%1 will be enabled: %2") : tr("%1 will be disabled: %2")).arg(what, names.join(QLatin1String(", "))));
+                        note = (enable ? tr("%1 will be enabled: %2.") : tr("%1 will be disabled: %2.")).arg(what, names.join(QLatin1String(", ")));
                     }
+                    if (!special.isEmpty())
+                        note += (note.isEmpty() ? QString() : QStringLiteral(" ")) + tr("Left as they are: %1.").arg(special.join(QLatin1String(", ")));
+                    shown->setNote(note);
                 });
-                window.setStatements([=, this]() -> QStringList
-                {
-                    if (!*affected)
-                        return {};
-                    // PostgreSQL: USER leaves out the triggers that carry its foreign keys
-                    return { QStringLiteral("ALTER TABLE %1 %2 %3").arg(Full, enable ? QStringLiteral("ENABLE") : QStringLiteral("DISABLE"),
-                             Oracle ? QStringLiteral("ALL TRIGGERS") : QStringLiteral("TRIGGER USER")) };
-                });
+                window.setStatements([made]() { return *made; });
                 ask(window, false);
             })->setObjectName(id);
         };
@@ -820,7 +846,43 @@ void toObjectMenu::statistics(QMenu *menu)
                               sample->currentIndex() ? QStringLiteral(", estimate_percent => 100") : QString()) };
             return { MySql ? QStringLiteral("ANALYZE TABLE %1").arg(Full) : QStringLiteral("ANALYZE %1").arg(Full) };
         });
-        ask(window, false, tr("Optimizer statistics of %1 gathered").arg(Name));
+        if (MySql)
+            // rows of Table, Op, Msg_type, Msg_text: an error and a failed status come this way, not as an error
+            window.setResultCheck([](const QList<QStringList> &all) -> QString
+            {
+                QStringList wrong, told;
+                bool ok = false;
+                for (const QStringList &row : all)
+                {
+                    if (row.size() < 4)
+                        continue;
+                    const QString kind = row[2].toLower();
+                    told << row[3];
+                    if (kind == QLatin1String("error"))
+                        wrong << row[3];
+                    else if (kind == QLatin1String("status"))
+                    {
+                        if (row[3].compare(QLatin1String("OK"), Qt::CaseInsensitive) == 0 || row[3].contains(QLatin1String("up to date"), Qt::CaseInsensitive))
+                            ok = true;
+                        else
+                            wrong << row[3];
+                    }
+                }
+                if (!wrong.isEmpty())
+                    return tr("The server did not gather them: %1").arg(wrong.join(QLatin1String("; ")));
+                // no row that says it went well is not a success either
+                return ok ? QString() : tr("The server did not say that it gathered them%1").arg(told.isEmpty() ? QString() : QStringLiteral(": ") + told.join(QLatin1String("; ")));
+            });
+        if (ask(window, false, tr("Optimizer statistics of %1 gathered").arg(Name)) && MySql)
+        {
+            // what the server remarked beside its OK is kept in view
+            QStringList remarks;
+            for (const QStringList &row : window.results())
+                if (row.size() >= 4 && (row[2].compare(QLatin1String("warning"), Qt::CaseInsensitive) == 0 || row[2].compare(QLatin1String("note"), Qt::CaseInsensitive) == 0))
+                    remarks << row[3];
+            if (!remarks.isEmpty())
+                Utils::toStatusMessage(tr("Optimizer statistics of %1 gathered; the server remarked: %2").arg(Name, remarks.join(QLatin1String("; "))), true, false);
+        }
     })->setObjectName("flowStatisticsGather");
 
     if (Oracle)

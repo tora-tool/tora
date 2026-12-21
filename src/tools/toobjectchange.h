@@ -54,6 +54,18 @@ class toObjectChange : public QDialog
             Stated = text;
             made();
         }
+        /** For a statement that answers with rows about how it went: what
+         * reads them. A text back is the failure, shown as an error is, and
+         * the window stays; an empty one is success. */
+        void setResultCheck(std::function<QString(const QList<QStringList> &)> check)
+        {
+            Check = std::move(check);
+        }
+        /** The rows the last statement answered with */
+        const QList<QStringList> &results() const
+        {
+            return Answered;
+        }
         /** A quiet line about what the change covers */
         void setNote(const QString &text);
         /** The object the change is made to, as the statements name it; shown
@@ -105,5 +117,7 @@ class toObjectChange : public QDialog
         std::function<QStringList()> Make;
         QStringList Now, Left;
         QString Stated;
+        std::function<QString(const QList<QStringList> &)> Check;
+        QList<QStringList> Answered;
         QPointer<toEventQuery> Running;
 };
