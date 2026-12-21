@@ -919,7 +919,7 @@ toSession::toSession(QWidget *main, toConnection &connection)
         connect(disconnectAct, &QAction::triggered, this, [this]{ slotCancelBackend(); } );
     }
 
-    toolbar->addWidget(new QLabel(tr("Refresh") + " ", toolbar));
+    toolbar->addWidget(new QLabel(tr("Refresh every") + " ", toolbar));
 
     Refresh = new toRefreshCombo(toolbar);
     // the tabs of the session chosen, then the list itself (which was not read again)

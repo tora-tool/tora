@@ -1241,7 +1241,8 @@ toSecurity::toSecurity(QWidget *main, toConnection &connection)
     AddUserAct = new QAction(toIcons::icon("adduser"),
                              tr("Add new user"), this);
     connect(AddUserAct, &QAction::triggered, this, &toSecurity::addUser);
-    AddUserAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_U);
+    // Ctrl+Shift+U is File > Current Connection: with both, neither answered here
+    AddUserAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_N);
     toolbar->addAction(AddUserAct);
 
     AddRoleAct = new QAction(toIcons::icon("addrole"),

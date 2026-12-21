@@ -158,7 +158,11 @@ toViewDirectory::toViewDirectory(QWidget *parent,
     if (!autoload.isEmpty())
         showFile(autoload);
     else
-        findRoot(QFileInfo(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastDir).toString()));
+    {
+        // no folder used yet, or one that is gone: the user's own, not the top of the file system
+        const QString last = toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LastDir).toString();
+        findRoot(QFileInfo(!last.isEmpty() && QFileInfo(last).isDir() ? last : QDir::homePath()));
+    }
 }
 
 

@@ -26,7 +26,7 @@ the one chosen.
 
 | Button | Keys | Does |
 |---|---|---|
-| **Add new user** | Ctrl+Shift+U | Starts a new user. |
+| **Add new user** | Ctrl+Shift+N | Starts a new user. |
 | **Add new role** | Ctrl+Shift+R | Starts a new role. |
 | **Copy current user or role** | Ctrl+Shift+O | Starts a new one like the one chosen. |
 | **Display SQL needed to make current changes** | F4 | Shows the SQL before you save. |

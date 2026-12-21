@@ -148,7 +148,7 @@ bool toPLSQL::viewSource(const QString &schema, const QString &name, const QStri
                 open = true;
                 break;
             }
-            if (Editors->tabText(Editors->indexOf(te)) == tr("Unknown") && !te->editor()->isModified()
+            if (Editors->tabText(Editors->indexOf(te)) == tr("Untitled") && !te->editor()->isModified()
                     && te->editor()->filename().isEmpty() && te->editor()->text().trimmed().isEmpty())
                 editor = te;
         }
@@ -669,7 +669,7 @@ void toPLSQL::newSheet(void)
         text->editor()->setSchema(Schema->selected());
     else
         text->editor()->setSchema(connection().user().toUpper());
-    Editors->addTab(text, tr("Unknown"));
+    Editors->addTab(text, tr("Untitled"));
     Editors->setCurrentIndex(Editors->indexOf(text));
 }
 

@@ -328,7 +328,9 @@ namespace
                             html += toAssistantMarkdown::toHtml(entry.text);
                             break;
                         case Thought:
-                            html += QString("<p style=\"color:%1; font-size:%3pt\"><i>%2</i></p>").arg(dim, entry.text.toHtmlEscaped().replace('\n', "<br>"), smallSize);
+                            // the agent's summary of its thinking, not what it said: named, so it is not read as the answer
+                            html += QString("<p style=\"color:%1; font-size:%3pt\">%4 <i>%2</i></p>")
+                                    .arg(dim, entry.text.toHtmlEscaped().replace('\n', "<br>"), smallSize, tr("Thinking:").toHtmlEscaped());
                             break;
                         case Tool:
                             html += QString("<p style=\"color:%1; font-size:%4pt; margin-bottom:4px\">&#9881; %2%3</p>")
