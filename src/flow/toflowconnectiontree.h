@@ -44,6 +44,8 @@ class toFlowConnectionTree : public QWidget
         void fill();
         /** The kinds and objects under an open connection's row */
         void fillObjects(QTreeWidgetItem *row, toConnection *connection);
+        /** The columns of a table's or view's row, from the local index */
+        void fillColumns(QTreeWidgetItem *row);
         void filter(const QString &text);
         void activated(QTreeWidgetItem *item);
         /** What can be done with the row, at a right click */

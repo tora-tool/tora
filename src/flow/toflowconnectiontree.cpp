@@ -29,6 +29,8 @@
 #include "core/totool.h"
 #include "core/toconnectiontraits.h"
 #include <QtGui/QClipboard>
+#include <QtGui/QPainter>
+#include <QtWidgets/QStyledItemDelegate>
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QMenu>
 
@@ -72,8 +74,14 @@ namespace
     };
 
     // what a row is
-    enum Role { What = Qt::UserRole, Key, IconName, Row };
-    enum { OpenConnection = 1, SavedConnection, KindRow, ObjectRow, NoteRow };
+    enum Role { What = Qt::UserRole, Key, IconName, Row, SchemaName, TypeText };
+    enum { OpenConnection = 1, SavedConnection, KindRow, ObjectRow, NoteRow, ColumnRow };
+
+    // kinds whose objects open to their columns
+    bool hasColumns(const QString &type)
+    {
+        return type == QLatin1String("TABLE") || type == QLatin1String("VIEW") || type == QLatin1String("MATERIALIZED VIEW");
+    }
 
     // The sheet's own branch background takes the style's arrows away: a row
     // that can be opened gets the workspace's chevron
@@ -93,6 +101,41 @@ namespace
                                           rect.center().y() - extent / 2, extent, extent), arrow);
             }
     };
+
+    // A column's type follows its name in the room the name leaves: the name is never cut for it
+    class Rows : public QStyledItemDelegate
+    {
+        public:
+            using QStyledItemDelegate::QStyledItemDelegate;
+            void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
+            {
+                QStyledItemDelegate::paint(painter, option, index);
+                const QString type = index.data(TypeText).toString();
+                if (type.isEmpty() || index.column() != 0)
+                    return;
+                QStyleOptionViewItem o(option);
+                initStyleOption(&o, index);
+                const int used = o.decorationSize.width() + 14 + o.fontMetrics.horizontalAdvance(o.text) + 14;
+                const QRect room = option.rect.adjusted(used, 0, -6, 0);
+                if (room.width() < 30)
+                    return;
+                painter->save();
+                painter->setPen(toLook::tokens().soft);
+                painter->drawText(room, Qt::AlignRight | Qt::AlignVCenter,
+                                  o.fontMetrics.elidedText(type, Qt::ElideRight, room.width()));
+                painter->restore();
+            }
+    };
+
+    // as people write them
+    QString shortType(QString type)
+    {
+        type = type.toLower();
+        type.replace(QLatin1String("character varying"), QLatin1String("varchar"));
+        type.replace(QLatin1String(" without time zone"), QString());
+        type.replace(QLatin1String(" with time zone"), QLatin1String("tz"));
+        return type;
+    }
 
     QString nameOf(toConnection *connection)
     {
@@ -140,6 +183,7 @@ toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *br
     Tree->setFrameShape(QFrame::NoFrame);
     Tree->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     Tree->setExpandsOnDoubleClick(false);
+    Tree->setItemDelegate(new Rows(Tree));
     down->addWidget(Tree, 1);
     connect(Filter, &QLineEdit::textChanged, this, &toFlowConnectionTree::filter);
     connect(Tree, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem *item, int) { activated(item); });
@@ -153,6 +197,16 @@ toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *br
     });
     const auto noted = [this](QTreeWidgetItem *item, bool open)
     {
+        // a table opens to its columns, with a filter in effect as well
+        if (!Filling && item->data(0, What).toInt() == ObjectRow)
+        {
+            const QString key = item->data(0, Key).toString();
+            (open ? Open : Closed) << key;
+            (open ? Closed : Open).remove(key);
+            if (open)
+                fillColumns(item);
+            return;
+        }
         if (Filling || !Filter->text().trimmed().isEmpty())
             return;
         if (open && item->data(0, What).toInt() == SavedConnection)
@@ -491,6 +545,17 @@ void toFlowConnectionTree::fillObjects(QTreeWidgetItem *row, toConnection *conne
         item->setData(0, What, ObjectRow);
         item->setData(0, Key, parent->data(0, Key).toString() + QLatin1Char('/') + object.name);
         item->setIcon(0, QIcon(toFlowIcons::pixmap(parent->data(0, IconName).toString(), t.blue, 17)));
+        if (hasColumns(object.type))
+        {
+            // the columns are looked up when the row is opened
+            item->setData(0, SchemaName, schema);
+            item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
+            if (Open.contains(item->data(0, Key).toString()))
+            {
+                fillColumns(item);
+                item->setExpanded(true);
+            }
+        }
         if (object.status == QLatin1String("INVALID"))
         {
             item->setForeground(0, t.gold);
@@ -559,6 +624,8 @@ void toFlowConnectionTree::activated(QTreeWidgetItem *item)
         case ObjectRow:
             browse(item);
             break;
+        case ColumnRow:
+            break;
         case NoteRow:
             // the user's own act: the index is built, or this schema added to it
             if (toConnection *connection = connectionOf(item))
@@ -568,6 +635,60 @@ void toFlowConnectionTree::activated(QTreeWidgetItem *item)
             }
             break;
     }
+}
+
+void toFlowConnectionTree::fillColumns(QTreeWidgetItem *row)
+{
+    if (row->childCount() > 0)
+        return;
+    toConnection *connection = connectionOf(row);
+    if (!connection)
+        return;
+    const toLookTokens &t = toLook::tokens();
+    QList<toMetadataIndex::Column> columns;
+    QSet<QString> keys;
+    try
+    {
+        // from the local index: nothing is asked of the database for a row
+        if (toMetadataIndex *index = toMetadataIndexer::of(*connection).index())
+        {
+            const QString schema = row->data(0, SchemaName).toString();
+            columns = index->columns(schema, row->text(0));
+            const QList<toMetadataIndex::Constraint> constraints = index->constraints(schema, row->text(0));
+            for (const toMetadataIndex::Constraint &one : constraints)
+                if (one.type == QLatin1Char('P'))
+                    keys.unite(QSet<QString>(one.columns.begin(), one.columns.end()));
+        }
+    }
+    catch (...)
+    {
+    }
+    const bool was = Filling;
+    Filling = true;
+    if (columns.isEmpty())
+    {
+        QTreeWidgetItem *none = new QTreeWidgetItem(row);
+        none->setText(0, tr("No columns in the local index"));
+        none->setForeground(0, t.soft);
+        none->setData(0, What, ColumnRow);
+    }
+    for (const toMetadataIndex::Column &column : std::as_const(columns))
+    {
+        QTreeWidgetItem *item = new QTreeWidgetItem(row);
+        const bool key = keys.contains(column.name);
+        item->setText(0, column.name);
+        item->setData(0, TypeText, shortType(column.type));
+        item->setIcon(0, QIcon(toFlowIcons::pixmap(key ? "key" : "column", key ? t.gold : t.soft, 15)));
+        item->setData(0, What, ColumnRow);
+        QString tip = column.name + QLatin1Char(' ') + column.type + (column.nullable ? QString() : tr(", required"));
+        if (key)
+            tip += tr(", primary key");
+        if (!column.comment.isEmpty())
+            tip += QLatin1Char('\n') + column.comment;
+        item->setToolTip(0, tip);
+        item->setToolTip(1, tip);
+    }
+    Filling = was;
 }
 
 void toFlowConnectionTree::filter(const QString &text)
@@ -697,6 +818,20 @@ void toFlowConnectionTree::menu(const QPoint &where)
     toConnection *connection = connectionOf(item);
     const int what = item->data(0, What).toInt();
     QMenu menu(this);
+    if (what == ColumnRow)
+    {
+        // the line that says there are none has no type beside it
+        if (!item->data(0, TypeText).toString().isEmpty() && item->parent())
+        {
+            const QString name = item->text(0), table = item->parent()->text(0);
+            menu.addAction(tr("&Copy Name"), this, [name]() { QApplication::clipboard()->setText(name); })
+                ->setObjectName("flowTreeColumnCopy");
+            menu.addAction(tr("Copy Name with &Table"), this, [name, table]() { QApplication::clipboard()->setText(table + QLatin1Char('.') + name); })
+                ->setObjectName("flowTreeColumnCopyFull");
+            menu.exec(Tree->viewport()->mapToGlobal(where));
+        }
+        return;
+    }
     if (what == ObjectRow && connection && item->parent())
     {
         const QString kind = item->parent()->data(0, Key).toString().section('/', -1), name = item->text(0);

@@ -1376,6 +1376,27 @@ void toSmokeTest::shot()
                 }
             wait(4000);
         }
+    // TORA_TEST_SHOT_COLUMNS=name: the arrow of that object's row in the tree, by a click
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_COLUMNS"))
+        if (QTreeWidget *tree = m_window->findChild<QTreeWidget*>("flowConnectionsTree"))
+        {
+            wait(1500);
+            const QList<QTreeWidgetItem*> found = tree->findItems(qEnvironmentVariable("TORA_TEST_SHOT_COLUMNS"), Qt::MatchExactly | Qt::MatchRecursive);
+            if (!found.isEmpty())
+            {
+                if (found.first()->parent())
+                    found.first()->parent()->setExpanded(true);
+                tree->scrollToItem(found.first(), QAbstractItemView::PositionAtCenter);
+                wait(300);
+                const QRect row = tree->visualItemRect(found.first());
+                const QPoint at(row.left() - tree->indentation() / 2, row.center().y());
+                QMouseEvent down(QEvent::MouseButtonPress, at, tree->viewport()->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(tree->viewport(), &down);
+                QMouseEvent up(QEvent::MouseButtonRelease, at, tree->viewport()->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(tree->viewport(), &up);
+                wait(500);
+            }
+        }
     // TORA_TEST_SHOT_BROWSE=name: the object of that name in the tree is opened, as a double click does
     if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_BROWSE"))
         if (QTreeWidget *tree = m_window->findChild<QTreeWidget*>("flowConnectionsTree"))
