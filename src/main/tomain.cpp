@@ -43,6 +43,7 @@
 #include "flow/toflowshell.h"
 #include "core/tobugreport.h"
 #include "core/topasswordmask.h"
+#include "core/tomissingrights.h"
 #include "widgets/toresultschema.h"
 #include <QtGui/QWheelEvent>
 #include <QtWidgets/QHBoxLayout>
@@ -1487,6 +1488,22 @@ void toMain::showMessageImpl(QString str, bool save, bool log)
     using namespace ToConfiguration;
     // the status line, its history and the window of messages: no password
     str = toPasswordMask::mask(str);
+    // A login that may not read a dictionary view is told so in one line: the
+    // tools for administrators would else show the statement and its error in
+    // a window for every page they open.
+    const QString rights = toMissingRights::said(str);
+    if (!rights.isEmpty())
+    {
+        statusBar()->showMessage(rights);
+        statusBar()->setToolTip(str);
+        if (log)
+        {
+            StatusMessages.append(rights);
+            if (StatusMessages.size() > toConfigurationNewSingle::Instance().option(Global::HistorySizeInt).toInt())
+                StatusMessages.takeFirst();
+        }
+        return;
+    }
     if (!str.isEmpty())
     {
         int sec = toConfigurationNewSingle::Instance().option(Global::StatusMessageInt).toInt();

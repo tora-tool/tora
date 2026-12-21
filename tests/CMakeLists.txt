@@ -823,6 +823,13 @@ target_link_libraries(scriptoutputtest PRIVATE Qt6::Core)
 set_target_properties(scriptoutputtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME scriptoutput COMMAND scriptoutputtest)
 
+# A dictionary view a login may not read, said in one sentence.
+add_executable(missingrightstest missingrightstest.cpp ${PROJECT_SOURCE_DIR}/src/core/tomissingrights.cpp)
+target_include_directories(missingrightstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(missingrightstest PRIVATE Qt6::Core)
+set_target_properties(missingrightstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME missingrights COMMAND missingrightstest)
+
 # The cutter beside the scanner released in 4.0.0-alpha.12, over files
 # given on the command line (the corpora are no part of the repository)
 # Measures the rule for blank lines over files; no test, see docs/STATEMENT-SPLITTING.md

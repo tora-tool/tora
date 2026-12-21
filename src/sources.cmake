@@ -73,6 +73,7 @@ set(TORA_HEADERS
   core/tometadata.h
   core/tometadataindex.h
   core/toquestion.h
+  core/tomissingrights.h
   core/toscriptoutput.h
   parsing/toscriptsplit.h
   parsing/tosqltokens.h
@@ -387,6 +388,7 @@ set(TORA_SOURCES
   core/tometadata.cpp
   core/tometadataindex.cpp
   core/toquestion.cpp
+  core/tomissingrights.cpp
   core/toscriptoutput.cpp
   parsing/toscriptsplit.cpp
   parsing/tosqltokens.cpp

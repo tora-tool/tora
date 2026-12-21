@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QTimer>
 #include <QtWidgets/QApplication>
 #include "core/toeventquery.h"
@@ -435,7 +436,8 @@ static toSQL SQLTableStatistic("toBrowser:TableStatstics",
                                "",
                                "",
                                "SapDB");
-static toSQL SQLTablePartition("toBrowser:TablePartitions",
+// For a login that may not read the sizes of segments
+static toSQL SQLTablePartition("toBrowser:TablePartitionsPlain",
                                "select    p.partition_name \"Partition\"\n"
                                " , p.composite \"Composite\"\n"
                                " , p.num_rows \"Partition rows\"\n"
@@ -457,8 +459,7 @@ static toSQL SQLTablePartition("toBrowser:TablePartitions",
                                "Table partitions",
                                "0801");
 
-// NOTE: this query is not used yet we need to implement some kind of flag in connection
-// saying: "User has 'admin' rights and can see dba_* v$* tables"
+// With the size of each partition, which is read from DBA_SEGMENTS
 static toSQL SQLTablePartitionDBA("toBrowser:TablePartitions",
                                   "select    p.partition_name \"Partition\"\n"
                                   " , p.composite \"Composite\"\n"
@@ -489,6 +490,75 @@ static toSQL SQLTablePartitionDBA("toBrowser:TablePartitions",
                                   "",
                                   "0801");
 
+
+namespace
+{
+    /** A page whose statement reads what few logins may read, and what it
+     * shows such a login in its place */
+    struct Otherwise
+    {
+        const char *view;       // the page's grid, by its name
+        const char *reads;      // what marks the statement
+        const char *name;       // the statement's name
+        const toSQL *plain;     // read in its place
+        const char *said;
+    };
+
+    // Such a login gets what it may read, and one line saying what is left
+    // out, not the statement and its error in a window each time.
+    void watchRights()
+    {
+        static bool watching = false;
+        if (watching)
+            return;
+        watching = true;
+        toEventQuery::setErrorFilter([](toEventQuery &query, const QString &message)
+        {
+            static const Otherwise pages[] =
+            {
+                { "statisticsView", "WRI$_OPTSTAT_TAB_HISTORY", "toBrowser:TableStatstics", &SQLTableStatisticNow,
+                  QT_TRANSLATE_NOOP("toBrowserTableWidget", "This login may not read the history of statistics (tables of SYS): the statistics as they are now are shown") },
+                { "partitionsView", "dba_segments seg", "toBrowser:TablePartitions", &SQLTablePartition,
+                  QT_TRANSLATE_NOOP("toBrowserTableWidget", "This login may not read DBA_SEGMENTS: the partitions are shown without their sizes") },
+            };
+            if (!(message.contains(QLatin1String("ORA-00942")) || message.contains(QLatin1String("ORA-01031"))))
+                return false;
+            for (const Otherwise &page : pages)
+            {
+                if (!query.sql().contains(QLatin1String(page.reads)))
+                    continue;
+                const toConnection *asked = &query.connection();
+                // the view keeps the schema and table only of a read that began well
+                const toQueryParams wanted = query.params();
+                const Otherwise *chosen = &page;
+                QTimer::singleShot(400, qApp, [asked, wanted, chosen]()
+                {
+                    bool told = false;
+                    for (QWidget *widget : QApplication::allWidgets())
+                        if (toResultTableView *view = qobject_cast<toResultTableView*>(widget))
+                            if (view->objectName() == QLatin1String(chosen->view) && view->sqlName() == QLatin1String(chosen->name))
+                            {
+                                try
+                                {
+                                    if (&toConnection::currentConnection(view) != asked)
+                                        continue;
+                                    view->setSQL(*chosen->plain);
+                                    view->refreshWithParams(wanted);
+                                    told = true;
+                                }
+                                catch (...)
+                                {
+                                }
+                            }
+                    if (told)
+                        Utils::toStatusMessage(QCoreApplication::translate("toBrowserTableWidget", chosen->said), false, false);
+                });
+                return true;
+            }
+            return false;
+        });
+    }
+}
 
 toBrowserTableWidget::toBrowserTableWidget(QWidget * parent)
     : toBrowserBaseWidget(parent)
@@ -538,50 +608,12 @@ toBrowserTableWidget::toBrowserTableWidget(QWidget * parent)
     statisticsView = new toResultTableView(this);
     statisticsView->setObjectName("statisticsView");
     statisticsView->setSQL(SQLTableStatistic);
-    // The history is in tables of SYS that few logins may read: such a login
-    // gets the statistics of now, and is told once why, not an error each time.
-    static bool watching = false;
-    if (!watching)
-    {
-        watching = true;
-        toEventQuery::setErrorFilter([](toEventQuery &query, const QString &message)
-        {
-            if (!query.sql().contains(QLatin1String("WRI$_OPTSTAT_TAB_HISTORY"))
-                || !(message.contains(QLatin1String("ORA-00942")) || message.contains(QLatin1String("ORA-01031"))))
-                return false;
-            const toConnection *asked = &query.connection();
-            // the view keeps the schema and table only of a read that began well
-            const toQueryParams wanted = query.params();
-            QTimer::singleShot(400, qApp, [asked, wanted]()
-            {
-                bool told = false;
-                for (QWidget *widget : QApplication::allWidgets())
-                    if (toResultTableView *view = qobject_cast<toResultTableView*>(widget))
-                        if (view->objectName() == QLatin1String("statisticsView") && view->sqlName() == QLatin1String("toBrowser:TableStatstics"))
-                        {
-                            try
-                            {
-                                if (&toConnection::currentConnection(view) != asked)
-                                    continue;
-                                view->setSQL(SQLTableStatisticNow);
-                                view->refreshWithParams(wanted);
-                                told = true;
-                            }
-                            catch (...)
-                            {
-                            }
-                        }
-                if (told)
-                    Utils::toStatusMessage(QObject::tr("This login may not read the history of statistics (tables of SYS): the statistics as they are now are shown"), false, false);
-            });
-            return true;
-        });
-    }
+    watchRights();
     statisticsView->setReadAll(true);
 
     partitionsView = new toResultTableView(this);
     partitionsView->setObjectName("partitionsView");
-    partitionsView->setSQL(SQLTablePartition);
+    partitionsView->setSQL(SQLTablePartitionDBA);
     partitionsView->setReadAll(true);
 
     extentsView = new toResultExtent(this);
