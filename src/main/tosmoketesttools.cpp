@@ -1426,6 +1426,16 @@ void toSmokeTest::shot()
     trigger(sheet, "Execute current statement");
     waitForRows(sheet, 20);
     wait(1500);
+    // TORA_TEST_SHOT_TAB=text: the tab of that name of what the Schema Browser shows of an object
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_TAB"))
+        for (QTabWidget *tabs : m_window->findChildren<QTabWidget*>())
+            if (tabs->isVisible() && tabs->inherits("toBrowserBaseWidget"))
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->tabText(i).remove('&') == qEnvironmentVariable("TORA_TEST_SHOT_TAB"))
+                    {
+                        tabs->setCurrentIndex(i);
+                        wait(2500);
+                    }
     // TORA_TEST_SHOT_WAIT=ms: for what follows the editor on a timer of its own
     if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_WAIT"))
     {

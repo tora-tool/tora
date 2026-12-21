@@ -10,6 +10,8 @@
 #include "flow/toflowicons.h"
 #include "flow/toflowconnectiontree.h"
 #include "flow/toflowsheetbar.h"
+#include "flow/toflowbrowser.h"
+#include "tools/tobrowser.h"
 #include "flow/toflowquerycards.h"
 #include "flow/toflowfiles.h"
 #include "docklets/toviewdirectory.h"
@@ -521,6 +523,14 @@ void toFlowShell::dress()
         if (!own->isHidden())
             own->hide();
     }
+    // the Schema Browser: its parts where the workspace has them
+    for (toBrowser *browser : P.window->findChildren<toBrowser*>())
+    {
+        toFlowBrowser *frame = browser->findChild<toFlowBrowser*>(QString(), Qt::FindDirectChildrenOnly);
+        if (!frame)
+            frame = new toFlowBrowser(browser);
+        frame->sync();
+    }
     // the tabs of the tools
     if (!Tabs)
     {
@@ -596,6 +606,11 @@ void toFlowShell::undress()
 {
     if (Tick)
         Tick->stop();
+    for (toFlowBrowser *frame : P.window->findChildren<toFlowBrowser*>())
+    {
+        frame->undo();
+        frame->deleteLater();
+    }
     for (toFlowSheetBar *row : P.window->findChildren<toFlowSheetBar*>())
     {
         if (QWidget *tool = row->parentWidget())
@@ -875,6 +890,8 @@ void toFlowShell::restyle()
     Tone = dark ? QStringLiteral("dark") : QStringLiteral("light");
     for (toFlowSheetBar *row : P.window->findChildren<toFlowSheetBar*>())
         row->restyle();
+    for (toFlowBrowser *frame : P.window->findChildren<toFlowBrowser*>())
+        frame->restyle();
     for (toFlowFiles *files : P.window->findChildren<toFlowFiles*>())
         files->restyle();
     for (toFlowQueryCards *cards : P.window->findChildren<toFlowQueryCards*>())

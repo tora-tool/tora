@@ -945,6 +945,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     toolbar->addSeparator();
 
     FilterButton = new QAction(tr("&Object list filter..."), toolbar);
+    FilterButton->setObjectName("browserFilter");
     FilterButton->setCheckable(true);
     FilterButton->setChecked(!Filter->isEmpty());
     FilterButton->setIcon(toIcons::icon("filter"));
@@ -956,6 +957,7 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     clearFilterAct = new QAction(toIcons::icon("nofilter"),
                                  tr("Remove the object list filter"),
                                  this);
+    clearFilterAct->setObjectName("browserClearFilter");
     connect(clearFilterAct, &QAction::triggered, this, &toBrowser::clearFilter);
     clearFilterAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_H);
     toolbar->addAction(clearFilterAct);
