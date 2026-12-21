@@ -115,7 +115,14 @@ void toResultCombo::logRead(const QString &what)
     catch (...)
     {
     }
-    toLog::instance().append(QString::fromLatin1("%1 (%2): %3").arg(LogName, where, what));
+    // a list filled again with what it had (at each return to its window) says nothing new
+    const QString line = QString::fromLatin1("%1 (%2): %3").arg(LogName, where, what);
+    if (LastLogged.contains(line))
+        return;
+    LastLogged << line;
+    if (LastLogged.size() > 2)
+        LastLogged.removeFirst();
+    toLog::instance().append(line);
 }
 
 void toResultCombo::slotQueryError(const QString &error)

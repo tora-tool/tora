@@ -1313,57 +1313,31 @@ void toSmokeTest::run()
     {
         logging->show();
         wait(1000);
-        // It can be docked under the tools as well as at a side, and comes
-        // back to the side it was at
+        // Its lines are long: it is docked under the tools, across the
+        // window, and one that a profile kept at a side is put there
         if (QMainWindow *window = m_window)
         {
-            // from a side, whatever the layout had
-            const Qt::DockWidgetArea before = window->dockWidgetArea(logging) == Qt::LeftDockWidgetArea ? Qt::LeftDockWidgetArea : Qt::RightDockWidgetArea;
-            window->addDockWidget(before, logging);
-            wait(300);
-            const bool allowed = logging->isAreaAllowed(Qt::BottomDockWidgetArea);
-            window->addDockWidget(Qt::BottomDockWidgetArea, logging);
-            wait(300);
-            const Qt::DockWidgetArea under = window->dockWidgetArea(logging);
+            const bool onlyUnder = logging->isAreaAllowed(Qt::BottomDockWidgetArea) && !logging->isAreaAllowed(Qt::LeftDockWidgetArea)
+                                   && !logging->isAreaAllowed(Qt::RightDockWidgetArea);
+            const Qt::DockWidgetArea opened = window->dockWidgetArea(logging);
             const QSize there = logging->size();
-            const bool wide = there.width() > there.height();
-            window->addDockWidget(before, logging);
+            // as an older profile had it
+            window->addDockWidget(Qt::LeftDockWidgetArea, logging);
             wait(300);
-            // ... and by hand: dragged by its title to the lower edge of
-            // the tools
-            QString dragged;
-            bool draggedThere = false;
+            const Qt::DockWidgetArea aside = window->dockWidgetArea(logging);
+            if (toMainWindow *main = toMainWindow::lookup())
             {
-                const auto mouse = [logging](QEvent::Type type, const QPoint &global, Qt::MouseButtons held) {
-                    QMouseEvent event(type, logging->mapFromGlobal(global), global,
-                                      type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, held, Qt::NoModifier);
-                    QApplication::sendEvent(logging, &event);
-                    QCoreApplication::processEvents();
-                };
-                const QRect tools = window->centralWidget()->rect();
-                const QPoint from = logging->mapToGlobal(QPoint(logging->width() / 2, 8));
-                const QPoint to = window->centralWidget()->mapToGlobal(QPoint(tools.center().x(), tools.bottom() - 20));
-                mouse(QEvent::MouseButtonPress, from, Qt::LeftButton);
-                for (int i = 1; i <= 20; i++)
-                {
-                    mouse(QEvent::MouseMove, from + (to - from) * i / 20, Qt::LeftButton);
-                    wait(30);
-                }
+                main->showDocklet(logging, false);
                 wait(300);
-                mouse(QEvent::MouseButtonRelease, to, Qt::NoButton);
-                wait(500);
-                draggedThere = window->dockWidgetArea(logging) == Qt::BottomDockWidgetArea && !logging->isFloating();
-                dragged = QString("after a drag by its title to the lower edge: area %1, floating %2")
-                          .arg(int(window->dockWidgetArea(logging))).arg(logging->isFloating());
-                logging->setFloating(false);
-                window->addDockWidget(before, logging);
-                wait(300);
+                main->showDocklet(logging, true);
             }
-            step("Logging docklet: it can be docked under the tools",
-                 allowed && under == Qt::BottomDockWidgetArea && wide && draggedThere && window->dockWidgetArea(logging) == before,
-                 dragged + QString("; bottom allowed %1, area there %2, %3 by %4, back at area %5 (was %6)")
-                 .arg(allowed).arg(int(under)).arg(there.width()).arg(there.height())
-                 .arg(int(window->dockWidgetArea(logging))).arg(int(before)));
+            wait(500);
+            const Qt::DockWidgetArea again = window->dockWidgetArea(logging);
+            step("Logging docklet: it is docked under the tools, also one kept at a side",
+                 onlyUnder && opened == Qt::BottomDockWidgetArea && there.width() > 2 * there.height() && aside == Qt::LeftDockWidgetArea
+                     && again == Qt::BottomDockWidgetArea && !logging->isFloating() && logging->isVisible(),
+                 QString("only under %1; opened in area %2, %3 by %4; put at area %5, shown again in area %6, floating %7")
+                 .arg(onlyUnder).arg(int(opened)).arg(there.width()).arg(there.height()).arg(int(aside)).arg(int(again)).arg(logging->isFloating()));
         }
 #ifdef Q_OS_WIN
         // Windows: the OpenSSL in the process is TOra's own, loaded at the

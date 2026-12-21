@@ -1266,7 +1266,7 @@ void toSmokeTest::runPart2()
                     wrong << QString("%1, the cursor between two on a line: sent [%2]").arg(option, (sent(g) + sent(h)).join(" / "));
                 // Step goes from each statement to the next: on the same line, then
                 // past a comment that belongs to no statement. Messages lists a
-                // statement by its first line.
+                // statement whole: a comment that begins it is in its row.
                 const QString i = "i1_" + tag, j = "j2_" + tag, k = "k3_" + tag, l = "skipped_" + tag;
                 const QString steps = QString("select 1 as %1%5; select 2 as %2%5; -- behind\n-- %4\n\nselect 3 as %3%5;\n").arg(i, j, k, l, dual);
                 sheet->editor()->setText(steps);
@@ -1286,7 +1286,7 @@ void toSmokeTest::runPart2()
                 sheet->editor()->setModified(false);
                 // the comment under a blank-line-ended statement is no statement; with blank lines part of statements it begins the third
                 went.last() = went.last().section(' ', 1);
-                const QStringList wanted = { QString("0:%1 sent 100").arg(steps.indexOf("select 2")), ends ? "3:0 sent 110" : "1:0 sent 110", "sent 111" };
+                const QStringList wanted = { QString("0:%1 sent 100").arg(steps.indexOf("select 2")), ends ? "3:0 sent 110" : "1:0 sent 110", ends ? "sent 111" : "sent 112" };
                 if (went != wanted)
                     wrong << QString("%1, Step through two on a line and one below: [%2]").arg(option, went.join(", "));
                 // a comment behind a statement on its line is that statement's: Execute at the end of the line does not send the next

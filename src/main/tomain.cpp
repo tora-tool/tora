@@ -760,6 +760,14 @@ void toMain::createDockbars()
 
     for (const auto dockletsCopy = toDocklet::docklets(); toDocklet *let : dockletsCopy)
     {
+        // a place kept from before the panel's sides were narrowed: where it belongs now
+        if (!(let->allowedAreas() & dockWidgetArea(let)))
+        {
+            const bool shown = let->isVisible();
+            let->setFloating(false);
+            addDockWidget(let->defaultArea(), let);
+            let->setVisible(shown);
+        }
         if (let->isVisible())
             moveDocklet(let, dockWidgetArea(let));
 
@@ -771,6 +779,14 @@ void toMain::createDockbars()
 
     leftDockbar->restoreState(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::LeftDockbarState).toByteArray());
     rightDockbar->restoreState(toConfigurationNewSingle::Instance().option(ToConfiguration::Main::RightDockbarState).toByteArray());
+
+    // a tab kept for a panel that has none any more
+    for (const auto all = toDocklet::docklets(); toDocklet *let : all)
+        if (!let->hasSideTab())
+        {
+            leftDockbar->removeDocklet(let);
+            rightDockbar->removeDocklet(let);
+        }
 
     // a bar the saved layout showed, with no side tab in it now: not an empty strip
     for (toDockbar *bar : { leftDockbar, rightDockbar })
@@ -957,6 +973,12 @@ void toMain::setDockletShown(toDocklet *let, bool shown)
 
     addDockWidget(let->defaultArea(), let);
     const bool placedBefore = restoreDockWidget(let);
+    // a place kept from before the panel's sides were narrowed: where it belongs now
+    if (!(let->allowedAreas() & dockWidgetArea(let)))
+    {
+        let->setFloating(false);
+        addDockWidget(let->defaultArea(), let);
+    }
     // Without a saved position for this panel nothing above shows it
     let->show();
     // its width for the first time it shows; after that it has the one it

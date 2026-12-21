@@ -136,5 +136,6 @@ class toResultCombo : public QComboBox, public toResult
          * leaves its start, its end with the number of entries, and any
          * error in TOra's log. Empty: nothing is logged. */
         QString LogName;
+        QStringList LastLogged;     // the two lines logged last
         void logRead(const QString &what);
 };

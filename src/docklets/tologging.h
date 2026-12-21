@@ -56,6 +56,9 @@ public:
 
     QIcon icon() const override;
     QString name() const override;
+    // its lines are long: along the bottom, under the tools, and nowhere else
+    Qt::DockWidgetArea defaultArea() const override { return Qt::BottomDockWidgetArea; }
+    bool hasSideTab() const override { return false; }
 
     bool editOpen(const QString&) override { return false; };
     bool editSave(bool)  override;
