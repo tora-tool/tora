@@ -567,8 +567,12 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
     }
     catch (const QString &)
     {
-        int ret = Utils::toAskUser(this, QMessageBox::Warning, tr("Profiler tables doesn't exist"), tr("Profiler tables doesn't exist. Should TOra\n"
-                                           "try to create them in the current schema?"), QStringList() << tr("&Yes") << tr("&No"), 0, 1);
+        // it names where the objects would go, and Enter does not make them
+        int ret = Utils::toAskUser(this, QMessageBox::Warning, tr("Profiler tables do not exist"),
+                                   tr("The profiler's tables do not exist for this login.\n\n"
+                                      "Create PLSQL_PROFILER_RUNS, PLSQL_PROFILER_UNITS, PLSQL_PROFILER_DATA and the sequence "
+                                      "PLSQL_PROFILER_RUNNUMBER in the schema %1?").arg(connection.user().toUpper()),
+                                   QStringList() << tr("&Create") << tr("&Don't Create"), 1, 1);
         if (ret == 0)
         {
             Utils::toBusy busy;
