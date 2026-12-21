@@ -144,6 +144,14 @@ class toAssistantContext
             Q_UNUSED(text);
             return false;
         }
+        /** The same on another connection that is open in TOra, named as TOra
+         * shows it. Empty if that was done, else why not. */
+        virtual QString openTabOn(const QString &connection, const QString &text)
+        {
+            Q_UNUSED(connection);
+            Q_UNUSED(text);
+            return QString("not possible here");
+        }
         /** Open a file of the project folder in a new editor tab, as File, Open File does. Empty if done, else why not. */
         virtual QString openFile(const QString &path, QString &opened, int &lines)
         {
@@ -257,6 +265,8 @@ class toAssistantContext
             bool open = false;
             /** One of TOra's own questions about the agent (run this? allow that?): never the agent's to answer */
             bool gate = false;
+            /** The question whether to save a tab that the agent opened and only the agent wrote in */
+            bool ownTab = false;
             QString title, text;
             QStringList buttons;
         };
@@ -721,7 +731,7 @@ namespace toAssistantTools
      * one, else No, else an OK that is the only button. Everything that
      * agrees to something, saves or discards is the user's. Empty if it may,
      * else why not. */
-    QString dialogAnswerRefused(const QStringList &buttons, const QString &wanted);
+    QString dialogAnswerRefused(const QStringList &buttons, const QString &wanted, bool ownTab = false);
 
     QString actionRefused(const toAssistantContext::GuiAction &action, int connectionType = toAssistantContext::Production);
     /** It starts a run of the user's code (the debugger, the Test tab): on a Test connection the user is asked first */

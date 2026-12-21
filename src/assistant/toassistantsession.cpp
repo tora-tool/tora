@@ -1117,6 +1117,49 @@ toAssistantContext::Situation toAssistantSession::situation() const
     return now;
 }
 
+namespace
+{
+    // The user typed, pasted or dropped something into a tab the assistant
+    // opened: from then on it is theirs, and its Save question too
+    class OwnTabWatch : public QObject
+    {
+        public:
+            explicit OwnTabWatch(QWidget *sheet) : QObject(sheet), Sheet(sheet) {}
+        protected:
+            bool eventFilter(QObject *watched, QEvent *event) override
+            {
+                const bool typed = event->type() == QEvent::KeyPress
+                                   && (!static_cast<QKeyEvent*>(event)->text().isEmpty() || static_cast<QKeyEvent*>(event)->matches(QKeySequence::Paste));
+                if (typed || event->type() == QEvent::Drop || event->type() == QEvent::InputMethod)
+                    Sheet->setProperty("assistantOwnTab", false);
+                return QObject::eventFilter(watched, event);
+            }
+        private:
+            QWidget *Sheet;
+    };
+}
+
+QString toAssistantSession::openTabOn(const QString &connection, const QString &text)
+{
+    const QString wanted = connection.trimmed();
+    toConnection *found = nullptr;
+    QStringList open;
+    for (toConnection *each : toConnectionRegistrySing::Instance().connections())
+    {
+        open << each->description(false);
+        if (each->description(false).compare(wanted, Qt::CaseInsensitive) == 0 || each->description(true).compare(wanted, Qt::CaseInsensitive) == 0)
+            found = each;
+    }
+    if (!found)
+        return QString("no open connection is named \"%1\"; open in TOra are: %2. Connecting is the user's to do.").arg(wanted, open.join("; "));
+    toConnection *before = m_connection;
+    m_connection = found;
+    const bool opened = openTab(text);
+    // the session goes over when the tab comes to the front, as for a tab the user chooses
+    m_connection = before;
+    return opened ? QString() : QString("a new tab could not be opened on %1").arg(found->description(false));
+}
+
 bool toAssistantSession::openTab(const QString &text)
 {
     try
@@ -1134,6 +1177,9 @@ bool toAssistantSession::openTab(const QString &text)
             if (!text.isEmpty())
                 sheet->editor()->setText(text);
             sheet->editor()->setFocus();
+            // its own to throw away, until the user types in it
+            sheet->setProperty("assistantOwnTab", true);
+            sheet->editor()->installEventFilter(new OwnTabWatch(sheet));
             emit activity(tr("A new editor tab was opened."));
             return true;
         }
@@ -1950,6 +1996,9 @@ toAssistantContext::Dialog toAssistantSession::readDialog()
     // TOra's questions about the agent are marked; by their title too, to be sure
     found.gate = dialog->property("assistantGate").toBool() || found.title.contains("assistant", Qt::CaseInsensitive)
                  || found.title.contains("asks for permission", Qt::CaseInsensitive);
+    // the worksheet's question whether to save, of a tab that is the assistant's own
+    if (const toWorksheet *sheet = qobject_cast<const toWorksheet*>(dialog->parentWidget()))
+        found.ownTab = qobject_cast<QMessageBox*>(dialog) && sheet->property("assistantOwnTab").toBool();
     if (const QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
     {
         found.text = box->text();

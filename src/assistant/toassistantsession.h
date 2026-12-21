@@ -107,6 +107,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         Situation situation() const override;
         void endSession(const QString &id, std::function<void(const QJsonObject &)> done) override;
         bool openTab(const QString &text) override;
+        QString openTabOn(const QString &connection, const QString &text) override;
         QString openFile(const QString &path, QString &opened, int &lines) override;
         bool writeEditor(const QString &text, WriteMode mode) override;
         QString saveEditor(const QString &path, QString &saved) override;

@@ -2090,7 +2090,7 @@ QList<toAssistantTool> makeTools()
         {
             QStringList may;
             for (const QString &button : dialog.buttons)
-                if (toAssistantTools::dialogAnswerRefused(dialog.buttons, button).isEmpty())
+                if (toAssistantTools::dialogAnswerRefused(dialog.buttons, button, dialog.ownTab).isEmpty())
                     may << button;
             result.insert("yours_to_answer", may.isEmpty() ? QJsonValue("none: every button here agrees to something; it is the user's to answer")
                           : QJsonValue(QJsonArray::fromStringList(may)));
@@ -2101,7 +2101,8 @@ QList<toAssistantTool> makeTools()
     add("answer_dialog",
         "Press a button of the dialog that is open, to back out of it: Cancel or Close where the dialog has one, else No, else an OK that is its only "
         "button (a message). Never a button that agrees to something, saves, discards, creates or drops: those are the user's, tell them what "
-        "the dialog asks. Never TOra's own questions about what you want to do. Call read_dialog first; give the button as it is named there.",
+        "the dialog asks. One exception: Discard at the question whether to save a tab that you opened with open_tab and the user typed nothing in. "
+        "Never TOra's own questions about what you want to do. Call read_dialog first; give the button as it is named there.",
         inputSchema({ { "button!", "string", "The button to press, as read_dialog names it." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
@@ -2118,7 +2119,7 @@ QList<toAssistantTool> makeTools()
             done(error("not done: this dialog is TOra asking the user about something you want to do. It is theirs alone to answer."));
             return;
         }
-        const QString refused = toAssistantTools::dialogAnswerRefused(dialog.buttons, wanted);
+        const QString refused = toAssistantTools::dialogAnswerRefused(dialog.buttons, wanted, dialog.ownTab);
         if (!refused.isEmpty())
         {
             done(error(refused));
@@ -2972,11 +2973,23 @@ QList<toAssistantTool> makeTools()
     });
 
     add("open_tab",
-        "Open a new editor tab on the connection, with the code you give, and bring it to the front.",
-        inputSchema({ { "sql", "string", "The code to start the tab with. Empty for an empty tab." } }),
+        "Open a new editor tab on the connection, with the code you give, and bring it to the front. With connection: on another "
+        "connection that is open in TOra; your tools follow the tab in front, so your next call is answered with connection_changed.",
+        inputSchema({ { "sql", "string", "The code to start the tab with. Empty for an empty tab." },
+                      { "connection", "string", "Another open connection, as get_context and the connections tree name it. Left out: the connection you work on." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
     {
+        const QString other = text(input, "connection");
+        if (!other.isEmpty())
+        {
+            const QString problem = context.openTabOn(other, input.value("sql").toString());
+            if (problem.isEmpty())
+                done(QJsonObject { { "opened", true }, { "note", "The new tab is in front, on that connection. Call get_context before anything else." } });
+            else
+                done(error(problem));
+            return;
+        }
         if (context.openTab(input.value("sql").toString()))
             done(QJsonObject { { "opened", true }, { "note", "The new tab is in front; write_editor, compile_object and run_script work on it now." } });
         else
@@ -3817,7 +3830,7 @@ QString toAssistantTools::briefing()
     return text;
 }
 
-QString toAssistantTools::dialogAnswerRefused(const QStringList &buttons, const QString &wanted)
+QString toAssistantTools::dialogAnswerRefused(const QStringList &buttons, const QString &wanted, bool ownTab)
 {
     const auto is = [](const QString &button, const char *pattern)
     {
@@ -3839,6 +3852,9 @@ QString toAssistantTools::dialogAnswerRefused(const QStringList &buttons, const 
     // the one way out that changes nothing: Cancel or Close; without one, No;
     // without either, the OK of a message that has nothing else
     if (is(wanted, BackOut))
+        return QString();
+    // its own scratch tab, which the user wrote nothing in: to throw away is the agent's
+    if (ownTab && is(wanted, "discard|don't save|don\u2019t save|do not save"))
         return QString();
     if (is(wanted, No) && !hasBackOut)
         return QString();
