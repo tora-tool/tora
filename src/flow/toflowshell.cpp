@@ -683,6 +683,7 @@ void toFlowShell::dress()
             toFlowGrids::dress(space);
             toFlowBars::dress(space);
         }
+    toFlowBars::dressMenus(P.window->menuBar());
     // the tabs of the tools
     if (!Tabs)
     {
@@ -764,6 +765,7 @@ void toFlowShell::undress()
             toFlowGrids::undress(space);
             toFlowBars::undress(space);
         }
+    toFlowBars::undressMenus(P.window->menuBar());
     for (QWidget *pane : P.window->findChildren<QWidget*>(QRegularExpression("^import(Top|Bottom)$")))
         if (pane->property("flowRoom").isValid() && pane->layout())
         {
@@ -1057,6 +1059,7 @@ void toFlowShell::restyle()
     for (QWidget *space : P.window->findChildren<QWidget*>())
         if (space->inherits("toWorkSpace"))
             toFlowBars::restyle(space);
+    toFlowBars::restyleMenus(P.window->menuBar());
     for (toFlowBrowser *frame : P.window->findChildren<toFlowBrowser*>())
         frame->restyle();
     for (toFlowFiles *files : P.window->findChildren<toFlowFiles*>())

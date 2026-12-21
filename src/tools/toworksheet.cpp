@@ -947,7 +947,9 @@ void toWorksheet::setup(bool autoLoad)
     Logging->setColumnAlignment(3, Qt::AlignRight);
     // room for a statement and its answer from the start; the time and the duration as wide as they are
     Logging->header()->setStretchLastSection(false);
-    Logging->setColumnWidth(0, 520);
+    // the statement takes what the answer leaves: in a narrow pane the answer still shows
+    Logging->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    Logging->header()->setMinimumSectionSize(90);
     Logging->setColumnWidth(1, 340);
     Logging->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     Logging->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);

@@ -8,6 +8,7 @@
 
 #pragma once
 
+class QMenuBar;
 class QWidget;
 
 /** The toolbars inside the tools as the Flow workspace draws them: the
@@ -23,4 +24,9 @@ namespace toFlowBars
     void restyle(QWidget *root);
     /** The pictures the tools gave */
     void undress(QWidget *root);
+
+    /** The same three for the entries of a menu bar's menus, those under them as well */
+    void dressMenus(QMenuBar *bar);
+    void restyleMenus(QMenuBar *bar);
+    void undressMenus(QMenuBar *bar);
 }

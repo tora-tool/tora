@@ -21,6 +21,7 @@
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLineEdit>
 #include <QtCore/QEvent>
+#include <QtCore/QTimer>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QSplitter>
 #include <QtWidgets/QTabBar>
@@ -314,7 +315,11 @@ const toFlowBrowser::Side *toFlowBrowser::front() const
 bool toFlowBrowser::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == Head && event->type() == QEvent::Resize)
+    {
         fitActions();
+        // the name is cut for the room it has now
+        QTimer::singleShot(0, this, &toFlowBrowser::sync);
+    }
     return QObject::eventFilter(watched, event);
 }
 
@@ -461,11 +466,17 @@ void toFlowBrowser::sync()
         strong.setPixelSize(16);
         const int owner = QFontMetrics(strong).horizontalAdvance(schema + QLatin1Char('.'));
         strong.setBold(true);
-        const QString cut = QFontMetrics(strong).elidedText(name, Qt::ElideMiddle, qMax(60, Name->contentsRect().width() - owner - 28));
-        Name->setToolTip(cut == name ? QString() : full);
+        const int room = Name->contentsRect().width();
+        // no room for the schema and a readable rest: the name alone, cut to what there is
+        const bool alone = room - owner - 28 < 60;
+        const QString cut = QFontMetrics(strong).elidedText(name, Qt::ElideMiddle, alone ? qMax(30, room - 8) : room - owner - 28);
+        if (alone)
+            schema.clear();
+        Name->setToolTip(cut == name && !alone ? QString() : full);
         Name->setText(name.isEmpty()
                       ? QStringLiteral("<span style='color:%1'>%2</span>").arg(t.soft.name(), tr("Nothing chosen").toHtmlEscaped())
-                      : QStringLiteral("<span style='color:%1'>%2.</span><b>%3</b>").arg(t.soft.name(), schema.toHtmlEscaped(), cut.toHtmlEscaped()));
+                      : QStringLiteral("<span style='color:%1'>%2</span><b>%3</b>").arg(t.soft.name(), schema.isEmpty() ? QString() : (schema + QLatin1Char('.')).toHtmlEscaped(),
+                              cut.toHtmlEscaped()));
         Copy->setEnabled(!name.isEmpty());
     }
 

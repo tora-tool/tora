@@ -13,6 +13,8 @@
 #include "core/tolooktokens.h"
 #include "flow/toflowicons.h"
 
+#include <QtWidgets/QMenuBar>
+#include <QtWidgets/QMenu>
 #include <QtCore/QHash>
 #include <QtGui/QAction>
 #include <QtWidgets/QToolBar>
@@ -117,6 +119,39 @@ namespace
                     work(button->defaultAction());
         }
     }
+}
+
+namespace
+{
+    template <class Work>
+    void eachEntry(QMenu *menu, Work work, int depth = 0)
+    {
+        if (!menu || depth > 4)
+            return;
+        for (QAction *action : menu->actions())
+        {
+            work(action);
+            eachEntry(action->menu(), work, depth + 1);
+        }
+    }
+}
+
+void toFlowBars::dressMenus(QMenuBar *bar)
+{
+    for (QAction *top : bar->actions())
+        eachEntry(top->menu(), [](QAction *action) { give(action, false); });
+}
+
+void toFlowBars::restyleMenus(QMenuBar *bar)
+{
+    for (QAction *top : bar->actions())
+        eachEntry(top->menu(), [](QAction *action) { give(action, true); });
+}
+
+void toFlowBars::undressMenus(QMenuBar *bar)
+{
+    for (QAction *top : bar->actions())
+        eachEntry(top->menu(), [](QAction *action) { takeBack(action); });
 }
 
 void toFlowBars::dress(QWidget *root)
