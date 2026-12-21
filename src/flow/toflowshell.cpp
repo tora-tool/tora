@@ -13,6 +13,8 @@
 #include "flow/toflowsheetbar.h"
 #include "flow/toflowbrowser.h"
 #include "flow/toflowbars.h"
+#include <QtWidgets/QStyle>
+#include <QtCore/QRegularExpression>
 #include "flow/toflowgrids.h"
 #include "tools/tobrowser.h"
 #include "flow/toflowquerycards.h"
@@ -544,6 +546,16 @@ void toFlowShell::dress()
                 tool->setProperty("flowSized", true);
                 split->setSizes({ 270, split->width() - 270 });
             }
+    // the import window: room around what it asks and offers
+    for (QWidget *pane : P.window->findChildren<QWidget*>(QRegularExpression("^import(Top|Bottom)$")))
+        if (!pane->property("flowRoom").isValid() && pane->layout())
+        {
+            const QMargins was = pane->layout()->contentsMargins();
+            pane->setProperty("flowRoom", QVariant::fromValue(was));
+            pane->layout()->setContentsMargins(14, pane->objectName() == QLatin1String("importTop") ? 12 : 8, 14,
+                                               pane->objectName() == QLatin1String("importTop") ? 8 : 10);
+            pane->layout()->setSpacing(8);
+        }
     // the grids of every tool
     for (QWidget *space : P.window->findChildren<QWidget*>())
         if (space->inherits("toWorkSpace"))
@@ -631,6 +643,13 @@ void toFlowShell::undress()
         {
             toFlowGrids::undress(space);
             toFlowBars::undress(space);
+        }
+    for (QWidget *pane : P.window->findChildren<QWidget*>(QRegularExpression("^import(Top|Bottom)$")))
+        if (pane->property("flowRoom").isValid() && pane->layout())
+        {
+            pane->layout()->setContentsMargins(pane->property("flowRoom").value<QMargins>());
+            pane->layout()->setSpacing(pane->style()->pixelMetric(QStyle::PM_LayoutVerticalSpacing));
+            pane->setProperty("flowRoom", QVariant());
         }
     for (toFlowBrowser *frame : P.window->findChildren<toFlowBrowser*>())
     {

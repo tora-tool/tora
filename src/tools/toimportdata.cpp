@@ -119,6 +119,7 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     });
 
     QWidget *top = new QWidget(this);
+    top->setObjectName("importTop");
     QGridLayout *grid = new QGridLayout(top);
     grid->setContentsMargins(4, 4, 4, 0);
 
@@ -326,6 +327,7 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
 
     // --- how to load
     QWidget *bottom = new QWidget(this);
+    bottom->setObjectName("importBottom");
     QVBoxLayout *bottomLayout = new QVBoxLayout(bottom);
     bottomLayout->setContentsMargins(4, 0, 4, 4);
     QHBoxLayout *choices = new QHBoxLayout;
