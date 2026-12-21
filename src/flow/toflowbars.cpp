@@ -52,6 +52,7 @@ namespace
             { "copyuser", "copy" }, { "database", "db" }, { "droptablespace", "trash" }, { "logging", "file" },
             { "movefile", "move" }, { "storageextents", "layers" }, { "tostorage", "list" },
             { "writetablespace", "unlock" }, { "findprevious", "up" }, { "readtablespace", "lock" },
+            { "savelast", "save" }, { "insertsaved", "import" },
         };
         return marks.value(name);
     }
@@ -63,12 +64,6 @@ namespace
         if (checkable)
             icon.addPixmap(toFlowIcons::pixmap(mark, t.gold, 18), QIcon::Normal, QIcon::On);
         return icon;
-    }
-
-    /** Whether the workspace leaves this toolbar's pictures to another part of it */
-    bool othersWork(const QToolBar *bar)
-    {
-        return bar->property("barPlan").isValid() || bar->objectName() == QLatin1String("worksheetToolbar");
     }
 
     template <class Holder>
@@ -111,8 +106,7 @@ namespace
     {
         for (QToolBar *bar : root->findChildren<QToolBar*>())
         {
-            if (othersWork(bar))
-                continue;
+            // also a row the workspace draws itself: its actions show in that row's More menu
             for (QAction *action : bar->actions())
                 work(action);
             // a button put in as a widget: its action is not among the bar's
