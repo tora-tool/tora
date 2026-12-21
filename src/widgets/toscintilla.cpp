@@ -59,6 +59,26 @@
 #include <Qsci/qscilexersql.h>
 #include "core/tostyle.h"
 
+void toScintilla::takePalette()
+{
+    const QPalette palette = QApplication::palette();
+    if (QsciLexer *words = lexer())
+    {
+        words->setDefaultPaper(palette.color(QPalette::Base));
+        words->setPaper(palette.color(QPalette::Base), -1);
+    }
+    else
+    {
+        setPaper(palette.color(QPalette::Base));
+        setColor(palette.color(QPalette::Text));
+    }
+    setMarginsBackgroundColor(palette.color(QPalette::AlternateBase));
+    setMarginsForegroundColor(palette.color(QPalette::PlaceholderText));
+    setCaretForegroundColor(palette.color(QPalette::Text));
+    setSelectionBackgroundColor(palette.color(QPalette::Highlight));
+    setSelectionForegroundColor(palette.color(QPalette::HighlightedText));
+}
+
 void QSciMessage::notify()
 {
     Utils::toStatusMessage(text, true);

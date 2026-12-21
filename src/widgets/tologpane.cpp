@@ -29,7 +29,10 @@ toLogPane::toLogPane(QWidget *parent)
     Lines->setMaximumBlockCount(toLog::Limit);
     Lines->setLineWrapMode(QPlainTextEdit::NoWrap);
     Lines->setFont(Utils::toStringToFont(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::ConfCodeFont).toString()));
-    Lines->setSizePolicy(QSizePolicy::MinimumExpanding, QSizePolicy::MinimumExpanding);
+    // takes the room there is, and asks for little: docked under the tools
+    // it may not make a small window taller
+    Lines->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    Lines->setMinimumSize(80, 3 * QFontMetrics(Lines->font()).lineSpacing());
     // what was logged before this was made, then what follows; the lines
     // come from any thread, and are added in this one
     Lines->setPlainText(toLog::instance().lines().join(QLatin1Char('\n')));

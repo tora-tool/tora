@@ -602,6 +602,10 @@ void toMain::lookChanged()
     // a lexer holds a color and a ground for each kind of word from when it was made
     for (toSqlText *editor : findChildren<toSqlText*>())
         editor->setHighlighter(editor->highlighter());
+    // and a plain text pane (Output) the palette it was made with
+    for (QWidget *widget : QApplication::allWidgets())
+        if (toScintilla *plain = qobject_cast<toScintilla*>(widget); plain && !qobject_cast<toSqlText*>(widget))
+            plain->takePalette();
     for (QWidget *widget : QApplication::allWidgets())
         if (widget->inherits("toAssistantChat") || widget->inherits("toAssistantChatView"))
         {

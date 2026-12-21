@@ -85,6 +85,9 @@ public:
      */
     toScintilla(QWidget *parent, const char *name = NULL);
 
+    /** The colors of the window as they are now: an editor takes them only when it is made. */
+    virtual void takePalette();
+
     virtual ~toScintilla();
 
     long currentPosition() const;
