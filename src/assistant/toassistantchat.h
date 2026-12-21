@@ -148,6 +148,7 @@ class toAssistantChat : public QWidget
         QToolButton *m_model;
         void showModel();
         bool m_modelRestored = false;
+        QStringList m_queued; // typed while a turn ran: sent when it ends
         QString m_suggested;  // the example last put into the field, which the next one replaces
         QByteArray m_pending; // of the agent's output, up to the last whole line
         QString m_errors;     // what it wrote to standard error, for when it ends early

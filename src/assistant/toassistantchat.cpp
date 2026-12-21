@@ -430,7 +430,7 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     QHBoxLayout *bottom = new QHBoxLayout(m_composer);
     bottom->setContentsMargins(8, 6, 6, 4);
     bottom->setSpacing(4);
-    m_input->setPlaceholderText(tr("Ask %1. Enter sends, Shift+Enter starts a new line.").arg(agentName));
+    m_input->setPlaceholderText(tr("Ask %1. Enter sends, Shift+Enter starts a new line. While it works, Enter queues your message.").arg(agentName));
     m_input->setFrameShape(QFrame::NoFrame);
     m_input->setTabChangesFocus(true);
     m_input->installEventFilter(this);
@@ -522,6 +522,12 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
         m_send->setText(tr("Send"));
         m_send->setEnabled(false);
         clearPermission();
+        if (!m_queued.isEmpty())
+        {
+            // not lost: back into the field
+            m_input->setPlainText(m_queued.join("\n\n"));
+            m_queued.clear();
+        }
         m_view->addNote(tr("%1 has ended.").arg(m_agentName) + (m_errors.trimmed().isEmpty() ? QString() : "\n" + m_errors.trimmed().right(600)));
         emit finished();
     });
@@ -575,6 +581,17 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
             m_view->addNote(tr("The agent declined."));
         setBusy(false);
         store();
+        if (!m_queued.isEmpty())
+            QTimer::singleShot(0, this, [this]()
+            {
+                if (m_queued.isEmpty() || !m_acp->ready() || m_acp->busy())
+                    return;
+                const QString text = m_queued.join("\n\n");
+                m_queued.clear();
+                m_view->addUser(text);
+                setBusy(true);
+                m_acp->prompt(text);
+            });
     });
     connect(m_acp, &toAssistantConversation::failed, this, [this](const QString &why)
     {
@@ -677,8 +694,16 @@ void toAssistantChat::start(const toAssistantLaunch &launch, const QJsonArray &m
 void toAssistantChat::send()
 {
     const QString text = m_input->toPlainText().trimmed();
-    if (text.isEmpty() || !m_acp->ready() || m_acp->busy())
+    if (text.isEmpty() || !m_acp->ready())
         return;
+    if (m_acp->busy())
+    {
+        // a turn is running: kept, and sent when it ends
+        m_queued << text;
+        m_input->clear();
+        m_view->addNote(tr("Queued, sent when this turn ends: %1").arg(text.size() > 300 ? text.left(300) + QString::fromUtf8("\u2026") : text));
+        return;
+    }
     m_input->clear();
     m_view->addUser(text);
     setBusy(true);
