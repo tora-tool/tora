@@ -1318,6 +1318,9 @@ void toResultTableView::slotMenuCallback(QAction *action)
         Model->readAll();
         if (action == rowCountAct)
         {
+            // the count of the whole result: read to its end first
+            if (!Finished && !fetchAllForExport())
+                return;
             const int count = Model->rowCount();
             TOMessageBox::information(this, tr("Row Count"), count == 1 ? tr("1 row.") : tr("%1 rows.").arg(count));
         }

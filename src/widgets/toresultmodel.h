@@ -308,6 +308,8 @@ class toResultModel : public QAbstractTableModel
         }
 
         void readAll(void);
+        /** The rows the query holds and has announced already */
+        void takeWaiting();
 
         /**
          * Return the headers used for this query

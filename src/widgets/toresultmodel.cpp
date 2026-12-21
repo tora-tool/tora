@@ -250,6 +250,18 @@ void toResultModel::readAll()
     ReadAll = true;
     if (Query)
         Query->setFetchMode(toEventQuery::READ_ALL);
+    takeWaiting();
+}
+
+void toResultModel::takeWaiting()
+{
+    // Rows the query holds already (a driver that reads the whole result at
+    // once): no more will be announced, so they are taken now
+    if (Query && Query->hasMore())
+    {
+        MaxRows = -1;
+        slotReadData();
+    }
 }
 
 void toResultModel::slotReadAll()
@@ -257,6 +269,7 @@ void toResultModel::slotReadAll()
     ReadAll = true;
     if (Query)
         Query->setFetchMode(toEventQuery::READ_ALL);
+    takeWaiting();
 }
 
 
