@@ -1681,24 +1681,14 @@ void toSmokeTest::lookPictures()
             page.saveSetting();
             wait(300);
             picture("main-window-flow");
-            auto *run = bar->findChild<QToolButton*>("worksheetRun");
-            auto *script = bar->findChild<QToolButton*>("worksheetRunScript");
-            auto *explain = bar->findChild<QToolButton*>("worksheetExplain");
-            auto caption = [&](QToolButton *button) {
-                if (!button || !original.contains(button->defaultAction()))
-                    return false;
-                const QString key = button->defaultAction()->shortcut().toString(QKeySequence::NativeText);
-                return !key.isEmpty() && button->text().contains(key);
-            };
-            // Run first, Debug (shown on Oracle) right after it, then Run
-            // script and Explain side by side: the same actions as before.
-            auto *debug = bar->findChild<QToolButton*>("worksheetDebugButton");
-            const QList<QAction*> now = bar->actions();
-            auto at = [&](QToolButton *button) { return button ? int(now.indexOf(button->defaultAction())) : -1; };
-            controls = caption(run) && caption(script) && caption(explain)
-                       && run->defaultAction() == original.value(0) && at(run) == 0
-                       && debug && at(debug) == 1 && (!debug->defaultAction()->isVisible() || caption(debug))
-                       && at(script) > at(debug) && at(explain) == at(script) + 1;
+            // the workspace's own row stands in for the tool's toolbar: Run,
+            // Run script and Explain in that order, each the tool's own action
+            auto *run = sheet->findChild<QToolButton*>("flowSheet_run");
+            auto *script = sheet->findChild<QToolButton*>("flowSheet_script");
+            auto *explain = sheet->findChild<QToolButton*>("flowSheet_explain");
+            controls = run && script && explain && run->isVisible() && script->isVisible() && explain->isVisible()
+                       && run->x() < script->x() && script->x() < explain->x() && !bar->isVisible()
+                       && !run->toolTip().isEmpty() && bar->actions() == original;
             QWidget *flowPage = sheet->findChild<QWidget*>("worksheetFlow");
             if (flowPage && tabs->indexOf(flowPage) == tabs->indexOf(grid) + 1 && tabs->currentWidget() == grid)
             {
