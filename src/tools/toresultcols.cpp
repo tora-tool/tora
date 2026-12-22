@@ -132,35 +132,37 @@ static toSQL SQLTableCommentPG(
 
 static toSQL SQLTableColumns(
     "toResultCols:ListCols",
-    "SELECT column_name AS \"Column Name\",\n"
+    "SELECT tc.column_name AS \"Column Name\",\n"
     // the type as Oracle writes it, with the length in characters where the
     // column counts in characters (it showed the bytes: CHAR(10 CHAR) as
     // CHAR (40) in AL32UTF8), and without the padding of a fixed-width display
     "       CASE\n"
-    "         WHEN data_type IN ('CHAR', 'VARCHAR2')\n"
-    "           THEN data_type || '(' || DECODE(char_used, 'C', char_length || ' CHAR', data_length) || ')'\n"
-    "         WHEN data_type IN ('NCHAR', 'NVARCHAR2') THEN data_type || '(' || char_length || ')'\n"
-    "         WHEN data_type IN ('RAW', 'UROWID') THEN data_type || '(' || data_length || ')'\n"
-    "         WHEN data_type = 'NUMBER' AND data_precision IS NULL THEN DECODE(data_scale, 0, 'INTEGER', 'NUMBER')\n"
-    "         WHEN data_type = 'NUMBER'\n"
-    "           THEN 'NUMBER(' || data_precision || DECODE(NVL(data_scale, 0), 0, NULL, ',' || data_scale) || ')'\n"
-    "         ELSE data_type\n"
+    "         WHEN tc.data_type IN ('CHAR', 'VARCHAR2')\n"
+    "           THEN tc.data_type || '(' || DECODE(tc.char_used, 'C', tc.char_length || ' CHAR', tc.data_length) || ')'\n"
+    "         WHEN tc.data_type IN ('NCHAR', 'NVARCHAR2') THEN tc.data_type || '(' || tc.char_length || ')'\n"
+    "         WHEN tc.data_type IN ('RAW', 'UROWID') THEN tc.data_type || '(' || tc.data_length || ')'\n"
+    "         WHEN tc.data_type = 'NUMBER' AND tc.data_precision IS NULL THEN DECODE(tc.data_scale, 0, 'INTEGER', 'NUMBER')\n"
+    "         WHEN tc.data_type = 'NUMBER'\n"
+    "           THEN 'NUMBER(' || tc.data_precision || DECODE(NVL(tc.data_scale, 0), 0, NULL, ',' || tc.data_scale) || ')'\n"
+    "         ELSE tc.data_type\n"
     "       END AS \"Data Type\",\n"
-    "       data_default AS \"Default\",\n"
-    "       DECODE ( nullable,\n"
+    "       tc.data_default AS \"Default\",\n"
+    "       DECODE ( tc.nullable,\n"
     "                'N',\n"
     "                'NOT NULL',\n"
     "                NULL ) AS \"NULL\",\n"
-    "       decode(HISTOGRAM, 'NONE', null, HISTOGRAM) as \"Histogram\", \n"
-    "       ( SELECT comments\n"
-    "           FROM sys.All_Col_Comments c\n"
-    "          WHERE c.owner = tc.owner\n"
-    "            AND c.table_name = tc.table_name\n"
-    "            AND c.column_name = tc.column_name ) AS \"Comment\"\n"
+    "       decode(tc.HISTOGRAM, 'NONE', null, tc.HISTOGRAM) as \"Histogram\", \n"
+    // joined, not asked for column by column: in a pluggable database each
+    // such question read the comments of the whole database, in parallel
+    "       c.comments AS \"Comment\"\n"
     "  FROM sys.all_tab_columns tc\n"
-    " WHERE owner = :f1<char[100]>\n"
-    "   AND table_name = :f2<char[100]>\n"
-    " ORDER BY column_id\n",
+    "  LEFT JOIN sys.All_Col_Comments c\n"
+    "    ON c.owner = tc.owner\n"
+    "   AND c.table_name = tc.table_name\n"
+    "   AND c.column_name = tc.column_name\n"
+    " WHERE tc.owner = :f1<char[100]>\n"
+    "   AND tc.table_name = :f2<char[100]>\n"
+    " ORDER BY tc.column_id\n",
     "List table columns and defaults.",
     "1000");
 
