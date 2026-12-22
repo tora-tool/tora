@@ -1299,7 +1299,7 @@ toSecurity::toSecurity(QWidget *main, toConnection &connection)
     // the names are short: the room goes to what is shown of the one chosen
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
-    splitter->setSizes(QList<int>() << 260 << 900);
+    splitter->setSizes(QList<int>() << 320 << 900);
 
     UserList->setSelectionMode(toTreeWidget::Single);
     connect(UserList, qOverload<toTreeWidgetItem *>(&toListView::selectionChanged),
@@ -1473,6 +1473,7 @@ void toSecurity::refresh(void)
             item->setText(1, id);
             if (id == UserID)
                 UserList->setSelected(item, true);
+                UserList->scrollToItem(item);
         }
         parent = new toResultViewItem(UserList, parent, tr("Roles"));
         parent->setText(1, QString::fromLatin1("ROLE:"));
@@ -1488,6 +1489,7 @@ void toSecurity::refresh(void)
             item->setText(1, id);
             if (id == UserID)
                 UserList->setSelected(item, true);
+                UserList->scrollToItem(item);
         }
     }
     TOCATCH
@@ -1576,6 +1578,7 @@ void toSecurity::addUser(void)
         {
             UserList->clearSelection();
             UserList->setCurrentItem(item);
+            UserList->scrollToItem(item);
             Tabs->setCurrentIndex(Tabs->indexOf(General));
             General->setFocus();
             break;
@@ -1589,6 +1592,7 @@ void toSecurity::addRole(void)
         {
             UserList->clearSelection();
             UserList->setCurrentItem(item);
+            UserList->scrollToItem(item);
             Tabs->setCurrentIndex(Tabs->indexOf(General));
             General->setFocus();
             break;
@@ -1613,6 +1617,7 @@ void toSecurity::copy(void)
                        this, qOverload<toTreeWidgetItem *>(&toSecurity::changeUser));
             UserList->clearSelection();
             UserList->setCurrentItem(item);
+            UserList->scrollToItem(item);
             connect(UserList, qOverload<toTreeWidgetItem *>(&toListView::selectionChanged),
                     this, qOverload<toTreeWidgetItem *>(&toSecurity::changeUser));
             break;

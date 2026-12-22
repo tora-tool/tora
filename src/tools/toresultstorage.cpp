@@ -41,6 +41,7 @@
 
 #include <QtGui/QPainter>
 #include <QItemDelegate>
+#include <QHeaderView>
 
 
 // columns count
@@ -764,6 +765,24 @@ void toResultStorage::updateList(void)
         }
     }
     setSortingEnabled(true);
+    // no heading cut: a column is at least as wide as its heading says
+    for (int column = 1; column < columnCount(); ++column)
+        if (!isColumnHidden(column))
+        {
+            const int wanted = header()->fontMetrics().horizontalAdvance(headerItem()->text(column)) + 28;
+            if (columnWidth(column) < wanted)
+                setColumnWidth(column, wanted);
+        }
+}
+
+// TO_CHAR writes a number below one without its zero
+static QString withLeadingZero(const QString &value)
+{
+    if (value.startsWith('.'))
+        return '0' + value;
+    if (value.startsWith("-."))
+        return "-0" + value.mid(1);
+    return value;
 }
 
 void toResultStorage::receiveTablespaceData(toEventQuery*)
@@ -777,7 +796,7 @@ void toResultStorage::receiveTablespaceData(toEventQuery*)
         while (Tablespaces->hasMore())
         {
             for (int i = 0; i < cols && !Tablespaces->eof(); i++)
-                TablespaceValues.append(QString(Tablespaces->readValue()));
+                TablespaceValues.append(withLeadingZero(QString(Tablespaces->readValue())));
         }
     }
     catch (const QString &exc)
@@ -808,7 +827,7 @@ void toResultStorage::receiveFilesData(toEventQuery*)
         while (Files->hasMore())
         {
             for (int i = 0; i < cols && !Files->eof(); i++)
-                FileValues.append(QString(Files->readValue()));
+                FileValues.append(withLeadingZero(QString(Files->readValue())));
         }
     }
     catch (const QString &exc)
