@@ -190,49 +190,6 @@ QAction *toToolWidget::activationAction()
     return Action;
 }
 
-#ifdef TORA3_SESSION
-void toToolWidget::exportData(std::map<QString, QString> &data, const QString &prefix)
-{
-    QWidget *par = parentWidget();
-    if (!par)
-        par = this;
-    if (isMaximized() || par->width() >= toMainWidget()->workspace()->width())
-        data[prefix + ":State"] = QString::fromLatin1("Maximized");
-    else if (isMinimized())
-        data[prefix + ":State"] = QString::fromLatin1("Minimized");
-
-    data[prefix + ":X"] = QString::number(par->x());
-    data[prefix + ":Y"] = QString::number(par->y());
-    data[prefix + ":Width"] = QString::number(par->width());
-    data[prefix + ":Height"] = QString::number(par->height());
-}
-
-void toToolWidget::importData(std::map<QString, QString> &data, const QString &prefix)
-{
-    QWidget *par = parentWidget();
-    if (!par)
-        par = this;
-    if (data[prefix + ":State"] == QString::fromLatin1("Maximized"))
-    {
-        par->showMaximized();
-        showMaximized();
-    }
-    else if (data[prefix + ":State"] == QString::fromLatin1("Minimized"))
-    {
-        par->showMinimized();
-        showMinimized();
-    }
-    else
-    {
-        par->showNormal();
-        par->setGeometry(data[prefix + ":X"].toInt(),
-                         data[prefix + ":Y"].toInt(),
-                         data[prefix + ":Width"].toInt(),
-                         data[prefix + ":Height"].toInt());
-
-    }
-}
-#endif
 
 void toToolWidget::setCaption(QString const& caption)
 {

@@ -100,21 +100,6 @@ class toMemoEditor : public QDialog
         void readSettings(void);
         void writeSettings(void) const;
 
-#ifdef EDITOR_REFACTORING
-    protected:
-        QToolBar *toolbar()
-        {
-            return Toolbar;
-        }
-        toScintilla *editor()
-        {
-            return Editor;
-        }
-        QLabel *label()
-        {
-            return Label;
-        }
-#endif
 
     signals:
         /** Emitted when data is to be stored back to the creator

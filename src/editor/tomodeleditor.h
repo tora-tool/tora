@@ -99,21 +99,6 @@ class toModelEditor : public QDialog
         void showJson(bool);
         void foldJson(bool);
 
-#ifdef EDITOR_REFACTORING
-    protected:
-        QToolBar *toolbar()
-        {
-            return Toolbar;
-        }
-        toScintilla *editor()
-        {
-            return Editor;
-        }
-        QLabel *label()
-        {
-            return Label;
-        }
-#endif
 
     public slots:
         /** Save changes and close.

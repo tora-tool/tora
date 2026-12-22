@@ -82,19 +82,6 @@ class toResultFilter
          */
         virtual toResultFilter *clone(void) = 0;
 
-#ifdef TORA3_EXPORT
-        /** Export data to a map.
-         * @param data A map that can be used to recreate the data of a chart.
-         * @param prefix Prefix to add to the map.
-         */
-        virtual void exportData(std::map<QString, QString> &data, const QString &prefix) {};
-
-        /** Import data
-         * @param data Data to read from a map.
-         * @param prefix Prefix to read data from.
-         */
-        virtual void importData(std::map<QString, QString> &data, const QString &prefix) {};
-#endif
 };
 
 
@@ -635,23 +622,6 @@ public:
      */
     virtual QString exportAsText(toExportSettings settings);
 
-#ifdef TORA3_SESSION
-        /** Export data to a map.
-         * @param data A map that can be used to recreate the data of a chart.
-         * @param prefix Prefix to add to the map.
-         */
-        virtual void exportData(std::map<QString, QString> &data,
-                                const QString &prefix);
-        /** Import data
-         * @param data Data to read from a map.
-         * @param prefix Prefix to read data from.
-         */
-        virtual void importData(std::map<QString, QString> &data, const QString &prefix);
-        /** Create transposed copy of list
-         * @return Pointer to newly allocated transposed listview.
-         */
-        virtual toListView *copyTransposed(void);
-#endif
 signals:
     /** Called before the menu is displayed so that you can add items
      * to it before it is shown.

@@ -150,9 +150,6 @@ void toResultColsComment::saveUnchanged()
             comment.replace(QRegularExpression("'"), "''");
             comment = "'" + comment + "'";
 
-#ifdef TORA3_QUERY
-            conn.execute(sql.arg(Name).arg(comment));
-#endif
         }
     }
     TOCATCH;

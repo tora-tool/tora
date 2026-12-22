@@ -624,10 +624,6 @@ void toPLSQL::changePackage(const QModelIndex &current, const QModelIndex &previ
                 (ctype == "TYPE" && hasCode(Schema->selected(), ctype + " BODY", item->display())))
             viewSource(Schema->selected(), item->display(), ctype + " BODY", 0);
     }
-#ifdef AUTOEXPAND
-    else if (item && !item->parent())
-        item->setOpen(true);
-#endif
 // TLOG(2,toDecorator,__HERE__) << "toDebug::changePackage 2";
 }
 

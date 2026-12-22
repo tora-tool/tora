@@ -90,9 +90,6 @@
 
 #include "editor/toworksheettext.h"
 //obsolete #include "core/tovisualize.h"
-#ifdef TORA3_STAT
-#include "tools/toworksheetstatistic.h"
-#endif
 #include "todescribe.h"
 #include "core/toeditmenu.h"
 
@@ -891,9 +888,6 @@ void toWorksheet::setup(bool autoLoad)
     WaitChart->setTitle(tr("Wait states"));
     WaitChart->setYPostfix(QString::fromLatin1("ms/s"));
     WaitChart->setSamples(-1);
-#ifdef TORA3_GRAPH
-    WaitChart->start();
-#endif
     // TODO: there is no method toResult::changeParams(QString const &, ...)
     // it was renamed to refreshWithParams(toQueryParams const&)
     connect(Statistics, SIGNAL(sessionChanged(const QString &)),
@@ -911,9 +905,6 @@ void toWorksheet::setup(bool autoLoad)
     IOChart->setTitle(tr("I/O"));
     IOChart->setYPostfix(tr("blocks/s"));
     IOChart->setSamples(-1);
-#ifdef TORA3_GRAPH
-    IOChart->start();
-#endif
     // TODO: there is no method toResult::changeParams(QString const &, ...)
     // it was renamed to refreshWithParams(toQueryParams const&)
     connect(Statistics, SIGNAL(sessionChanged(const QString &)),
@@ -3872,53 +3863,8 @@ void toWorksheet::slotPoll(void)
 void toWorksheet::slotSaveStatistics(void)
 {
     std::map<QString, QString> stmt;
-#ifdef TORA3_SESSION
-    Statistics->exportData(stmt, "Stat");
-    IOChart->exportData(stmt, "IO");
-    WaitChart->exportData(stmt, "Wait");
-
-    if (Plan->firstChild())
-        Plan->exportData(stmt, "Plan");
-    else
-        Utils::toStatusMessage(tr("No plan available to save"), false, false);
-    stmt["Description"] = m_lastQuery;
-
-    toWorksheetStatistic::saveStatistics(stmt);
-#endif
 }
 
-#ifdef TORA3_SESSION
-void toWorksheet::exportData(std::map<QString, QString> &data, const QString &prefix)
-{
-    Editor->exportData(data, prefix + ":Edit");
-    if (statisticAct->isChecked())
-        data[prefix + ":Stats"] = Refresh->currentText();
-    toToolWidget::exportData(data, prefix);
-}
-
-void toWorksheet::importData(std::map<QString, QString> &data, const QString &prefix)
-{
-    Editor->importData(data, prefix + ":Edit");
-    QString stmt = data[prefix + ":Stats"];
-    if (!stmt.isNull())
-    {
-        for (int i = 0; i < Refresh->count(); i++)
-        {
-            if (Refresh->itemText(i) == stmt)
-            {
-                Refresh->setCurrentIndex(i);
-                break;
-            }
-        }
-        statisticAct->setChecked(true);
-    }
-    else
-        statisticAct->setChecked(false);
-
-    toToolWidget::importData(data, prefix);
-    slotSetCaption();
-}
-#endif
 
 void toWorksheet::slotSetCaption(void)
 {

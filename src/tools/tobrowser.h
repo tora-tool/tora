@@ -144,10 +144,6 @@ class toBrowser : public toToolWidget
             NO_USE_CACHE
         };
 
-#ifdef TOEXTENDED_MYSQL
-        toMySQLUser *UserPanel;
-        toMySQLUserAccess *AccessPanel;
-#endif
 
     public:
         toBrowser(QWidget *parent, toConnection &connection);
@@ -205,12 +201,6 @@ class toBrowser : public toToolWidget
         void rollbackChanges();
         bool hasTransaction() const override;
 
-#ifdef TORA3_SESSION
-        virtual void exportData(std::map<QString, QString> &data,
-                                const QString &prefix);
-        virtual void importData(std::map<QString, QString> &data,
-                                const QString &prefix);
-#endif
         virtual bool close();
 
     public slots:
@@ -438,11 +428,6 @@ class toBrowserTool : public toTool
         virtual void closeWindow(toConnection &connection) {};
 
     public slots:
-#ifdef TORA3_BROWSER_TOOLS
-        void addTable(void);
-        void addConstraint(void);
-        void addIndex(void);
-#endif
     private:
         static ToConfiguration::Browser s_browserConf;
 };

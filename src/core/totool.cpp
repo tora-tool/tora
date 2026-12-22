@@ -130,9 +130,6 @@ toToolWidget* toTool::createWindow()
 
 bool toTool::canHandle(const toConnection &conn)
 {
-#ifdef TORA3_CONNECTION
-    return (conn.providerIs("Oracle"));
-#endif
     return true;
 }
 

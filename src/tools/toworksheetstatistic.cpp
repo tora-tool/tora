@@ -163,17 +163,6 @@ void toWorksheetStatistic::addStatistics(std::map<QString, QString> &stats)
     vbox->addWidget(cur.Charts);
 
     cur.Statistics = new toListView(cur.Charts);
-#ifdef TORA3_GRAPH
-    cur.Statistics->importData(stats, "Stat");
-    cur.Wait = new toBarChart(cur.Charts);
-    cur.Wait->importData(stats, "Wait");
-
-    cur.IO = new toBarChart(cur.Charts);
-    cur.IO->importData(stats, "IO");
-
-    cur.Plan = new toListView(cur.Charts);
-    cur.Plan->importData(stats, "Plan");
-#endif
     connect(check, &QAbstractButton::toggled, cur.Charts, &QWidget::setHidden);
 
     cur.Top->setLayout(vbox);
@@ -264,14 +253,6 @@ void toWorksheetStatistic::save(QAction *action)
             if (!fn.isEmpty())
             {
                 std::map<QString, QString> stat;
-#ifdef TORA3_GRAPH
-                (*i).Statistics->exportData(stat, "Stat");
-                (*i).IO->exportData(stat, "IO");
-                (*i).Wait->exportData(stat, "Wait");
-
-                if ((*i).Plan)
-                    (*i).Plan->exportData(stat, "Plan");
-#endif
                 stat["Description"] = (*i).Label->text();
                 try
                 {

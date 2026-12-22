@@ -126,10 +126,6 @@ class toTuning : public toToolWidget
     virtual void enableTab(const QString &name, bool enable);
     virtual QWidget *tabWidget(const QString &name);
 
-#ifdef TORA3_CHART
-    virtual void exportData(std::map<QString, QString> &data, const QString &prefix);
-    virtual void importData(std::map<QString, QString> &data, const QString &prefix);
-#endif
 
 public:
     toTuning(QWidget *parent, toConnection &connection);

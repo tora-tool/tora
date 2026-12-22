@@ -73,9 +73,6 @@
 #include "core/toconfiguration.h"
 #include "toresultview.h"
 
-#ifdef TOEXTENDED_MYSQL
-#  include "core/tomysqluser.h"
-#endif
 
 #include <QInputDialog>
 #include <QLineEdit>
@@ -93,8 +90,6 @@
 #include <algorithm>
 #include <QButtonGroup>
 
-#ifdef TOEXTENDED_MYSQL
-#endif
 
 QVariant ToConfiguration::Browser::defaultValue(int option) const
 {
@@ -144,48 +139,6 @@ void toBrowserTool::customSetup()
 {
 }
 
-#ifdef TORA3_BROWSER_TOOLS
-void toBrowserTool::addTable(void)
-{
-    //obsolete try
-    // {
-    //     toConnection &conn = toMainWidget()->currentConnection();
-    //     toBrowserTable::newTable(conn,
-    //                              conn.providerIs("QMYSQL") ? conn.database() : conn.user(),
-    //                              toMainWidget());
-    // }
-    // TOCATCH
-    throw tr("toBrowserTool::addTable(void) not implement yet");
-}
-
-void toBrowserTool::addIndex(void)
-{
-    // try
-    // {
-    //     toConnection &conn = toMainWidget()->currentConnection();
-    //     toBrowserIndex::modifyIndex(conn,
-    //                                 conn.providerIs("QMYSQL") ? conn.database() : conn.user(),
-    //                                 QString(),
-    //                                 toMainWidget());
-    // }
-    // TOCATCH
-    throw tr("toBrowserTool::addIndex(void) not implement yet");
-}
-
-void toBrowserTool::addConstraint(void)
-{
-    // try
-    // {
-    //     toConnection &conn = toMainWidget()->currentConnection();
-    //     toBrowserConstraint::modifyConstraint(conn,
-    //                                           conn.providerIs("QMYSQL") ? conn.database() : conn.user(),
-    //                                           QString(),
-    //                                           toMainWidget());
-    // }
-    // TOCATCH
-    throw tr("toBrowserTool::addConstraint(void) not implement yet");
-}
-#endif
 
 ToConfiguration::Browser toBrowserTool::s_browserConf;
 
@@ -305,47 +258,6 @@ class toBrowserFilter
             TablespaceType = toConfigurationNewSingle::Instance().option(Browser::FilterTablespaceType).toInt();
         }
 
-#ifdef TORA3_SESSION
-        virtual void exportData(std::map<QString, QString> &data, const QString &prefix)
-        {
-            data[prefix + ":Type"] = QString::number(Type);
-            if (IgnoreCase)
-                data[prefix + ":Ignore"] = "Yes";
-            if (Invert)
-                data[prefix + ":Invert"] = "Yes";
-            data[prefix + ":SpaceType"] = QString::number(TablespaceType);
-            data[prefix + ":Text"] = Text;
-            int id = 1;
-            for (std::list<QString>::iterator i = Tablespaces.begin(); i != Tablespaces.end(); i++, id++)
-                data[prefix + ":Space:" + QString::number(id).toLatin1()] = *i;
-            if (OnlyOwnSchema)
-                data[prefix + ":OwnlyOwnSchema"] = "Yes";
-        }
-
-        virtual void importData(std::map<QString, QString> &data, const QString &prefix)
-        {
-            Type = data[prefix + ":Type"].toInt();
-            OnlyOwnSchema = !data[prefix + ":OnlyOwnSchema"].isEmpty();
-            TablespaceType = data[prefix + ":SpaceType"].toInt();
-            IgnoreCase = !data[prefix + ":Ignore"].isEmpty();
-            Invert = !data[prefix + ":Invert"].isEmpty();
-            Text = data[prefix + ":Text"];
-            if (!Text.isEmpty())
-            {
-                Match.setPattern(Text);
-                Match.setPatternOptions(IgnoreCase ? QRegularExpression::NoPatternOption : QRegularExpression::CaseInsensitiveOption);
-            }
-            int id = 1;
-            std::map<QString, QString>::iterator i;
-            Tablespaces.clear();
-            while ((i = data.find(prefix + ":Space:" + QString::number(id).toLatin1())) != data.end())
-            {
-                Tablespaces.insert(Tablespaces.end(), (*i).second);
-                i++;
-                id++;
-            }
-        }
-#endif
 
         bool onlyOwnSchema(void)
         {
@@ -1366,34 +1278,9 @@ toBrowser::toBrowser(QWidget *parent, toConnection &connection)
     accessSplitter->setObjectName(TAB_ACCESS);
 //     m_mainTab->addTab(accessSplitter, tr("Access"));
 
-#ifdef TOEXTENDED_MYSQL
-    // This is propably never compiled... and never worked...
-    QWidget * accessWidget = new QWidget(accessSplitter);
-    QVBoxLayout *accessLayout = new QVBoxLayout;
-    accessLayout->setSpacing(0);
-    accessLayout->setContentsMargins(0, 0, 0, 0);
-    accessWidget->setLayout(accessLayout);
-
-    QToolBar * accessToolBar = Utils::toAllocBar(box, tr("Database browser"));
-    accessLayout->addWidget(accessToolBar);
-
-    QAction * addUserAct = accessToolBar->addAction(toIcons::icon("new"),
-                           tr("Add user"),
-                           this, SLOT(addUser()));
-    QAction * dropUserAct = accessToolBar->addAction(toIcons::icon("trash"),
-                            tr("Drop user"),
-                            this, SLOT(dropUser()));
-
-    accessView = new toBrowserSchemaTableView(accessWidget);
-    accessView->setSQL(SQLMySQLUsers);
-    AccessContent = NULL;
-    accessLayout->addWidget(accessView);
-    accessWidget->resize(FIRST_WIDTH, accessView->height());
-#else
     accessView = new toBrowserSchemaTableView(accessSplitter);
     accessView->resize(FIRST_WIDTH, accessView->height());
     accessView->setSQL(SQLMySQLAccess);
-#endif
     accessView->setReadAll(true);
 
     accessBrowserWidget = new toBrowserAccessWidget(accessSplitter);
@@ -1563,29 +1450,6 @@ void toBrowser::setNewFilter(toBrowserFilter *filter)
     refresh();
 }
 
-#ifdef TORA3_BROWSER_TOOLS
-void toBrowser::addUser()
-{
-#ifdef TOEXTENDED_MYSQL
-    UserPanel->changeParams(QString(), QString());
-#endif
-}
-
-void toBrowser::dropUser()
-{
-#ifdef TOEXTENDED_MYSQL
-// This propably never woked...
-    try
-    {
-        AccessPanel->dropCurrentAccess();
-        connection().execute(SQLDropUser, selectedItem()->text(0));
-        flushPrivs();
-        refresh();
-    }
-    TOCATCH
-#endif
-}
-#endif
 
 toBrowser::~toBrowser()
 {
@@ -2648,106 +2512,9 @@ void toBrowser::closeEvent(QCloseEvent *event)
 
 bool toBrowser::close()
 {
-#ifdef TOEXTENDED_MYSQL
-    UserPanel->saveChanges();
-#endif
 
     return toToolWidget::close();
 }
-
-#ifdef TORA3_SESSION
-void toBrowser::exportData(std::map<QString, QString> &data, const QString &prefix)
-{
-    // TODO/FIXME
-    TLOG(2, toDecorator, __HERE__) << "void toBrowser::exportData(std::map<QString, QString> &data, const QString &prefix)";
-    /*    data[prefix + ":Schema"] = Schema->selected();
-        data[prefix + ":FirstTab"] = TopTab->currentWidget()->objectName();
-        data[prefix + ":SecondText"] = SecondText;
-        for (std::map<QString, toResult *>::iterator i = SecondMap.begin();i != SecondMap.end();i++)
-        {
-            if ((*i).second == SecondTab && Map.find((*i).first) == Map.end())
-            {
-                data[prefix + ":SecondTab"] = (*i).first;
-                break;
-            }
-        }
-        ViewContent->exportData(data, prefix + ":View");
-        TableContent->exportData(data, prefix + ":Table");
-        if (AccessContent)
-            AccessContent->exportData(data, prefix + ":Hosts");
-        toToolWidget::exportData(data, prefix);
-        if (Filter)
-            Filter->exportData(data, prefix + ":Filter");*/
-}
-
-void toBrowser::importData(std::map<QString, QString> &data, const QString &prefix)
-{
-    // TODO/FIXME
-    TLOG(2, toDecorator, __HERE__) << "void toBrowser::importData(std::map<QString, QString> &data, const QString &prefix)";
-    /*    disconnect(Schema, SIGNAL(activated(int)),
-                   this, SLOT(changeSchema(int)));
-        disconnect(TopTab, SIGNAL(currentTabChanged(QWidget *)), this, SLOT(changeTab(QWidget *)));
-
-        ViewContent->importData(data, prefix + ":View");
-        TableContent->importData(data, prefix + ":Table");
-        if (AccessContent)
-            AccessContent->importData(data, prefix + ":Hosts");
-
-        if (data.find(prefix + ":Filter:Type") != data.end())
-        {
-            toBrowserFilter *filter = new toBrowserFilter;
-            filter->importData(data, prefix + ":Filter");
-            setNewFilter(filter);
-        }
-        else
-            setNewFilter(NULL);
-
-        toToolWidget::importData(data, prefix);
-        QString str = data[prefix + ":Schema"];
-        Schema->setSelected(str);
-        for (int i = 0;i < Schema->count();i++)
-            if (Schema->itemText(i) == str)
-                Schema->setCurrentIndex(i);
-
-        str = data[prefix + ":FirstTab"];
-        QWidget *chld = findChild<QWidget *>(str);
-        if (chld && str.length())
-        {
-            SecondText = QString();
-            TopTab->setCurrentIndex(TopTab->indexOf(chld));
-
-            toResultTableView *newtab = Map[chld->objectName()];
-            if (newtab != FirstTab && newtab)
-            {
-                CurrentTop = chld;
-                setFocusProxy(newtab);
-                FirstTab = newtab;
-            }
-
-            str = data[prefix + ":SecondTab"];
-            chld = findChild<QWidget *>(str);
-            if (chld && str.length())
-            {
-                QWidget *par = chld->parentWidget();
-                while (par && !par->inherits("toTabWidget"))
-                    par = par->parentWidget();
-                if (par)
-                {
-                    toTabWidget *tab = dynamic_cast<toTabWidget *>(par);
-                    if (tab)
-                        tab->setCurrentIndex(tab->indexOf(chld));
-                }
-                changeSecondTab(chld);
-            }
-            SecondText = data[prefix + ":SecondText"];
-        }
-
-        connect(Schema, SIGNAL(activated(int)),
-                this, SLOT(changeSchema(int)));
-        connect(TopTab, SIGNAL(currentTabChanged(QWidget *)), this, SLOT(changeTab(QWidget *)));
-        refresh();*/
-}
-#endif
 
 
 // static toBrowseTemplate BrowseTemplate;

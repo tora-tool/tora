@@ -69,10 +69,6 @@ public:
     QAction *openAct, *saveAct;
     QMenu   *recentMenu;
     QAction *saveAsAct;
-#ifdef TORA3_SESSION
-    QAction *openSessionAct, *saveSessionAct;
-    QAction *restoreSessionAct , *closeSessionAct
-#endif
     QAction *quitAct;
 
 private slots:

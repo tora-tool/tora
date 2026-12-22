@@ -302,9 +302,6 @@ class toSession : public toToolWidget
         static const QString KPROC;
 };
 
-#ifdef TOEXTENDED_MYSQL
-#include "tosessionmysql.h"
-#endif
 
 class toSessionDisconnect : public QDialog, public Ui::toDisconnectDlg
 {

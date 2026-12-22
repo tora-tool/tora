@@ -45,41 +45,11 @@ toBrowserAccessWidget::toBrowserAccessWidget(QWidget * parent)
 {
     setObjectName("toBrowserAccessWidget");
 
-#ifdef TOEXTENDED_MYSQL
-    // This is propably never compiled...
-    // I'm leaving this code as is
-    UserPanel = new toMySQLUser(curr, TAB_ACCESS_USER);
-    curr->addTab(UserPanel, tr("&User"));
-    SecondMap[TAB_ACCESS] = UserPanel;
-    SecondMap[TAB_ACCESS_USER] = UserPanel;
-
-    AccessPanel = new toMySQLUserAccess(curr, TAB_ACCESS_OBJECTS);
-    curr->addTab(AccessPanel, tr("&Objects"));
-    SecondMap[TAB_ACCESS_OBJECTS] = UserPanel; // Yes, it should be
-    // this one, it will
-    // signal the
-    // TAB_ACCESS_OBJECTS
-    // to update.
-    connect(AccessPanel, SIGNAL(hasChanged()), UserPanel, SLOT(hasChanged()));
-    connect(UserPanel,
-            SIGNAL(saveChanges(const QString &, const QString &)),
-            AccessPanel,
-            SLOT(saveChanges(const QString &, const QString &)));
-    connect(UserPanel,
-            SIGNAL(changeUser(const QString &)),
-            AccessPanel,
-            SLOT(changeUser(const QString &)));
-
-    accessContent = new toResultData(curr, TAB_ACCESS_CONTENT);
-    accessContent->setObjectName("accessContent");
-
-#else
 
     accessContent = new toResultTableData(this);
     accessContent->setObjectName("accessContent");
     connect(accessContent, &toResultTableData::changesSaved, this, &toBrowserAccessWidget::flushPrivs);
 
-#endif
 
     changeConnection();
 }

@@ -124,16 +124,6 @@ toFileMenu::toFileMenu()
     saveAsAct->setToolTip(tr("Save the text of the editor in front under a new name (Ctrl+Shift+S)"));
     saveAsAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_S);
 
-#ifdef TORA3_SESSION
-    openSessionAct = new QAction(toIcons::icon("fileopen"), tr("Open Session..."), this);
-    openSessionAct->setToolTip(tr("Open the tools and files of a saved session"));
-    saveSessionAct = new QAction(toIcons::icon("filesave"), tr("Save Session..."), this);
-    saveSessionAct->setToolTip(tr("Save which tools and files are open, to open them again later"));
-    restoreSessionAct = new QAction(tr("Restore Last Session"), this);
-    restoreSessionAct->setToolTip(tr("Open the tools and files that were open when TOra was closed last"));
-    closeSessionAct = new QAction(tr("Close Session"), this);
-    closeSessionAct->setToolTip(tr("Close every tool of the session"));
-#endif
 
     quitAct = new QAction(tr("&Quit"), this);
 
@@ -163,13 +153,6 @@ toFileMenu::toFileMenu()
     addAction(saveAsAct);
     addSeparator();
 
-#ifdef TORA3_SESSION
-    addAction(openSessionAct);
-    addAction(saveSessionAct);
-    addAction(restoreSessionAct);
-    addAction(closeSessionAct);
-    addSeparator();
-#endif
 
     addAction(quitAct);
 
@@ -208,12 +191,6 @@ void toFileMenu::menuAboutToShow()
     focusMoved(QApplication::focusWidget());
     updateRecent();
     //
-#ifdef TORA3_SESSION
-    openSessionAct->setDisabled(true);
-    saveSessionAct->setDisabled(true);
-    restoreSessionAct->setDisabled(true);
-    closeSessionAct->setDisabled(true);
-#endif
     //
     quitAct->setEnabled(true);
 }

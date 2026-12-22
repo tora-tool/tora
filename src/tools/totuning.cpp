@@ -933,34 +933,3 @@ void toTuning::refresh(void)
         FileIO->refresh();
 }
 
-#ifdef TORA3_CHART
-void toTuning::exportData(std::map<QString, QString> &data, const QString &prefix)
-{
-    toToolWidget::exportData(data, prefix);
-    std::list<QString> ret = TabList();
-    for (std::list<QString>::iterator i = ret.begin(); i != ret.end(); i++)
-    {
-        QWidget *widget = tabWidget(*i);
-        if (widget)
-        {
-            if (!Tabs->isTabEnabled(Tabs->indexOf(widget)))
-                data[prefix + ":" + *i] = QString::fromLatin1("Disabled");
-        }
-    }
-    data[prefix + ":Current"] = Tabs->currentWidget()->objectName();
-
-    Waits->exportData(data, prefix + ":Waits");
-}
-
-void toTuning::importData(std::map<QString, QString> &data, const QString &prefix)
-{
-    toToolWidget::importData(data, prefix);
-    std::list<QString> ret = TabList();
-    for (std::list<QString>::iterator i = ret.begin(); i != ret.end(); i++)
-        enableTab(*i, data[prefix + ":" + (*i)].isEmpty());
-    QWidget *chld = findChild<QWidget *>(data[prefix + ":Current"]);
-    if (chld)
-        Tabs->setCurrentIndex(Tabs->indexOf(chld));
-    Waits->importData(data, prefix + ":Waits");
-}
-#endif

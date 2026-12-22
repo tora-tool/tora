@@ -198,19 +198,6 @@ toMain::toMain()
     connect(&toWorkSpaceSingle::Instance(), &toWorkSpace::activeToolChaged,
             this, &toMain::slotActiveToolChaged);
 
-#ifdef TORA3_SESSION
-    if (toConfigurationNewSingle::Instance().restoreSession())
-    {
-        try
-        {
-            std::map<QString, QString> session;
-            toConfigurationNewSingle::Instance().loadMap(
-                toConfigurationNewSingle::Instance().defaultSession(), session);
-            importData(session, "TOra");
-        }
-        TOCATCH;
-    }
-#endif
 
     show();
 
@@ -1100,25 +1087,6 @@ void toMain::commandCallback(QAction *action)
     }
     else if (action == aboutQtAct)
         QApplication::aboutQt();
-#ifdef TORA3_SESSION
-    else if (action == openSessionAct)
-        loadSession();
-    else if (action == saveSessionAct)
-        saveSession();
-    else if (action == restoreSessionAct)
-    {
-        try
-        {
-            std::map<QString, QString> session;
-            toConfigurationNewSingle::Instance().loadMap(
-                toConfigurationNewSingle::Instance().defaultSession(), session);
-            importData(session, "TOra");
-        }
-        TOCATCH;
-    }
-    else if (action == closeSessionAct)
-        closeSession();
-#endif
 }
 
 void toMain::addConnection(void)
@@ -1315,17 +1283,6 @@ void toMain::closeEvent(QCloseEvent *event)
         }
     }
 
-#ifdef TORA3_SESSION
-    std::map<QString, QString> session;
-    exportData(session, "TOra");
-    try
-    {
-        toConfigurationNewSingle::Instance().saveMap(
-            toConfigurationNewSingle::Instance().defaultSession(),
-            session);
-    }
-    TOCATCH;
-#endif
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::MainWindowGeometry, QVariant(saveGeometry()));
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::MainWindowState, QVariant(saveState()));
 
@@ -1714,213 +1671,6 @@ void toMain::checkCaching(void)
     }
 }
 
-#ifdef TORA3_SESSION
-void toMain::exportData(std::map<QString, QString> &data, const QString &prefix)
-{
-    try
-    {
-
-        int id = 1;
-        std::map<toConnection *, int> connMap;
-        {
-            for (const auto connections = Connections; toConnection *i : connections)
-            {
-                QString key = prefix + ":Connection:" + QString::number(id);
-                if (toConfigurationNewSingle::Instance().savePassword())
-                    data[key + ":Password"] = toObfuscate(i->password());
-                data[key + ":User"] = i->user();
-                data[key + ":Host"] = i->host();
-
-                QString options;
-                for (const auto optionsCopy = i->options(); QString const &o : optionsCopy)
-                {
-                    options += "," + o;
-                }
-                data[key + ":Options"] = options.mid(1);
-                Strip extra , in beginning
-
-                data[key + ":Database"] = (*i)->database();
-                data[key + ":Provider"] = (*i)->provider();
-                connMap[i] = id;
-                id++;
-            }
-        }
-        id = 1;
-        for (int i = 0; i < workspace()->subWindowList().count(); i++)
-        {
-            toToolWidget *tool = dynamic_cast<toToolWidget *>(workspace()->subWindowList().at(i));
-
-            if (tool)
-            {
-                QString key = prefix + ":Tools:" + QString::number(id);
-                tool->exportData(data, key);
-                data[key + ":Type"] = tool->tool().key();
-                data[key + ":Connection"] = QString::number(connMap[&tool->connection()]);
-                id++;
-            }
-        }
-
-        toTemplateProvider::exportAllData(data, prefix + ":Templates");
-    }
-    TOCATCH
-}
-
-void toMain::importData(std::map<QString, QString> &data, const QString &prefix)
-{
-    if (data[prefix + ":State"] == QString::fromLatin1("Maximized"))
-        showMaximized();
-    else if (data[prefix + ":State"] == QString::fromLatin1("Minimized"))
-        showMinimized();
-    else
-    {
-        int width = data[prefix + ":Width"].toInt();
-        if (width == 0)
-        {
-            TOMessageBox::warning(toMainWidget(),
-                                  tr("Invalid session file"), tr("The session file is not valid, can't read it."));
-            return ;
-        }
-        else
-            setGeometry(data[prefix + ":X"].toInt(),
-                        data[prefix + ":Y"].toInt(),
-                        width,
-                        data[prefix + ":Height"].toInt());
-        showNormal();
-    }
-
-    std::map<int, toConnection *> connMap;
-
-    int id = 1;
-    std::map<QString, QString>::iterator i;
-    while ((i = data.find(prefix + ":Connection:" + QString::number(id) + ":Database")) != data.end())
-    {
-        QString key = prefix + ":Connection:" + QString::number(id);
-        QString database = (*i).second;
-        QString user = data[key + ":User"];
-        QString host = data[key + ":Host"];
-        QString schema = data[key + ":Schema"];
-
-        QStringList optionlist = data[key + ":Options"].split(",");
-        std::set<QString> options;
-        for (int j = 0; j < optionlist.count(); j++)
-            if (!optionlist[j].isEmpty())
-                options.insert(optionlist[j]);
-
-        QString password = Utils::toUnobfuscate(data[key + ":Password"]);
-        QString provider = data[key + ":Provider"];
-        bool ok = true;
-        if (toConfigurationNewSingle::Instance().defaultPassword() == password)
-        {
-            password = QInputDialog::getText(this,
-                                             tr("Input password"),
-                                             tr("Enter password for %1").arg(database),
-                                             QLineEdit::Password,
-                                             "",
-                                             &ok);
-        }
-        if (ok)
-        {
-            try
-            {
-                toConnection *conn = new toConnection(provider.toLatin1(), user, password, host, database, schema, "", options);
-                if (conn)
-                {
-                    conn = addConnection(conn, false);
-                    connMap[id] = conn;
-                }
-            }
-            TOCATCH
-        }
-        id++;
-    }
-
-    id = 1;
-    while ((i = data.find(prefix + ":Tools:" + QString::number(id).toLatin1() + ":Type")) != data.end())
-    {
-        QString key = (*i).second.toLatin1();
-        int connid = data[prefix + ":Tools:" + QString::number(id).toLatin1() + ":Connection"].toInt();
-        std::map<int, toConnection *>::iterator j = connMap.find(connid);
-        if (j != connMap.end())
-        {
-            toTool *pTool = ToolsRegistrySing::Instance().value(key);
-            if (pTool)
-            {
-                QWidget *widget = pTool->toolWindow(workspace(), *((*j).second));
-                widget->setWindowIcon(pTool->toolIcon());
-                widget->show();
-                if (widget)
-                {
-                    toToolWidget *tw = dynamic_cast<toToolWidget *>(widget);
-                    if (tw)
-                    {
-                        toToolCaption(tw, pTool->name());
-                        tw->importData(data, prefix + ":Tools:" + QString::number(id));
-                        toolWidgetAdded(tw);
-                    }
-                }
-            }
-        }
-        id++;
-    }
-
-    toTemplateProvider::importAllData(data, prefix + ":Templates");
-    updateWindowsMenu();
-}
-#endif
-
-#ifdef TORA3_SESSION
-void toMain::saveSession(void)
-{
-    QString fn = toSaveFilename(QString(), QString::fromLatin1("*.tse"), this);
-    if (!fn.isEmpty())
-    {
-        std::map<QString, QString> session;
-        exportData(session, "TOra");
-        try
-        {
-            toConfigurationNewSingle::Instance().saveMap(fn, session);
-        }
-        TOCATCH
-    }
-}
-
-void toMain::loadSession(void)
-{
-    QString filename = toOpenFilename(QString::fromLatin1("*.tse"), this);
-    if (!filename.isEmpty())
-    {
-        try
-        {
-            std::map<QString, QString> session;
-            toConfigurationNewSingle::Instance().loadMap(filename, session);
-            importData(session, "TOra");
-        }
-        TOCATCH
-    }
-}
-
-void toMain::closeSession(void)
-{
-    std::map<QString, QString> session;
-    exportData(session, "TOra");
-    try
-    {
-        toConfigurationNewSingle::Instance().saveMap(toConfigurationNewSingle::Instance().defaultSession(), session);
-    }
-    TOCATCH
-
-    while (workspace()->subWindowList().count() > 0 && workspace()->subWindowList().at(0))
-        if (workspace()->subWindowList().at(0) &&
-                !workspace()->subWindowList().at(0)->close())
-            return ;
-
-    while (Connections.end() != Connections.begin())
-    {
-        if (!delCurrentConnection())
-            return ;
-    }
-}
-#endif
 
 void toMain::displayMessage(void)
 {

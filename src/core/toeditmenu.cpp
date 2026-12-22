@@ -183,9 +183,6 @@ void toEditMenu::commandCallback(QAction *action)
     }
     else if (action == searchNextAct)
     {
-#if TORA3_SEARCH
-        edit->searchNext();
-#endif
     }
 }
 

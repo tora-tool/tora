@@ -162,10 +162,6 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 
         bool canHandle(const toConnection &) override;
 
-#ifdef TORA3_SESSION
-        virtual void exportData(std::map<QString, QString> &data, const QString &prefix);
-        virtual void importData(std::map<QString, QString> &data, const QString &prefix);
-#endif
 
         static toToolWidget* fileWorksheet(const QString &file);
 

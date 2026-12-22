@@ -129,23 +129,6 @@ class toMain : public toMainWindow
          */
         //toConnection &currentConnection(void);
 
-#ifdef TORA3_SESSION
-        /** Export data to a map.
-         * @param data A map that can be used to recreate the session.
-         * @param prefix Prefix to add to the map.
-         */
-        virtual void exportData(std::map < QString,
-                                QString > &data,
-                                const QString &prefix);
-        /** Import data
-         * @param data Data to read from a map.
-         * @param prefix Prefix to read data from.
-         */
-        virtual void importData(std::map < QString,
-                                QString > &data,
-                                const QString &prefix);
-#endif
-
 
         /** Virtual methods inherited from toEditWidget */
 
@@ -161,17 +144,6 @@ class toMain : public toMainWindow
          */
         //void sqlEditor(const QString &str);
 
-#ifdef TORA3_CHART
-        /** Invoked when a new chart is created.
-         */
-        void chartAdded(toLineChart *chart);
-        /** Invoked before a chart is destroyed.
-         */
-        void chartSetup(toLineChart *chart);
-        /** Invoked before a chart is destroyed.
-         */
-        void chartRemoved(toLineChart *chart);
-#endif
 
         /**
          * emitted when widgets related to editing.
@@ -194,17 +166,6 @@ class toMain : public toMainWindow
         /** Check if object caching is done. */
         void checkCaching(void);
 
-#ifdef TORA3_SESSION
-        /** Save the current TOra session
-         */
-        void saveSession(void);
-        /** Load a session (Merge with current)
-         */
-        void loadSession(void);
-        /** Close all windows and connections.
-         */
-        void closeSession(void);
-#endif
 
         /** Change current connection
          */
