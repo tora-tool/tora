@@ -114,6 +114,14 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ### New
 
+- Data tab: a double click on a long value (a CLOB, text of several lines)
+  opens it in the Memo editor. There, Return is now a new line, and closing
+  with a change asks before it is dropped; before, Return and Esc threw the
+  change away.
+- Assistant: `edit_grid_row` types into a row of the Data tab and posts it,
+  as you would; committing stays yours. On a Test connection TOra asks
+  before the assistant creates code with a statement.
+
 - A connection can be given a name of your own in the connection dialog
   (optional). It is shown in the Connections list, on tabs, in the toolbar's
   connection box and in the Session menu in place of the user and

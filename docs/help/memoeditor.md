@@ -2,7 +2,10 @@
 
 The **Memo Editor** shows a long value in a window of its own, with its
 lines wrapped. It opens when you double-click a cell of a result grid, or
-choose **Display in editor** in the grid's right-click menu. The
+choose **Display in editor** in the grid's right-click menu. In a grid you
+can edit, such as the Data tab of the Schema Browser, a double-click opens
+it for a long value (a CLOB, text of several lines, or more than the cell
+shows); a short value is typed in its cell. The
 [bind variable window](gettingbindparameters.html) opens it with **Edit**,
 to write a long value.
 
@@ -20,8 +23,10 @@ example) the toolbar has:
   columns of the same row.
 - **NULL**: set the value to NULL.
 
-**Return** or **Esc** closes the window without saving: use **Save
-changes** first to keep your edits.
+Where the value can be changed, **Return** starts a new line of the text.
+**Esc** or the close button closes the window; if you changed the value,
+TOra asks whether to put the change back into the cell. Where the value
+cannot be changed, **Return** and **Esc** both close the window.
 
 ## JSON values {#json}
 <!-- index: JSON; Memo Editor, JSON view -->
