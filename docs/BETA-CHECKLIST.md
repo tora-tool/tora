@@ -70,11 +70,11 @@ time, before any suite is run on it.
 | Toolbars inside the tools | built, to be reviewed |
 | Import Table Data | built, to be reviewed |
 | Preferences | fits a window 1024 wide; no pass over its looks |
-| Server Tuning's pages | not done |
-| Storage Manager and Security Manager dialogs | not done |
-| Connection dialog | not done |
-| Assistant panel's header | not done |
-| SQL Editor: the line under the result, the Chart page | not done |
+| Server Tuning's pages | built, to be reviewed |
+| Storage Manager and Security Manager dialogs | built, to be reviewed |
+| Connection dialog | built, to be reviewed |
+| Assistant panel's header | built, to be reviewed |
+| SQL Editor: the line under the result, the Chart page | built, to be reviewed |
 
 ### Before the tag
 

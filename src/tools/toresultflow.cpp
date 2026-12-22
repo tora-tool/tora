@@ -11,6 +11,7 @@
 
 #include <QComboBox>
 #include <QHBoxLayout>
+#include <QFrame>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
@@ -298,6 +299,13 @@ public:
         }
         m_label->setObjectName("flowLabel");
         m_value->setObjectName("flowValue");
+        // a hairline between the choices and what is drawn
+        auto *rule = new QFrame(this);
+        rule->setFrameShape(QFrame::HLine);
+        rule->setFrameShadow(QFrame::Plain);
+        rule->setForegroundRole(QPalette::Mid);
+        rule->setFixedHeight(1);
+        layout->addWidget(rule);
         layout->addWidget(m_chart, 1);
         connect(m_previous, &QToolButton::clicked, this, [this] { m_first -= PageSize; refresh(); });
         connect(m_next, &QToolButton::clicked, this, [this] { m_first += PageSize; refresh(); });
