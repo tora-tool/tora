@@ -98,7 +98,7 @@
      <item>
       <widget class="QPushButton" name="PushButton1">
        <property name="text">
-        <string>&amp;Ok</string>
+        <string>&amp;OK</string>
        </property>
        <property name="shortcut">
         <string>Alt+O</string>

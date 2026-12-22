@@ -50,6 +50,7 @@
 
 #include <QSplitter>
 #include <QToolBar>
+#include <QGridLayout>
 #include <QButtonGroup>
 
 
@@ -464,6 +465,9 @@ toSecurityUser::toSecurityUser(toConnection &conn, QWidget *parent)
     , Connection(conn)
 {
     setupUi(this);
+    // room between a label and its field
+    if (QGridLayout *grid = qobject_cast<QGridLayout*>(layout()))
+        grid->setHorizontalSpacing(12);
     Name->setValidator(new toSecurityUpper(Name));
     setFocusProxy(Name);
     update();
@@ -633,6 +637,8 @@ class toSecurityRole : public QWidget, public Ui::toSecurityRoleUI
             , AuthType(password)
         {
             setupUi(this);
+            if (QGridLayout *grid = qobject_cast<QGridLayout*>(layout()))
+                grid->setHorizontalSpacing(12);
             // the field begins where the user page's fields begin: under its widest label
             NameLabel->setMinimumWidth(fontMetrics().horizontalAdvance(
                     QCoreApplication::translate("toSecurityUserUI", "&Temporary Tablespace").remove('&')) + 2);

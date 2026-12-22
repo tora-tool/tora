@@ -23,7 +23,7 @@
    <item row="5" column="1" >
     <widget class="QPushButton" name="PushButton1" >
      <property name="text" >
-      <string>Ok</string>
+      <string>OK</string>
      </property>
      <property name="default" >
       <bool>true</bool>

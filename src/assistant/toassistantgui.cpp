@@ -662,9 +662,11 @@ QList<toAssistantContext::Control> toAssistantGui::controls(QWidget *tool, int m
             each.options = QStringList { "on", "off" };
         else if (part->options)
         {
-            // one more than asked for tells that there are more
-            each.options = part->options(maxRows + 1);
-            each.more = each.options.size() > maxRows;
+            // the limit is for rows of a list: the few pages of a choice are all told.
+            // One more than asked for tells that there are more
+            const bool rows = part->kind != toShellPart::Choice;
+            each.options = part->options(rows ? maxRows + 1 : 1000);
+            each.more = rows && each.options.size() > maxRows;
             if (each.more)
                 each.options.removeLast();
         }

@@ -770,7 +770,7 @@ void toResultStorage::updateList(void)
     for (int column = 1; column < columnCount(); ++column)
         if (!isColumnHidden(column))
         {
-            const int wanted = header()->fontMetrics().horizontalAdvance(headerItem()->text(column)) + 28;
+            const int wanted = header()->sectionSizeHint(column) + 8;
             if (columnWidth(column) < wanted)
                 setColumnWidth(column, wanted);
         }
