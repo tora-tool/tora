@@ -51,6 +51,7 @@
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTimer>
+#include <QtCore/QElapsedTimer>
 #include <QtGui/QAction>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QMainWindow>
@@ -2097,6 +2098,27 @@ QString toAssistantSession::pressDialogButton(const QString &wanted)
             return QString();
         }
     return "the dialog has no such button";
+}
+
+void toAssistantSession::whenPressSettled(bool closesTab, std::function<void()> then)
+{
+    const int tabs = toWorkSpaceSingle::Instance().toolWindowList().size();
+    QTimer *look = new QTimer(this);
+    QElapsedTimer *since = new QElapsedTimer;
+    since->start();
+    connect(look, &QObject::destroyed, this, [since]() { delete since; });
+    connect(look, &QTimer::timeout, this, [this, look, since, tabs, closesTab, then]()
+    {
+        // a close may wait for its session: until the tab is gone, or a
+        // question came in its place, or five seconds are over
+        const bool gone = !dialogShown() && (!closesTab || toWorkSpaceSingle::Instance().toolWindowList().size() < tabs);
+        if (since->elapsed() < 300 || (!gone && !(since->elapsed() > 600 && dialogShown()) && since->elapsed() < 5000))
+            return;
+        look->stop();
+        look->deleteLater();
+        then();
+    });
+    look->start(50);
 }
 
 QList<toAssistantContext::Control> toAssistantSession::controls(int maxRows)

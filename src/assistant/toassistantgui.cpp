@@ -718,6 +718,10 @@ QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QStri
         for (int i = 0; i < tabs->count(); ++i)
             if (tabs->isTabVisible(i) && plain(tabs->tabText(i)).compare(wanted, Qt::CaseInsensitive) == 0)
             {
+                // greyed for the user: not opened behind their back either
+                if (!tabs->isTabEnabled(i))
+                    return QString("not done: the tab \"%1\" is switched off%2").arg(plain(tabs->tabText(i)),
+                            tabs->tabToolTip(i).isEmpty() ? QString() : QString(" (%1)").arg(plain(tabs->tabToolTip(i))));
                 tabs->setCurrentIndex(i);
                 return QString();
             }

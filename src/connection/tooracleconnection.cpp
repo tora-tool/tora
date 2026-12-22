@@ -441,8 +441,13 @@ bool toOracleConnectionSub::hasTransaction()
     }
     catch (const ::trotl::OciException &exc)
     {
+        // a session the server closed holds no transaction; the statement that found it closed has said so
         if (exc.is_critical())
+        {
             Broken = true;
+            _hasTransaction = NO_TRANSACTION;
+            return false;
+        }
         ReThrowException(exc);
     }
 }

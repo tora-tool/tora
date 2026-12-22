@@ -280,6 +280,13 @@ class toAssistantContext
             Q_UNUSED(button);
             return "TOra's dialogs cannot be reached here";
         }
+        /** Calls then when what the press leads to has happened: the dialog gone and, where the
+         * press closes a tab, the tab gone too */
+        virtual void whenPressSettled(bool closesTab, std::function<void()> then)
+        {
+            Q_UNUSED(closesTab);
+            then();
+        }
         /** A control of the tool in front that chooses what it shows: a
          *  drop-down, a set of tabs, a list of objects */
         struct Control

@@ -2134,7 +2134,7 @@ QList<toAssistantTool> makeTools()
         {
             // answered when what the press leads to has happened: a tab closed, a window gone
             const QJsonObject answer { { "done", true }, { "dialog", dialog.title }, { "pressed", wanted } };
-            QTimer::singleShot(300, QCoreApplication::instance(), [done, answer]() { done(answer); });
+            context.whenPressSettled(dialog.ownTab, [done, answer]() { done(answer); });
         }
     });
 
