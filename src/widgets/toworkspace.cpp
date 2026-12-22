@@ -65,10 +65,11 @@ toWorkSpace::toWorkSpace(QWidget *parent)
     m_tabBar->setObjectName(QString::fromUtf8("MainToolBar"));
     m_tabBar->setTabsClosable(true);
     m_tabBar->setMovable(true);
-    // as wide as what they say, not stretched over the window
+    // as wide as what they say, not stretched over the window; when they
+    // do not fit they scroll: a title cut to a letter names nothing
     m_tabBar->setExpanding(false);
     m_tabBar->setUsesScrollButtons(true);
-    m_tabBar->setElideMode(Qt::ElideMiddle);
+    m_tabBar->setElideMode(Qt::ElideNone);
     m_tabBar->setFocusPolicy(Qt::NoFocus);
     connect(m_tabBar, &QTabBar::currentChanged   , this, &toWorkSpace::slotCurrentIndexChanged);
     connect(m_tabBar, &QTabBar::tabMoved     , this, &toWorkSpace::slotTabMoved);
