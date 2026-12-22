@@ -52,6 +52,7 @@ code, pre { font-family: monospace; }
 <p>An administrator can switch the saving of passwords off for everyone on a computer; the box is greyed then, and its tooltip says so. See <a href="administrators.html#passwords">For administrators</a>.</p>
 <h3><a name="export"></a>To another computer</h3>
 <p><b>Export Connections</b> (in the dialog, and under <b>File</b>) writes the saved connections to a file that TOra on another computer imports. The file holds no passwords unless you check <b>Include the passwords, protected by a primary password</b> and type a primary password twice: the passwords are then encrypted with it. TOra does not keep the primary password; without it the passwords in the file cannot be read.</p>
+<p>The file holds what the connection dialog saves. What you have set for the assistant on a connection, Development, Test or Production, stays on the computer it was set on: on the other computer every imported connection starts as that computer treats a new one, and you set the type there.</p>
 <p><b>Import Connections</b> (in the dialog, and under <b>File</b>) reads:</p>
 <ul><li>a <b>TOra connections file</b> written by Export Connections. When the file holds passwords TOra asks for the primary password; leave it empty to import the connections without them. A file that was changed after it was written is refused.</li><li>connections saved by TOra 1.3, Oracle SQL Developer 1.5 (without passwords) or SquirrelSQL 2.6.</li></ul>
 <p>Connections already in the list are skipped.</p>

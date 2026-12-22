@@ -116,6 +116,11 @@ a primary password** and type a primary password twice: the passwords are
 then encrypted with it. TOra does not keep the primary password; without
 it the passwords in the file cannot be read.
 
+The file holds what the connection dialog saves. What you have set for the
+assistant on a connection, Development, Test or Production, stays on the
+computer it was set on: on the other computer every imported connection
+starts as that computer treats a new one, and you set the type there.
+
 **Import Connections** (in the dialog, and under **File**) reads:
 
 - a **TOra connections file** written by Export Connections. When the file
