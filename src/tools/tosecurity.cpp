@@ -1475,8 +1475,10 @@ void toSecurity::refresh(void)
             item = new toResultViewItem(parent, item, tmp);
             item->setText(1, id);
             if (id == UserID)
+            {
                 UserList->setSelected(item, true);
                 UserList->scrollToItem(item);
+            }
         }
         parent = new toResultViewItem(UserList, parent, tr("Roles"));
         parent->setText(1, QString::fromLatin1("ROLE:"));
@@ -1491,8 +1493,10 @@ void toSecurity::refresh(void)
             item = new toResultViewItem(parent, item, tmp);
             item->setText(1, id);
             if (id == UserID)
+            {
                 UserList->setSelected(item, true);
                 UserList->scrollToItem(item);
+            }
         }
     }
     TOCATCH
