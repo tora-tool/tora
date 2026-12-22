@@ -13,6 +13,7 @@
 #include "core/tometadataindex.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QMap>
 #include <QtCore/QRegularExpression>
@@ -238,6 +239,11 @@ QJsonObject call(const char *tool, const QJsonObject &input, Fake &fake)
         return result;
     }
     found->run(input, fake, [&](const QJsonObject &r) { result = r; answered = true; });
+    // a tool may answer a moment later, from the event loop
+    QElapsedTimer waited;
+    waited.start();
+    while (!answered && waited.elapsed() < 2000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     check(answered, QString("%1 answers").arg(tool));
     return result;
 }

@@ -269,6 +269,14 @@ void toLineChart::paintLegend(QPainter *p, QRect &rect)
             lheight += 4;
             lwidth += 14;
         }
+        // more names than the chart is high: as many as fit, and how many are left out
+        const int room = rect.height() - 4;
+        const bool cut = lheight > room && room > 2 * fm.height();
+        if (cut)
+        {
+            lheight = room;
+            lwidth = qMax(lwidth, fm.horizontalAdvance(tr("+ %1 more").arg(99)) + 14);
+        }
         int lx = rect.width() - lwidth - 2;
         int ly = 2;
         if (lx < 50)
@@ -294,6 +302,20 @@ void toLineChart::paintLegend(QPainter *p, QRect &rect)
             QRect bounds = fm.boundingRect(lx, ly, 100000, 100000, FONT_ALIGN, t);
             if (!t.isEmpty() && t != " " && (j == Enabled.end() || *j))
             {
+                if (cut && ly + 2 * bounds.height() > 2 + lheight)
+                {
+                    int left = 0;
+                    std::list<bool>::iterator k = j;
+                    for (std::list<QString>::iterator rest = i; rest != Labels.end(); rest++)
+                    {
+                        if (!rest->isEmpty() && *rest != " " && (k == Enabled.end() || *k))
+                            left++;
+                        if (k != Enabled.end())
+                            k++;
+                    }
+                    p->drawText(QRect(lx - 10, ly, lwidth, fm.height()), FONT_ALIGN, tr("+ %1 more").arg(left));
+                    break;
+                }
                 p->drawText(bounds, FONT_ALIGN, t);
                 p->save();
                 QBrush brush(Utils::toChartBrush(cp));

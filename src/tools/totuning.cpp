@@ -659,11 +659,11 @@ static toSQL SQLLibraryCache("toTuning:LibraryCache",
                              "SELECT namespace,\n"
                              "       gets \"Gets\",\n"
                              "       gethits \"Get Hits\",\n"
-                             "       case when gets = 0 then null else to_char(trunc(gethitratio*100,\n"
+                             "       case when gets = 0 then null else to_char(round(gethitratio*100,\n"
                              "       1),'FM990.0')||'%' end \"Get Ratio\",\n"
                              "       pins \"Pins\",\n"
                              "       pinhits \"Pin Hits\",\n"
-                             "       case when pins = 0 then null else to_char(trunc(pinhitratio*100,\n"
+                             "       case when pins = 0 then null else to_char(round(pinhitratio*100,\n"
                              "       1),'FM990.0')||'%' end \"Pin Ratio\"\n"
                              "  FROM v$librarycache",
                              "Library cache view");
@@ -740,7 +740,7 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
     tabMenu = new QMenu(toolbar);
     tabMenu->setIcon(toIcons::icon("view"));
     tabMenu->setTitle(tr("Pages"));
-    tabMenu->menuAction()->setToolTip(tr("Enable and disable tuning tabs"));
+    tabMenu->menuAction()->setToolTip(tr("Which pages are read from the database. A page switched off is not read and cannot be opened."));
     tabMenu->menuAction()->setProperty("barLabel", true);
     toolbar->addAction(tabMenu->menuAction());
 
@@ -808,6 +808,7 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
 
     Options = new toResultTableView(true, false, Tabs, "options");
     Options->setSQL(SQLOptions);
+    Options->setProperty("wideColumns", true);
     Tabs->addTab(Options, tr("Optio&ns"));
 
     Licenses = new toResultItem(2, true, Tabs, "licenses");
@@ -926,6 +927,7 @@ void toTuning::enableTab(const QString &name, bool enable)
     }
 
     Tabs->setTabEnabled(ind, enable);
+    Tabs->setTabToolTip(ind, enable ? QString() : tr("Switched off: it is not read. The Pages button switches it on."));
 
 }
 

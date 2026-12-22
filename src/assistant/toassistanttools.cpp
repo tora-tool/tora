@@ -16,6 +16,8 @@
 #include "parsing/toscriptsplit.h"
 #include "parsing/topgnames.h"
 
+#include <QCoreApplication>
+#include <QTimer>
 #include <QtCore/QDateTime>
 #include <QtCore/QMap>
 #include <QtCore/QRegularExpression>
@@ -2129,7 +2131,11 @@ QList<toAssistantTool> makeTools()
         if (!problem.isEmpty())
             done(error(problem));
         else
-            done(QJsonObject { { "done", true }, { "dialog", dialog.title }, { "pressed", wanted } });
+        {
+            // answered when what the press leads to has happened: a tab closed, a window gone
+            const QJsonObject answer { { "done", true }, { "dialog", dialog.title }, { "pressed", wanted } };
+            QTimer::singleShot(300, QCoreApplication::instance(), [done, answer]() { done(answer); });
+        }
     });
 
     add("read_results",

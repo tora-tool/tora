@@ -826,7 +826,8 @@ int toResultTableView::sizeHintForRow(int row) const
 int toResultTableView::sizeHintForColumn(int col) const
 {
     // TODO: This should probably be moved to configuration file
-    const int MAX_WIDTH(200);
+    // a grid of few columns may say that its text is to show whole
+    const int MAX_WIDTH(property("wideColumns").toBool() ? 520 : 200);
 
     int s = QTableView::sizeHintForColumn(col);
 

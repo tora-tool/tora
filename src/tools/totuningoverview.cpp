@@ -657,8 +657,9 @@ void toTuningOverview::poll(void)
                 }
                 QStringList lst = (*i).split(",");
                 for (QString &one : lst)
-                    one = one.simplified().remove(':');
-                label->setText(lst.join(QStringLiteral("  \u00b7  ")));
+                    one = one.simplified().remove(':').replace(' ', QChar(0x00a0));
+                // a line breaks behind a dot, never between a name and its count
+                label->setText(lst.join(QStringLiteral("\u00a0\u00a0\u00b7 ")));
                 label->setToolTip(tr("Background processes: each kind and how many run"));
                 Values.erase(i);
             }
