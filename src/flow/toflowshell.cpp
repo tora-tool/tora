@@ -1137,7 +1137,7 @@ void toFlowShell::restyle()
             "QPushButton#assistantContinue { background: transparent; color: %3; border: 1px solid %2; border-radius: 5px; padding: 6px 14px; }"
             "QPushButton#assistantContinue:hover { background: %5; }"
             "QPushButton#assistantStart:focus, QPushButton#assistantContinue:focus { border: 1px solid %9; }")
-            .arg(c(t.panel), c(t.line), c(t.ink), c(t.soft), c(t.hover), c(t.mint), dark ? QStringLiteral("#04242b") : QStringLiteral("#ffffff"), c(t.solid), c(t.blue)));
+            .arg(c(t.panel), c(t.line), c(t.ink), c(t.soft), c(t.hover), c(t.mint), dark ? QStringLiteral("#04242b") : QStringLiteral("#ffffff"), c(t.glow), c(t.blue)));
 
     Tone = dark ? QStringLiteral("dark") : QStringLiteral("light");
     for (toFlowSheetBar *row : P.window->findChildren<toFlowSheetBar*>())
