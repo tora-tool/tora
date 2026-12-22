@@ -15,6 +15,7 @@
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QSet>
 #include <QPainterPath>
 #include <QPointer>
 #include <QShowEvent>
@@ -364,7 +365,7 @@ private:
         // Value offers the columns that hold numbers only; a column is one
         // when every value read so far that is not null is a number
         QStringList headers;
-        int label = 0;
+        int label = 0, labelNames = 0;
         const int judged = qMin(m_model->rowCount(), 60);
         for (int col = 1; col < m_model->columnCount(); ++col)
         {
@@ -373,6 +374,7 @@ private:
             const QString name = m_model->headerData(col, Qt::Horizontal, Qt::DisplayRole).toString();
             headers << name;
             int numbers = 0, others = 0;
+            QSet<QString> different;
             for (int row = 0; row < judged; ++row)
             {
                 const QVariant v = m_model->data(m_model->index(row, col), Qt::UserRole);
@@ -381,13 +383,20 @@ private:
                 if (number(v))
                     ++numbers;
                 else if (!scalar(v).isEmpty())
+                {
                     ++others;
+                    different.insert(scalar(v));
+                }
             }
             m_label->addItem(name, col);
             if (numbers && !others)
                 m_value->addItem(name, col);
-            else if (!label && others)
+            // the label: the text column that tells the rows apart best, the first of equals
+            else if (others && different.size() > labelNames)
+            {
                 label = col;
+                labelNames = different.size();
+            }
         }
         // a choice made by hand stays while the result has the same columns;
         // another query starts from the first text and the first number

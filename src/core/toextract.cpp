@@ -43,6 +43,7 @@
 #include "core/toconf.h"
 
 #include <QApplication>
+#include <QRegularExpression>
 #include <QProgressDialog>
 #include <QtCore/QString>
 #include <QtNetwork/QHostInfo>
@@ -314,6 +315,11 @@ QString toExtract::generateHeading(const QString &action, const QList<QPair<QStr
         db = QString();
     db += Connection.database();
 
+    // the version as TOra keeps it, "2300" or "0804", written as people do: 23.0, 8.4
+    QString release = Connection.version();
+    static const QRegularExpression fourDigits("^\\d{4}$");
+    if (fourDigits.match(release).hasMatch())
+        release = QString("%1.%2").arg(release.left(2).toInt()).arg(release.mid(2).toInt());
     QString str = qApp->translate("toExtract", "-- This DDL was reverse engineered by\n"
                                   "-- TOra, Version %1\n"
                                   "--\n"
@@ -326,7 +332,7 @@ QString toExtract::generateHeading(const QString &action, const QList<QPair<QStr
                   arg(QHostInfo::localHostName()).
                   arg(db).
                   arg(QString(Connection.provider())).
-                  arg(QString(Connection.version())).
+                  arg(release).
                   arg(QDateTime::currentDateTime().toString());
     if (action == QString::fromLatin1("FREE SPACE"))
         str += qApp->translate("toExtract", "-- Generating free space report for:\n--");
