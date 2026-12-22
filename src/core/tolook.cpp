@@ -243,6 +243,7 @@ static QString flowControls(bool dark)
         QComboBox QLineEdit, QAbstractSpinBox QLineEdit, QAbstractItemView QLineEdit {
             padding: 0; border: none; background: transparent; color: %4;
         }
+        QTableView QLineEdit, QTreeView QLineEdit, QListView QLineEdit { background-color: %1; border: 1px solid %6; }
         QLineEdit:enabled:focus { border-color: %6; }
         QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled { color: %5; }
         QComboBox, QAbstractSpinBox { color: %4; background-color: %1; selection-background-color: %7; selection-color: %4; }

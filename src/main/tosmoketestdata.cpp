@@ -8,6 +8,12 @@
 
 // The smoke test, part: data. See tosmoketest.cpp.
 
+#include <QtCore/QPointer>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonObject>
+#include <QtCore/QJsonDocument>
+#include "assistant/toassistanttools.h"
+#include "assistant/toassistantsession.h"
 #include "main/tosmoketestparts.h"
 
 QString toSmokeTest::otherSession(const QString &sql)
@@ -389,6 +395,26 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
     }
     else
         step("Data tab: a commit that fails says so once and for good: nothing waits, the grid shows the table, a second Commit claims nothing", false, "the rows could not be put back");
+    // 6a. a row changed and not posted: the assistant is told that it waits in the grid, not in the database
+    if (fresh())
+    {
+        const bool changed = set(rowOf("ID", "1"), "NAME", "edited");
+        const bool waits = data->hasPending() && !data->hasUncommitted();
+        QJsonObject context;
+        bool answered = false;
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        if (const toAssistantTool *tool = toAssistantTools::find("get_context"))
+            tool->run(QJsonObject(), *session, [&](const QJsonObject &given) { context = given; answered = true; });
+        waitUntil([&] { return answered; }, 20);
+        delete session.data();
+        const QJsonObject edited = context.value("edited_in_a_grid_not_posted").toObject();
+        grid->revertChanges();
+        wait(300);
+        step("Data tab: a row changed and not posted is told to the assistant as waiting in the grid, not as uncommitted",
+             changed && waits && !edited.value("in").toArray().isEmpty() && !context.value("user_has_uncommitted_changes").toBool(),
+             QString("changed: %1; waits unposted: %2; answer: %3").arg(changed).arg(waits)
+             .arg(QString::fromUtf8(QJsonDocument(context).toJson(QJsonDocument::Compact)).left(260)));
+    }
     // 7. PostgreSQL: a trigger leaves a new row out without an error
     if (m_pg)
     {

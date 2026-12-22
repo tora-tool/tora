@@ -1617,6 +1617,10 @@ QList<toAssistantTool> makeTools()
         };
         if (!now.uncommittedIn.isEmpty())
             result.insert("uncommitted_in", QJsonArray::fromStringList(now.uncommittedIn));
+        if (!now.editedIn.isEmpty())
+            result.insert("edited_in_a_grid_not_posted", QJsonObject { { "in", QJsonArray::fromStringList(now.editedIn) },
+                { "note", "The user has changed a row there and not posted it: nothing of it has been sent to the database, so no "
+                          "query sees it and nothing is to be committed yet. Posting, or giving the change up, is theirs to do in that grid." } });
         if (!now.front.isEmpty())
             result.insert("tool_in_front", now.front);
         if (!now.selection.isEmpty())

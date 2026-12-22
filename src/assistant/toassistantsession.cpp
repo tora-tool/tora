@@ -28,6 +28,7 @@
 #include "core/tometadataindexer.h"
 #include "editor/toworksheettext.h"
 #include "tools/toworksheet.h"
+#include "result/toresulttabledata.h"
 #include "tools/toimportassist.h"
 #include "tools/toimportassisttools.h"
 #include "tools/toimportdata.h"
@@ -1144,6 +1145,10 @@ toAssistantContext::Situation toAssistantSession::situation() const
                     now.uncommitted = true;
                     now.uncommittedIn << tool->windowTitle() + QStringLiteral(": its own Commit and Rollback, inside that tool");
                 }
+                // a row the user has changed in a grid and not posted: nothing of it is in the database yet
+                for (const toResultTableData *data : tool->findChildren<toResultTableData*>())
+                    if (data->hasPending() && !data->hasUncommitted() && !now.editedIn.contains(tool->windowTitle()))
+                        now.editedIn << tool->windowTitle();
             }
             catch (...)
             {

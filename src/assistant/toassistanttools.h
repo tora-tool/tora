@@ -130,6 +130,8 @@ class toAssistantContext
             bool uncommitted = false;
             /** The tools that hold it, by their titles */
             QStringList uncommittedIn;
+            /** The tools with a row changed in a grid and not posted: not in the database yet */
+            QStringList editedIn;
             /** The folder the agent's own file tools work in */
             QString projectFolder;
         };
