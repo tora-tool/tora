@@ -2697,8 +2697,9 @@ QList<toAssistantTool> makeTools()
     {
         if (context.dialect() == toAssistantContext::MySql)
         {
-            done(error("not on MySQL: it keeps no plans of statements that ran. Use explain_plan, or EXPLAIN ANALYZE <query> through run_query, "
-                       "which runs the query and gives the rows and time of each step"));
+            done(error(QString("not on %1: it keeps no plans of statements that ran. Use explain_plan, or %2 <query> through run_query, "
+                               "which runs the query and gives the rows and time of each step")
+                       .arg(context.mariaDb() ? "MariaDB" : "MySQL", context.mariaDb() ? "ANALYZE FORMAT=JSON" : "EXPLAIN ANALYZE")));
             return;
         }
         if (context.dialect() == toAssistantContext::Postgres)
@@ -3665,8 +3666,8 @@ QString toAssistantTools::instructions()
         "5. To see or test data use run_query: it is read only and cannot change anything.\n"
         "6. get_context says whether the database is Oracle, MySQL or PostgreSQL. Write SQL for that one. On MySQL: names keep their case and are "
         "quoted with backticks; there are no packages and no PL/SQL blocks; procedures, functions, triggers and views are made with "
-        "execute_statement (compile_object and actual_plan are Oracle only); EXPLAIN ANALYZE through run_query shows how a query really ran; "
-        "the dictionary is information_schema and performance_schema. "
+        "execute_statement (compile_object and actual_plan are Oracle only); EXPLAIN ANALYZE through run_query shows how a query really ran "
+        "(on MariaDB it is written ANALYZE FORMAT=JSON <query>); the dictionary is information_schema and performance_schema. "
         "On PostgreSQL: names outside double quotes are folded to lower case; there are no packages; DO blocks and CALL run code; "
         "functions, procedures, triggers and views are made with execute_statement (CREATE OR REPLACE), not compile_object; "
         "DDL joins the transaction there: it is not committed until the user commits, and a rollback undoes it (VACUUM, ALTER SYSTEM and CREATE DATABASE run outside one and cannot be undone); EXPLAIN (ANALYZE, BUFFERS) through run_query shows how a query really ran; "
@@ -4341,6 +4342,9 @@ toAssistantTools::Kind toAssistantTools::classify(const QString &sql, toAssistan
     // changing anything
     if (dialect == toAssistantContext::MySql
             && (first == "SHOW" || first == "DESCRIBE" || first == "DESC" || first == "EXPLAIN" || first == "TABLE" || first == "VALUES"))
+        return Query;
+    // MariaDB's form of the same: ANALYZE [FORMAT=JSON] SELECT ... (ANALYZE TABLE is maintenance)
+    if (dialect == toAssistantContext::MySql && first == "ANALYZE" && (second == "SELECT" || second == "WITH" || second.startsWith("FORMAT")))
         return Query;
     if (dialect == toAssistantContext::MySql && (first == "REPLACE" || first == "LOAD"))
         return Change;
