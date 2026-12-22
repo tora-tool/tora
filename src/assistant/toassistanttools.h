@@ -373,6 +373,13 @@ class toAssistantContext
             Q_UNUSED(input);
             done(QJsonObject { { "error", "there is no import window here" } });
         }
+        /** Type into a row of the Data tab in front and post it, as the user
+         *  would: never a commit. The answer is the tool's result, or { error }. */
+        virtual void editGridRow(const QJsonObject &input, std::function<void(const QJsonObject &)> done)
+        {
+            Q_UNUSED(input);
+            done(QJsonObject { { "error", "there is no Data tab here" } });
+        }
         /** Write the grid of results to a file in the project folder.
          * @param format "csv" or "excel" @param path relative to that folder
          * @return why not, or empty; the full path in "saved", what was

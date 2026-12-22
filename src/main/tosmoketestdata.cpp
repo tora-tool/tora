@@ -415,6 +415,41 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
              QString("changed: %1; waits unposted: %2; answer: %3").arg(changed).arg(waits)
              .arg(QString::fromUtf8(QJsonDocument(context).toJson(QJsonDocument::Compact)).left(260)));
     }
+    // 6b. the assistant types into a row and posts it, as the user would; the commit is not its to make
+    if (fresh())
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(m_browser);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        const auto call = [&](const QJsonObject &input)
+        {
+            QJsonObject given;
+            bool answered = false;
+            if (const toAssistantTool *tool = toAssistantTools::find("edit_grid_row"))
+                tool->run(input, *session, [&](const QJsonObject &answer) { given = answer; answered = true; });
+            waitUntil([&] { return answered; }, 20);
+            return given;
+        };
+        const QJsonObject changed = call(QJsonObject { { "row", rowOf("ID", "2") + 1 }, { "values", QJsonObject { { "name", "by the tool" } } } });
+        const bool waits = data->hasUncommitted();
+        const QString outside = print(table, "id", "name");
+        // a key that is taken: the database refuses, and nothing is left waiting in the grid
+        const QJsonObject refused = call(QJsonObject { { "row", rowOf("ID", "2") + 1 }, { "values", QJsonObject { { "ID", "1" } } } });
+        const bool clean = !grid->editModel()->changed();
+        const QJsonObject unknown = call(QJsonObject { { "row", 1 }, { "values", QJsonObject { { "NO_SUCH", "x" } } } });
+        const QJsonObject beyond = call(QJsonObject { { "row", 999 }, { "values", QJsonObject { { "NAME", "x" } } } });
+        delete session.data();
+        data->rollbackPosted();
+        wait(600);
+        const QString after = print(table, "id", "name");
+        step("Assistant, edit_grid_row: a row is changed and posted in the Data tab and waits for the user's commit; a refused row leaves nothing behind",
+             changed.value("posted").toBool() && changed.contains("not_committed") && waits && !outside.contains("by the tool")
+             && refused.contains("error") && !refused.value("posted").toBool() && clean
+             && unknown.value("error").toString().contains("no column") && beyond.contains("error") && !after.contains("by the tool"),
+             QString("changed: %1; waits: %2; other sessions see [%3]; refused: %4; grid clean: %5; unknown: %6; beyond: %7; after the rollback [%8]")
+             .arg(QString::fromUtf8(QJsonDocument(changed).toJson(QJsonDocument::Compact)).left(120)).arg(waits).arg(outside)
+             .arg(QString::fromUtf8(QJsonDocument(refused).toJson(QJsonDocument::Compact)).left(200)).arg(clean)
+             .arg(unknown.value("error").toString().left(80), beyond.value("error").toString().left(60), after));
+    }
     // 7. PostgreSQL: a trigger leaves a new row out without an error
     if (m_pg)
     {

@@ -1472,6 +1472,9 @@ QList<toAssistantTool> makeTools()
         { "read_results", "WHEN: the user speaks of what they see in the grid - \"these rows\", \"the result\" - or after an action that filled it. "
                           "For data you need yourself, run_query is better: you choose the columns and the rows. NEXT: answer from the rows." },
         { "export_results", "WHEN: the user wants the rows of the grid as a file. NEXT: say where the file is." },
+        { "edit_grid_row", "WHEN: the user asks you to change or add a row in the Data tab they are looking at, or a long value (a CLOB, JSON) is "
+          "easier typed there than written as a statement. For changes to many rows write a statement. NEXT: tell the user the row waits for "
+          "their Commit or Rollback on the Data tab." },
         { "screenshot", "WHEN: the question is how TOra looks - a panel, a toolbar, a tab, a dialog, whether something shows - "
                         "or you must check what none of your reading tools reach. NEXT: read the saved file, then answer from what you see." },
         { "generate_ddl", "WHEN: the DDL of several objects is wanted at once - a script to recreate them, a comparison. For one object get_ddl does. "
@@ -1540,6 +1543,7 @@ QList<toAssistantTool> makeTools()
     {
         { "add_schema_to_index", { toAssistantTool::Writes, true } }, // a setting of TOra's, and its own file
         { "export_results", { toAssistantTool::Writes, true } },
+        { "edit_grid_row", { toAssistantTool::Changes, false } },
         // the assisted import: a recipe file beside the user's files. The other import tools work on TOra's own
         // copy and propose into a list only the user approves from, so they read as far as the world goes
         { "import_save", { toAssistantTool::Writes, true } },
@@ -2232,6 +2236,21 @@ QList<toAssistantTool> makeTools()
         if (!partial.isEmpty())
             written["not_the_whole_result"] = partial;   // tell the user
         done(problem.isEmpty() ? written : error(problem));
+    });
+
+    add("edit_grid_row",
+        "Type values into one row of the Data tab that shows in the tool in front (the Schema Browser's Data tab of a table), as the user does, and "
+        "post the row. Posting sends it in the Data tab's own session; it is never committed by you: Commit and Rollback on that tab are the "
+        "user's. Columns are named by their headings; a value is text as it would be typed, or null. read_results shows the rows and their "
+        "numbers. On a connection marked Production TOra asks the user first.",
+        inputSchema({ { "values!", "object", "Column heading to value: text as typed into the cell, or null for NULL. Only the columns named are changed." },
+                      { "row", "integer", "The row's number in the grid's first column (1 is the first row read). Leave out with add." },
+                      { "add", "boolean", "true: a new row is added and filled with the values." },
+                      { "post", "boolean", "false: the values are typed and not sent, for the user to look at and post. Default true." } }),
+        true, {},
+        [](const QJsonObject &input, toAssistantContext &context, const Done &done)
+    {
+        context.editGridRow(input, done);
     });
 
     add("screenshot",

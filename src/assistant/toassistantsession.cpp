@@ -29,6 +29,8 @@
 #include "editor/toworksheettext.h"
 #include "tools/toworksheet.h"
 #include "result/toresulttabledata.h"
+#include "widgets/toresultmodeledit.h"
+#include "tools/toresulttableviewedit.h"
 #include "tools/toimportassist.h"
 #include "tools/toimportassisttools.h"
 #include "tools/toimportdata.h"
@@ -2385,6 +2387,136 @@ QJsonObject toAssistantSession::readPanel(const QString &name)
 toAssistantContext::Grid toAssistantSession::readResults(int maxRows, const QString &name)
 {
     return toAssistantGui::readGrid(toWorkSpaceSingle::Instance().currentTool(), maxRows, name);
+}
+
+// The Data tab in front, edited as the user edits it: values typed into a
+// row, the row posted in the tab's own session. The commit stays the user's.
+void toAssistantSession::editGridRow(const QJsonObject &input, std::function<void(const QJsonObject &)> done)
+{
+    const auto refuse = [&done](const QString &why) { done(QJsonObject { { "error", why } }); };
+    toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
+    toResultTableData *data = nullptr;
+    if (front)
+        for (toResultTableData *each : front->findChildren<toResultTableData*>())
+            if (each->isVisible())
+                data = each;
+    if (!data)
+        return refuse("no Data tab shows in the tool in front: open the table in the Schema Browser and bring its Data tab to the front");
+    try
+    {
+        if (&front->connection() != m_connection)
+            return refuse("the tool in front is on another connection: call get_context");
+    }
+    catch (...)
+    {
+        return refuse("the tool in front has no connection");
+    }
+    toResultTableViewEdit *grid = data->findChild<toResultTableViewEdit*>();
+    toResultModelEdit *model = grid ? grid->editModel() : nullptr;
+    if (!model)
+        return refuse("the Data tab has read no rows yet: wait for it, then call again");
+    if (grid->editTriggers() == QAbstractItemView::NoEditTriggers)
+        return refuse("this Data tab cannot be edited: its Read Only switch is on, or the table's rows cannot be told apart (no key)");
+
+    const QJsonObject values = input.value("values").toObject();
+    if (values.isEmpty())
+        return refuse("values is empty: name at least one column and what to put there");
+    QHash<QString, int> columns;
+    QStringList headings;
+    for (int c = 1; c < model->columnCount(); ++c)
+        if (!grid->isColumnHidden(c))
+        {
+            const QString heading = model->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString().trimmed();
+            columns.insert(heading.toUpper(), c);
+            headings << heading;
+        }
+    for (auto each = values.constBegin(); each != values.constEnd(); ++each)
+        if (!columns.contains(each.key().trimmed().toUpper()))
+            return refuse(QString("the Data tab has no column %1; its columns: %2").arg(each.key(), headings.join(", ")));
+    const bool add = input.value("add").toBool();
+    int row = input.value("row").toInt() - 1;
+    if (!add && (row < 0 || row >= model->rowCount()))
+        return refuse(QString("row is the number in the grid's first column, 1 to %1 of the rows read so far; or give add: true for a new row")
+                      .arg(model->rowCount()));
+    const bool post = !input.contains("post") || input.value("post").toBool();
+
+    const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
+    bool asked = false;
+    if (permissions.production())
+    {
+        QStringList lines;
+        for (auto each = values.constBegin(); each != values.constEnd(); ++each)
+            lines << QString("%1 = %2").arg(each.key(), each.value().isNull() ? QString("NULL") : each.value().toVariant().toString().left(200));
+        QMessageBox box(QMessageBox::Critical, tr("The assistant asks to change a row"),
+                        tr("The assistant wants to %1 in %2 on %3, which you have marked as PRODUCTION:")
+                        .arg(add ? tr("add a row") : tr("change row %1").arg(row + 1), front->windowTitle(), m_connection->description(false)),
+                        QMessageBox::NoButton, front->window());
+        box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
+        box.setInformativeText(tr("The row is posted, not committed: Commit and Rollback on the Data tab stay yours."));
+        box.setDetailedText(lines.join("\n"));
+        QPushButton *yes = box.addButton(add ? tr("Add it") : tr("Change it"), QMessageBox::ActionRole);
+        QPushButton *no = box.addButton(tr("Don't"), QMessageBox::RejectRole);
+        box.setDefaultButton(no);
+        box.setEscapeButton(no);
+        toQuestion::exec(&box);
+        asked = true;
+        if (box.clickedButton() != yes)
+            return done(QJsonObject { { "declined", true }, { "user_was_asked", true },
+                                      { "note", "the user said no in TOra: nothing was changed. Do not try another way." } });
+    }
+
+    auto said = std::make_shared<QStringList>();
+    const QMetaObject::Connection hears = connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_showMessage, this,
+                                                  [said](const QString &text, bool, bool)
+    {
+        if (!text.trimmed().isEmpty() && !said->contains(text.simplified()))
+            *said << text.simplified();
+    });
+    int first = 1;
+    while (first < model->columnCount() && grid->isColumnHidden(first))
+        ++first;
+    if (add)
+    {
+        grid->setCurrentIndex(model->index(qMax(0, model->rowCount() - 1), first));
+        grid->addRecord();
+        row = grid->currentIndex().row();
+    }
+    else
+        grid->setCurrentIndex(model->index(row, first));
+    QStringList set, notSet;
+    for (auto each = values.constBegin(); each != values.constEnd(); ++each)
+    {
+        const QModelIndex cell = model->index(row, columns.value(each.key().trimmed().toUpper()));
+        const QVariant value = each.value().isNull() ? QVariant(QString()) : QVariant(each.value().toVariant().toString());
+        ((model->flags(cell) & Qt::ItemIsEditable) && model->setData(cell, value, Qt::EditRole) ? set : notSet) << each.key();
+    }
+    bool posted = false;
+    if (!notSet.isEmpty())
+        data->cancelEdit();
+    else if (post)
+    {
+        posted = data->maybeSave();
+        if (!posted)
+            data->cancelEdit();
+    }
+    disconnect(hears);
+    emit activity(add ? tr("Added a row in %1").arg(front->windowTitle()) : tr("Changed row %1 in %2").arg(row + 1).arg(front->windowTitle()));
+    QJsonObject result { { "row", row + 1 }, { "posted", posted } };
+    if (asked)
+        result.insert("user_was_asked", true);
+    if (!said->isEmpty())
+        result.insert("status_line", said->join(" | "));
+    if (!notSet.isEmpty())
+        result.insert("error", QString("%1 cannot be changed in this grid; nothing was changed").arg(notSet.join(", ")));
+    else if (post && !posted)
+        result.insert("error", QString("the database did not take the row%1; the change was put back, nothing is waiting in the grid")
+                      .arg(said->isEmpty() ? QString() : ": " + said->join(" | ")));
+    else if (posted)
+        result.insert("not_committed", "The row is posted in the Data tab's own session: only that tab sees it until the user presses its Commit. "
+                                       "Your queries do not see it. Tell the user it waits for their Commit or Rollback.");
+    else
+        result.insert("not_posted", "The values are typed into the row and not sent: the user posts or cancels in the grid.");
+    done(result);
 }
 
 // Use this connection's import window. Limit starting folders to the project

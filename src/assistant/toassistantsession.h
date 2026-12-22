@@ -128,6 +128,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         void whenPressSettled(bool closesTab, std::function<void()> then) override;
         QString exportResults(const QString &format, const QString &path, QString &saved, QString &notes, QString &partial) override;
         void importCall(const QString &what, const QJsonObject &input, std::function<void(const QJsonObject &)> done) override;
+        void editGridRow(const QJsonObject &input, std::function<void(const QJsonObject &)> done) override;
         IndexStatus indexStatus() const override;
         void refreshIndex(bool full, std::function<void(const QString &result, bool ok)> done) override;
         void addIndexSchema(const QString &schema, std::function<void(const QString &result, bool ok)> done) override;
