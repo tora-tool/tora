@@ -767,6 +767,17 @@ toConnection *toFlowConnectionTree::takeChosen()
         {
             if (connection != &toConnectionRegistrySing::Instance().currentConnection())
                 toConnectionRegistrySing::Instance().changeConnection(*connection);
+            // The connection's own row: its editor comes to the front, if it
+            // has one and a tab of another connection is there. The keyboard
+            // stays in the tree.
+            toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
+            if (item->data(0, What).toInt() == OpenConnection && !(front && &front->connection() == connection))
+                for (toToolWidget *tool : toWorkSpaceSingle::Instance().toolWindowList())
+                    if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool); sheet && &sheet->connection() == connection)
+                    {
+                        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+                        break;
+                    }
         }
         catch (...)
         {
