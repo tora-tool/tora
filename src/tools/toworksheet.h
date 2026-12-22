@@ -285,6 +285,10 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
          * (toScriptSplit::TextMode; MySQL's sql_mode): the tab's own session
          * when it keeps one, else a session as the connection opens it. */
         Q_INVOKABLE int textModes() const;
+
+        /** The actions that follow the cursor (Debug) say what holds for the
+         *  text as it stands: false while that is still being worked out */
+        Q_INVOKABLE bool actionsSettled() const;
         static QString modeUnread();
     protected slots:
         void slotStoppedByUser(bool waiting);

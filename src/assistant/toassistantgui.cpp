@@ -371,8 +371,18 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
     // the writers take rows of a table: of a tree (an execution plan) they
     // would write headings and little else
     if (!qobject_cast<QTableView*>(view))
-        return "what shows in the tool in front is a tree (an execution plan, for one), which cannot be exported as rows: "
-               "nothing was written. read_results gives its lines.";
+    {
+        // the page that shows, by the name on its tab
+        QString page;
+        for (QWidget *above = view; above && page.isEmpty(); above = above->parentWidget())
+            if (const QTabWidget *tabs = qobject_cast<QTabWidget*>(above->parentWidget() ? above->parentWidget()->parentWidget() : nullptr))
+                if (tabs->indexOf(above) >= 0)
+                    page = tabs->tabText(tabs->indexOf(above)).remove('&');
+        return QString("%1 no grid of rows but a list or tree (a log, an execution plan), which cannot be exported as rows: nothing was "
+                       "written. For the rows of a query bring its Result page to the front (list_controls, set_control); read_results "
+                       "gives the lines that show now.")
+               .arg(page.isEmpty() ? QString("What shows in the tool in front is") : QString("The page in front, \"%1\", shows").arg(page));
+    }
     // The rows the grid holds are the rows written. Where that is not the
     // whole result, the one who asked is told, with the number.
     if (partial)

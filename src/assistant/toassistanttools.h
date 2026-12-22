@@ -228,6 +228,8 @@ class toAssistantContext
             QString dialog;
             /** What TOra asked the user before doing it; empty if it did not ask */
             QString asked;
+            /** What TOra's status line said while the action was carried out */
+            QString said;
         };
         /** Do what the user would by choosing that action. Does not wait
          * for a dialog the action opens: it says that one is open.

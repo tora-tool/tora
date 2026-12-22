@@ -2933,6 +2933,11 @@ void toWorksheet::updateDebugAct()
                                            : tr("Debug runs a PL/SQL block (DECLARE, BEGIN), EXEC or CALL: the statement at the cursor is not one"));
 }
 
+bool toWorksheet::actionsSettled() const
+{
+    return !m_debugCheck.isActive() && (Editor->hasSelectedText() || Editor->statementsKnown());
+}
+
 void toWorksheet::slotDebug()
 {
     if (!debugAct || !debugAct->isVisible() || Editor->waitsForStatements())

@@ -8,6 +8,7 @@
 
 #include "parsing/toscriptsplit.h"
 #include "core/toquestion.h"
+#include "core/toglobalevent.h"
 #include "assistant/toassistantsession.h"
 #include "debugger/todebugwindow.h"
 #include "core/toshellpart.h"
@@ -614,7 +615,35 @@ bool toAssistantSession::proposeSql(const QString &sql, const QString &note)
     // apart from what is there, with the note above it as a comment
     QString lead;
     if (!editor->text().trimmed().isEmpty())
-        lead = editor->text().endsWith('\n') ? "\n" : "\n\n";
+    {
+        // a statement above with no written end would take the new one for its
+        // own text: it gets its end first
+        const QString had = editor->text();
+        const toScriptSplit::Dialect cut = dialect() == MySql ? toScriptSplit::MySql : dialect() == Postgres ? toScriptSplit::Postgres : toScriptSplit::Oracle;
+        const QList<toScriptSplit::Statement> above = toScriptSplit::splitUnrun(had, cut, sheet->textModes());
+        QString end;
+        if (!above.isEmpty() && !above.last().sqlplus && !above.last().undecided && above.last().to > 0)
+        {
+            const toScriptSplit::Statement &last = above.last();
+            const QString behind = had.mid(last.to);
+            static const QRegularExpression slashLine("^[ \\t]*/[ \\t]*$", QRegularExpression::MultilineOption);
+            if (cut == toScriptSplit::Oracle && (last.block || last.unit))
+                end = slashLine.match(behind).hasMatch() ? QString() : QString("/");
+            else if (!last.block && !last.unit && !slashLine.match(behind).hasMatch())
+            {
+                // nothing behind it, or only a comment: no end of any kind was written
+                const QString rest = behind.trimmed();
+                if (rest.isEmpty() || rest.startsWith("--") || rest.startsWith("/*") || (cut == toScriptSplit::MySql && rest.startsWith('#')))
+                    end = ";";
+            }
+        }
+        if (end == ";" && !had.endsWith('\n') && had.mid(above.last().to).trimmed().isEmpty())
+            lead = ";\n\n";
+        else if (!end.isEmpty())
+            lead = (had.endsWith('\n') ? QString() : QString("\n")) + end + "\n\n";
+        else
+            lead = had.endsWith('\n') ? "\n" : "\n\n";
+    }
     for (const QString &line : note.split('\n', Qt::SkipEmptyParts))
         lead += "-- " + line.trimmed() + "\n";
     if (!lead.isEmpty())
@@ -1859,6 +1888,34 @@ QList<toAssistantContext::GuiAction> toAssistantSession::guiActions()
 
 void toAssistantSession::triggerAction(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done)
 {
+    // Whether an action applies follows the text and the cursor a moment
+    // behind them: asked right after the text was written, the answer would
+    // be the one for the text before.
+    const QPointer<toAssistantSession> self(this);
+    auto left = std::make_shared<int>(40);
+    auto look = std::make_shared<std::function<void()>>();
+    *look = [self, id, runs, ask, done, left, look]()
+    {
+        if (!self)
+            return;
+        bool settled = true;
+        if (QObject *tool = toWorkSpaceSingle::Instance().currentTool();
+                tool && tool->metaObject()->indexOfMethod("actionsSettled()") >= 0)
+            QMetaObject::invokeMethod(tool, "actionsSettled", Qt::DirectConnection, Q_RETURN_ARG(bool, settled));
+        if (settled || --*left <= 0)
+        {
+            self->triggerSettled(id, runs, ask, done);
+            *look = nullptr;
+            return;
+        }
+        const auto again = *look;
+        QTimer::singleShot(50, self.data(), [again]() { if (again) again(); });
+    };
+    (*look)();
+}
+
+void toAssistantSession::triggerSettled(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done)
+{
     Triggered result;
     QAction *action = nullptr;
     QString what;
@@ -1873,6 +1930,16 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
     if (!action)
     {
         result.message = "there is no such action now";
+        done(result);
+        return;
+    }
+    if (!action->isEnabled())
+    {
+        // what the action says of itself, where it says more than its name
+        QString why = action->toolTip().simplified();
+        if (why.isEmpty() || why == action->text().remove('&').simplified())
+            why = "it does not apply to what is in front, or needs a connection or a selection";
+        result.message = QString("\"%1\" is disabled just now: %2").arg(what, why);
         done(result);
         return;
     }
@@ -1958,20 +2025,41 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         });
         watch->start();
     }
-    QTimer::singleShot(0, this, [guarded, on]()
+    // what TOra says in its status line while the action is carried out: an
+    // action that finds nothing to do says so there
+    auto said = std::make_shared<QStringList>();
+    const QMetaObject::Connection hears = connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_showMessage, this,
+                                                  [said](const QString &text, bool, bool)
+    {
+        if (!text.trimmed().isEmpty() && !said->contains(text.simplified()))
+            *said << text.simplified();
+    });
+    auto ran = std::make_shared<bool>(false);
+    QTimer::singleShot(0, this, [guarded, on, ran]()
     {
         // a tool it opens is made for the main window's connection: the
         // assistant's, not one the user picked there for something else
         if (on && !toConnectionRegistrySing::Instance().isEmpty() && &toConnectionRegistrySing::Instance().currentConnection() != on.data())
             toConnectionRegistrySing::Instance().changeConnection(*on);
         if (guarded && guarded->isEnabled())
+        {
             guarded->trigger();
+            *ran = true;
+        }
     });
-    QTimer::singleShot(500, this, [done, wasAsked]()
+    QTimer::singleShot(500, this, [done, wasAsked, ran, said, hears, what]()
     {
+        disconnect(hears);
         Triggered triggered;
-        triggered.done = true;
         triggered.asked = wasAsked;
+        if (!*ran)
+        {
+            triggered.message = QString("\"%1\" was not carried out: it no longer applied when its turn came").arg(what);
+            done(triggered);
+            return;
+        }
+        triggered.done = true;
+        triggered.said = said->join("; ").left(600);
         if (QWidget *dialog = toQuestion::open())
         {
             triggered.dialog = dialog->windowTitle().isEmpty() ? QString("a dialog") : dialog->windowTitle();

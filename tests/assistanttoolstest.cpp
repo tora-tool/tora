@@ -1119,9 +1119,18 @@ int main(int argc, char **argv)
         for (const char *refused : { "file.commit_connection", "file.rollback_connection", "file.close_connection", "file.new_connection", "file.quit",
                                      "tool.browser.drop_table", "tool.session.kill_session" })
             check(call("trigger_action", { { "id", refused } }, fake).value("error").toString().startsWith("not done"), QString("trigger_action refuses %1").arg(refused));
+        check(call("trigger_action", { { "id", "no.such" } }, fake).value("error").toString().contains("list_actions")
+              && fake.triggeredIds.size() == before, "nor what is not there; none of these reached TOra");
+        // whether an action applies is judged where it is carried out, when its state has caught up with the editor
+        fake.triggerAnswer = toAssistantContext::Triggered();
+        fake.triggerAnswer.message = "\"Edit > Undo\" is disabled just now: nothing to undo";
         check(call("trigger_action", { { "id", "edit.undo" } }, fake).value("error").toString().contains("disabled")
-              && call("trigger_action", { { "id", "no.such" } }, fake).value("error").toString().contains("list_actions")
-              && fake.triggeredIds.size() == before, "nor what is disabled or not there; none of these reached TOra");
+              && fake.triggeredIds.size() == before + 1, "a disabled action is refused with its reason by TOra itself");
+        fake.triggerAnswer = toAssistantContext::Triggered();
+        fake.triggerAnswer.done = true;
+        fake.triggerAnswer.said = "There is no PL/SQL block at the cursor to debug";
+        result = call("trigger_action", { { "id", "tools.schema_browser" } }, fake);
+        check(result.value("status_line").toString().contains("no PL/SQL block"), "what the status line said comes back with the answer");
         // nothing of the user's at work: said so, and no statement is sent
         {
             const qsizetype before = fake.ran.size();

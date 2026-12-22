@@ -1043,6 +1043,18 @@ QString explained(const QString &databaseError, const QString &reads)
     if (databaseError.contains("pg_stat_statements") && databaseError.contains("does not exist"))
         return QString("not available: the extension pg_stat_statements is not installed in this database. An administrator adds it "
                        "to shared_preload_libraries, restarts the server and runs CREATE EXTENSION pg_stat_statements");
+    // Oracle: what went wrong, without the lines that say where in Oracle's
+    // own packages, and without the statement of TOra's that asked
+    if (databaseError.contains("ORA-06512"))
+    {
+        QStringList said;
+        static const QRegularExpression code("^(ORA|PLS)-[0-9]{5}");
+        for (const QString &line : databaseError.split('\n', Qt::SkipEmptyParts))
+            if (code.match(line.trimmed()).hasMatch() && !line.trimmed().startsWith("ORA-06512"))
+                said << line.trimmed();
+        if (!said.isEmpty())
+            return said.join("\n");
+    }
     return databaseError;
 }
 
@@ -1893,7 +1905,8 @@ QList<toAssistantTool> makeTools()
 
     add("trigger_action",
         "Do what the user would by choosing an action of TOra: a menu entry, a toolbar button. Give the id from list_actions. "
-        "It does not return what the action produced; look with read_results, read_editor or get_context. If the action opens a dialog, "
+        "It does not return what the action produced; look with read_results, read_editor or get_context. An action that does not apply "
+        "now is refused with its reason; what TOra's status line said while it was carried out comes back as status_line. If the action opens a dialog, "
         "you are told that it is open: read_dialog shows it, answer_dialog may back out of it, filling it in is the user's. Refused whatever your mode: commit, rollback, closing a connection "
         "or TOra, dropping objects, killing sessions, and what changes how TOra connects. An action marked destructive in list_actions executes "
         "what is in the editor: the text there is held to the rules of execute_statement and run_script first, so DDL and COMMIT in it are refused. "
@@ -1914,11 +1927,6 @@ QList<toAssistantTool> makeTools()
                 done(error(refused));
                 return;
             }
-            if (!action.enabled)
-            {
-                done(error(QString("\"%1\" is disabled just now: it does not apply to what is in front, or needs a connection or a selection").arg(action.text)));
-                return;
-            }
             // An action that executes what is in the editor is held to what
             // execute_statement and run_script are held to: the text is read
             // and judged before the action is triggered.
@@ -1937,8 +1945,19 @@ QList<toAssistantTool> makeTools()
             const QString what = action.path + " > " + action.text;
             const bool ask = toAssistantTools::actionBulk(action)
                              || (type == toAssistantContext::Test && (toAssistantTools::actionStartsRun(action) || toAssistantTools::actionSetsSession(action)));
-            context.triggerAction(id, runs, ask, [done, what](const toAssistantContext::Triggered &triggered)
+            context.triggerAction(id, runs, ask, [done0 = done, what](const toAssistantContext::Triggered &triggered)
             {
+                // the status line's words go with any answer: "done" says the action was chosen, they say what came of it
+                const auto done = [done0, &triggered](QJsonObject answer)
+                {
+                    if (!triggered.said.isEmpty() && !answer.contains("error"))
+                    {
+                        answer.insert("status_line", triggered.said);
+                        answer.insert("status_line_note", "What TOra's status line said while the action was carried out: where it says "
+                                                          "that there was nothing to do, the action did nothing.");
+                    }
+                    done0(answer);
+                };
                 if (triggered.declined)
                     done(QJsonObject { { "done", false }, { "declined_by_user", true }, { "user_was_asked", true }, { "question", triggered.asked },
                                        { "user_answered", "no: nothing was done" } });
@@ -2411,8 +2430,16 @@ QList<toAssistantTool> makeTools()
             });
             return;
         }
-        const DdlCall call = ddlCall(text(input, "type").toUpper(), storedName(text(input, "name"), context), schemaOf(input, context));
-        runSteps(context, { { call.id, call.binds, 1, "ddl", "the object through DBMS_METADATA" } }, done);
+        const QString type = text(input, "type").toUpper();
+        const DdlCall call = ddlCall(type, storedName(text(input, "name"), context), schemaOf(input, context));
+        runSteps(context, { { call.id, call.binds, 1, "ddl", "the object through DBMS_METADATA" } }, [done, type](const QJsonObject &given)
+        {
+            QJsonObject result = given;
+            if (type == "TABLE" && result.contains("ddl"))
+                result.insert("not_included", "Indexes that belong to no constraint, triggers and grants are objects of their own and are not "
+                                              "in a table's DDL: describe_table and table_stats name the indexes, get_ddl with type INDEX gives each.");
+            done(result);
+        });
     });
 
     add("describe_routine",
@@ -2455,8 +2482,13 @@ QList<toAssistantTool> makeTools()
                 return;
             }
             QJsonObject withNote = result;
-            withNote.insert("note", "No parameters are listed. Oracle lists none for a unit that is INVALID; if this one is, "
-                                    "read them from its source (get_source). A routine that takes no parameters is listed with an entry of its own.");
+            // known to the local index: it exists, so it is one that does not compile
+            withNote.insert("note", result.value("source").toString() == "local index"
+                            ? "No parameters are listed. Oracle lists none for a unit that is INVALID; if this one is, "
+                              "read them from its source (get_source). A routine that takes no parameters is listed with an entry of its own."
+                            : "Nothing is listed, and the local index knows no object of this name in the schema: as far as this login sees there "
+                              "is no such routine (dropped, misspelled, another schema), or it was created after the index was read. "
+                              "list_objects or search_schema shows what there is.");
             done(withNote);
         };
         const QString schema = schemaOf(input, context);
@@ -2898,7 +2930,9 @@ QList<toAssistantTool> makeTools()
 
     add("execute_statement",
         "Ask to run one statement that changes data or objects: INSERT, UPDATE, DELETE, MERGE, DDL, or a PL/SQL block. "
-        "It runs in the user's own session and is NOT committed. On a Production connection TOra shows it to the user first, who decides. "
+        "It runs in the user's own session and is NOT committed. The statement is written at the end of the editor tab in front, with the "
+        "reason above it as a comment, so that the user sees what ran (not into a tab that holds the source of a PL/SQL unit); a statement "
+        "there that has no written end is ended first. On a Production connection TOra shows it to the user first, who decides. "
         "The result says whether it ran, was declined, or failed. COMMIT and ROLLBACK are refused: the user does those in TOra.",
         inputSchema({ { "sql!", "string", "The statement. One only." },
                       { "reason!", "string", "One or two sentences for the user: what it changes and why. Shown in the dialog." } }),
