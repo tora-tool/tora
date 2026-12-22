@@ -318,12 +318,6 @@ class TORA_EXPORT toQValue
         /** Create a binary value
          */
         static toQValue createBinary(const QByteArray &arr);
-        /** Create a binary value from it's hex representation.
-         */
-        static toQValue createFromHex(const QByteArray &hex);
-        /** Create a binary value from it's hex representation.
-         */
-        static toQValue createFromHex(const QString &hex);
         /** Create value from qvariant
          */
         static toQValue fromVariant(const QVariant &);

@@ -408,61 +408,6 @@ toQValue toQValue::createBinary(const QByteArray &arr)
     return ret;
 }
 
-toQValue toQValue::createFromHex(const QByteArray &hex)
-{
-    QByteArray arr;
-    for (int i = 0; i < hex.length(); i += 2)
-    {
-        int num;
-        char c = hex.at(i);
-        if (c >= 'a')
-            num = c - 'a';
-        else if (c >= 'A')
-            num = c - 'A';
-        else
-            num = c - '0';
-        num <<= 4;
-        c = hex.at(i + 1);
-        if (c >= 'a')
-            num += c - 'a';
-        else if (c >= 'A')
-            num += c - 'A';
-        else
-            num += c - '0';
-//         arr.at(i / 2) = num;
-        arr[i / 2] = num;
-    }
-    return createBinary(arr);
-}
-
-toQValue toQValue::createFromHex(const QString &hex)
-{
-    QByteArray arr;
-    for (int i = 0; i < hex.length(); i += 2)
-    {
-        int num;
-// qt4        char c = hex.at(i);
-        char c = hex.at(i).toLatin1();
-        if (c >= 'a')
-            num = c - 'a';
-        else if (c >= 'A')
-            num = c - 'A';
-        else
-            num = c - '0';
-        num <<= 4;
-// qt4         c = hex.at(i + 1);
-        c = hex.at(i + 1).toLatin1();
-        if (c >= 'a')
-            num += c - 'a';
-        else if (c >= 'A')
-            num += c - 'A';
-        else
-            num += c - '0';
-        arr[i / 2] = num;
-    }
-    return createBinary(arr);
-}
-
 toQValue::operator QString() const
 {
     return Value.toString();
