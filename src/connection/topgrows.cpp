@@ -308,7 +308,8 @@ QVariant toPgRows::convert(unsigned oid, const char *text, int length, bool null
         case DateOid:
         {
             // as the server sent it where Qt has no date for it: 'infinity', a year BC
-            const QDate date = QDate::fromString(QString::fromLatin1(text, length), Qt::ISODate);
+            // (Qt reads the start of "0044-03-15 BC" as a date and drops the rest)
+            const QDate date = length == 10 ? QDate::fromString(QString::fromLatin1(text, length), Qt::ISODate) : QDate();
             return date.isValid() ? QVariant(date) : QVariant(QString::fromUtf8(text, length));
         }
         case ByteaOid:

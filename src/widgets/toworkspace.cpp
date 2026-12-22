@@ -70,6 +70,8 @@ toWorkSpace::toWorkSpace(QWidget *parent)
     m_tabBar->setExpanding(false);
     m_tabBar->setUsesScrollButtons(true);
     m_tabBar->setElideMode(Qt::ElideNone);
+    // a closed tab gives way to the one used before it, not to its neighbor (which may be another connection's)
+    m_tabBar->setSelectionBehaviorOnRemove(QTabBar::SelectPreviousTab);
     m_tabBar->setFocusPolicy(Qt::NoFocus);
     connect(m_tabBar, &QTabBar::currentChanged   , this, &toWorkSpace::slotCurrentIndexChanged);
     connect(m_tabBar, &QTabBar::tabMoved     , this, &toWorkSpace::slotTabMoved);

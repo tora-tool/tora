@@ -424,28 +424,74 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         {
             QJsonObject given;
             bool answered = false;
+            // the grid reads the table again after a refused post
+            waitUntil([&] { return grid->editModel() && grid->editModel()->columnCount() > 1 && grid->editModel()->rowCount() > 0; }, 10);
             if (const toAssistantTool *tool = toAssistantTools::find("edit_grid_row"))
                 tool->run(input, *session, [&](const QJsonObject &answer) { given = answer; answered = true; });
             waitUntil([&] { return answered; }, 20);
             return given;
         };
+        // after a refused post the grid reads the table again: the rows are looked up when it has them
+        const auto ready = [&] { waitUntil([&] { return grid->editModel() && grid->editModel()->columnCount() > 1 && rowOf("ID", "2") >= 0; }, 10); };
+        // the key's column is named as the database writes it (id on PostgreSQL)
+        const auto keyId = [](const QJsonObject &answer)
+        {
+            const QJsonObject key = answer.value("key_of_the_row").toObject();
+            return key.value(key.contains("ID") ? "ID" : "id").toString();
+        };
         const QJsonObject changed = call(QJsonObject { { "row", rowOf("ID", "2") + 1 }, { "values", QJsonObject { { "name", "by the tool" } } } });
         const bool waits = data->hasUncommitted();
         const QString outside = print(table, "id", "name");
         // a key that is taken: the database refuses, and nothing is left waiting in the grid
+        ready();
         const QJsonObject refused = call(QJsonObject { { "row", rowOf("ID", "2") + 1 }, { "values", QJsonObject { { "ID", "1" } } } });
         const bool clean = !grid->editModel()->changed();
+        // the row by its key, wherever it stands; a number that names another row is refused
+        ready();
+        const QJsonObject byKey = call(QJsonObject { { "key", QJsonObject { { "ID", "1" } } }, { "values", QJsonObject { { "NAME", "by its key" } } },
+                                                     { "post", false } });
+        const bool onOne = grid->editModel()->data(grid->editModel()->index(rowOf("ID", "1"), column("NAME")), Qt::EditRole).toString() == "by its key";
+        data->cancelEdit();
+        ready();
+        const QJsonObject crossed = call(QJsonObject { { "row", rowOf("ID", "2") + 1 }, { "key", QJsonObject { { "ID", "1" } } },
+                                                       { "values", QJsonObject { { "NAME", "x" } } } });
         const QJsonObject unknown = call(QJsonObject { { "row", 1 }, { "values", QJsonObject { { "NO_SUCH", "x" } } } });
         const QJsonObject beyond = call(QJsonObject { { "row", 999 }, { "values", QJsonObject { { "NAME", "x" } } } });
-        delete session.data();
+        // the posted row is the connection's to commit or roll back, whichever of its tabs is in front
+        bool elsewhere = true;
+        QString hint;
+        if (m_sheet)
+        {
+            toWorkSpaceSingle::Instance().setCurrentTool(m_sheet);
+            wait(500);
+            elsewhere = toFileMenuSingle::Instance().rollbackAct->isEnabled() && toFileMenuSingle::Instance().commitAct->isEnabled();
+            hint = toFileMenuSingle::Instance().rollbackAct->toolTip().simplified();
+            toWorkSpaceSingle::Instance().setCurrentTool(m_browser);
+            wait(500);
+        }
         data->rollbackPosted();
         wait(600);
         const QString after = print(table, "id", "name");
+        // null goes to the database as NULL, not as an empty text: committed, to be seen from outside
+        ready();
+        const QJsonObject nulled = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", QJsonValue() } } } });
+        commit();
+        const QString heldNull = print(table, "id", "coalesce(name, '<null>')");
+        delete session.data();
         step("Assistant, edit_grid_row: a row is changed and posted in the Data tab and waits for the user's commit; a refused row leaves nothing behind",
              changed.value("posted").toBool() && changed.contains("not_committed") && waits && !outside.contains("by the tool")
              && refused.contains("error") && !refused.value("posted").toBool() && clean
-             && unknown.value("error").toString().contains("no column") && beyond.contains("error") && !after.contains("by the tool"),
-             QString("changed: %1; waits: %2; other sessions see [%3]; refused: %4; grid clean: %5; unknown: %6; beyond: %7; after the rollback [%8]")
+             && unknown.value("error").toString().contains("no column") && beyond.contains("error") && !after.contains("by the tool")
+             && elsewhere && nulled.value("posted").toBool() && heldNull == "1=one,2=<null>"
+             // (on Oracle the grid tells its rows apart by ROWID and knows no key columns to name)
+             && onOne && (m_oracle || (keyId(byKey) == "1" && keyId(changed) == "2"))
+             && crossed.value("error").toString().contains("does not hold") && !after.contains("by its key"),
+             QString("with the SQL Editor in front Rollback is lit: %1 (%2)").arg(elsewhere).arg(hint.left(80))
+             + QString("; NULL: %1; by key: %2 on row 1: %3; crossed: %4")
+             .arg("posted " + QString::number(nulled.value("posted").toBool()) + ", the table holds [" + heldNull + "]",
+                  QString::fromUtf8(QJsonDocument(byKey).toJson(QJsonDocument::Compact)).left(120)).arg(onOne)
+             .arg(crossed.value("error").toString().left(80))
+             + QString("; ") + QString("changed: %1; waits: %2; other sessions see [%3]; refused: %4; grid clean: %5; unknown: %6; beyond: %7; after the rollback [%8]")
              .arg(QString::fromUtf8(QJsonDocument(changed).toJson(QJsonDocument::Compact)).left(120)).arg(waits).arg(outside)
              .arg(QString::fromUtf8(QJsonDocument(refused).toJson(QJsonDocument::Compact)).left(200)).arg(clean)
              .arg(unknown.value("error").toString().left(80), beyond.value("error").toString().left(60), after));
@@ -1339,6 +1385,29 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
              !whole && text.isEmpty() && why.contains("2000") && why.contains("B"),
              QString("written: %1 characters; said: %2; update: %3, length %4; NULL in it: %5")
              .arg(text.size()).arg(why, updated.left(80), length, text.contains("NULL /*") ? "yes" : "no"));
+    }
+    // Oracle: the client is asked for UTF-8 proper. With Oracle's "UTF8" a
+    // character outside the Basic Multilingual Plane arrived as replacement
+    // characters and was stored as them, without a word.
+    if (m_oracle)
+    {
+        QString read, sent, problem;
+        const QString smile = QString::fromUtf8("x\xF0\x9F\x98\x80");
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            toQuery query(session, "select to_char(unistr('x\\D83D\\DE00')), dump('" + smile + "', 1016) from dual", toQueryParams());
+            read = (QString)query.readValue();
+            sent = (QString)query.readValue();
+        }
+        catch (const QString &said)
+        {
+            problem = said;
+        }
+        step("Oracle: a character outside the Basic Multilingual Plane (an emoji) is read whole and written whole",
+             problem.isEmpty() && read == smile && sent.endsWith("78,f0,9f,98,80"),
+             QString("read %1 as [%2]; what the server got: %3 %4").arg(read == smile ? "whole" : "damaged", QString::fromLatin1(read.toUtf8().toHex(' ')),
+                                                                     sent.right(60), problem.left(120)));
     }
     // Oracle: a CLOB whose reading fails, at its first piece, at a later one
     // or by ending early, is not exported as the text read so far or as the

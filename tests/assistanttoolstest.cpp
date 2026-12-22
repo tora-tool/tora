@@ -422,6 +422,13 @@ int main(int argc, char **argv)
               && classify("abort", pg) == Transaction && classify("do $$ begin perform 1; end $$", pg) == Block
               && classify("call p(1)", pg) == Block && classify("copy t from stdin", pg) == Change
               && classify("table t", pg) == Query, "PostgreSQL: its statements are classified");
+        {
+            const auto my = toAssistantContext::MySql;
+            check(classify("analyze format=json select 1", my) == Query && classify("ANALYZE FORMAT = JSON with a as (select 1) select * from a", my) == Query
+                  && classify("analyze select 1", my) == Query && classify("analyze format=json delete from t where 1 = 0", my) != Query
+                  && classify("analyze format=json update t set a = 1", my) != Query && classify("analyze delete from t", my) != Query
+                  && classify("analyze table t", my) != Query, "MariaDB: ANALYZE of a query is a query, of anything else is not");
+        }
         check(!commitsAtOnce("create table t (a int)", pg) && !commitsAtOnce("set search_path to x", pg) && !commitsAtOnce("lock table t", pg)
               && !commitsAtOnce("comment on table t is 'x'", pg) && !commitsAtOnce("reindex table t", pg) && !commitsAtOnce("truncate t", pg),
               "PostgreSQL: DDL joins the transaction, as a setting or a lock does");

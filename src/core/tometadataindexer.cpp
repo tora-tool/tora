@@ -773,11 +773,18 @@ void toMetadataIndexer::refresh()
 void toMetadataIndexer::run(bool full)
 {
     if (m_busy)
+    {
+        m_again = true;
         return;
+    }
+    m_again = false;
     identify([this, full]()
     {
         if (m_busy)
+        {
+            m_again = true;
             return;
+        }
         if (!m_index)
             m_index.reset(new toMetadataIndex(m_file));
         if (m_index->isOpen() && !m_index->belongsTo(m_identity))
@@ -1055,6 +1062,9 @@ void toMetadataIndexer::end()
             emit progress(0, 0, QString());
             emit changed();
             emit finished(m_lastResult, true);
+            // asked for while this one ran: what it read may be older than the change that asked
+            if (m_again)
+                QTimer::singleShot(0, this, &toMetadataIndexer::refresh);
         }, Qt::QueuedConnection);
     });
 }

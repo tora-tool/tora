@@ -505,7 +505,7 @@ void toModelEditor::store()
     if (Editor->isModified())
     {
         if (!Editor->isEnabled())
-            Model->setData(Current, QVariant(QString()));
+            Model->setData(Current, QVariant());   // no value: a variant holding an empty text is not NULL
         else
             Model->setData(Current, Editor->text());
     }

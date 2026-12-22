@@ -2423,6 +2423,9 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
     toResultModelEdit *model = grid ? grid->editModel() : nullptr;
     if (!model)
         return refuse("the Data tab has read no rows yet: wait for it, then call again");
+    // (after a post the table is read again: for a moment the grid has no columns)
+    if (model->columnCount() <= 1)
+        return refuse("the Data tab is reading its rows again: call again in a moment");
     if (grid->editTriggers() == QAbstractItemView::NoEditTriggers)
         return refuse("this Data tab cannot be edited: its Read Only switch is on, or the table's rows cannot be told apart (no key)");
 
@@ -2443,6 +2446,35 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
             return refuse(QString("the Data tab has no column %1; its columns: %2").arg(each.key(), headings.join(", ")));
     const bool add = input.value("add").toBool();
     int row = input.value("row").toInt() - 1;
+    // The row by what it holds: a number in the grid is only a place, and a
+    // table read again after a post may come back in another order
+    const QJsonObject key = input.value("key").toObject();
+    if (!add && !key.isEmpty())
+    {
+        for (auto each = key.constBegin(); each != key.constEnd(); ++each)
+            if (!columns.contains(each.key().trimmed().toUpper()))
+                return refuse(QString("key names a column the Data tab does not have, %1; its columns: %2").arg(each.key(), headings.join(", ")));
+        QList<int> found;
+        for (int r = 0; r < model->rowCount(); ++r)
+        {
+            bool same = true;
+            for (auto each = key.constBegin(); same && each != key.constEnd(); ++each)
+            {
+                const QVariant held = model->data(model->index(r, columns.value(each.key().trimmed().toUpper())), Qt::EditRole);
+                same = each.value().isNull() ? (held.isNull() || !held.isValid()) : held.toString() == each.value().toVariant().toString();
+            }
+            if (same)
+                found << r;
+        }
+        if (found.isEmpty())
+            return refuse("no row read so far holds the values of key: read_results shows the rows; the grid reads more as it is scrolled");
+        if (found.size() > 1)
+            return refuse(QString("%1 rows hold the values of key: name the columns of the table's key").arg(found.size()));
+        if (input.contains("row") && row != found.first())
+            return refuse(QString("row %1 does not hold the values of key; that row is number %2 now. Nothing was changed: read_results, then call again")
+                          .arg(row + 1).arg(found.first() + 1));
+        row = found.first();
+    }
     if (!add && (row < 0 || row >= model->rowCount()))
         return refuse(QString("row is the number in the grid's first column, 1 to %1 of the rows read so far; or give add: true for a new row")
                       .arg(model->rowCount()));
@@ -2469,7 +2501,7 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
         toQuestion::exec(&box);
         asked = true;
         if (box.clickedButton() != yes)
-            return done(QJsonObject { { "declined", true }, { "user_was_asked", true },
+            return done(QJsonObject { { "declined_by_user", true }, { "user_was_asked", true },
                                       { "note", "the user said no in TOra: nothing was changed. Do not try another way." } });
     }
 
@@ -2491,11 +2523,21 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
     }
     else
         grid->setCurrentIndex(model->index(row, first));
+    // which row this is, by the table's key as the row held it before the change
+    QJsonObject keyOf;
+    if (!add)
+        for (const QString &name : model->getPriKeys())
+            if (columns.contains(name.trimmed().toUpper()))
+            {
+                const QVariant held = model->data(model->index(row, columns.value(name.trimmed().toUpper())), Qt::EditRole);
+                keyOf.insert(name, held.isValid() && !held.isNull() ? QJsonValue(held.toString()) : QJsonValue());
+            }
     QStringList set, notSet;
     for (auto each = values.constBegin(); each != values.constEnd(); ++each)
     {
         const QModelIndex cell = model->index(row, columns.value(each.key().trimmed().toUpper()));
-        const QVariant value = each.value().isNull() ? QVariant(QString()) : QVariant(each.value().toVariant().toString());
+        // no value at all is the grid's NULL; an empty text is an empty text
+        const QVariant value = each.value().isNull() ? QVariant() : QVariant(each.value().toVariant().toString());
         ((model->flags(cell) & Qt::ItemIsEditable) && model->setData(cell, value, Qt::EditRole) ? set : notSet) << each.key();
     }
     bool posted = false;
@@ -2510,8 +2552,15 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
     disconnect(hears);
     emit activity(add ? tr("Added a row in %1").arg(front->windowTitle()) : tr("Changed row %1 in %2").arg(row + 1).arg(front->windowTitle()));
     QJsonObject result { { "row", row + 1 }, { "posted", posted } };
+    if (!keyOf.isEmpty())
+        result.insert("key_of_the_row", keyOf);
+    if (posted)
+        result.insert("row_numbers", "may have changed: a posted table can be read again in another order. Name the next row by key, or read_results first.");
     if (asked)
         result.insert("user_was_asked", true);
+    // a refusal of the database is also shown to the user in a window of TOra's
+    if (QWidget *open = toQuestion::open())
+        result.insert("dialog_open", open->windowTitle().isEmpty() ? QString("a dialog") : open->windowTitle());
     if (!said->isEmpty())
         result.insert("status_line", said->join(" | "));
     if (!notSet.isEmpty())

@@ -2245,6 +2245,8 @@ QList<toAssistantTool> makeTools()
         "numbers. On a connection marked Production TOra asks the user first.",
         inputSchema({ { "values!", "object", "Column heading to value: text as typed into the cell, or null for NULL. Only the columns named are changed." },
                       { "row", "integer", "The row's number in the grid's first column (1 is the first row read). Leave out with add." },
+                      { "key", "object", "Column heading to value, the columns of the table's key: the row that holds them is the one changed, wherever it "
+                        "stands. Safer than row: after a post the table may be read again in another order. With both, they must name the same row." },
                       { "add", "boolean", "true: a new row is added and filled with the values." },
                       { "post", "boolean", "false: the values are typed and not sent, for the user to look at and post. Default true." } }),
         true, {},
@@ -4344,8 +4346,16 @@ toAssistantTools::Kind toAssistantTools::classify(const QString &sql, toAssistan
             && (first == "SHOW" || first == "DESCRIBE" || first == "DESC" || first == "EXPLAIN" || first == "TABLE" || first == "VALUES"))
         return Query;
     // MariaDB's form of the same: ANALYZE [FORMAT=JSON] SELECT ... (ANALYZE TABLE is maintenance)
-    if (dialect == toAssistantContext::MySql && first == "ANALYZE" && (second == "SELECT" || second == "WITH" || second.startsWith("FORMAT")))
-        return Query;
+    if (dialect == toAssistantContext::MySql && first == "ANALYZE")
+    {
+        // what is analyzed: the word behind FORMAT = JSON, however that is spaced
+        qsizetype at = 1;
+        if (second.startsWith("FORMAT"))
+            while (at < words.size() && (words.at(at).startsWith("FORMAT") || words.at(at) == "=" || words.at(at).endsWith("JSON")))
+                ++at;
+        if (words.value(at) == "SELECT" || words.value(at) == "WITH")
+            return Query;
+    }
     if (dialect == toAssistantContext::MySql && (first == "REPLACE" || first == "LOAD"))
         return Change;
     if (dialect == toAssistantContext::MySql && (first == "START" || (first == "SET" && (second == "AUTOCOMMIT" || second == "SESSION" && words.value(2) == "TRANSACTION"))

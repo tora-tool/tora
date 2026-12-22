@@ -117,6 +117,7 @@ class TORA_EXPORT toMetadataIndexer : public QObject
         Writer *m_writer = nullptr;               // written through, in m_thread
         QList<Task> m_queue;
         bool m_busy = false, m_full = false;
+        bool m_again = false;   // a check was asked for while one ran: the dictionary may have changed after its reading
         bool m_builtSchema = false; // this run built every schema from nothing
         int m_done = 0, m_total = 0;
         // counts builds and removals: what arrives for an earlier one is dropped
