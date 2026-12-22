@@ -633,6 +633,9 @@ class toSecurityRole : public QWidget, public Ui::toSecurityRoleUI
             , AuthType(password)
         {
             setupUi(this);
+            // the field begins where the user page's fields begin: under its widest label
+            NameLabel->setMinimumWidth(fontMetrics().horizontalAdvance(
+                    QCoreApplication::translate("toSecurityUserUI", "&Temporary Tablespace").remove('&')) + 2);
             Name->setValidator(new toSecurityUpper(Name));
             setFocusProxy(Name);
         }

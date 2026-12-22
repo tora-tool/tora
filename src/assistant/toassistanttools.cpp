@@ -3333,8 +3333,10 @@ QList<toAssistantTool> makeTools()
         {
             if (ran.declined)
             {
+                static const char *const types[] = { "Development", "Test", "Production" };
                 done(QJsonObject { { "ran", false }, { "declined_by_user", true }, { "user_was_asked", true },
                                    { "user_answered", "no: nothing was done" },
+                                   { "connection_type_then", QString::fromLatin1(types[qBound(0, ran.connectionType, 2)]) },
                                    { "note", "The user chose not to run it. Do not ask again unless they bring it up." } });
                 return;
             }

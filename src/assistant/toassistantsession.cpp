@@ -1626,6 +1626,8 @@ static const int ScriptRows = 50;
 void toAssistantSession::runScript(const QStringList &statements, const QString &reason, std::function<void(const Script &)> done)
 {
     Script outcome;
+    if (m_connection)
+        outcome.connectionType = toAssistantPermissions::of(*m_connection).type;
     toWorksheet *sheet = worksheet();
     if (!sheet)
     {

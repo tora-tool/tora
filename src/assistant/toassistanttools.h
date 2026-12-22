@@ -458,6 +458,8 @@ class toAssistantContext
             QList<ScriptStatement> statements;
             /** The session had a transaction before and none after: something committed or rolled back */
             bool transactionEnded = false;
+            /** The connection's type when the user was asked */
+            int connectionType = Development;
         };
         /** Run these statements - each exactly as it is given, none read
          * from anywhere else - in the user's session, one after the other,
