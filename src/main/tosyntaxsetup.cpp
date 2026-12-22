@@ -117,12 +117,6 @@ toSyntaxSetup::toSyntaxSetup(QWidget *parent, const char *name, toWFlags fl)
     connect(CaretLineAlphaInt, &QAbstractSlider::valueChanged, this, &toSyntaxSetup::setCaretAlpha);
 
 #pragma message WARN("TODO: Error line style & Debug line style")
-#if 0
-    Example->setCurrentDebugLine(4);
-    QMap<int, QString> Errors;
-    Errors[2] = tr("Unknown variable");
-    Example->setErrors(Errors);
-#endif
 
     for (int idx = 0; idx < WordClassEnum.keyCount(); idx++)
     {

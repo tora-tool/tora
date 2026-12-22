@@ -205,9 +205,6 @@ class toSqlText : public toScintilla
         /** currentStatement(), waited for up to that long with the user's
          * keys and clicks held back: for the assistant and the tests */
         toSyntaxAnalyzer::statement currentStatementWaited(int milliseconds = 5000);
-#if 0
-        void indentPriv(SQLParser::Token const*, QList<SQLParser::Token const*>&);
-#endif
     private slots:
         void indentCurrentSql();
         void indentAtCursor();

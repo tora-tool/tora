@@ -71,23 +71,6 @@ class toWaitEventsItem : public toResultViewItem
         {
             Color = color;
         }
-#if 0                           // disabled, wrong override
-        virtual void paintCell(QPainter * p, const QColorGroup & cg, int column, int width, int align)
-        {
-            if (column == 0)
-            {
-                QString ct = text(column);
-
-                QBrush brush(isSelected() ? toChartBrush(Color) : QBrush(cg.base()));
-
-                p->fillRect(0, 0, width, height(), QBrush(brush.color()));
-                if (brush.style() != Qt::SolidPattern)
-                    p->fillRect(0, 0, width, height(), QBrush(Qt::white, brush.style()));
-            }
-            else
-                toTreeWidgetItem::paintCell(p, cg, column, width, align);
-        }
-#endif
 };
 
 toWaitEvents::toWaitEvents(QWidget *parent, const char *name)
@@ -279,25 +262,6 @@ void toWaitEvents::setSession(int session)
     TOCATCH
 }
 
-#if 0
-void toWaitEvents::start(void)
-{
-    try
-    {
-        connect(toToolWidget::currentTool(this)->timer(), SIGNAL(timeout()), this, SLOT(refresh()));
-    }
-    TOCATCH
-}
-
-void toWaitEvents::stop(void)
-{
-    try
-    {
-        disconnect(toToolWidget::currentTool(this)->timer(), SIGNAL(timeout()), this, SLOT(refresh()));
-    }
-    TOCATCH
-}
-#endif
 
 void toWaitEvents::changeSelection(void)
 {

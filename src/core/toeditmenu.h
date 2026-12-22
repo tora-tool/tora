@@ -56,9 +56,6 @@ public:
     QAction *searchReplaceAct;
     QAction *searchNextAct;
     QAction *selectAllAct;
-#if 0 // TODO: this part is waiting for QScintilla backend feature (yet unimplemented).
-    QAction *selectBlockAct;
-#endif
     QAction *readAllAct;
     QAction *prefsAct;
     void menuAboutToShow();

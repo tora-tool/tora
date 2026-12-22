@@ -370,9 +370,6 @@ int main(int argc, char **argv)
             QFileInfo mysqllib(mysqlHomeDir, "libmysql.dll");
             if (!mysqlHome.isEmpty() && mysqlHomeDir.exists() && Utils::toLibrary::isValidLibrary(mysqllib))
             {
-#if 0
-                QCoreApplication::addLibraryPath(mysqlHome);
-#endif
                 plugins << mysqllib.absoluteFilePath();
             }
 

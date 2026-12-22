@@ -229,26 +229,6 @@ static toSQL SQLParseSql("toWorksheet:ParseSql",
                          , "0800"
                          , "Oracle");
 
-#if 0
-QString toSQLToSql_Id(const QString &sql);
-
-static QString toSQLToAddress(toConnection &conn, const QString &sql)
-{
-	QString sql_id = toSQLToSql_Id(sql);
-
-    QString search = Utils::toSQLStripSpecifier(sql);
-	QString s = search.left(CHUNK_SIZE);
-    toQList vals = toQuery::readQuery(conn, SQLAddress, toQueryParams() << search.left(CHUNK_SIZE));
-
-    for (toQList::iterator i = vals.begin(); i != vals.end(); i++)
-    {
-		int index = std::distance(vals.begin(), i);
-        if (search == Utils::toSQLString(conn, (QString)*i))
-            return (QString)*i;
-    }
-    throw qApp->translate("toSQLToAddress", "SQL Query not found in SGA");
-}
-#endif
 
 void toWorksheet::viewResources(void)
 {
@@ -2286,12 +2266,6 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                 stopAct->setEnabled(true);
                 Result->setNumberColumn(toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::DisplayNumberColumnBool).toBool());
 
-#if 0
-                // Do not understand context if this issue
-                // it fixes crash running statements from Schema Browser - PV
-                if (ResultTab)
-                    ResultTab->setCurrentIndex(0);
-#endif
 
                 try
                 {
@@ -2475,30 +2449,6 @@ void toWorksheet::querySelection(execTypeEnum execType)
 
 void toWorksheet::saveHistory(void)
 {
-#if 0                           // todo
-    if (WorksheetTool.config(CONF_HISTORY, "").isEmpty())
-        return ;
-    if (Result->firstChild() && Current == Result)
-    {
-        History[LastID] = Result;
-        Result->hide();
-        Result->slotStop();
-        disconnect(Result, SIGNAL(done(void)), this, SLOT(slotQueryDone(void)));
-        disconnect(Result, SIGNAL(firstResult(const QString &, const toConnection::exception &, bool)),
-                   this, SLOT(slotFirstResult(const QString &, const toConnection::exception &, bool)));
-        disconnect(stopAct, SIGNAL(clicked(void)), Result, SLOT(slotStop(void)));
-
-        Result = new toResultTableView(Result->parentWidget());
-        if (statisticAct->isChecked())
-            slotEnableStatistic(true);
-        Result->show();
-        Current = Result;
-        connect(stopAct, SIGNAL(clicked(void)), Result, SLOT(slotStop(void)));
-        connect(Result, SIGNAL(done(void)), this, SLOT(slotQueryDone(void)));
-        connect(Result, SIGNAL(firstResult(const QString &, const toConnection::exception &, bool)),
-                this, SLOT(slotFirstResult(const QString &, const toConnection::exception &, bool)));
-    }
-#endif
 }
 
 QString toWorksheet::duration(int dur, bool hundreds)
@@ -3481,28 +3431,6 @@ void toWorksheet::slotQueryDone(void)
 
 void toWorksheet::saveDefaults(void)
 {
-#if 0                           // todo
-    toTreeWidgetItem *item = Result->firstChild();
-    if (item)
-    {
-        QTreeWidgetItem *head = Result->headerItem();
-        for (int i = 0; i < Result->columns(); i++)
-        {
-            toResultViewItem *resItem = dynamic_cast<toResultViewItem *>(item);
-            QString str;
-            if (resItem)
-                str = resItem->allText(i);
-            else if (item)
-                str = item->text(i);
-
-            try
-            {
-                toParamGet::setDefault(connection(), head->text(i).lower(), toUnnull(toQValue(str)));
-            }
-            TOCATCH
-        }
-    }
-#endif
 }
 
 #define ENABLETIMED "ALTER SESSION SET TIMED_STATISTICS = TRUE"

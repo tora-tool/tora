@@ -142,16 +142,6 @@ bool toBrowserTool::canHandle(const toConnection &conn)
 
 void toBrowserTool::customSetup()
 {
-#if 0                           // todo
-    QMenu *createMenu = new QMenu(toMainWidget());
-    createMenu->insertItem(toIcons::icon("modtable"), tr("&Table"),
-                           this, SLOT(addTable()));
-    createMenu->insertItem(toIcons::icon("modindex"), tr("&Index"),
-                           this, SLOT(addIndex()));
-    createMenu->insertItem(toIcons::icon("modconstraint"), tr("&Constraint"),
-                           this, SLOT(addConstraint()));
-    toMainWidget()->menuBar()->insertItem(tr("&Create"), createMenu, -1, toToolMenuIndex());
-#endif
 }
 
 #ifdef TORA3_BROWSER_TOOLS
@@ -2759,47 +2749,6 @@ void toBrowser::importData(std::map<QString, QString> &data, const QString &pref
 }
 #endif
 
-#if 0
-void toBrowser::fixIndexCols(void)
-{
-    if (providerIs("Oracle")(connection()))
-    {
-        toResultTableView *tmp = dynamic_cast<toResultTableView *>(SecondMap[TAB_INDEX_COLS]);
-        if (tmp)
-            for (toTreeWidgetItem *item = tmp->firstChild(); item; item = item->nextSibling())
-            {
-                if (!toUnnull(item->text(4)).isNull())
-                {
-                    toResultViewItem * resItem = dynamic_cast<toResultViewItem *>(item);
-                    if (resItem)
-                        resItem->setText(1, resItem->allText(4));
-                }
-            }
-    }
-    else if (connection().providerIs("QMYSQL"))
-    {
-        toResultTableView *second = dynamic_cast<toResultTableView *>(SecondMap[TAB_INDEX_COLS]);
-        if (FirstTab && second)
-        {
-            QModelIndex item = selectedItem(1);
-            if (item.isValid())
-            {
-                QString index = item.data(Qt::EditRole).toString();
-                for (toTreeWidgetItem *item = second->firstChild(); item;)
-                {
-                    toTreeWidgetItem *t = item->nextSibling();
-                    if (item->text(2) != index)
-                    {
-                        delete item;
-                        second->clearParams(); // Make sure it is reexecuted even if same table.
-                    }
-                    item = t;
-                }
-            }
-        }
-    }
-}
-#endif
 
 // static toBrowseTemplate BrowseTemplate;
 

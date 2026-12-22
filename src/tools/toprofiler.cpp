@@ -291,32 +291,6 @@ class toProfilerUnits : public toResultLong
                 virtual void paintCell(QPainter *p, const QColorGroup &cg,
                                        int column, int width, int alignment)
                 {
-#if 0                           // disabled - not overriding correct method
-                    if (column == 2)
-                    {
-                        toProfilerUnits *units = dynamic_cast<toProfilerUnits *>(listView());
-                        if (!units)
-                        {
-                            toTreeWidgetItem::paintCell(p, cg, column, width, alignment);
-                            return ;
-                        }
-                        double total = allText(column).toDouble();
-                        QString timstr = FormatTime(total / 1E9);
-                        double val = total / units->total();
-
-                        p->fillRect(0, 0, int(val * width), height(), QBrush(Qt::blue));
-                        p->fillRect(int(val * width), 0, width, height(),
-                                    QBrush(isSelected() ? cg.highlight() : cg.base()));
-
-                        QPen pen(isSelected() ? cg.highlightedText() : cg.foreground());
-                        p->setPen(pen);
-                        p->drawText(0, 0, width, height(), Qt::AlignRight, timstr);
-                    }
-                    else
-                    {
-                        toTreeWidgetItem::paintCell(p, cg, column, width, alignment);
-                    }
-#endif
                 }
         };
 
@@ -365,71 +339,12 @@ class toProfilerSource : public toResultLong
 
                 bool operator<(const toTreeWidgetItem &other)
                 {
-#if 0                           // todo tree
-                    int col = treeWidget()->sortColumn();
-                    if (col == 2 || col == 3 || col == 4)
-                    {
-                        toProfilerSource::listItem *item =
-                            dynamic_cast<toProfilerSource::listItem>(&other);
-                        if (!i)
-                            return toTreeWidgetItem::operator<(other);
-                        else
-                        {
-                            double val_in = allText(col).toDouble();
-                            double val_out = item->allText(col).toDouble();
-                            return val_in < val_out;
-                        }
-                    }
-                    else
-#endif
                         return toTreeWidgetItem::operator<(other);
                 }
 
                 virtual void paintCell(QPainter *p, const QColorGroup &cg,
                                        int column, int width, int alignment)
                 {
-#if 0                           // disabled - not overriding correct class
-                    if (column == 1 || column == 2 || column == 3 || column == 4)
-                    {
-                        toProfilerSource *source = dynamic_cast<toProfilerSource *>(listView());
-                        if (!source)
-                        {
-                            toTreeWidgetItem::paintCell(p, cg, column, width, alignment);
-                            return ;
-                        }
-                        double total = allText(column).toDouble();
-                        double val;
-                        switch (column)
-                        {
-                            case 1:
-                                val = total / source->TotalOccur;
-                                break;
-                            case 2:
-                                val = total / source->TotalTime;
-                                break;
-                            case 3:
-                                val = total / source->MaxTime;
-                                break;
-                            case 4:
-                                val = total / source->MinTime;
-                                break;
-                            default:
-                                val = 0;
-                        }
-
-                        p->fillRect(0, 0, int(val * width), height(), QBrush(Qt::blue));
-                        p->fillRect(int(val * width), 0, width, height(),
-                                    QBrush(isSelected() ? cg.highlight() : cg.base()));
-
-                        QPen pen(isSelected() ? cg.highlightedText() : cg.foreground());
-                        p->setPen(pen);
-                        p->drawText(0, 0, width, height(), Qt::AlignRight, text(column));
-                    }
-                    else
-                    {
-                        toTreeWidgetItem::paintCell(p, cg, column, width, alignment);
-                    }
-#endif
                 }
         };
 
@@ -509,15 +424,6 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
 
     toolbar->addSeparator();
 
-#if 0
-    Background = new QToolButton(toolbar);
-    Background->setToggleButton(true);
-    Background->setIconSet(toIcons::icon("background"));
-    QToolTip::add
-    (Background, tr("Run profiling in background"));
-
-    toolbar->addSeparator();
-#endif
 
     toolbar->addAction(toIcons::icon("execute"),
                        tr("Execute current profiling"),

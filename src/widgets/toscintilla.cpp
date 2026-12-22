@@ -654,15 +654,6 @@ void toScintilla::findStop()
     clearIndicatorRange(0, 0, lines(), lineLength(lines()-1), m_searchIndicator);
 }
 
-#if 0
-// TODO: this part is waiting for QScintilla backend feature (yet unimplemented).
-void toScintilla::setSelectionType(int aType)
-{
-    TLOG(2, toDecorator, __HERE__) << "setSelectionType" << SendScintilla(SCI_GETSELECTIONMODE) << aType;
-    TLOG(2, toDecorator, __HERE__) << SendScintilla(SCI_SETSELECTIONMODE, aType);
-    TLOG(2, toDecorator, __HERE__) << "setSelectionType" << SendScintilla(SCI_GETSELECTIONMODE) << aType;
-}
-#endif
 
 void toScintilla::focusInEvent (QFocusEvent *e)
 {
@@ -1633,57 +1624,6 @@ wchar_t toScintilla::getWCharAt(int pos)
          * represents itself.
          */
     }
-#if 0
-    /*
-     * Byte represents a 4-6 byte sequence.  The rest of Komodo currently
-     * won't support this, which makes this code very hard to test.
-     * Leave it commented out until we have better 4-6 byte UTF-8 support.
-     */
-    else
-    {
-        /*
-         * This is the general loop construct for building up Unicode
-         * from UTF-8, and could be used for 1-6 byte len sequences.
-         *
-         * The following structure is used for mapping current UTF-8 byte
-         * to number of bytes trail bytes.  It doesn't backtrack from
-         * the middle of a UTF-8 sequence.
-         */
-        static const unsigned char totalBytes[256] =
-        {
-            1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
-            1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
-            1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
-            1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
-            1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
-            1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
-            2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
-            3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,4,4,4,4,4,4,4,4,5,5,5,5,6,6,6,6
-        };
-        int ch, trail;
-
-        trail = totalBytes[byte] - 1; // expected number of trail bytes
-        if (trail > 0)
-        {
-            ch = byte & (0x3F >> trail);
-            do
-            {
-                byte2 = (unsigned char) SendEditor(SCI_GETCHARAT, ++pos, 0);
-                if ((byte2 & 0xC0) != 0x80)
-                {
-                    *_retval = (PRUnichar) byte;
-                    return NS_OK;
-                }
-                ch <<= 6;
-                ch |= (byte2 & 0x3F);
-                trail--;
-            }
-            while (trail > 0);
-            *_retval = (PRUnichar) ch;
-            return NS_OK;
-        }
-    }
-#endif
 
     return byte;
 }

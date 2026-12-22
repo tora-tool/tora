@@ -400,60 +400,6 @@ void toSqlText::indentAtCursor()
     }
     TOCATCH
 }
-#if 0
-void toSqlText::indentPriv(SQLParser::Token const* root, QList<SQLParser::Token const*> &list)
-{
-    using namespace SQLParser;
-    QRegularExpression white(QRegularExpression::anchoredPattern("[ \\n\\r\\t]*"));
-
-    Token const*t = root;
-    unsigned depth = 0;
-    while(t->parent())
-    {
-        if (!white.match(t->toString()).hasMatch())
-            depth++;
-        t = t->parent();
-    }
-
-    QList<SQLParser::Token const*> me, pre, post;
-    for (const auto prevTokens = root->prevTokens(); Token const *t : prevTokens)
-    {
-        if (!white.match(t->toString()).hasMatch())
-        {
-	    t->metadata().insert("INDENT_DEPTH", depth);
-	    me.append(t);
-        }
-    }
-    if (!white.match(root->toString()).hasMatch())
-    {
-        root->metadata().insert("INDENT_DEPTH", depth);
-        me.append(root);
-    }
-    for (const auto postTokens = root->postTokens(); Token const*t : postTokens)
-    {
-        if (!white.match(t->toString()).hasMatch())
-        {
-            t->metadata().insert("INDENT_DEPTH", depth);
-            me.append(t);
-        }
-    }
-
-    for (const auto getChildren = root->getChildren(); const QPointer<Token> &child : getChildren)
-    {
-        Position child_position = child->getValidPosition();
-
-        if(child_position < root->getPosition())
-        {
-            indentPriv(child, pre);
-        } else {
-            indentPriv(child, post);
-        }
-    }
-    list.append(pre);
-    list.append(me);
-    list.append(post);
-}
-#endif
 // Indicator number used to color bind variables, see QsciScintilla docs; 9 marks search results
 static const int BIND_INDICATOR = 10;
 static const int DOLLAR_INDICATOR = 11;

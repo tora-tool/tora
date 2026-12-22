@@ -60,22 +60,6 @@ class toQODBCProvider : public toQSqlProvider
         QList<QString> databases(const QString &host, const QString &user, const QString &pwd) const override;
 
 // TODO DEFINE THESE
-#if 0
-        /** see: @ref toConnectionProvider::initialize() */
-        virtual bool initialize();
-
-        /** see: @ref toConnectionProvider::hosts() */
-        virtual QList<QString> hosts();
-
-        /** see: @ref toConnectionProvider::options() */
-        virtual QList<QString> options();
-
-        /** see: @ref toConnectionProvider::configurationTab() */
-        virtual QWidget *configurationTab(QWidget *parent);
-
-        /** see: @ref toConnection */
-        virtual toConnectionTraits* createConnectionTrait(void);
-#endif
     private:
         static QString m_name, m_displayName;
 };

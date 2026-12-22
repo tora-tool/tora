@@ -35,9 +35,6 @@
 #include "trotl_export.h"
 #include "trotl_conn.h"
 
-#if 0
-#include <sql2oci.h>
-#endif
 
 namespace trotl
 {
@@ -49,22 +46,6 @@ namespace trotl
 // 	return thread_safe_log( log);
 // }
 
-#if 0
-OciConnection* OciConnection::CreateFromESqlContext(void* context)
-{
-	OCIEnv* envhp = NULL;
-	sword res = SQLEnvGet(context, &envhp);
-
-	if (res != OCI_SUCCESS)
-		return NULL;
-
-	OCISvcCtx* svchp = NULL;
-	res = SQLSvcCtxGet(context, NULL, 0, &svchp);
-	oci_check_error(__TROTL_HERE__, envhp, res);
-
-	return new OciConnection(envhp, svchp);
-}
-#endif
 
 /// cancel a pending OCI call in the worker thread
 void OciConnection::cancel()

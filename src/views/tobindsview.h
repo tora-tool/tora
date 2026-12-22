@@ -107,7 +107,4 @@ class toBindVariablesView : public BindVariables::MVC
     typedef BindVariables::MVC super;
 public:
     explicit toBindVariablesView(QWidget *parent = 0);
-#if 0
-    void setSQL(QString const&);
-#endif
 };

@@ -591,17 +591,6 @@ void toPLSQLEditor::setData(const QString &schema, const QString &type, const QS
 toPLSQLWidget::toPLSQLWidget(QWidget * parent)
     : QWidget(parent)
 {
-#if 0
-    m_contents = new toTreeWidget(this);
-    m_contents->addColumn(tr("Contents"));
-    m_contents->setRootIsDecorated(true);
-    m_contents->setSorting( -1);
-    m_contents->setTreeStepSize(10);
-    m_contents->setSelectionMode(toTreeWidget::Single);
-    m_contents->setResizeMode(toTreeWidget::AllColumns);
-    connect(m_contents, SIGNAL(selectionChanged(toTreeWidgetItem *)),
-            this, SLOT(changeContent(toTreeWidgetItem *)));
-#endif
 
     m_editor = new toPLSQLEditor(this);
 
@@ -943,10 +932,6 @@ bool toPLSQLEditor::saveTo(const QString &fn, bool askfile, QString &why)
         other_part->setFilename(fn);
         setModified(false);
         other_part->setModified(false);
-#if 0
-        emit fileSaved(fn);
-        emit other_part->fileSaved(fn);
-#endif
         return true;
     }
     else

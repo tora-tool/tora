@@ -100,10 +100,6 @@ class toWaitEvents : public QWidget
         void slotQueryDone(toEventQuery*);
         void slotErrorHanler(toEventQuery*, toConnection::exception const &);
         virtual void refresh(void);
-#if 0
-        virtual void start(void);
-        virtual void stop(void);
-#endif
         virtual void changeType(int);
 };
 

@@ -118,48 +118,7 @@ void DefaultTableViewPolicy<Traits>::setup(View* pView)
         pView->verticalHeader()->hide();
     pView->setWordWrap(false);
 
-#if 0 // Preserve the Qt 5 layout code while tuning Qt 6.
-#if 1
 
-    //QFont smallest = QFontDatabase::systemFont(QFontDatabase::SmallestReadableFont);
-    QFont font;
-    //QFont font("Segoe UI");        // Should be default ClearCase font in Windows
-    //QFont font("MS Shell Dlg 2");  // Is be default ClearCase font in Windows (Qt 5.12)
-    font.setPointSize(9);
-    pView->setFont(font);
-
-    // Note since Qt 5.12 this is totally broken. QTBUG-73721
-    // Row height when displaying QTableView differs from row height when resizing it
-    pView->verticalHeader()->setMinimumSectionSize(QFontMetrics(font).height() + 4); // QT 5.12. QTBUG-69431 minimumSectionSize <= defaultSectionSize
-    pView->verticalHeader()->setDefaultSectionSize(QFontMetrics(font).height() + 4);
-    pView->verticalHeader()->setMaximumSectionSize(QFontMetrics(font).height() + 4);
-    pView->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
-    auto d1 = pView->verticalHeader()->defaultSectionSize();
-
-    pView->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
-#endif
-#endif
-
-#if 0
-    auto h = pView->fontMetrics().height();
-    auto n = pView->fontMetrics().capHeight();
-    auto a = pView->fontMetrics().ascent();
-
-    auto f  = pView->fontInfo().family();
-    auto p1 = pView->fontInfo().pixelSize();
-    auto p2 = pView->fontInfo().pointSize();
-
-    auto d = pView->verticalHeader()->defaultSectionSize();
-
-	OK on Qt 5.11.
-		a	12	int
-		f	Segoe UI	QString
-		h	15	int
-		n	8	int
-		p1	12	int
-		p2	9	int
-		d       19      int
-#endif
     setCompactTableRows(*pView);
     pView->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
 #if 1

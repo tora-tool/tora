@@ -96,9 +96,6 @@ void toResultTableViewEdit::queryIn(QSharedPointer<toConnectionSubLoan> &session
         toResultTableView::querySub(session, SQL, toQueryParams());
     else
         toResultTableView::query(SQL, toQueryParams());
-#if 0
-    emit changed(false);
-#endif
     if (!Model)
         return;                 // error
 

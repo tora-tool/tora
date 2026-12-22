@@ -100,13 +100,6 @@ toEditMenu::toEditMenu()
     selectAllAct->setToolTip(tr("Select the whole text, or every row of the grid"));
     selectAllAct->setShortcut(QKeySequence::SelectAll);
 
-#if 0
-    // TODO: this part is waiting for QScintilla backend feature (yet unimplemented).
-    selectBlockAct = new QAction(tr("Block Selection"), this);
-    selectBlockAct->setToolTip(tr("Select a rectangle of text: columns across several lines"));
-    selectBlockAct->setShortcut(Qt::CTRL | Qt::SHIFT | Qt::Key_B);
-    selectBlockAct->setCheckable(true);
-#endif
 
     readAllAct = new QAction(tr("Read All &Items"), this);
 
@@ -128,10 +121,6 @@ toEditMenu::toEditMenu()
     addAction(searchReplaceAct);
     addAction(searchNextAct);
     addAction(selectAllAct);
-#if 0
-// TODO: this part is waiting for QScintilla backend feature (yet unimplemented).
-    addAction(selectBlockAct);
-#endif
     addAction(readAllAct);
     addSeparator();
 
@@ -186,28 +175,6 @@ void toEditMenu::commandCallback(QAction *action)
         edit->editCut();
     else if (action == selectAllAct)
         edit->editSelectAll();
-#if 0
-// TODO: this part is waiting for QScintilla backend feature (yet unimplemented).
-    else if (action == selectBlockAct)
-    {
-        // OK, this looks ugly but it's pretty functional.
-        // Here I need to setup chosen selection type for
-        // all QScintilla based editors.
-        int selectionType = action->isChecked()
-                                        ? QsciScintillaBase::SC_SEL_RECTANGLE
-                                                : QsciScintillaBase::SC_SEL_STREAM;
-        for (const auto allWidgets = QApplication::allWidgets(); QWidget *i : allWidgets)
-        {
-            toScintilla * w = qobject_cast<toScintilla*>(i);
-            if (w)
-            {
-                w->setSelectionType(selectionType);
-                TLOG(2, toDecorator, __HERE__) << "setting" << w << selectionType;
-            }
-        }
-        SelectionLabel->setText(action->isChecked() ? "Sel: Block" : "Sel: Normal");
-    }
-#endif
     else if (action == readAllAct)
         edit->editReadAll();
     else if (action == searchReplaceAct)
@@ -260,9 +227,6 @@ void toEditMenu::focusMoved(QWidget *now)
         searchReplaceAct->setEnabled(FlagSet.Search);
         searchNextAct->setEnabled(FlagSet.Search);
         selectAllAct->setEnabled(FlagSet.SelectAll);
-#if 0 // TODO: this part is waiting for QScintilla backend feature (yet unimplemented).
-        selectBlockAct->setEnabled(FlagSet.SelectAll);
-#endif
         readAllAct->setEnabled(FlagSet.ReadAll);
     }
 }

@@ -159,7 +159,6 @@ std::list<QString> toDropTablespace::sql()
 }
 
 
-
 toStorageTablespace::toStorageTablespace(QWidget* parent, const char* name, toWFlags fl)
     : QWidget(parent, fl)
 {
@@ -1221,23 +1220,6 @@ void toStorage::selectionChanged(void)
     }
     if (ToolMenu)
     {
-#if 0                           // todo
-        ToolMenu->setItemEnabled(TO_ID_ONLINE, OnlineButton->isEnabled());
-        ToolMenu->setItemEnabled(TO_ID_OFFLINE, OfflineButton->isEnabled());
-        ToolMenu->setItemEnabled(TO_ID_LOGGING, LoggingButton->isEnabled());
-        ToolMenu->setItemEnabled(TO_ID_NOLOGGING, EraseLogButton->isEnabled());
-        ToolMenu->setItemEnabled(TO_ID_READ_WRITE, ReadWriteButton->isEnabled());
-        ToolMenu->setItemEnabled(TO_ID_READ_ONLY, ReadOnlyButton->isEnabled());
-        ToolMenu->setItemEnabled(TO_ID_MODIFY_TABLESPACE,
-                                 ModTablespaceButton->isEnabled());
-        ToolMenu->setItemEnabled(TO_ID_DROP_TABLESPACE,
-                                 DropTablespaceButton->isEnabled());
-        ToolMenu->setItemEnabled(TO_ID_MODIFY_DATAFILE,
-                                 ModFileButton->isEnabled());
-        ToolMenu->setItemEnabled(TO_ID_ADD_DATAFILE, NewFileButton->isEnabled());
-        ToolMenu->setItemEnabled(TO_ID_COALESCE, CoalesceButton->isEnabled());
-        ToolMenu->setItemEnabled(TO_ID_MOVE_FILE, MoveFileButton->isEnabled());
-#endif
     }
 }
 

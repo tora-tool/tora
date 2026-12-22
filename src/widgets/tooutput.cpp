@@ -164,26 +164,6 @@ void toOutputWidget::poll()
         }
         return;
     }
-#if 0
-    try
-    {
-        toQuery query(*LockedConnection.toStrongRef(), SQLLines, toQueryParams());
-        int status;
-        while (!query.eof())
-        {
-            QString line = (QString)query.readValue();
-            status = query.readValue().toInt();
-            if (status == 0)
-            {
-                Output->append(line);
-                Output->setCursorPosition(Output->lines(), 0);
-                Output->ensureLineVisible(Output->lines());
-            }
-        }
-        while (status == 0);
-    }
-    TOCATCH;
-#endif
 
     try
     {
@@ -251,69 +231,3 @@ void toOutputWidget::setEnabled(bool enabled)
 }
 
 // TODO addd support to PLSQL LOG (see tooutputsettingui.ui)
-#if 0
-static toSQL SQLLog("toLogOutput:Poll",
-                    "SELECT LDATE||'.'||to_char(mod(LHSECS,100),'09') \"Timestamp\",\n"
-                    "       decode(llevel,1,'OFF',\n"
-                    "                     2,'FATAL',\n"
-                    "                     3,'ERROR',\n"
-                    "                     4,'WARNING',\n"
-                    "                     5,'INFO',\n"
-                    "                     6,'DEBUG',\n"
-                    "                     7,'ALL' ,\n"
-                    "                     'UNDEFINED') \"Level\",\n"
-                    "       LUSER \"User\",\n"
-                    "       LSECTION \"Section\",\n"
-                    "       LTEXTE \"Text\"\n"
-                    "  from %1.tlog order by id desc\n",
-                    "Poll data from PL/SQL log table");
-
-toLogOutput::toLogOutput(QWidget *parent, toConnection &connection)
-    : toOutput(parent, connection)
-{
-    Type = new QComboBox(Toolbar);
-    Type->addItem(tr("SQL Output"));
-    Type->addItem(tr("Log4PL/SQL"));
-    Type->setCurrentIndex(toConfigurationNewSingle::Instance().option(ToConfiguration::Output::SourceTypeInt).toInt());
-    Type->setToolTip(tr("Where the output is read from"));
-    Toolbar->addWidget(Type);
-    connect(Type, SIGNAL(activated(int)), this, SLOT(changeType()));
-
-    Log = new toResultView(false, false, this);
-    changeType();
-}
-
-void toLogOutput::refresh(void)
-{
-    if (Type->currentIndex() == 1)
-    {
-        toConnection &con = connection();
-
-        Log->removeSQL();
-
-        // replace %1 with the configured logging table name
-        QString sql = toSQL::string(SQLLog, connection());
-        QString planTableName = toConfigurationNewSingle::Instance().option(ToConfiguration::Output::LogUser).toString();
-        QString customizedSQL = sql.arg(planTableName);
-        Log->setSQL(customizedSQL);
-        Log->refresh();
-    }
-    toOutput::refresh();
-}
-
-void toLogOutput::changeType(void)
-{
-    if (Type->currentIndex() == 1)
-    {
-        Output->hide();
-        Log->show();
-        refresh();
-    }
-    else
-    {
-        Output->show();
-        Log->hide();
-    }
-}
-
-#endif

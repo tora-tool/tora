@@ -918,16 +918,4 @@ void toConnection::keepAliveNow()
 
 void toConnection::allExecute(QString const& sql)
 {
-#if 0
-    try
-    {
-        for (const auto connections = Connections; toConnectionSub *con : connections)
-        {
-            //TODO
-            toQuery q(*con, sql, toQueryParams());
-            q.eof();
-        }
-    }
-    TOCATCH
-#endif
 }

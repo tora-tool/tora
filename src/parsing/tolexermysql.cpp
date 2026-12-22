@@ -79,24 +79,6 @@ toLexerMysql::toLexerMysql(QObject *parent)
     }
     toStyle styleComment = stylesMap.value(Comment);
     toStyle styleDefault = stylesMap.value(Default);
-#if 0
-	declareStyle(Default,
-			sMap[Default].FGColor,
-			sMap[Default].BGColor,
-			mono);
-	declareStyle(Builtin,
-			sMap[toSyntaxAnalyzer::KeywordSet5].FGColor,
-			sMap[toSyntaxAnalyzer::KeywordSet5].BGColor,
-			mono);
-	declareStyle(Identifier,
-			sMap[Identifier].FGColor,
-			sMap[Identifier].BGColor,
-			mono);
-	declareStyle(Reserved,
-			sMap[Reserved].FGColor,
-			sMap[Reserved].BGColor,
-			mono);
-#endif
 
 	declareStyle(CommentMultiline,
 			styleComment.FGColor,

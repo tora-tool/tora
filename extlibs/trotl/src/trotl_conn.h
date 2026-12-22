@@ -353,11 +353,6 @@ struct TROTL_EXPORT OciLogin : public OciHandle<OCISvcCtx>
 	bool hasTransaction()
 	{
 		boolean t = true;
-#if 0
-#if (OCI_MAJOR_VERSION >= 12)
-		t = _session.get_attribute<boolean>(OCI_ATTR_TRANSACTION_IN_PROGRESS);
-#endif
-#endif
 		return t!=0;
 	}
 
@@ -407,9 +402,6 @@ struct TROTL_EXPORT OciConnection
 		}
 	}
 
-#if 0
-	static OciConnection* CreateFromESqlContext(void* context);
-#endif
 	void	cancel();
 	void	reset();
 	tstring	getNLS_LANG();

@@ -863,13 +863,6 @@ toSession::toSession(QWidget *main, toConnection &connection)
     toolbar->addWidget(Refresh);
 
     toolbar->addSeparator();
-#if 0
-    auto selectAll = toolbar->addAction(toIcons::icon("add"), tr("Select all sessions"));
-    connect(selectAll, &QAction::triggered, this, [this]{ slotSelectAll(); } );
-
-    auto deselectAll = toolbar->addAction(toIcons::icon("minus"), tr("Deselect all sessions"));
-    connect(selectAll, &QAction::triggered, this, [this]{ slotSelectNone(); } );
-#endif
 
     toolbar->addWidget(new QLabel(tr("Filter")));
 
@@ -1217,18 +1210,6 @@ toSession::toSession(QWidget *main, toConnection &connection)
     splitter->setSizes({ 600, 400 });
 
 // dunno what is this
-#if 0
-    QList<toResultItem*> resultItems = findChildren<toResultItem*>();
-    for(toResultItem* i: resultItems)
-    {
-    	i->installEventFilter(this);
-    }
-    QList<toResultTableView*> resultViews = findChildren<toResultTableView*>();
-    for(toResultItem* i: resultItems)
-    {
-    	i->installEventFilter(this);
-    }
-#endif
 
     // queued: it is told from inside the failed statement's own end
     connect(&toOracleClusterWatch::instance(), &toOracleClusterWatch::fellBack,
@@ -1959,10 +1940,6 @@ void toSession::slotRefreshTabs(void)
 
 void toSession::slotFilterChanged(const QString &text)
 {
-#if 0
-    SessionFilter->setFilterString(text);
-    Sessions->applyFilter();
-#endif
     FilterText = text;
     applyFilter();
 }

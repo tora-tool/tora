@@ -520,12 +520,6 @@ namespace SQLParser
             {
                 return sizeof(*this);
             };
-#if 0
-            // Not used - yet
-            virtual QString schemaName() const { return QString(); };
-            virtual QString tableName() const { return QString() };
-            virtual QString columnName() const { return QString(); };
-#endif
             void resolve() const;
             bool resolved() const
             {

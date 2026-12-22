@@ -1951,11 +1951,6 @@ QString toOracleExtract::segmentAttributes(toQList &result)
     QString ret;
     if (ext.getStorage())
     {
-#if 0
-        if (result.size() != 18)
-            throw qApp->translate("toOracleExtract", "Internal error, result should be 18 in segment attributes (Was %1)").
-            arg(result.size());
-#endif
         if (result.size() != 18)
             return ret;
 
@@ -2174,10 +2169,6 @@ void toOracleExtract::describeAttributes(
     if (!ext.getStorage())
         return ;
 
-#if 0
-    if (result.size() != 18)
-        throw qApp->translate("toOracleExtract", "Internal error, result should be 18 in segment attributes");
-#endif
     if (result.size() != 18)
         return;
 
@@ -2359,55 +2350,6 @@ void toOracleExtract::describeIndexColumns(
     }
 }
 
-#if 0
-void toOracleExtract::describeMView(const QString &owner, const QString &name, const QString &type, std::list<QString> &lst)
-{
-    toQList result = toQuery::readQuery(connection(), SQLMViewInfo, toQueryParams() << name << owner);
-    if (result.empty())
-        throw qApp->translate("toOracleExtract", "Couldn't find materialised table %1.%2").
-        arg(quote(owner)).arg(quote(name));
-    QString table = (QString)Utils::toShift(result);
-    QString buildMode = (QString)Utils::toShift(result);
-    QString refreshMethod = (QString)Utils::toShift(result);
-    QString refreshMode = (QString)Utils::toShift(result);
-    QString startWith = (QString)Utils::toShift(result);
-    QString next = (QString)Utils::toShift(result);
-    QString usingPK = (QString)Utils::toShift(result);
-    QString masterRBSeg = (QString)Utils::toShift(result);
-    QString updatable = (QString)Utils::toShift(result);
-    QString query = (QString)Utils::toShift(result);
-
-    toConnectionSubLoan conn(ext.connection());
-    toQuery inf(conn, SQLIndexName, toQueryParams() << table << owner);
-    QString index(inf.readValue());
-
-    std::list<QString> ctx;
-    ctx.insert(ctx.end(), quote(owner));
-    ctx.insert(ctx.end(), type);
-    ctx.insert(ctx.end(), quote(name));
-
-    describeMViewTable(lst, ctx, owner, table);
-    addDescription(lst, ctx, buildMode);
-    ctx.insert(ctx.end(), "INDEX");
-    ctx.insert(ctx.end(), quote(index));
-    describeMViewIndex(lst, ctx, owner, index);
-
-    if (refreshMethod != "NEVER REFRESH")
-    {
-        addDescription(lst, ctx, QString("START WITH %1").arg(startWith));
-        if (!next.isEmpty())
-            addDescription(lst, ctx, QString("NEXT %1").arg(next));
-        addDescription(lst, ctx, usingPK);
-        if (!masterRBSeg.isEmpty() && ext.getStorage())
-            addDescription(lst, ctx, QString("USING MASTER ROLLBACK SEGMENT %1").
-                           arg(quote(masterRBSeg)));
-    }
-
-    if (!updatable.isEmpty())
-        addDescription(lst, ctx, updatable);
-    addDescription(lst, ctx, QString("AS %1").arg(query));
-}
-#endif
 
 static QString ReContext(std::list<QString> &ctx, int strip, const QString &str)
 {
@@ -2436,120 +2378,6 @@ static QString ReContext(std::list<QString> &ctx, int strip, const QString &str)
     return ret;
 }
 
-#if 0
-void toOracleExtract::describeMViewIndex(
-        std::list<QString> &lst,
-        std::list<QString> &ctx,
-        const QString &schema,
-        const QString &owner,
-        const QString &name)
-{
-    if (!ext.getStorage() || !ext.getParallel())
-        return ;
-    ext.setState("IsASnapIndex", true);
-
-    static QRegularExpression start("^[^\001]+[\001][^\001]+[\001][^\001]+[\001]INITTRANS");
-    static QRegularExpression ignore("^[^\001]+[\001][^\001]+[\001][^\001]+[\001]LOGGING");
-
-    bool started = false;
-    bool done = false;
-
-    std::list<QString> tbllst;
-    describeIndex(owner, name, tbllst);
-    QString ret;
-
-    for (std::list<QString>::iterator i = tbllst.begin(); i != tbllst.end() && !done; i++)
-    {
-        if (start.match(*i).hasMatch())
-            started = true;
-        if (started)
-            lst.insert(lst.end(), ReContext(ctx, 3, *i));
-    }
-
-    ext.setState("IsASnapIndex", false);
-}
-
-void toOracleExtract::describeMViewLog(
-                                       std::list<QString> &lst,
-                                       const QString &schema,
-                                       const QString &owner,
-                                       const QString &name,
-                                       const QString &type)
-{
-    toQList result = toQuery::readQuery(connection(), SQLSnapshotInfo, toQueryParams() << name << owner);
-    if (result.size() != 4)
-        throw qApp->translate("toOracleExtract", "Couldn't find log %1.%2").arg(owner).arg(name);
-
-    QString table = (QString)Utils::toShift(result);
-    QString rowIds = (QString)Utils::toShift(result);
-    QString primaryKey = (QString)Utils::toShift(result);
-    QString filterColumns = (QString)Utils::toShift(result);
-
-    std::list<QString> ctx;
-    ctx.insert(ctx.end(), schema);
-    ctx.insert(ctx.end(), type);
-    ctx.insert(ctx.end(), quote(name));
-
-    describeMViewTable(lst, ctx, schema, owner, table);
-
-    if (rowIds == "YES" && primaryKey == "YES")
-        ctx.insert(ctx.end(), "WITH PRIMARY KEY, ROWID");
-    else if (rowIds == "YES")
-        ctx.insert(ctx.end(), "WITH ROWID");
-    else if (primaryKey == "YES")
-        ctx.insert(ctx.end(), "WITH PRIMARY KEY");
-    addDescription(lst, ctx);
-
-    toConnectionSubLoan conn(ext.connection());
-    toQuery inf(conn, SQLSnapshotColumns, toQueryParams() << name << owner);
-    bool first = true;
-    if (!inf.eof())
-    {
-        QString col = "(";
-        while (!inf.eof())
-        {
-            if (first)
-                first = false;
-            else
-                col += ",";
-            col += quote((QString)inf.readValue());
-        }
-        col += ")";
-        addDescription(lst, ctx, col);
-    }
-}
-
-void toOracleExtract::describeMViewTable(
-        std::list<QString> &lst,
-        std::list<QString> &ctx,
-        const QString &schema,
-        const QString &owner,
-        const QString &name)
-{
-    if (!ext.getStorage() || !ext.getParallel())
-        return ;
-    ext.setState("IsASnapTable", true);
-    //                        Schema        Table         Name
-    static QRegularExpression parallel("^[^\001]+[\001][^\001]+[\001][^\001]+[\001]PARALLEL");
-
-    bool started = false;
-    bool done = false;
-
-    std::list<QString> tbllst;
-    describeTable(owner, name, tbllst);
-    QString ret;
-
-    for (std::list<QString>::iterator i = tbllst.begin(); i != tbllst.end() && !done; i++)
-    {
-        if (parallel.match(*i).hasMatch())
-            started = true;
-        if (started)
-            lst.insert(lst.end(), ReContext(ctx, 3, *i));
-    }
-
-    ext.setState("IsASnapTable", false);
-}
-#endif
 
 void toOracleExtract::describePartitions(
         std::list<QString> &lst,
@@ -3013,194 +2841,6 @@ static toSQL SQLPartitionSegmentType("toOracleExtract:PartitionSegment type",
                                      "   AND partition_name = :prt<char[100]>\n"
                                      "   AND owner = :own<char[100]>",
                                      "Get segment type for object partition, same binds and columns");
-#if 0
-static toSQL SQLExchangeIndex("toOracleExtract:ExchangeIndex",
-                              "SELECT\n"
-                              "        LTRIM(i.degree)\n"
-                              "      , LTRIM(i.instances)\n"
-                              "      , i.table_name\n"
-                              "      , DECODE(\n"
-                              "                i.uniqueness\n"
-                              "               ,'UNIQUE',' UNIQUE'\n"
-                              "               ,null\n"
-                              "              )                       AS uniqueness\n"
-                              "      , DECODE(\n"
-                              "                i.index_type\n"
-                              "               ,'BITMAP',' BITMAP'\n"
-                              "               ,null\n"
-                              "              )                       AS index_type\n"
-                              "      , 'INDEX'                       AS organization\n"
-                              "      , 'N/A'                         AS cache\n"
-                              "      , 'N/A'                         AS pct_used\n"
-                              "      , p.pct_free\n"
-                              "      , DECODE(\n"
-                              "                p.ini_trans\n"
-                              "               ,0,1\n"
-                              "               ,null,1\n"
-                              "               ,p.ini_trans\n"
-                              "              )                       AS ini_trans\n"
-                              "      , DECODE(\n"
-                              "                p.max_trans\n"
-                              "               ,0,255\n"
-                              "               ,null,255\n"
-                              "               ,p.max_trans\n"
-                              "              )                       AS max_trans\n"
-                              "      , p.initial_extent\n"
-                              "      , p.next_extent\n"
-                              "      , p.min_extent\n"
-                              "      , DECODE(\n"
-                              "                p.max_extent\n"
-                              "               ,2147483645,'unlimited'\n"
-                              "               ,           p.max_extent\n"
-                              "              )                       AS max_extent\n"
-                              "      , p.pct_increase\n"
-                              "      , NVL(p.freelists,1)\n"
-                              "      , NVL(p.freelist_groups,1)\n"
-                              "      , p.buffer_pool                 AS buffer_pool\n"
-                              "      , DECODE(\n"
-                              "                p.logging\n"
-                              "               ,'NO','NOLOGGING'\n"
-                              "               ,     'LOGGING'\n"
-                              "              )                       AS logging\n"
-                              "      , p.tablespace_name             AS tablespace_name\n"
-                              "      , %2                            AS blocks\n"
-                              " FROM\n"
-                              "        sys.all_indexes  i\n"
-                              "      , sys.all_ind_%1s  p\n"
-                              " WHERE\n"
-                              "            p.index_name   = :nam<char[100]>\n"
-                              "        AND p.%1_name      = :typ<char[100]>\n"
-                              "        AND i.index_name   = p.index_name\n"
-                              "        AND p.index_owner  = :own<char[100]>\n"
-                              "        AND i.owner        = p.index_owner",
-                              "Get information about exchange index, "
-                              "must have same %, binds and columns");
-
-QString toOracleExtract::createExchangeIndex(
-        const QString &schema,
-        const QString &owner,
-        const QString &name)
-{
-    QStringList str = name.split(":");
-    if (str.count() != 2)
-        throw ("When calling createExchangeIndex name should contain :");
-    QString segment = str.first();
-    QString partition = str.last();
-
-    toConnectionSubLoan conn(ext.connection());
-    toQuery inf(conn, segments(SQLPartitionSegmentType), toQueryParams() << segment << partition << owner);
-    if (inf.eof())
-        throw qApp->translate("toOracleExtract", "Exchange index %1.%2 doesn't exist").arg(owner).arg(name);
-    QString type = (QString)inf.readValue();
-    QString blocks = (QString)inf.readValue();
-
-    QString sql = toSQL::string(SQLExchangeIndex, connection()).arg(type).arg(blocks);
-    toQList result = toQuery::readQuery(connection(), sql, toQueryParams() << segment << partition << owner);
-    QString degree = (QString)Utils::toShift(result);
-    QString instances = (QString)Utils::toShift(result);
-    QString table = (QString)Utils::toShift(result);
-    QString unique = (QString)Utils::toShift(result);
-    QString bitmap = (QString)Utils::toShift(result);
-
-    Utils::toUnShift(result, toQValue(""));
-
-    sql = QString("CREATE%1%2 INDEX %3%4 ON %3%5\n").
-          arg(unique).arg(bitmap).arg(schema).arg(segment).arg(quote(table));
-
-    QString ret;
-    if (PROMPT)
-        ret += PROMPT_SIMPLE.arg(sql);
-    ret += sql;
-    ret += indexColumns("", owner, segment);
-    if (ext.getParallel() && ! degree.isEmpty() && ! instances.isEmpty() )
-    {
-        ret += "PARALLEL\n(\n  DEGREE            ";
-        ret += degree;
-        ret += "\n  INSTANCES         ";
-        ret += instances;
-        ret += ")\n";
-    }
-    ret += segmentAttributes(result);
-    ret += ";\n\n\n";
-    return ret;
-}
-
-static toSQL SQLExchangeTable("toOracleExtract:ExchangeTable",
-                              "SELECT\n"
-                              "        DECODE(\n"
-                              "                t.monitoring\n"
-                              "               ,'NO','NOMONITORING'\n"
-                              "               ,     'MONITORING'\n"
-                              "              )                              AS monitoring\n"
-                              "      , t.table_name\n"
-                              "      , LTRIM(t.degree)                      AS degree\n"
-                              "      , LTRIM(t.instances)                   AS instances\n"
-                              "      , 'HEAP'                               AS organization\n"
-                              "      , DECODE(\n"
-                              "                t.cache\n"
-                              "               ,'y','CACHE'\n"
-                              "               ,    'NOCACHE'\n"
-                              "              )                              AS cache\n"
-                              "      , p.pct_used\n"
-                              "      , p.pct_free\n"
-                              "      , p.ini_trans\n"
-                              "      , p.max_trans\n"
-                              "      , p.initial_extent\n"
-                              "      , p.next_extent\n"
-                              "      , p.min_extent\n"
-                              "      , DECODE(\n"
-                              "                p.max_extent\n"
-                              "               ,2147483645,'unlimited'\n"
-                              "               ,p.max_extent\n"
-                              "              )                              AS max_extents\n"
-                              "      , p.pct_increase\n"
-                              "      , p.freelists\n"
-                              "      , p.freelist_groups\n"
-                              "      , p.buffer_pool                        AS buffer_pool\n"
-                              "      , DECODE(\n"
-                              "                p.logging\n"
-                              "               ,'NO','NOLOGGING'\n"
-                              "               ,     'LOGGING'\n"
-                              "              )                              AS logging\n"
-                              "      , p.tablespace_name                    AS tablespace_name\n"
-                              "      , %2 - NVL(p.empty_blocks,0)           AS blocks\n"
-                              " FROM\n"
-                              "        sys.all_tables        t\n"
-                              "      , sys.all_tab_%1s       p\n"
-                              " WHERE\n"
-                              "            p.table_name   = :nam<char[100]>\n"
-                              "        AND p.%1_name      = :sgm<char[100]>\n"
-                              "        AND t.table_name   = p.table_name\n"
-                              "        AND p.table_owner  = :own<char[100]>\n"
-                              "        AND t.owner        = p.table_owner",
-                              "Get information about exchange table, "
-                              "must have same %, binds and columns");
-
-QString toOracleExtract::createExchangeTable(
-        const QString &schema,
-        const QString &owner,
-        const QString &name)
-{
-    QStringList str = name.split(":");
-    if (str.count() != 2)
-        throw ("When calling createExchangeTable name should contain :");
-    QString segment = str.first();
-    QString partition = str.last();
-
-    toConnectionSubLoan conn(ext.connection());
-    toQuery inf(conn, segments(SQLPartitionSegmentType), toQueryParams() << segment << partition << owner);
-    if (inf.eof())
-        throw qApp->translate("toOracleExtract", "Exchange table %1.%2 doesn't exist").arg(owner).arg(name);
-    QString type = (QString)inf.readValue();
-    QString blocks = (QString)inf.readValue();
-
-    QString sql = toSQL::string(SQLExchangeTable, connection()).arg(type).arg(blocks);
-    toQList result = toQuery::readQuery(connection(), sql, toQueryParams() << segment << partition << owner);
-    QString ret = createTableText(result, schema, owner, segment);
-    ret += ";\n\n";
-    return ret;
-}
-#endif
 
 QString toOracleExtract::createFunction(
                                         const QString &owner,
@@ -3558,17 +3198,6 @@ QString toOracleExtract::createSequence(const QString &owner, const QString &nam
     return ret;
 }
 
-#if 0
-QString toOracleExtract::createSnapshot(const QString &owner, const QString &name)
-{
-    return createMViewLog(owner, name, "SNAPSHOT");
-}
-
-QString toOracleExtract::createSnapshotLog(const QString &owner, const QString &name)
-{
-    return createMViewLog(owner, name, "SNAPSHOT LOG");
-}
-#endif
 
 static toSQL SQLSynonymInfo("toOracleExtract:SynonymInfo",
                             "SELECT  table_owner\n"
@@ -4423,84 +4052,6 @@ void toOracleExtract::describeDBLink(const QString &owner, const QString &name, 
                    arg(prepareDB(host)));
 }
 
-#if 0
-void toOracleExtract::describeExchangeIndex(
-        std::list<QString> &lst,
-        const QString &schema,
-        const QString &owner,
-        const QString &name)
-{
-    QStringList str = name.split(":");
-    if (str.count() != 2)
-        throw ("When calling createExchangeIndex name should contain :");
-    QString segment = str.first();
-    QString partition = str.last();
-
-    toConnectionSubLoan conn(ext.connection());
-    toQuery inf(conn, segments(SQLPartitionSegmentType), toQueryParams() << segment <<  partition << owner);
-    if (inf.eof())
-        throw qApp->translate("toOracleExtract", "Exchange index %1.%2 doesn't exist").arg(owner).arg(name);
-    QString type = (QString)inf.readValue();
-    QString blocks = (QString)inf.readValue();
-
-    QString sql = toSQL::string(SQLExchangeIndex, connection()).arg(type).arg(blocks);
-    toQList result = toQuery::readQuery(connection(), sql, toQueryParams() << segment << partition << owner);
-    QString degree = (QString)Utils::toShift(result);
-    QString instances = (QString)Utils::toShift(result);
-    QString table = (QString)Utils::toShift(result);
-    QString unique = (QString)Utils::toShift(result);
-    QString bitmap = (QString)Utils::toShift(result);
-
-    Utils::toUnShift(result, toQValue(""));
-
-    std::list<QString> ctx;
-    ctx.insert(ctx.end(), schema);
-    ctx.insert(ctx.end(), "TABLE");
-    ctx.insert(ctx.end(), quote(table));
-    ctx.insert(ctx.end(), "EXCHANGE INDEX");
-    ctx.insert(ctx.end(), segment);
-    ctx.insert(ctx.end(), partition);
-
-    describeIndexColumns(lst, ctx, owner, segment);
-    addDescription(lst, ctx, QString("%1%2").arg(unique).arg(bitmap));
-    addDescription(lst, ctx, QString("%1%2").arg(segment).arg(table));
-    if (ext.getParallel() && ! degree.isEmpty() && ! instances.isEmpty())
-    {
-        addDescription(lst, ctx, "PARALLEL", "DEGREE", degree);
-        addDescription(lst, ctx, "PARALLEL", "INSTANCES", instances);
-    }
-    describeAttributes(lst, ctx, result);
-}
-
-void toOracleExtract::describeExchangeTable(
-        std::list<QString> &lst,
-        const QString &schema,
-        const QString &owner,
-        const QString &name)
-{
-    QStringList str = name.split(":");
-    if (str.count() != 2)
-        throw ("When calling createExchangeTable name should contain :");
-    QString segment = str.first();
-    QString partition = str.last();
-
-    toConnectionSubLoan conn(ext.connection());
-    toQuery inf(conn, segments(SQLPartitionSegmentType), toQueryParams() << segment << partition << owner);
-    if (inf.eof())
-        throw qApp->translate("toOracleExtract", "Exchange table %1.%2 doesn't exist").arg(owner).arg(name);
-    QString type = (QString)inf.readValue();
-    QString blocks = (QString)inf.readValue();
-
-    QString sql = toSQL::string(SQLExchangeTable, connection()).arg(type).arg(blocks);
-    toQList result = toQuery::readQuery(connection(), sql, toQueryParams() << segment << partition << owner);
-    std::list<QString> ctx;
-    ctx.insert(ctx.end(), schema);
-    ctx.insert(ctx.end(), "EXCHANGE TABLE");
-    ctx.insert(ctx.end(), segment);
-    ctx.insert(ctx.end(), partition);
-    describeTableText(lst, ctx, result, schema, owner, segment);
-}
-#endif
 
 void toOracleExtract::describeFunction(const QString &owner, const QString &name, std::list<QString> &lst)
 {
@@ -4570,17 +4121,6 @@ void toOracleExtract::describeIndex(const QString &owner, const QString &name, s
         addDescription(lst, ctx, "COMPRESS", compressed);
 }
 
-#if 0
-void toOracleExtract::describeMaterializedView(const QString &owner, const QString &name, std::list<QString> &lst)
-{
-    describeMView(owner, name, "MATERIALIZED VIEW", lst);
-}
-
-void toOracleExtract::describeMaterializedViewLog(std::list<QString> &lst, const QString &owner, const QString &name)
-{
-    describeMViewLog(lst, owner, name, "MATERIALIZED VIEW LOG");
-}
-#endif
 
 void toOracleExtract::describePackage(const QString &owner, const QString &name, std::list<QString> &lst)
 {
@@ -4651,23 +4191,6 @@ void toOracleExtract::describeSequence(const QString &owner, const QString &name
         addDescription(lst, ctx, (QString)Utils::toShift(info));
 }
 
-#if 0
-void toOracleExtract::describeSnapshot(
-                                       std::list<QString> &lst,
-                                       const QString &owner,
-                                       const QString &name)
-{
-    describeMView(lst, schema, owner, name, "SNAPSHOT");
-}
-
-void toOracleExtract::describeSnapshotLog(
-        std::list<QString> &lst,
-        const QString &owner,
-        const QString &name)
-{
-    describeMViewLog(lst, schema, owner, name, "SNAPSHOT LOG");
-}
-#endif
 
 void toOracleExtract::describeSynonym(const QString &owner, const QString &name, std::list<QString> &lst)
 {
@@ -5283,136 +4806,6 @@ QString toOracleExtract::createMetadata( const QString &owner, const QString &na
 toOracleExtract::toOracleExtract(toExtract &parent)
     : toExtract::extractor(parent)
 {
-#if 0
-    typedef toExtract T;
-    // Supports Oracle
-    registerExtract(ORACLE_NAME, QString(), T::NO_TYPE);
-
-    // Register creates
-    registerExtract(ORACLE_NAME, "CREATE", T::CONSTRAINT);
-    registerExtract(ORACLE_NAME, "CREATE", T::DATABASE_LINK);
-    registerExtract(ORACLE_NAME, "CREATE", T::DIRECTORY);
-#if 0
-    registerExtract(ORACLE_NAME, "CREATE", "EXCHANGE INDEX");
-    registerExtract(ORACLE_NAME, "CREATE", "EXCHANGE TABLE");
-#endif
-    registerExtract(ORACLE_NAME, "CREATE", T::FUNCTION);
-    registerExtract(ORACLE_NAME, "CREATE", T::INDEX);
-    registerExtract(ORACLE_NAME, "CREATE", T::MATERIALIZED_VIEW);
-#if 0
-    registerExtract(ORACLE_NAME, "CREATE", T::MATERIALIZED_VIEW_LOG);
-#endif
-    registerExtract(ORACLE_NAME, "CREATE", T::PACKAGE);
-    registerExtract(ORACLE_NAME, "CREATE", T::PACKAGE_BODY);
-    registerExtract(ORACLE_NAME, "CREATE", T::PROCEDURE);
-    registerExtract(ORACLE_NAME, "CREATE", T::PROFILE);
-    registerExtract(ORACLE_NAME, "CREATE", T::ROLE);
-#if 0
-    registerExtract(ORACLE_NAME, "CREATE", "ROLE GRANTS");
-    registerExtract(ORACLE_NAME, "CREATE", "ROLLBACK SEGMENT");
-#endif
-    registerExtract(ORACLE_NAME, "CREATE", T::SEQUENCE);
-#if 0
-    registerExtract(ORACLE_NAME, "CREATE", "SNAPSHOT");
-    registerExtract(ORACLE_NAME, "CREATE", "SNAPSHOT LOG");
-#endif
-    registerExtract(ORACLE_NAME, "CREATE", T::SYNONYM);
-    registerExtract(ORACLE_NAME, "CREATE", T::TABLE);
-    registerExtract(ORACLE_NAME, "CREATE", T::TABLE_FAMILY);
-    registerExtract(ORACLE_NAME, "CREATE", T::TABLE_CONTENTS);
-    registerExtract(ORACLE_NAME, "CREATE", T::TABLE_REFERENCES);
-#if 0
-    registerExtract(ORACLE_NAME, "CREATE", T::TABLESPACE);
-#endif
-    registerExtract(ORACLE_NAME, "CREATE", T::TRIGGER);
-    registerExtract(ORACLE_NAME, "CREATE", T::TYPE);
-    registerExtract(ORACLE_NAME, "CREATE", T::USER);
-#if 0
-    registerExtract(ORACLE_NAME, "CREATE", "USER GRANTS");
-#endif
-    registerExtract(ORACLE_NAME, "CREATE", T::VIEW);
-
-    // Register describes
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::CONSTRAINT);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::DATABASE_LINK);
-#if 0
-    registerExtract(ORACLE_NAME, "DESCRIBE", "EXCHANGE INDEX");
-    registerExtract(ORACLE_NAME, "DESCRIBE", "EXCHANGE TABLE");
-#endif
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::FUNCTION);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::INDEX);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::MATERIALIZED_VIEW);
-#if 0
-    registerExtract(ORACLE_NAME, "DESCRIBE", "MATERIALIZED VIEW LOG");
-#endif
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::PACKAGE);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::PACKAGE_BODY);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::PROCEDURE);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::PROFILE);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::ROLE);
-#if 0
-    registerExtract(ORACLE_NAME, "DESCRIBE", "ROLE GRANTS");
-    registerExtract(ORACLE_NAME, "DESCRIBE", "ROLLBACK SEGMENT");
-#endif
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::SEQUENCE);
-#if 0
-    registerExtract(ORACLE_NAME, "DESCRIBE", "SNAPSHOT");
-    registerExtract(ORACLE_NAME, "DESCRIBE", "SNAPSHOT LOG");
-#endif
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::SYNONYM);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::TABLE);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::TABLE_FAMILY);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::TABLE_CONTENTS);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::TABLE_REFERENCES);
-#if 0
-    registerExtract(ORACLE_NAME, "DESCRIBE", "TABLESPACE");
-#endif
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::TRIGGER);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::TYPE);
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::USER);
-#if 0
-    registerExtract(ORACLE_NAME, "DESCRIBE", "USER GRANTS");
-#endif
-    registerExtract(ORACLE_NAME, "DESCRIBE", T::VIEW);
-
-    // Register drops
-    registerExtract(ORACLE_NAME, "DROP", T::CONSTRAINT);
-    registerExtract(ORACLE_NAME, "DROP", T::DATABASE_LINK);
-#if 0
-    registerExtract(ORACLE_NAME, "DROP", "DIMENSION");
-#endif
-    registerExtract(ORACLE_NAME, "DROP", T::DIRECTORY);
-    registerExtract(ORACLE_NAME, "DROP", T::FUNCTION);
-    registerExtract(ORACLE_NAME, "DROP", T::INDEX);
-#if 0
-    registerExtract(ORACLE_NAME, "DROP", "MATERIALIZED VIEW");
-    registerExtract(ORACLE_NAME, "DROP", "MATERIALIZED VIEW LOG");
-#endif
-    registerExtract(ORACLE_NAME, "DROP", T::PACKAGE);
-    registerExtract(ORACLE_NAME, "DROP", T::PROCEDURE);
-    registerExtract(ORACLE_NAME, "DROP", T::PROFILE);
-    registerExtract(ORACLE_NAME, "DROP", T::ROLE);
-#if 0
-    registerExtract(ORACLE_NAME, "DROP", "ROLLBACK SEGMENT");
-#endif
-    registerExtract(ORACLE_NAME, "DROP", T::SEQUENCE);
-#if 0
-    registerExtract(ORACLE_NAME, "DROP", "SNAPSHOT");
-    registerExtract(ORACLE_NAME, "DROP", "SNAPSHOT LOG");
-#endif
-    registerExtract(ORACLE_NAME, "DROP", T::SYNONYM);
-    registerExtract(ORACLE_NAME, "DROP", T::TABLE);
-#if 0
-    registerExtract(ORACLE_NAME, "DROP", "TABLESPACE");
-#endif
-    registerExtract(ORACLE_NAME, "DROP", T::TRIGGER);
-    registerExtract(ORACLE_NAME, "DROP", T::TYPE);
-    registerExtract(ORACLE_NAME, "DROP", T::USER);
-    registerExtract(ORACLE_NAME, "DROP", T::VIEW);
-
-    // Register migrates
-    registerExtract(ORACLE_NAME, "MIGRATE", T::TABLE);
-#endif
     toExtract::datatype * d;
 //  d = new toExtract::datatype("VARCHAR", 2000);
 //  oracle_datatypes.insert(oracle_datatypes.end(), *d);
@@ -5512,53 +4905,23 @@ void toOracleExtract::create(
 	case T::CONSTRAINT:        stream << createConstraint(owner, name);  break;
 	case T::DATABASE_LINK:     stream << createDBLink(owner, name);      break;
 	case T::DIRECTORY:         stream << createDirectory(owner, name);   break;
-#if 0
-	else if (type == "EXCHANGE INDEX") stream << createExchangeIndex(schema, owner, name);
-	else if (type == "EXCHANGE TABLE") stream << createExchangeTable(schema, owner, name);
-#endif
 	case T::FUNCTION:          stream << createFunction(owner, name);    break;
 	case T::INDEX:             stream << createIndex(owner, name);       break;
 	case T::MATERIALIZED_VIEW: stream << createMaterializedView(owner, name); break;
-#if 0
-	else if (type == "MATERIALIZED VIEW LOG")
-		stream << createMaterializedViewLog(schema, owner, name);
-#endif
 	case T::PACKAGE:           stream << createPackage(owner, name);     break;
 	case T::PACKAGE_BODY:      stream << createPackageBody(owner, name); break;
 	case T::PROCEDURE:         stream << createProcedure(owner, name);   break;
 	case T::PROFILE:           stream << createProfile(name);     break;
 	case T::ROLE:              stream << createRole(name);        break;
-#if 0
-	case T::ROLE GRANTS : stream << grantedPrivs(ext, quote(name), name, 6);     break;
-	case T::ROLLBACK SEGMENT : stream << createRollbackSegment(schema, owner, name); break;
-#endif
 	case T::SEQUENCE:          stream << createSequence(owner, name); break;
-#if 0
-	else if (type == "SNAPSHOT")        stream << createSnapshot(schema, owner, name); break;
-	else if (type == "SNAPSHOT LOG")        stream << createSnapshotLog(schema, owner, name); break;
-#endif
 	case T::SYNONYM:           stream << createSynonym(owner, name); break;
 	case T::TABLE:             stream << createTable(owner, name); break;
 	case T::TABLE_FAMILY:      stream << createTableFamily(owner, name); break;
 	case T::TABLE_CONTENTS:    createTableContents(owner, name, stream); break;
 	case T::TABLE_REFERENCES:  stream << createTableReferences(owner, name); break;
-#if 0
-	case T::TABLESPACE:        stream << createTablespace(name); break;
-#endif
 	case T::TRIGGER:           stream << createTrigger(owner, name); break;
 	case T::TYPE:              stream << createType(owner, name); break;
 	case T::USER:              stream << createUser(name); break;
-#if 0
-	case T::USER_GRANTS:
-	{
-		QString nam;
-		if (ext.getSchema() != "1" && !ext.getSchema().isEmpty())
-			nam = ext.getSchema().toLower();
-		else
-			nam = quote(name);
-		stream << grantedPrivs(ext, nam, name, 4);
-	} break;
-#endif
 	case T::VIEW:              stream << createView(owner, name); break;
 	case T::NO_TYPE:
 		throw qApp->translate("toOracleExtract", "Invalid type %1 to create").arg(int(type));
@@ -5579,33 +4942,14 @@ void toOracleExtract::describe(
     {
         case T::CONSTRAINT:       describeConstraint(owner, name, lst); break;
         case T::DATABASE_LINK:    describeDBLink(owner, name, lst); break;
-#if 0
-        case T::EXCHANGE INDEX:   describeExchangeIndex(owner, name, lst); break;
-        case T::EXCHANGE TABLE:   describeExchangeTable(owner, name, lst); break;
-#endif
         case T::FUNCTION:         describeFunction(owner, name, lst); break;
         case T::INDEX:            describeIndex(owner, name, lst); break;
-#if 0
-        case T::MATERIALIZED VIEW:        describeMaterializedView(owner, name, lst); break;
-        case T::MATERIALIZED VIEW LOG:        describeMaterializedViewLog(owner, name, lst); break;
-#endif
         case T::PACKAGE:          describePackage(owner, name, lst); break;
         case T::PACKAGE_BODY:     describePackageBody(owner, name, lst); break;
         case T::PROCEDURE:        describeProcedure(owner, name, lst); break;
         case T::PROFILE:          describeProfile(name, lst); break;
         case T::ROLE:             describeRole(name, lst); break;
-#if 0
-        case T::ROLE_GRANTS:
-        {
-            // A nop, everything is done in describe role
-        }
-        case T::ROLLBACK SEGMENT:        describeRollbackSegment(owner, name, lst); break;
-#endif
         case T::SEQUENCE:         describeSequence(owner, name, lst); break;
-#if 0
-        case T::SNAPSHOT:         describeSnapshot(owner, name, lst); break;
-        case T::SNAPSHOT LOG:     describeSnapshotLog(owner, name, lst); break;
-#endif
         case T::SYNONYM:          describeSynonym(owner, name, lst); break;
         case T::TABLE:            describeTable(owner, name, lst); break;
         case T::TABLE_FAMILY:     describeTableFamily(owner, name, lst); break;
@@ -5614,25 +4958,10 @@ void toOracleExtract::describe(
         {
             // A nop, nothing is described of contents
         } break;
-#if 0
-        case T::TABLESPACE:       describeTablespace(owner, name, lst); break;
-#endif
         case T::TRIGGER:          describeTrigger(owner, name, lst); break;
         case T::TYPE:             describeType(owner, name, lst); break;
         case T::USER:             describeUser(owner, name, lst); break;
-#if 0
-        case T::USER_GRANTS:
-        {
-            // A nop, everything is done in describe user
-        } break;
-#endif
         case T::VIEW:             describeView(owner, name, lst); break;
-#if 0
-        else
-        {
-            throw qApp->translate("toOracleExtract", "Invalid type %1 to describe").arg(type);
-        }
-#endif
     }
 }
 

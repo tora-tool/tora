@@ -247,59 +247,6 @@ static bool BarsAlignLeft = true;
 static void PaintBars(toTreeWidgetItem *item, QPainter *p, const QColorGroup & cg,
                       int width, std::list<double> &val, std::list<double> &maxExt, std::list<double> &curExt)
 {
-#if 0                           // disabled, wrong override
-    if ( val.empty() )
-    {
-        p->fillRect(0, 0, width, item->height(),
-                    QBrush(item->isSelected() ? cg.highlight() : cg.base()));
-    }
-    else
-    {
-        int num = 0;
-        int lastHeight = 0;
-
-        std::list<double>::iterator j = curExt.begin();
-        std::list<double>::iterator k = maxExt.begin();
-        for (std::list<double>::iterator i = val.begin();
-                i != val.end() && j != curExt.end() && k != maxExt.end();
-                i++, j++, k++)
-        {
-            num++;
-
-            QBrush bg(item->isSelected() ? cg.highlight() : cg.base());
-            QBrush fg(num % 2 ? Qt::blue : Qt::red);
-
-            double start = (*i);
-            double end = (*j);
-
-            if (BarsAlignLeft)
-            {
-                end -= start;
-                start = 0;
-                if (end < 0)
-                    end += (*k);
-            }
-
-            int height = item->height() * num / val.size();
-            int pos = int(start * width / (*k));
-            int posEnd = int(end * width / (*k));
-
-            if (start > end)
-            {
-                p->fillRect(0, lastHeight, posEnd, height, fg);
-                p->fillRect(posEnd, lastHeight, pos, height, bg);
-                p->fillRect(pos, lastHeight, width, height, fg);
-            }
-            else
-            {
-                p->fillRect(0, lastHeight, pos, height, bg);
-                p->fillRect(pos, lastHeight, posEnd, height, fg);
-                p->fillRect(posEnd, lastHeight, width, height, bg);
-            }
-            lastHeight = height;
-        }
-    }
-#endif
 }
 
 static toSQL SQLRollback("toRollback:Information",
@@ -705,10 +652,6 @@ void toRollback::updateHeaders(const QString &sql, const toConnection::exception
 void toRollback::changeStatement(toTreeWidgetItem *item)
 {
 	throw QString("toSGATrace::changeItem: not implemented yet.");
-#if 0
-    if (item)
-        CurrentStatement->changeAddress(item->text(4));
-#endif
 }
 
 void toRollback::changeItem()

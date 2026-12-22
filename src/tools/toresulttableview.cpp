@@ -217,21 +217,6 @@ void toResultTableView::setup(bool readable, bool numberColumn, bool editable)
     setSelectionMode(QAbstractItemView::ContiguousSelection);
     setAlternatingRowColors(true);
 
-#if 0
-    //QFont smallest = QFontDatabase::systemFont(QFontDatabase::SmallestReadableFont);
-    QFont font;
-    //QFont font("Segoe UI");        // Should be default ClearCase font in Windows
-    //QFont font("MS Shell Dlg 2");  // Is be default ClearCase font in Windows (Qt 5.12)
-    font.setPointSize(9);
-    setFont(font);
-
-    // Note since Qt 5.12 this is totally broken. QTBUG-73721
-    // Row height when displaying QTableView differs from row height when resizing it
-    verticalHeader()->setMinimumSectionSize(QFontMetrics(font).height() + 4); // QT 5.12. QTBUG-69431 minimumSectionSize <= defaultSectionSize
-    verticalHeader()->setDefaultSectionSize(QFontMetrics(font).height() + 4);
-    verticalHeader()->setMaximumSectionSize(QFontMetrics(font).height() + 4);
-    verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
-#endif
     Views::setCompactTableRows(*this);
     setWordWrap(false);
     setItemDelegate(new toResultOneLine(this));
@@ -344,9 +329,6 @@ void toResultTableView::query(const QString &sql, toQueryParams const& param)
     }
 
     verticalHeader()->setVisible(false);
-#if 0
-    verticalHeader()->setDefaultSectionSize(QFontMetrics(QFont()).height() + 4);
-#endif
 
     horizontalHeader()->setHighlightSections(false);
 
@@ -416,9 +398,6 @@ void toResultTableView::querySub(QSharedPointer<toConnectionSubLoan> con, const 
     }
 
     verticalHeader()->setVisible(false);
-#if 0
-    verticalHeader()->setDefaultSectionSize(QFontMetrics(QFont()).height() + 4);
-#endif
 
     horizontalHeader()->setHighlightSections(false);
 
@@ -851,28 +830,6 @@ int toResultTableView::sizeHintForColumn(int col) const
 	// max columns width (for all but last one)
     s = (std::min)(s, MAX_WIDTH);
 
-#if 0
-	if (VisibleColumns == col) // if this is the last column
-	{
-		int previousWiths(0);
-		for (int i = 0; i < VisibleColumns; i++)
-		{
-			int pw1 = (std::min)(QTableView::sizeHintForColumn(i), MAX_WIDTH);
-			int pw2 = columnWidth(i);
-
-			previousWiths += (std::min)(QTableView::sizeHintForColumn(i), MAX_WIDTH);
-		}
-
-		int vw = maximumViewportSize().width(); // viewport width
-		int w1 = width();
-		int w2 = viewport()->width();
-		if (vw - previousWiths > 0)
-		{
-			s = vw - previousWiths;
-			return s;
-		}
-	}
-#endif
     return s;
 } // sizeHintForColumn
 
@@ -1454,15 +1411,6 @@ void toResultTableView::slotHandleDone(void)
 
 	auto d = verticalHeader()->defaultSectionSize();
 
-#if 0
-OK on Qt 5.11.
-a	12	int
-f	Segoe UI	QString
-h	15	int
-n	8	int
-p1	12	int
-p2	9	int
-#endif
 	//QFont font("Segoe UI");
 	//font.setPointSize(9);
 	//setFont(font);

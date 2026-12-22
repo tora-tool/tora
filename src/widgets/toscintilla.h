@@ -109,13 +109,6 @@ public:
     int NextWordStart(int pos, int delta = 1);
     int NextWordEnd(int pos, int delta = 1);
 
-#if 0
-// TODO: this part is waiting for QScintilla backend feature (yet unimplemented).
-    /*! \brief Set the selection mode for editor.
-        \param aType SC_SEL_STREAM = 0, SC_SEL_RECTANGLE = 1, SC_SEL_LINES = 2
-     */
-    void setSelectionType(int aType = SC_SEL_STREAM);
-#endif
 
     /** Find the line and column of an index into the string of the entire editor.
      * @param index Index to get line and col from.

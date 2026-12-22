@@ -91,12 +91,6 @@ class toOracleExtract : public toExtract::extractor
         void describePrivs              (std::list<QString> &lst, std::list<QString> &ctx, const QString &name);
         void describeIOT                (std::list<QString> &lst, std::list<QString> &ctx, const QString &owner, const QString &name);
         void describeIndexColumns       (std::list<QString> &lst, std::list<QString> &ctx, const QString &owner, const QString &name);
-#if 0
-        void describeMView              (const QString &owner, const QString &name, const QString &type, std::list<QString> &lst);
-        void describeMViewIndex         (std::list<QString> &lst, std::list<QString> &ctx, const QString &schema, const QString &owner, const QString &name);
-        void describeMViewLog           (std::list<QString> &lst, const QString &schema, const QString &owner, const QString &name, const QString &type);
-        void describeMViewTable         (std::list<QString> &lst, std::list<QString> &ctx, const QString &schema, const QString &owner, const QString &name);
-#endif
         void describePartitions         (std::list<QString> &lst, std::list<QString> &ctx, const QString &owner, const QString &name, const QString &subPartitionType, const QString &caller);
         void describePartitionedIOT     (std::list<QString> &lst, std::list<QString> &ctx, const QString &owner, const QString &name);
         void describePartitionedIndex   (std::list<QString> &lst, std::list<QString> &ctx, const QString &owner, const QString &name);
@@ -109,10 +103,6 @@ class toOracleExtract : public toExtract::extractor
         QString createConstraint        (const QString &owner, const QString &name);
         QString createDBLink            (const QString &owner, const QString &name);
         QString createDirectory         (const QString &owner, const QString &name);
-#if 0
-        QString createExchangeIndex     (const QString &schema, const QString &owner, const QString &name);
-        QString createExchangeTable     (const QString &schema, const QString &owner, const QString &name);
-#endif
         QString createFunction          (const QString &owner, const QString &name);
         QString createIndex             (const QString &owner, const QString &name);
         QString createMaterializedView  (const QString &owner, const QString &name);
@@ -139,16 +129,8 @@ class toOracleExtract : public toExtract::extractor
         // Describe functions
         void describeConstraint         (const QString &owner, const QString &name, std::list<QString> &lst);
         void describeDBLink             (const QString &owner, const QString &name, std::list<QString> &lst);
-#if 0
-        void describeExchangeIndex      (std::list<QString> &lst, const QString &schema, const QString &owner, const QString &name);
-        void describeExchangeTable      (std::list<QString> &lst, const QString &schema, const QString &owner, const QString &name);
-#endif
         void describeFunction           (const QString &owner, const QString &name, std::list<QString> &lst);
         void describeIndex              (const QString &owner, const QString &name, std::list<QString> &lst);
-#if 0
-        void describeMaterializedView   (const QString &owner, const QString &name, std::list<QString> &lst);
-        void describeMaterializedViewLog(const QString &owner, const QString &name, std::list<QString> &lst);
-#endif
         void describePackage            (const QString &owner, const QString &name, std::list<QString> &lst);
         void describePackageBody        (const QString &owner, const QString &name, std::list<QString> &lst);
         void describeProcedure          (const QString &owner, const QString &name, std::list<QString> &lst);

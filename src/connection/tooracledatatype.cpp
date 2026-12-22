@@ -66,12 +66,6 @@ static QString couldNotBeRead(const ::trotl::OciException &exc)
     return QString("{could not be read: %1}").arg(reason.isEmpty() ? QString("ORA-%1").arg(exc.get_code(), 5, 10, QLatin1Char('0')) : reason);
 }
 
-#if 0
-// TODO do not know how to mark toConnectionSub to Broken
-        if (exc.is_critical())                    \
-            conn->Broken = true;                  \
-
-#endif
 
 QString const& toOracleClob::displayData() const throw()
 {

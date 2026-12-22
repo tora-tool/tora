@@ -87,7 +87,4 @@ class toPlanTablesView : public PlanTables::MVC
     typedef PlanTables::MVC super;
 public:
     explicit toPlanTablesView(QWidget *parent = 0);
-#if 0
-    void setSQL(QString const&);
-#endif
 };

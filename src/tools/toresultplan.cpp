@@ -192,7 +192,6 @@ toExplainTypeButton::toExplainTypeButton()
 }
 
 
-
 toPlanTreeItem::toPlanTreeItem(const QString& id, const QVariantList& data, toPlanTreeItem *parent)
 	: m_id(id)
 	, m_parentItem(parent)
@@ -373,24 +372,6 @@ QVariant toResultPlanModel::headerData(int section, Qt::Orientation orientation,
 	}
 
     return QVariant();
-#if 0
-            item->setTextAlignment (5, Qt::AlignRight);
-            item->setText(6, cpupct);
-            item->setTextAlignment (6, Qt::AlignRight);
-            item->setText(7, bytes);
-            item->setTextAlignment (7, Qt::AlignRight);
-            item->setText(8, cardinality);
-            item->setTextAlignment (8, Qt::AlignRight);
-            item->setText(9, time);
-            item->setText(10, accesspred);
-            item->setToolTip(10, accesspred);
-            item->setSizeHint(10, QSize(120, 0));
-            item->setText(11, filterpred);
-            item->setToolTip(11, filterpred);
-            item->setSizeHint(11, QSize(120, 0));
-            item->setText(12, tempspace);
-            item->setTextAlignment (12, Qt::AlignRight);
-#endif
 
 }
 

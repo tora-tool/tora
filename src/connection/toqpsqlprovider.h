@@ -62,13 +62,6 @@ class toQPSqlProvider : public toQSqlProvider
         QMap<QString,QString> defaultConnection() const override;
 
 // TODO DEFINE THESE
-        #if 0
-        /** see: @ref toConnectionProvider::databases() */
-        virtual QList<QString> databases(const QString &host, const QString &user, const QString &pwd);
-
-        /** see: @ref toConnectionProvider::options() */
-        virtual QList<QString> options();
-#endif
         /** see: @ref toConnectionProvider::options() */
         QList<QString> options() const override;
 

@@ -102,9 +102,6 @@ class toWorksheetText : public toSqlText
         void gotoPrevBookmark();
         void gotoNextBookmark();
 
-#if 0
-        void positionChanged(int row, int col);
-#endif
     protected slots:
         void setCaretAlpha();
 
@@ -134,17 +131,6 @@ class toWorksheetText : public toSqlText
         /*! \brief Override QScintilla event handler to display code completion popup */
         void keyPressEvent(QKeyEvent * e) override;
 
-#if 0
-        /*! \brief Guess what should be used for code completion
-        in this time.
-        When SQL parser can decide the editor is in FOO.bar state
-        it will suggest "bar" related columns etc.
-        When SQL parser couldn't find any suggestion it will list
-        keywords/functions from templates/completion.api list.
-        \param partial a QString reference with starting char sequence
-        */
-        QStringList getCompletionList(QString &partial);
-#endif
 
         void autoCompleteTableName(QString const& context, toSqlText::Word const &secondWord);
         /** Offer what toSqlComplete finds at the cursor: columns, tables and

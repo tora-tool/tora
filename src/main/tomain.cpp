@@ -676,13 +676,6 @@ void toMain::createStatusbar()
     connect(timer, &QTimer::timeout, this, &toMain::updateMemory);
     timer->start(1000);
 
-#if 0
-// TODO: this part is waiting for QScintilla backend feature (yet unimplemented).
-    SelectionLabel = new QLabel(statusBar());
-    statusBar()->addPermanentWidget(SelectionLabel);
-    SelectionLabel->setMinimumWidth(90);
-    SelectionLabel->setText("Sel: Normal");
-#endif
 
     PendingLabel = new QLabel(tr("Uncommitted changes"), statusBar());
     PendingLabel->setToolTip(tr("The session of the current tool has a transaction open. Commit or roll back to end it."));

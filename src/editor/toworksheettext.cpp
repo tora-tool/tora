@@ -234,67 +234,6 @@ void toWorksheetText::keyPressEvent(QKeyEvent * e)
         SendScintilla(SCI_CALLTIPCANCEL);
 }
 
-#if 0
-void toWorksheetText::positionChanged(int row, int col)
-{
-    using namespace ToConfiguration;
-    using cc = toScintilla::CharClassify::cc;
-    using ChClassEnum = toScintilla::CharClassify;
-
-    long currPosition, nextPosition;
-    wchar_t currChar, nextChar;
-    cc currClass, nextClass;
-    
-    if (col <= 0)
-        goto no_complete;
-
-    if (m_completeEnabled == false || m_completeEnabled == false)
-        goto no_complete;
-
-    currPosition = currentPosition();
-    nextPosition = SendScintilla(QsciScintilla::SCI_POSITIONAFTER, currPosition);
-
-    currChar = getWCharAt(currPosition);
-    nextChar = getWCharAt(nextPosition);
-
-    currClass = CharClass(currChar);
-    nextClass = CharClass(nextChar);
-
-    TLOG(0, toNoDecorator, __HERE__) << currChar << std::endl;
-
-    if (currChar == 0)
-        goto no_complete;
-
-    if ((currClass == ChClassEnum::ccWord || currClass == ChClassEnum::ccPunctuation) &&
-            (nextClass == CharClassify::ccWord || nextClass == CharClassify::ccPunctuation))
-        goto no_complete;
-
-    // Cursor is not at EOL, not before any word character
-    if (currClass != ChClassEnum::ccWord && currClass != ChClassEnum::ccSpace)
-        goto no_complete;
-
-    for(int i=1, c=col; i<3 && c; i++, c--)
-    {
-        currPosition = SendScintilla(QsciScintilla::SCI_POSITIONBEFORE, currPosition);
-        currChar = getWCharAt(currPosition);
-        if (currChar == L'.')
-        {
-            m_complTimer->start(toConfigurationNewSingle::Instance().option(Editor::CodeCompleteDelayInt).toInt());
-            return;
-        }
-        if (currClass != CharClassify::ccWord)
-            break;
-    }
-
-// FIXME: disabled due repainting issues
-//    current line marker (margin arrow)
-//    markerDeleteAll(m_currentLineMarginHandle);
-//    markerAdd(row, m_currentLineMarginHandle);
-
-no_complete:
-    m_complTimer->stop();
-}
-#endif
 
 void toWorksheetText::setCaretAlpha()
 {
@@ -312,16 +251,6 @@ void toWorksheetText::setCaretAlpha()
 }
 
 // the QScintilla way of autocomletition
-#if 0
-void toWorksheetText::autoCompleteFromAPIs()
-{
-    m_complTimer->stop(); // it's a must to prevent infinite reopening
-    {
-        toScintilla::autoCompleteFromAPIs();
-        return;
-    }
-}
-#endif
 
 void toWorksheetText::slotCompletiotionTimout()
 {
@@ -808,37 +737,6 @@ void toWorksheetText::gotoNextBookmark()
         setCursorPosition(newline, 0);
 }
 
-#if 0
-QStringList toWorksheetText::getCompletionList(QString &partial)
-{
-    TLOG(0, toTimeStart, __HERE__) << "Start" << std::endl;
-    int curline, curcol;
-    getCursorPosition (&curline, &curcol);
-    QString word = wordAtLineIndex(curline, curcol);
-    TLOG(0, toTimeDelta, __HERE__) << "Word at index: " << word << std::endl;
-    QStringList retval = toConnection::currentConnection(this).getCache().completeEntry("" , word);
-    TLOG(0, toTimeDelta, __HERE__) << "Complete entry" << std::endl;
-    QStringList retval2;
-    {
-        //QWidget * parent = parentWidget();
-        //QWidget * parent2 = parent->parentWidget();
-        //if (toWorksheetEditor *editor = dynamic_cast<toWorksheetEditor*>(parentWidget()))
-        //	if(toWorksheet *worksheet = dynamic_cast<toWorksheet*>(editor))
-        //		retval2 = toConnection::currentConnection(this).getCache().completeEntry(worksheet->currentSchema()+'.' ,word);
-        retval2 = toConnection::currentConnection(this).getCache().completeEntry(toToolWidget::currentSchema(this), word);
-    }
-
-    if (retval2.size() <= 100) // Do not waste CPU on sorting huge completition list TODO: limit the amount of returned entries
-        retval2.sort();
-    TLOG(0, toTimeDelta, __HERE__) << "Sort" << std::endl;
-    for (const QString &t : std::as_const(retval))
-    {
-        //TLOG(0, toNoDecorator, __HERE__) << " Tab: " << t << std::endl;
-    }
-    TLOG(0, toTimeTotal, __HERE__) << "End" << std::endl;
-    return retval2;
-}
-#endif
 
 void toWorksheetText::focusInEvent(QFocusEvent *e)
 {

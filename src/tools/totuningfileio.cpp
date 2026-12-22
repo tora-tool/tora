@@ -64,9 +64,6 @@ toTuningFileIO::toTuningFileIO(QWidget *parent)
 {
     try
     {
-#if 0
-        connect(toToolWidget::currentTool(this)->timer(), SIGNAL(timeout()), this, SLOT(refresh()));
-#endif
         // fscking qscrollarea won't resize unless this is added
         QHBoxLayout *h = new QHBoxLayout;
         h->setSpacing(0);

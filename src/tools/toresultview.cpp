@@ -256,28 +256,6 @@ int toResultViewItem::realWidth(const QFontMetrics &fm, const toTreeWidget *top,
 
 void toResultViewItem::paintCell(QPainter * p, const QColorGroup & cg, int column, int width, int align)
 {
-#if 0     // disabled, not overriding correct function anyhow
-    // null related background handling
-    QColorGroup colNull(cg);
-    if ((toConfigurationNewSingle::Instance().indicateEmpty() && text(column) == "{null}")
-            || text(column).isNull())
-    {
-        QColor nullColor;
-        nullColor.setNamedColor(toConfigurationNewSingle::Instance().indicateEmptyColor());
-        colNull.setColor(QColorGroup::Base, nullColor);
-    }
-
-    toTreeWidgetItem::paintCell(p, colNull, column, width, align);
-    toResultView *view = dynamic_cast<toResultView *>(listView());
-    if (view && (itemBelow() == NULL || itemBelow()->itemBelow() == NULL))
-        view->slotAddItem();
-    if (Gridlines)
-    {
-        p->setPen(Qt::gray);
-        p->drawLine(width - 1, 0, width - 1, height());
-        p->drawLine(0, height() - 1, width - 1, height() - 1);
-    }
-#endif
 }
 
 toResultViewCheck::toResultViewCheck(toTreeWidget *parent, toTreeWidgetItem *after, const QString &text, toTreeWidgetCheck::Type type)
@@ -519,224 +497,20 @@ toListView::~toListView()
 
 void toListView::contentsMouseDoubleClickEvent(QMouseEvent *e)
 {
-#if 0                           // todo
-    QPoint p = e->pos();
-    int col = headerItem()->sectionAt(p.x());
-    toTreeWidgetItem *item = itemAt(contentsToViewport(p));
-    toResultViewItem *resItem = dynamic_cast<toResultViewItem *>(item);
-    toResultViewCheck *chkItem = dynamic_cast<toResultViewCheck *>(item);
-    QClipboard *clip = qApp->clipboard();
-    if (resItem)
-        clip->setText(resItem->allText(col));
-    else if (chkItem)
-        clip->setText(chkItem->allText(col));
-    else if (item)
-        clip->setText(item->text(col));
-
-    Q3Header *head = header();
-    for (int i = 0; i < columns(); i++)
-    {
-        QString str;
-        if (resItem)
-            str = resItem->allText(i);
-        else if (chkItem)
-            str = chkItem->allText(col);
-        else if (item)
-            str = item->text(i);
-
-        try
-        {
-            toParamGet::setDefault(toConnection::currentConnection(this),
-                                   head->label(i).lower(), toUnnull(str));
-        }
-        catch (...)
-        {
-            TLOG(1, toDecorator, __HERE__) << "	Ignored exception." << std::endl;
-        }
-    }
-    toTreeWidget::contentsMouseDoubleClickEvent(e);
-#endif
 }
 
 void toListView::contentsMouseMoveEvent(QMouseEvent *e)
 {
-#if 0
-    if (e->state() == Qt::LeftButton &&
-            e->stateAfter() == Qt::LeftButton &&
-            LastMove.x() > 0 &&
-            LastMove != e->pos())
-    {
-        QPoint p = e->pos();
-        int col = header()->sectionAt(p.x());
-        toTreeWidgetItem *item = itemAt(contentsToViewport(p));
-        toResultViewItem *resItem = dynamic_cast<toResultViewItem *>(item);
-        toResultViewCheck *chkItem = dynamic_cast<toResultViewCheck *>(item);
-        QString str;
-        if (resItem)
-            str = resItem->allText(col);
-        else if (chkItem)
-            str = chkItem->allText(col);
-        else if (item)
-            str = item->text(col);
-        if (str.length())
-        {
-            Q3DragObject *d = new Q3TextDrag(str, this);
-            d->dragCopy();
-        }
-    }
-    else
-    {
-        LastMove = e->pos();
-        toTreeWidget::contentsMouseMoveEvent(e);
-    }
-#endif
 }
 
 void toListView::contentsMousePressEvent(QMouseEvent *e)
 {
-#if 0                           // todo
-    LastMove = QPoint(-1, -1);
-    toTreeWidget::contentsMousePressEvent(e);
-#endif
 }
 
 void toListView::contentsMouseReleaseEvent(QMouseEvent *e)
 {
-#if 0                           // todo
-    LastMove = QPoint(-1, -1);
-    toTreeWidget::contentsMouseReleaseEvent(e);
-#endif
 }
 
-#if 0
-toTreeWidgetItem *toListView::printPage(TOPrinter *printer, QPainter *painter, toTreeWidgetItem *top, int &column, int &level, int pageNo, bool paint)
-{
-    Q3PaintDeviceMetrics wmetr(this);
-    Q3PaintDeviceMetrics metrics(printer);
-
-    double wpscalex = (double(metrics.width()) * wmetr.widthMM() / metrics.widthMM() / wmetr.width());
-    double wpscaley = (double(metrics.height()) * wmetr.heightMM() / metrics.heightMM() / wmetr.height());
-
-    painter->save();
-    QFont font = painter->font();
-    font.setPointSizeFloat(font.pointSizeFloat() / std::max(wpscalex, wpscaley));
-    painter->setFont(font);
-
-    painter->scale(wpscalex, wpscaley);
-
-    double mwidth = metrics.width() / wpscalex;
-    double mheight = metrics.height() / wpscaley;
-    double x = 0;
-    if (paint)
-    {
-        QString numPage(tr("Page: %1").arg(pageNo));
-        painter->drawText(0, int(metrics.height() / wpscaley) - header()->height(), int(metrics.width() / wpscalex),
-                          header()->height(),
-                          Qt::SingleLine | Qt::AlignRight | Qt::AlignVCenter,
-                          numPage);
-        painter->drawText(0, int(metrics.height() / wpscaley) - header()->height(), int(metrics.width() / wpscalex),
-                          header()->height(),
-                          Qt::SingleLine | Qt::AlignHCenter | Qt::AlignVCenter,
-                          middleString());
-        painter->drawText(0, int(metrics.height() / wpscaley) - header()->height(), int(metrics.width() / wpscalex),
-                          header()->height(),
-                          Qt::SingleLine | Qt::AlignLeft | Qt::AlignVCenter,
-                          sqlName());
-        painter->drawLine(0, header()->height() - 1, int(mwidth), header()->height() - 1);
-    }
-    font = toListView::font();
-    font.setPointSizeFloat(font.pointSizeFloat() / std::max(wpscalex, wpscaley));
-    painter->setFont(font);
-
-    for (int i = column; i < columns(); i++)
-    {
-        double width = columnWidth(i);
-        if (width + x >= mwidth)
-        {
-            if (i == column)
-                width = mwidth - x - 1;
-            else
-                break;
-        }
-        if (paint)
-            painter->drawText(int(x), 0, int(width),
-                              header()->height(),
-                              Qt::SingleLine | Qt::AlignLeft | Qt::AlignVCenter, header()->label(i));
-        x += width;
-    }
-    if (paint)
-        painter->translate(0, header()->height());
-
-    double y = (header()->height() + 1) + header()->height();
-    int curLevel = level;
-    int tree = rootIsDecorated() ? treeStepSize() : 0;
-    int newCol = -1;
-    toTreeWidgetItem *item = top;
-    while (item && (y < mheight || item == top))
-    {
-        if (column == 0)
-            x = curLevel;
-        else
-            x = 0;
-        painter->translate(x, 0);
-        for (int i = column; i < columns(); i++)
-        {
-            double width = columnWidth(i);
-            if (width + x >= mwidth)
-            {
-                if (i == column)
-                    width = mwidth - x - 1;
-                else
-                {
-                    newCol = i;
-                    break;
-                }
-            }
-            if (i == 0)
-                width -= curLevel;
-            if (paint)
-            {
-                item->setSelected(false);
-                item->paintCell(painter, qApp->palette().active(), i, int(width), columnAlignment(i));
-                painter->translate(width, 0);
-            }
-            x += width;
-        }
-        if (paint)
-            painter->translate(-x, item->height());
-        y += item->height();
-        if (item->firstChild())
-        {
-            item = item->firstChild();
-            curLevel += tree;
-        }
-        else if (item->nextSibling())
-            item = item->nextSibling();
-        else
-        {
-            do
-            {
-                item = item->parent();
-                curLevel -= tree;
-            }
-            while (item && !item->nextSibling());
-            if (item)
-                item = item->nextSibling();
-        }
-    }
-    if (paint)
-        painter->drawLine(0, 0, int(mwidth), 0);
-    painter->restore();
-    if (newCol >= 0)
-    {
-        column = newCol;
-        return top;
-    }
-    column = 0;
-    level = curLevel;
-    return item;
-}
-#endif
 
 void toListView::setDisplayMenu(QMenu *m)
 {
@@ -989,45 +763,9 @@ bool toListView::handleSearching(QString const& search, QString const& replace, 
 
 void toListView::addMenues(QMenu *) {}
 
-#if 0
-int toListView::exportType(QString &separator, QString &delimiter,
-                           bool &includeHeader, bool &onlySelection)
-{
-    toResultListFormat format(this, NULL);
-    if (!format.exec())
-        return -1;
-
-    separator = format.Separator->text();
-    delimiter = format.Delimiter->text();
-    includeHeader = format.IncludeHeaders->isChecked();
-    onlySelection = format.OnlySelection->isChecked();
-
-    return format.Format->currentIndex();
-
-}
-#endif
-
 
 QString toListView::exportAsText(toExportSettings settings)
 {
-#if 0
-    QString result;
-
-    includeHeader = tincludeHeader;
-    onlySelection = tonlySelection;
-    sep = tsep;
-    del = tdel;
-
-    if (type < 0)
-        type = exportType(sep, del, includeHeader, onlySelection);
-    if (type < 0)
-        return QString();
-
-    std::unique_ptr<toListViewFormatter> pFormatter(toListViewFormatterFactory::Instance().CreateObject(type));
-    result =  pFormatter->getFormattedString(*this);
-
-    return result;
-#endif
     if (settings.requireSelection())
         settings.selected = selectedIndexes();
 
