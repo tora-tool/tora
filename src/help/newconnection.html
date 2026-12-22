@@ -26,9 +26,9 @@ code, pre { font-family: monospace; }
 <tr><td><b>Schema</b></td><td>Oracle only, optional: a schema to switch to after logging in, so that names without a schema refer to it.</td></tr>
 <tr><td><b>Database</b></td><td>For <b>Oracle (Instant Client)</b> the service name; for <b>Oracle (TNS)</b> an alias from <code>tnsnames.ora</code>.</td></tr>
 <tr><td><b>Options</b></td><td>Settings of the provider; see <a href="#options">Options</a>.</td></tr>
-<tr><td><b>Color Session Identifier</b></td><td>A color that marks the connection, e.g. red for production; see <a href="#colors">Colors</a>.</td></tr>
+<tr><td><b>Color</b></td><td>A color that marks the connection, e.g. red for production; see <a href="#colors">Colors</a>.</td></tr>
 </table>
-<p><b>Test</b> opens a connection only to try the details, and says whether it worked or shows the database&#x27;s error. <b>OK</b> saves the connection to the list and opens it; <b>Enter</b> does the same.</p>
+<p><b>Test</b> opens a connection only to try the details, and says whether it worked or shows the database&#x27;s error. <b>Connect</b> saves the connection to the list and opens it; <b>Enter</b> does the same.</p>
 <h2><a name="providers"></a>Providers</h2>
 <table cellpadding="4" cellspacing="0" border="1">
 <tr><th align="left">Provider</th><th align="left">Use it to</th></tr>
@@ -56,7 +56,7 @@ code, pre { font-family: monospace; }
 <ul><li>a <b>TOra connections file</b> written by Export Connections. When the file holds passwords TOra asks for the primary password; leave it empty to import the connections without them. A file that was changed after it was written is refused.</li><li>connections saved by TOra 1.3, Oracle SQL Developer 1.5 (without passwords) or SquirrelSQL 2.6.</li></ul>
 <p>Connections already in the list are skipped.</p>
 <h2><a name="colors"></a>Colors</h2>
-<p><b>Color Session Identifier</b> marks a connection with a color, shown in the list of saved connections, in the connection selector on the toolbar and in the icons on the tabs of the tools that use the connection. The colors are those set under <b>Preferences &gt; Global Settings</b>, <b>Use Colors in Connections</b>; at first they are Production (red), Development (green) and Testing (blue).</p>
+<p><b>Color</b> marks a connection with a color, shown in the list of saved connections, in the connection selector on the toolbar and in the icons on the tabs of the tools that use the connection. The colors are those set under <b>Preferences &gt; Global Settings</b>, <b>Use Colors in Connections</b>; at first they are Production (red), Development (green) and Testing (blue).</p>
 <h2><a name="client"></a>The Oracle client</h2>
 <p>TOra needs an Oracle client of version 19c or later: a full client or an Instant Client. It loads one when it starts, taking the first it finds, looking in this order:</p>
 <ol><li>A client that came with TOra, in its own folder.</li><li>The folder set under <b>Preferences &gt; Global Settings</b>, <b>ORACLE_HOME</b>.</li><li>The folder in the <code>ORACLE_HOME</code> environment variable, whether it holds a full client or an Instant Client. As with Oracle&#x27;s own tools, it goes before the clients registered on the computer.</li><li>Full clients: on Windows, those registered by Oracle&#x27;s installer.</li><li>Instant Clients in the folders of <code>LD_LIBRARY_PATH</code> (on Windows, <code>PATH</code>).</li><li>Instant Clients in the usual places: on Linux <code>~/oracle/instantclient*</code>, <code>/opt/oracle/instantclient*</code>, <code>/opt/instantclient*</code> and <code>/usr/lib/oracle/*/client64/lib</code> (where Oracle&#x27;s packages install it); on Windows <code>C:\instantclient*</code> and <code>C:\oracle\instantclient*</code> (also on drives D and E); on macOS <code>~/oracle/instantclient*</code>, <code>~/Downloads/instantclient*</code> and <code>/opt/oracle/instantclient*</code>.</li></ol>

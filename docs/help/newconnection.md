@@ -22,10 +22,10 @@ details of the connection to open.
 | **Schema** | Oracle only, optional: a schema to switch to after logging in, so that names without a schema refer to it. |
 | **Database** | For **Oracle (Instant Client)** the service name; for **Oracle (TNS)** an alias from `tnsnames.ora`. |
 | **Options** | Settings of the provider; see [Options](#options). |
-| **Color Session Identifier** | A color that marks the connection, e.g. red for production; see [Colors](#colors). |
+| **Color** | A color that marks the connection, e.g. red for production; see [Colors](#colors). |
 
 **Test** opens a connection only to try the details, and says whether it
-worked or shows the database's error. **OK** saves the connection to the
+worked or shows the database's error. **Connect** saves the connection to the
 list and opens it; **Enter** does the same.
 
 ## Providers {#providers}
@@ -130,7 +130,7 @@ Connections already in the list are skipped.
 ## Colors {#colors}
 <!-- index: connection colors; production, marking -->
 
-**Color Session Identifier** marks a connection with a color, shown in the
+**Color** marks a connection with a color, shown in the
 list of saved connections, in the connection selector on the toolbar and in
 the icons on the tabs of the tools that use the connection. The colors are those set
 under **Preferences > Global Settings**, **Use Colors in Connections**; at

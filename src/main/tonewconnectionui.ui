@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>587</width>
-    <height>592</height>
+    <width>880</width>
+    <height>620</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -417,7 +417,7 @@
        <item>
         <widget class="QLabel" name="label_2">
          <property name="text">
-          <string>Color Session Identifier</string>
+          <string>Color</string>
          </property>
         </widget>
        </item>

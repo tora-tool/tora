@@ -150,11 +150,9 @@ void toNewConnection::applyLook()
         "QLabel#tnsnamesLabel { color: %1; }"
         "QLabel#waitingPasswordsLabel { color: %2; }"
         "QLineEdit#searchEdit { padding: 4px 8px; }"
-        "toNewConnection > QComboBox, QSpinBox#Port {"
-        " border: 1px solid %3; border-radius: 4px; padding: 3px 6px; }"
-        "toNewConnection > QComboBox:focus, QSpinBox#Port:focus { border-color: %4; }")
-        .arg(dark ? "#a0b4ca" : "#516881", dark ? "#ffbd59" : "#945000",
-             dark ? "#354a62" : "#b5c6d7", dark ? "#58e6cc" : "#006f65") : QString();
+        // as high as the text fields beside them; a border here would take the arrows away
+        "toNewConnection > QComboBox, QSpinBox#Port { min-height: 24px; }")
+        .arg(dark ? "#a0b4ca" : "#516881", dark ? "#ffbd59" : "#945000") : QString();
     if (styleSheet() != sheet)
         setStyleSheet(sheet);
 }
@@ -263,6 +261,10 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
             &QWidget::customContextMenuRequested,
             this,
             &toNewConnection::previousMenu);
+
+    // the button says what it does
+    if (QPushButton *go = ButtonBox->button(QDialogButtonBox::Ok))
+        go->setText(tr("Connect"));
 
     Settings.beginGroup("connections");
     readSettings();
