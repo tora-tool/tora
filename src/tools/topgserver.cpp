@@ -369,37 +369,39 @@ void toPgServer::readStatus()
                 "       sum(tup_deleted) AS tup_deleted, sum(conflicts) AS conflicts,\n"
                 "       sum(temp_files) AS temp_files, sum(temp_bytes) AS temp_bytes,\n"
                 "       sum(deadlocks) AS deadlocks,\n"
-                "       CAST(extract(epoch FROM now() - coalesce(max(stats_reset), pg_postmaster_start_time())) AS bigint) AS seconds\n"
+                "       CAST(extract(epoch FROM now() - max(stats_reset)) AS bigint) AS seconds\n"
                 "  FROM pg_stat_database"));
     // PostgreSQL 17 moved the checkpoints out of pg_stat_bgwriter
     if (Version >= 170000)
         readRow("checkpointer", QString::fromLatin1(
                     "SELECT num_timed AS checkpoints_timed, num_requested AS checkpoints_requested,\n"
                     "       buffers_written AS buffers_written, write_time AS write_ms, sync_time AS sync_ms,\n"
-                    "       CAST(extract(epoch FROM now() - coalesce(stats_reset, pg_postmaster_start_time())) AS bigint) AS seconds\n"
+                    "       CAST(extract(epoch FROM now() - stats_reset) AS bigint) AS seconds\n"
                     "  FROM pg_stat_checkpointer"));
     else
         readRow("checkpointer", QString::fromLatin1(
                     "SELECT checkpoints_timed AS checkpoints_timed, checkpoints_req AS checkpoints_requested,\n"
                     "       buffers_checkpoint AS buffers_written, checkpoint_write_time AS write_ms,\n"
                     "       checkpoint_sync_time AS sync_ms,\n"
-                    "       CAST(extract(epoch FROM now() - coalesce(stats_reset, pg_postmaster_start_time())) AS bigint) AS seconds\n"
+                    "       CAST(extract(epoch FROM now() - stats_reset) AS bigint) AS seconds\n"
                     "  FROM pg_stat_bgwriter"));
     readRow("bgwriter", QString::fromLatin1(
                 "SELECT buffers_clean, maxwritten_clean, buffers_alloc,\n"
-                "       CAST(extract(epoch FROM now() - coalesce(stats_reset, pg_postmaster_start_time())) AS bigint) AS seconds\n"
+                "       CAST(extract(epoch FROM now() - stats_reset) AS bigint) AS seconds\n"
                 "  FROM pg_stat_bgwriter"));
     if (Version >= 140000)
         readRow("wal", QString::fromLatin1(
                     "SELECT wal_records, wal_fpi, wal_bytes, wal_buffers_full,\n"
-                    "       CAST(extract(epoch FROM now() - coalesce(stats_reset, pg_postmaster_start_time())) AS bigint) AS seconds\n"
+                    "       CAST(extract(epoch FROM now() - stats_reset) AS bigint) AS seconds\n"
                     "  FROM pg_stat_wal"));
 
     LastRead.start();
     if (Seconds > 0 && !Previous.isEmpty())
         Since->setText(tr("Per second: over the last %1 s").arg(number(Seconds, 0)));
     else
-        Since->setText(tr("Per second: since the statistics were reset"));
+        // counters outlive a restart: where no reset is recorded their age is
+        // not known, and a rate shows from the second reading on
+        Since->setText(tr("Per second: since the statistics were reset; where no reset is recorded, from the next reading on"));
 }
 
 double toPgServer::rateValue(const QString &name, bool *ok) const

@@ -204,7 +204,7 @@ void toMySqlSecurity::refresh()
                                 ? QString::fromLatin1(
                                       "SELECT u.user, u.host,\n"
                                       "       CASE WHEN u.is_role = 'Y' THEN 'Role' ELSE 'User' END,\n"
-                                      "       CASE WHEN JSON_VALUE(g.priv, '$.account_locked') = 'true' THEN 'Y' ELSE 'N' END,\n"
+                                      "       CASE WHEN JSON_VALUE(g.priv, '$.account_locked') IN ('1', 'true') THEN 'Y' ELSE 'N' END,\n"
                                       "       u.password_expired,\n"
                                       "       CASE WHEN JSON_VALUE(g.priv, '$.password_last_changed') > 0\n"
                                       "            THEN FROM_UNIXTIME(JSON_VALUE(g.priv, '$.password_last_changed')) END,\n"

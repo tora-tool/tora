@@ -321,7 +321,11 @@ void toMySqlServer::showOverview()
     };
     const auto counted = [&](const QString &measure, const char *name, const QString &tip = QString())
     {
-        row(measure, number(value(name)), rate(QString::fromLatin1(name)), tip);
+        // a counter this server does not keep is not a zero
+        if (!Status.contains(QString::fromLatin1(name)))
+            row(measure, tr("not kept by this server"), QString(), tip);
+        else
+            row(measure, number(value(name)), rate(QString::fromLatin1(name)), tip);
     };
 
     group(tr("Server"));
@@ -359,7 +363,8 @@ void toMySqlServer::showOverview()
     row(tr("Buffer pool"), bytes(Variable.value("innodb_buffer_pool_size").toDouble()));
     {
         const double requests = delta("Innodb_buffer_pool_read_requests"), reads = delta("Innodb_buffer_pool_reads");
-        row(tr("Reads served from memory"), requests > 0 ? percent(requests - reads, requests) : QString::fromLatin1("-"), QString(),
+        // MariaDB counts reads ahead as reads and not as requests: more reads than requests says nothing
+        row(tr("Reads served from memory"), requests > 0 && reads <= requests ? percent(requests - reads, requests) : QString::fromLatin1("-"), QString(),
             tr("Of the pages read, those found in the buffer pool. Below 99 % the pool may be too small."));
     }
     row(tr("Pages not yet written"), percent(value("Innodb_buffer_pool_pages_dirty"), value("Innodb_buffer_pool_pages_total")));
