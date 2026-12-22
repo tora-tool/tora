@@ -119,22 +119,6 @@ static toSQL SQLListTables("toAnalyze:ListTables",
                            "   and temporary != 'Y' and secondary = 'N'",
                            "",
                            "0800");
-static toSQL SQLListTables7("toAnalyze:ListTables",
-                            "select 'TABLE' \"Type\",\n"
-                            "       owner,\n"
-                            "       table_name,\n"
-                            "       num_rows,\n"
-                            "       blocks,\n"
-                            "       empty_blocks,\n"
-                            "       avg_space \"Free space/block\",\n"
-                            "       chain_cnt \"Chained rows\",\n"
-                            "       avg_row_len \"Average row length\",\n"
-                            "       sample_size,\n"
-                            "       last_analyzed\n"
-                            "  from sys.all_tables\n"
-                            " where temporary != 'Y' and secondary = 'N'",
-                            "",
-                            "0703");
 
 // PostgreSQL may skip maintenance with only a warning. Check table ownership
 // before 17 or MAINTAIN from 17 onward. Database owners also qualify for

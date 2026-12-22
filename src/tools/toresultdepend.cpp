@@ -53,18 +53,6 @@ static toSQL SQLResultDepend("toResultDepend:Depends",
                              "Display dependencies on an object, must have first two "
                              "columns same columns and same bindings",
                              "0800");
-static toSQL SQLResultDepend7("toResultDepend:Depends",
-                              "SELECT DISTINCT\n"
-                              "       referenced_owner \"Owner\",\n"
-                              "       referenced_name \"Name\",\n"
-                              "       referenced_type \"Type\",\n"
-                              "       'N/A' \"Dependency Type\"\n"
-                              "  FROM sys.all_dependencies\n"
-                              " WHERE owner = :owner<char[101]>\n"
-                              "   AND name = :name<char[101]>\n"
-                              " ORDER BY referenced_owner,referenced_type,referenced_name",
-                              "",
-                              "0703");
 
 bool toResultDepend::canHandle(const toConnection &conn)
 {

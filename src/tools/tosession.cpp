@@ -334,33 +334,10 @@ static toSQL SQLConnectInfoPg(
     "1000",
     "QPSQL");
 
-static toSQL SQLOpenCursors(
-    "toSession:OpenCursor",
-	" select SQL_Text SQL, CURSOR_TYPE, c.SQL_ID  as \" sql_id\", child_number as \" child_number\", rawtohex(c.ADDRESS) as \" address\" \n"
-	" from v$open_cursor c \n"
-	" join (select distinct ADDRESS, HASH_VALUE, SQL_ID, child_number from v$sql_plan) p on c.ADDRESS = p.ADDRESS and c.HASH_VALUE = p.HASH_VALUE and c.sql_id = p.sql_id \n"
-	" where sid = :f1<char[101]>",
-    "Display open cursors of this session");
-
-static toSQL SQLOpenCursors11g(
-    "toSession:OpenCursor",
-        " select SQL_Text SQL                        \n"
-        "       , CURSOR_TYPE                        \n"
-        "       , LAST_SQL_ACTIVE_TIME               \n"
-        "       , SQL_EXEC_ID                        \n"
-        "       , c.SQL_ID     as \" sql_id\"        \n"
-        "       , child_number as \" child_number\"  \n"
-        "       , rawtohex(c.ADDRESS) as \" address\" \n"
-        " from v$open_cursor c \n"
-        " join (select distinct ADDRESS, HASH_VALUE, SQL_ID, child_number from v$sql_plan) p on c.ADDRESS = p.ADDRESS and c.HASH_VALUE = p.HASH_VALUE and c.sql_id = p.sql_id \n"
-        " where sid = :f1<char[101]>",
-        "",
-        "1101");
-
 // Oracle 12.2+ exposes CHILD_ADDRESS in V$OPEN_CURSOR (#41). Join the actual
 // child once and keep cursors without plans or with evicted children. Their SQL
 // text is still available.
-static toSQL SQLOpenCursors122(
+static toSQL SQLOpenCursors(
     "toSession:OpenCursor",
         " select c.SQL_Text SQL                      \n"
         "       , c.CURSOR_TYPE                      \n"
@@ -375,7 +352,7 @@ static toSQL SQLOpenCursors122(
         "--rac                 and s.inst_id = c.inst_id \n"
         " where c.sid = :f1<char[101]>\n"
         "--rac and c.inst_id = :inst<char[10],in>\n",
-        "",
+        "Display open cursors of this session",
         "1202");
 
 static toSQL SQLSessionWait(
@@ -501,47 +478,6 @@ static toSQL SQLSessions(
     "%1 ORDER BY a.Sid",
     "List sessions, must have same number of columns and the first and last 2 must be the same",
     "1000");
-
-static toSQL SQLSessions7(
-    "toSession:ListSession",
-    "SELECT a.Sid \"SID\",\n"
-    "       a.Serial# \"Serial#\",\n"
-    "       a.SchemaName \"Schema\",\n"
-    "       a.Status \"Status\",\n"
-    "       a.Server \"Server\",\n"
-    "       a.OsUser \"Osuser\",\n"
-    "       a.Machine \"Machine\",\n"
-    "       a.Program \"Program\",\n"
-    "       a.Type \"Type\",\n"
-    "       a.Module \"Module\",\n"
-    "       a.Action \"Action\",\n"
-    "       a.Client_Info \"Client Info\",\n"
-    "--io   b.Block_Gets \"Block Gets\",\n"
-    "--io   b.Consistent_Gets \"Consistent Gets\",\n"
-    "--io   b.Physical_Reads \"Physical Reads\",\n"
-    "--io   b.Block_Changes \"Block Changes\",\n"
-    "--io   b.Consistent_Changes \"Consistent Changes\",\n"
-    "--cpu  c.Value*10 \"CPU (ms)\",\n"
-    "       a.last_call_et \"Last SQL\",\n"
-    "       a.Process \"Client PID\",\n"
-    "       e.SPid \"Server PID\",\n"
-    "       d.sql_text \"Current statement\",\n"
-    "       a.SQL_Address||':'||a.SQL_Hash_Value \" SQL Address\",\n"
-    "       a.Prev_SQL_Addr||':'||a.Prev_Hash_Value \" Prev SQl Address\"\n"
-    "  FROM v$session a,\n"
-    "--io   v$sess_io b,\n"
-    "--cpu  v$sesstat c,\n"
-    "       v$sql d,\n"
-    "       v$process e\n"
-    " WHERE 1=1\n"
-    "--io  ANF a.sid = b.sid(+)\n"
-    "--cpu AND a.sid = c.sid(+) AND (c.statistic# = 12 OR c.statistic# IS NULL)\n"
-    "   AND a.sql_address = d.address(+) AND a.sql_hash_value = d.hash_value(+)\n"
-    "   AND (d.child_number = 0 OR d.child_number IS NULL)\n"
-    "   AND a.paddr = e.addr(+)\n"
-    "%1 ORDER BY a.Sid",
-    "",
-    "0703");
 
 // pg_stat_activity, the client sessions: another user's statement is shown
 // to members of pg_read_all_stats and to superusers only

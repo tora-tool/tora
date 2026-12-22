@@ -43,11 +43,6 @@ static toSQL SQLOverviewArchiveWrite("toTuning:Overview:ArchiveWrite",
                                      "Archive log write",
                                      "0800");
 
-static toSQL SQLOverviewArchiveWrite7("toTuning:Overview:ArchiveWrite",
-                                      "select sysdate,0 from sys.dual",
-                                      "",
-                                      "0703");
-
 static toSQL SQLOverviewBufferHit(
     "toTuning:Overview:BufferHit",
     "SELECT SYSDATE,\n"
@@ -67,14 +62,6 @@ static toSQL SQLOverviewBufferHit(
     "Buffer hitrate",
     "0800");
 
-static toSQL SQLOverviewBufferHit7(
-    "toTuning:Overview:BufferHit",
-    "SELECT SYSDATE,(1-SUM(DECODE(statistic#,39,value,0))/SUM(DECODE(statistic#,37,value,38,value,0)))*100\n"
-    "  FROM v$sysstat\n"
-    " WHERE statistic# IN (37,38,39)",
-    "",
-    "0703");
-
 static toSQL SQLOverviewClientInput(
     "toTuning:Overview:ClientInput",
     "SELECT SYSDATE,\n"
@@ -83,13 +70,6 @@ static toSQL SQLOverviewClientInput(
     " WHERE name = 'bytes sent via SQL*Net to client'",
     "Bytes sent to client",
     "0800");
-
-static toSQL SQLOverviewClientInput7(
-    "toTuning:Overview:ClientInput",
-    "select sysdate,value/:f1<int>\n"
-    "  from v$sysstat where statistic# = 134",
-    "",
-    "0703");
 
 static toSQL SQLOverviewClientOutput(
     "toTuning:Overview:ClientOutput",
@@ -100,13 +80,6 @@ static toSQL SQLOverviewClientOutput(
     "Bytes sent from client",
     "0800");
 
-static toSQL SQLOverviewClientOutput7(
-    "toTuning:Overview:ClientOutput",
-    "select sysdate,value/:f1<int>\n"
-    "  from v$sysstat where statistic# = 133",
-    "",
-    "0703");
-
 static toSQL SQLOverviewExecute(
     "toTuning:Overview:Execute",
     "SELECT SYSDATE,\n"
@@ -115,13 +88,6 @@ static toSQL SQLOverviewExecute(
     " WHERE name = 'execute count'",
     "Execute count",
     "0800");
-
-static toSQL SQLOverviewExecute7(
-    "toTuning:Overview:Execute",
-    "select sysdate,value\n"
-    "  from v$sysstat where statistic# = 132",
-    "",
-    "0703");
 
 static toSQL SQLOverviewParse(
     "toTuning:Overview:Parse",
@@ -132,13 +98,6 @@ static toSQL SQLOverviewParse(
     "Parse count",
     "0800");
 
-static toSQL SQLOverviewParse7(
-    "toTuning:Overview:Parse",
-    "select sysdate,value\n"
-    "  from v$sysstat where statistic# = 131",
-    "",
-    "0703");
-
 static toSQL SQLOverviewRedoEntries(
     "toTuning:Overview:RedoEntries",
     "SELECT SYSDATE,\n"
@@ -148,13 +107,6 @@ static toSQL SQLOverviewRedoEntries(
     "Redo entries",
     "0800");
 
-static toSQL SQLOverviewRedoEntries7(
-    "toTuning:Overview:RedoEntries",
-    "select sysdate,value\n"
-    "  from v$sysstat where statistic# = 84",
-    "",
-    "0703");
-
 static toSQL SQLOverviewRedoBlocks(
     "toTuning:Overview:RedoBlocks",
     "SELECT SYSDATE,\n"
@@ -163,13 +115,6 @@ static toSQL SQLOverviewRedoBlocks(
     " WHERE name = 'redo blocks written'",
     "Redo blocks written",
     "0800");
-
-static toSQL SQLOverviewRedoBlocks7(
-    "toTuning:Overview:RedoBlocks",
-    "select sysdate,value\n"
-    "  from v$sysstat where statistic# = 92",
-    "",
-    "0703");
 
 static toSQL SQLOverviewLogicalRead(
     "toTuning:Overview:LogicalRead",
@@ -181,13 +126,6 @@ static toSQL SQLOverviewLogicalRead(
     "Blocks read",
     "0800");
 
-static toSQL SQLOverviewLogicalRead7(
-    "toTuning:Overview:LogicalRead",
-    "select sysdate,sum(value)\n"
-    "  from v$sysstat where statistic# in (37,38)",
-    "",
-    "0703");
-
 static toSQL SQLOverviewLogicalWrite(
     "toTuning:Overview:LogicalWrite",
     "SELECT SYSDATE,\n"
@@ -198,13 +136,6 @@ static toSQL SQLOverviewLogicalWrite(
     "Blocks written",
     "0800");
 
-static toSQL SQLOverviewLogicalWrite7(
-    "toTuning:Overview:LogicalWrite",
-    "select sysdate,sum(value)\n"
-    "  from v$sysstat where statistic# in (43,45)",
-    "",
-    "0703");
-
 static toSQL SQLOverviewPhysicalRead(
     "toTuning:Overview:PhysicalRead",
     "SELECT SYSDATE,\n"
@@ -213,13 +144,6 @@ static toSQL SQLOverviewPhysicalRead(
     " WHERE name = 'physical reads'",
     "Blocks physically read",
     "0800");
-
-static toSQL SQLOverviewPhysicalRead7(
-    "toTuning:Overview:PhysicalRead",
-    "select sysdate,value\n"
-    "  from v$sysstat where statistic# = 39",
-    "",
-    "0703");
 
 static toSQL SQLOverviewPhysicalWrite(
     "toTuning:Overview:PhysicalWrite",
@@ -230,13 +154,6 @@ static toSQL SQLOverviewPhysicalWrite(
     "Blocks physically written",
     "0800");
 
-static toSQL SQLOverviewPhysicalWrite7(
-    "toTuning:Overview:PhysicalWrite",
-    "select sysdate,value\n"
-    "  from v$sysstat where statistic# = 40",
-    "",
-    "0703");
-
 static toSQL SQLOverviewClient("toTuning:Overview:Client",
                                "select sysdate,\n"
                                "       sum(decode(status,'INACTIVE',1,0)),\n"
@@ -245,28 +162,12 @@ static toSQL SQLOverviewClient("toTuning:Overview:Client",
                                " where type != 'BACKGROUND' and sid not in (select nvl(sid,0) from v$px_process)",
                                "Information about active/inactive clients");
 
-static toSQL SQLOverviewClient8("toTuning:Overview:Client",
-                                "select sysdate,\n"
-                                "       sum(decode(status,'INACTIVE',1,0)),\n"
-                                "       sum(decode(status,'ACTIVE',1,0))\n"
-                                "  from v$session\n"
-                                " where type != 'BACKGROUND'",
-                                "",
-                                "0800");
-
 static toSQL SQLOverviewSGAUsed("toTuning:Overview:SGAUsed",
                                 "select sysdate,100*(total-free)/total\n"
                                 "  from (select sum(value) total from v$sga where name in ('Fixed Size','Variable Size')),\n"
                                 "       (select bytes free from v$sgastat where pool = 'shared pool' and name = 'free memory')",
                                 "SGA used",
                                 "0800");
-
-static toSQL SQLOverviewSGAUsed7("toTuning:Overview:SGAUsed",
-                                 "select sysdate,100*(total-free)/total\n"
-                                 "  from (select sum(value) total from v$sga where name in ('Fixed Size','Variable Size')),\n"
-                                 "       (select bytes free from v$sgastat where name = 'free memory')",
-                                 "",
-                                 "0703");
 
 static toSQL SQLOverviewTimescale("toTuning:Overview:Timescale",
                                   "select sysdate,0 from sys.dual",
@@ -379,13 +280,6 @@ static toSQL SQLOverviewArchive("toTuning:Overview:Archive",
                                 "Information about archive logs",
                                 "0800");
 
-static toSQL SQLOverviewArchive7("toTuning:Overview:Archive",
-                                 "select 'N/A',\n"
-                                 "       'N/A'\n"
-                                 "  from sys.dual where 0 != :f1<int>",
-                                 "",
-                                 "0703");
-
 static toSQL SQLOverviewLog("toTuning:Overview:Log",
                             "select count(1),\n"
                             "       max(decode(status,'CURRENT',group#,0)),\n"
@@ -397,11 +291,6 @@ static toSQL SQLOverviewTablespaces("toTuning:Overview:Tablespaces",
                                     "select count(1) from v$tablespace",
                                     "Number of tablespaces",
                                     "0800");
-
-static toSQL SQLOverviewTablespaces7("toTuning:Overview:Tablespaces",
-                                     "select count(1) from sys.dba_tablespaces",
-                                     "",
-                                     "0703");
 
 static toSQL SQLOverviewSGA("toTuning:Overview:SGA",
                             "select name,value/:f1<int> from v$sga",
@@ -419,11 +308,6 @@ static toSQL SQLOverviewDedicated("toTuning:Overview:Dedicated",
                                   "Dedicated server process",
                                   "0801");
 
-static toSQL SQLOverviewDedicated7("toTuning:Overview:Dedicated",
-                                   "select count(1) from v$session where type = 'USER' and server = 'DEDICATED'",
-                                   "",
-                                   "0800");
-
 static toSQL SQLOverviewDispatcher("toTuning:Overview:Dispatcher",
                                    "select count(1) from v$dispatcher",
                                    "Dispatcher processes");
@@ -432,11 +316,6 @@ static toSQL SQLOverviewParallell("toTuning:Overview:Parallel",
                                   "select count(1) from v$px_process",
                                   "Parallel processes",
                                   "0801");
-
-static toSQL SQLOverviewParallell8("toTuning:Overview:Parallel",
-                                   "select 'N/A' from sys.dual",
-                                   "",
-                                   "0800");
 
 static toSQL SQLOverviewShared("toTuning:Overview:Shared",
                                "select count(1) from v$shared_server",
@@ -456,28 +335,10 @@ static toSQL SQLOverviewClientTotal("toTuning:Overview:ClientTotal",
                                     "Information about total and active clients",
                                     "0801");
 
-static toSQL SQLOverviewClientTotal8("toTuning:Overview:ClientTotal",
-                                     "select count(1),\n"
-                                     "       sum(decode(status,'ACTIVE',1,0))\n"
-                                     "  from v$session\n"
-                                     " where type != 'BACKGROUND'",
-                                     "",
-                                     "0800");
-
 static toSQL SQLOverviewDatafiles("toTuning:Overview:Datafiles",
                                   "select (select count(1) from v$datafile)+(select count(1) from v$tempfile) from dual",
                                   "Number of datafiles",
                                   "0800");
-
-static toSQL SQLOverviewDatafiles8("toTuning:Overview:Datafiles",
-                                   "select count(1) from v$datafile",
-                                   "",
-                                   "0800");
-
-static toSQL SQLOverviewDatafiles7("toTuning:Overview:Datafiles",
-                                   "select count(1) from sys.dba_tablespaces",
-                                   "",
-                                   "0703");
 
 void toTuningOverview::refresh(toConnection &conn)
 {

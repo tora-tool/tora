@@ -291,14 +291,6 @@ static toSQL SQLReadErrors("toPLSQLEditor:ReadErrors",
                            "Get lines with errors in object (Observe first line 0)",
                            "1000",
                            "Oracle");
-static toSQL SQLReadErrors9("toPLSQLEditor:ReadErrors",
-                            "SELECT 'ERROR', Line,Text FROM SYS.All_Errors\n"
-                            " WHERE OWNER = :f1<char[101]>\n"
-                            "   AND NAME = :f2<char[101]>\n"
-                            "   AND TYPE = :f3<char[101]>\n"
-                            " ORDER BY Type, Line",
-                            "",
-                            "0900");
 
 int toPLSQLEditor::ID = 0;
 

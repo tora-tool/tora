@@ -53,16 +53,6 @@ static toSQL SQLTriggerInfo("toBrowser:TriggerInfo",
                             "WHERE Owner = :f1<char[101]> AND Trigger_Name = :f2<char[101]>",
                             "Display information about a trigger",
                             "0801");
-static toSQL SQLTriggerInfo8("toBrowser:TriggerInfo",
-                             "SELECT Owner,Trigger_Name,\n"
-                             "       Trigger_Type,Triggering_Event,\n"
-                             "       Table_Owner,Table_Name,\n"
-                             "       Referencing_Names,When_Clause,Status,\n"
-                             "       Description\n"
-                             "  FROM SYS.ALL_TRIGGERS\n"
-                             "WHERE Owner = :f1<char[101]> AND Trigger_Name = :f2<char[101]>",
-                             "",
-                             "0800");
 static toSQL SQLTriggerBody("toBrowser:TriggerBody",
                             "SELECT Trigger_Body FROM SYS.ALL_TRIGGERS\n"
                             " WHERE Owner = :f1<char[101]> AND Trigger_Name = :f2<char[101]>",

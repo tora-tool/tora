@@ -65,19 +65,6 @@ static toSQL SQLObjectsFile("toStorageExtent:ObjectsFile",
                             "Get objects in a datafile, must have same columns and binds",
                             "0800");
 
-static toSQL SQLObjectsFile7("toStorageExtent:ObjectsFile",
-                             "SELECT owner,\n"
-                             "       segment_name,\n"
-                             "       NULL,\n"
-                             "       file_id,\n"
-                             "       block_id,\n"
-                             "       blocks\n"
-                             "  FROM sys.dba_extents\n"
-                             " WHERE tablespace_name = :tab<char[101]>\n"
-                             "   AND file_id = :fil<int>",
-                             "",
-                             "0703");
-
 static toSQL SQLObjectsTablespace("toStorageExtent:ObjectsTablespace",
                                   "SELECT owner,\n"
                                   "       segment_name,\n"
@@ -88,17 +75,6 @@ static toSQL SQLObjectsTablespace("toStorageExtent:ObjectsTablespace",
                                   "  FROM sys.dba_extents WHERE tablespace_name = :tab<char[101]>",
                                   "Get objects in a tablespace, must have same columns and binds",
                                   "0800");
-
-static toSQL SQLObjectsTablespace7("toStorageExtent:ObjectsTablespace",
-                                   "SELECT owner,\n"
-                                   "       segment_name,\n"
-                                   "       NULL,\n"
-                                   "       file_id,\n"
-                                   "       block_id,\n"
-                                   "       blocks\n"
-                                   "  FROM sys.dba_extents WHERE tablespace_name = :tab<char[101]>",
-                                   "",
-                                   "0703");
 
 static toSQL SQLTableTablespace("toStorageExtent:TableTablespace",
                                 "SELECT MAX(tablespace_name)\n"
@@ -114,12 +90,6 @@ static toSQL SQLTableTablespace("toStorageExtent:TableTablespace",
                                 "           AND c.constraint_name = i.index_name AND c.owner = i.owner\n"
                                 "           AND c.constraint_type = 'P')",
                                 "Get the tablespace of a table");
-
-static toSQL SQLTableTablespace7("toStorageExtent:TableTablespace",
-                                 "SELECT tablespace_name FROM sys.all_tables\n"
-                                 " WHERE owner = :own<char[101]> AND table_name = :tab<char[101]>",
-                                 "",
-                                 "0703");
 
 static toSQL SQLFileBlocks("toStorageExtent:FileSize",
                            "SELECT file_id,blocks FROM sys.dba_data_files\n"

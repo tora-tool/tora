@@ -212,30 +212,6 @@ static toSQL SQLUserObjects("toScriptTreeModel:UserObjects",
                             " ORDER BY 1, 2, 3",
                             "List objects for common user.");
 
-static toSQL SQLUserObjects7("toScriptTreeModel:UserObjects",
-                             "SELECT *\n"
-                             "  FROM (SELECT owner, 'DATABASE LINK',db_link\n"
-                             "          FROM sys.all_db_links\n"
-                             "         WHERE owner = :own<char[101]>\n"
-                             "        UNION\n"
-                             "        SELECT owner, object_type,object_name\n"
-                             "          FROM sys.all_objects\n"
-                             "         WHERE object_type IN ('VIEW','TYPE','SEQUENCE','PACKAGE',\n"
-                             "                               'PACKAGE BODY','FUNCTION','PROCEDURE','TRIGGER')\n"
-                             "           AND owner = :own<char[101]>\n"
-                             "         UNION\n"
-                             "        SELECT owner, 'TABLE',table_name\n"
-                             "          FROM sys.all_tables\n"
-                             "         WHERE temporary != 'Y' AND secondary = 'N'\n"
-                             "           AND owner = :own<char[101]>\n"
-                             "        UNION\n"
-                             "        SELECT owner, 'MATERIALIZED TABLE', mview_name AS object\n"
-                             "          FROM sys.all_mviews\n"
-                             "         WHERE owner = :own<char[101]>)\n"
-                             " ORDER BY 1, 2, 3",
-                             "",
-                             "0703");
-
 void toScriptTreeModel::setupModelData(const toConnectionOptions& connId, const QString & schema)
 {
 //     TLOG(2,toDecorator,__HERE__) << "void toScriptTreeModel::setupModelData(const QString & schema)" << schema;

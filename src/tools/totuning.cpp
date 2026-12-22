@@ -238,14 +238,6 @@ static toSQL SQLDataCache(
     "Data buffer cache hit ratio (%). > 60% - 70%",
     "0800");
 
-static toSQL SQLDataCache7(
-    "toTuning:Indicators:Important ratios:3DataCache",
-    "SELECT (1-SUM(DECODE(statistic#,39,value,0))/SUM(DECODE(statistic#,37,value,38,value,0)))*100,' %'\n"
-    "  FROM v$sysstat\n"
-    " WHERE statistic# IN (37,38,39)",
-    "",
-    "0703");
-
 static toSQL SQLLogRedo(
     "toTuning:Indicators:Redo log contention:1LogSpace",
     "SELECT value\n"
@@ -253,12 +245,6 @@ static toSQL SQLLogRedo(
     " WHERE name = 'redo log space requests'",
     "Redo log space requests. Close to 0",
     "0800");
-
-static toSQL SQLLogRedo7(
-    "toTuning:Indicators:Redo log contention:1LogSpace",
-    "select value from v$sysstat where statistic# = 94",
-    "",
-    "0703");
 
 static toSQL SQLSystemHeadUndo(
     "toTuning:Indicators:RBS contention:1SystemHeadUndo",
@@ -274,14 +260,6 @@ static toSQL SQLSystemHeadUndo(
     "System undo header waits (%). < 1%",
     "0800");
 
-static toSQL SQLSystemHeadUndo7(
-    "toTuning:Indicators:RBS contention:1SystemHeadUndo",
-    "SELECT count/blocks*100,' %'\n"
-    "  FROM (SELECT MAX(count) count FROM v$waitstat WHERE class = 'system undo header') a,\n"
-    "       (SELECT SUM(value) blocks FROM v$sysstat WHERE statistic# IN (37,38)) b",
-    "",
-    "0703");
-
 static toSQL SQLSystemBlockUndo(
     "toTuning:Indicators:RBS contention:2SystemBlockUndo",
     "SELECT count / blocks * 100,\n"
@@ -295,14 +273,6 @@ static toSQL SQLSystemBlockUndo(
     "                          'consistent gets' ) ) b",
     "System undo block waits (%). < 1%",
     "0800");
-
-static toSQL SQLSystemBlockUndo7(
-    "toTuning:Indicators:RBS contention:2SystemBlockUndo",
-    "SELECT count/blocks*100,' %'\n"
-    "  FROM (SELECT MAX(count) count FROM v$waitstat WHERE class = 'system undo block') a,\n"
-    "       (SELECT SUM(value) blocks FROM v$sysstat WHERE statistic# IN (37,38)) b",
-    "",
-    "0703");
 
 static toSQL SQLHeadUndo(
     "toTuning:Indicators:RBS contention:3HeadUndo",
@@ -318,14 +288,6 @@ static toSQL SQLHeadUndo(
     "Undo head waits (%). < 1%",
     "0800");
 
-static toSQL SQLHeadUndo7(
-    "toTuning:Indicators:RBS contention:3HeadUndo",
-    "SELECT count/blocks*100,' %'\n"
-    "  FROM (SELECT MAX(count) count FROM v$waitstat WHERE class = 'undo header') a,\n"
-    "       (SELECT SUM(value) blocks FROM v$sysstat WHERE statistic# IN (37,38)) b",
-    "",
-    "0703");
-
 static toSQL SQLBlockUndo(
     "toTuning:Indicators:RBS contention:4BlockUndo",
     "SELECT count / blocks * 100,\n"
@@ -339,14 +301,6 @@ static toSQL SQLBlockUndo(
     "                          'consistent gets' ) ) b",
     "Undo block waits (%). < 1%",
     "0800");
-
-static toSQL SQLBlockUndo7(
-    "toTuning:Indicators:RBS contention:4BlockUndo",
-    "SELECT count/blocks*100,' %'\n"
-    "  FROM (SELECT MAX(count) count FROM v$waitstat WHERE class = 'undo block') a,\n"
-    "       (SELECT SUM(value) blocks FROM v$sysstat WHERE statistic# IN (37,38)) b",
-    "",
-    "0703");
 
 static toSQL SQLTotalWaits("toTuning:Indicators:RBS contention:5TotalWaits",
                            "select sum(waits)/sum(gets)*100,' %' from v$rollstat",
@@ -396,16 +350,6 @@ static toSQL SQLChartsPhysical(
     "Generate chart of physical I/O of database.",
     "0800");
 
-static toSQL SQLChartsPhysical7(
-    "toTuning:Charts:1BBPhysical I/O",
-    "select SYSDATE,\n"
-    "       sum(decode(statistic#,39,value,0)) \"Physical reads\",\n"
-    "       sum(decode(statistic#,40,value,0)) \"Physical writes\",\n"
-    "       sum(decode(statistic#,91,value,0)) \"Redo writes\"\n"
-    "  from v$sysstat where statistic# in (39,40,91)",
-    "",
-    "0703");
-
 static toSQL SQLChartsLogical(
     "toTuning:Charts:2BBLogical I/O",
     "SELECT SYSDATE,\n"
@@ -432,17 +376,6 @@ static toSQL SQLChartsLogical(
     "                 'consistent changes' )",
     "Generate chart of physical I/O of database.",
     "0800");
-
-static toSQL SQLChartsLogical7(
-    "toTuning:Charts:2BBLogical I/O",
-    "select SYSDATE,\n"
-    "       sum(decode(statistic#,37,value,0)) \"Block gets\",\n"
-    "       sum(decode(statistic#,38,value,0)) \"Consistent gets\",\n"
-    "       sum(decode(statistic#,43,value,0)) \"Block changes\",\n"
-    "       sum(decode(statistic#,45,value,0)) \"Consistent changes\"\n"
-    "  from v$sysstat where statistic# in (37,38,43,45)",
-    "",
-    "0703");
 
 static toSQL SQLChartsWait(
     "toTuning:Charts:3BMWait events",
@@ -533,18 +466,6 @@ static toSQL SQLChartsExecution(
     "0800");
 
 
-static toSQL SQLChartsExecution7(
-    "toTuning:Charts:6LNExecution",
-    "select SYSDATE,\n"
-    "       sum(decode(statistic#,132,value,0)) \"Execute\",\n"
-    "       sum(decode(statistic#,131,value,0)) \"Parse\",\n"
-    "       sum(decode(statistic#,6,value,0)) \"Calls\",\n"
-    "       sum(decode(statistic#,4,value,0))  \"Commit\",\n"
-    "       sum(decode(statistic#,5,value,0)) \"Rollbacks\"\n"
-    "  from v$sysstat where statistic# in (132,131,4,5,6)",
-    "",
-    "0703");
-
 static toSQL SQLChartsExecutionPie(
     "toTuning:Charts:8PNExecution Total",
     "select value,decode(name,'execute count','Execute','parse count (hard)','Hard parse','parse count (total)','Parse',\n"
@@ -554,14 +475,6 @@ static toSQL SQLChartsExecutionPie(
     "0800");
 
 
-static toSQL SQLChartsExecutionPie7(
-    "toTuning:Charts:8PNExecution Total",
-    "select value,decode(statistic#,132,'Execute',131,'Parse',\n"
-    "                              6,'Calls',4,'Commit',5,'Rollbacks')\n"
-    "  from v$sysstat where statistic# in (132,131,6,4,5) order by name",
-    "",
-    "0703");
-
 static toSQL SQLChartsClients(
     "toTuning:Charts:4BAClients",
     "select sysdate,\n"
@@ -570,16 +483,6 @@ static toSQL SQLChartsClients(
     "       sum(decode(type,'BACKGROUND',1,0)) \"System\"\n"
     "  from v$session where sid not in (select nvl(sid,0) from v$px_process)",
     "Chart displaying connected clients");
-
-static toSQL SQLChartsClients8(
-    "toTuning:Charts:4BAClients",
-    "select sysdate,\n"
-    "       sum(decode(decode(type,'BACKGROUND','WHATEVER',status),'ACTIVE',1,0)) \"Active\",\n"
-    "       sum(decode(status,'INACTIVE',1,0)) \"Inactive\",\n"
-    "       sum(decode(type,'BACKGROUND',1,0)) \"System\"\n"
-    "  from v$session",
-    "",
-    "0800");
 
 static toSQL SQLChartsCacheMisses(
     "toTuning:Charts:5CPCache misses",
@@ -616,19 +519,6 @@ static toSQL SQLChartsCacheMisses(
     "don't correspond exactly to the column data in the chart. Each group of two are divided with each other before drawn.",
     "0800");
 
-static toSQL SQLChartsCacheMisses7(
-    "toTuning:Charts:5CPCache misses",
-    "select sysdate,\n"
-    "       pread \"Data buffer cache\",read \"Dictionary row cache\",\n"
-    "       getmiss \"Library cache\",gets \" \",\n"
-    "       reloads \" \",pins \" \"\n"
-    "  from (select 100*SUM(DECODE(statistic#,39,value,0)) pread,SUM(DECODE(statistic#,37,value,38,value,0)) read\n"
-    "          from v$sysstat where statistic# IN (37,38,39)) \"Data buffer cache\",\n"
-    "       (select 100*sum(getmisses) getmiss,sum(gets) gets from v$rowcache) \"Dictionary row cache\",\n"
-    "       (select 100*sum(reloads) reloads,sum(pins) pins from v$librarycache) \"Library cache\"\n",
-    "",
-    "0703");
-
 static toSQL SQLChartsRedo(
     "toTuning:Charts:7BSRedo log I/O",
     "SELECT SYSDATE,\n"
@@ -645,15 +535,6 @@ static toSQL SQLChartsRedo(
     "                 'redo wastage' )",
     "Used to generate chart for redo I/O statistics.",
     "0800");
-
-static toSQL SQLChartsRedo7(
-    "toTuning:Charts:7BSRedo log I/O",
-    "select SYSDATE,\n"
-    "       sum(decode(statistic#,85,value,0))/:unit<int> \"Redo size\",\n"
-    "       sum(decode(statistic#,89,value,0))/:unit<int> \"Redo wastage\"\n"
-    "  from v$sysstat where statistic# in (85,89)",
-    "",
-    "0703");
 
 static toSQL SQLLibraryCache("toTuning:LibraryCache",
                              "SELECT namespace,\n"

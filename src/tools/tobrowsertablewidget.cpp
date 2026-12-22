@@ -298,10 +298,6 @@ static toSQL SQLTableTrigger("toBrowser:TableTrigger",
                              " WHERE Table_Owner = :f1<char[101]> AND Table_Name = :f2<char[101]>",
                              "",
                              "0801");
-static toSQL SQLTableTrigger8("toBrowser:TableTrigger",
-                              "SELECT Trigger_Name,Triggering_Event,Status,Description \n"
-                              "  FROM SYS.ALL_TRIGGERS\n"
-                              " WHERE Table_Owner = :f1<char[101]> AND Table_Name = :f2<char[101]>");
 static toSQL SQLTableTriggerPG("toBrowser:TableTrigger",
                                " SELECT t.tgname AS \"Trigger Name\",\n"
                                "        pg_catalog.pg_get_triggerdef ( t.OID ) AS \"Condition\"\n"

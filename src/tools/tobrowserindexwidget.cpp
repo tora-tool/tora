@@ -63,20 +63,6 @@ static toSQL SQLIndexCols("toBrowser:IndexCols",
                           " ORDER BY a.Column_Position",
                           "",
                           "0801");
-static toSQL SQLIndexCols8("toBrowser:IndexCols",
-                           "SELECT Table_Name,Column_Name,Column_Length,Descend\n"
-                           "  FROM SYS.ALL_IND_COLUMNS\n"
-                           " WHERE Index_Owner = :f1<char[101]> AND Index_Name = :f2<char[101]>\n"
-                           " ORDER BY Column_Position",
-                           "",
-                           "0800");
-static toSQL SQLIndexCols7("toBrowser:IndexCols",
-                           "SELECT Table_Name,Column_Name,Column_Length\n"
-                           "  FROM SYS.ALL_IND_COLUMNS\n"
-                           " WHERE Index_Owner = :f1<char[101]> AND Index_Name = :f2<char[101]>\n"
-                           " ORDER BY Column_Position",
-                           "",
-                           "0703");
 static toSQL SQLIndexColsPgSQL("toBrowser:IndexCols",
                                "SELECT a.attname,\n"
                                "       format_type(a.atttypid, a.atttypmod) as FORMAT,\n"

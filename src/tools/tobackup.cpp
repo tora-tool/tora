@@ -191,19 +191,6 @@ static toSQL SQLLogHistory("toBackup:LogHistory",
                            "Redo Log History",
                            "0800");
 
-static toSQL SQLLogHistory7("toBackup:LogHistory",
-                            "SELECT \n"
-                            "   THREAD# \"Thread#\",\n"
-                            "   SEQUENCE# \"Sequence#\",\n"
-                            "   TIME \"Time of first entry\",\n"
-                            "   LOW_CHANGE# \"Lowest  SCN\",\n"
-                            "   (HIGH_CHANGE#-1) \"Highest SCN\",\n"
-                            "   ARCHIVE_NAME \"Archived log name\"\n"
-                            "FROM V$LOG_HISTORY\n"
-                            "ORDER BY SEQUENCE# DESC",
-                            "",
-                            "0703");
-
 static toSQL SQLOnlineBackup("toBackup:OnlineBackup",
                              "SELECT MIN(VBD.CHECKPOINT_CHANGE#)-MAX(VBD.CHECKPOINT_CHANGE#)\n"
                              "  FROM V$BACKUP_DATAFILE VBD, V$DATAFILE VDF,\n"
@@ -217,11 +204,6 @@ static toSQL SQLOnlineBackup("toBackup:OnlineBackup",
                              "   AND VBD.COMPLETION_TIME = QUERY1.COMPLETION_TIME",
                              "Check if online backup or not. Should return 0 if cold backup",
                              "0800");
-
-static toSQL SQLOnlineBackup7("toBackup:OnlineBackup",
-                              "SELECT 0 FROM DUAL",
-                              "",
-                              "0703");
 
 static toSQL SQLLastBackup("toBackup:LastBackup",
                            "SELECT VDF.NAME \"Filename\",\n"
@@ -262,11 +244,6 @@ static toSQL SQLLastBackup("toBackup:LastBackup",
                            "Get datafiles in most recent backup",
                            "0800");
 
-static toSQL SQLLastBackup7("toBackup:LastBackup",
-                            "SELECT 'Backup information not available in Oracle 7' \"Unsupported\" FROM DUAL",
-                            "",
-                            "0703");
-
 static toSQL SQLCurrentBackup("toBackup:CurrentBackup",
                               "SELECT SID \"Sid\",\n"
                               "       SERIAL# \"Serial#\",\n"
@@ -281,25 +258,6 @@ static toSQL SQLCurrentBackup("toBackup:CurrentBackup",
                               "   AND SOFAR <> TOTALWORK",
                               "Display current RMAN progress",
                               "0801");
-
-static toSQL SQLCurrentBackup8("toBackup:CurrentBackup",
-                               "SELECT SID \"Sid\",\n"
-                               "       SERIAL# \"Serial#\",\n"
-                               "       CONTEXT \"Context\",\n"
-                               "       SOFAR \"So far\",\n"
-                               "       TOTALWORK \"Total\",\n"
-                               "       ROUND(SOFAR/TOTALWORK*100,2)   \"% Complete\"\n"
-                               "  FROM GV$SESSION_LONGOPS\n"
-                               " WHERE COMPNAM = 'dbms_backup_restore'\n"
-                               "   AND ROUND(SOFAR/TOTALWORK*100,2) < 100\n"
-                               " ORDER BY 1 DESC",
-                               "",
-                               "0800");
-
-static toSQL SQLCurrentBackup7("toBackup:CurrentBackup",
-                               "SELECT * FROM DUAL WHERE NULL = NULL",
-                               "",
-                               "0703");
 
 static toSQL SQLCorruptedBlock("toBackup:CorruptedBackup",
 		" select c.*, owner,segment_name            \n"

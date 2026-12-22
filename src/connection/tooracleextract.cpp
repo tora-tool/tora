@@ -567,32 +567,29 @@ QString toOracleExtract::createContextPrefs(
 
     // Lets look up the language, format, and charset columns
     // only if Oracle 8.1.6 and above
-    if (connection().version() >= "080106")
+    if (isDBA)
+        resultset = toQuery::readQuery(connection(), SQLContextColumnDBA, toQueryParams() << owner << name);
+    else
+        resultset = toQuery::readQuery(connection(), SQLContextColumn, toQueryParams() << name);
+    if (!resultset.empty())
     {
-        if (isDBA)
-            resultset = toQuery::readQuery(connection(), SQLContextColumnDBA, toQueryParams() << owner << name);
-        else
-            resultset = toQuery::readQuery(connection(), SQLContextColumn, toQueryParams() << name);
-        if (!resultset.empty())
+        toQValue vlang = (QString)Utils::toShift(resultset);
+        toQValue vfrmt = (QString)Utils::toShift(resultset);
+        toQValue vcset = (QString)Utils::toShift(resultset);
+        if (!vlang.isNull())
         {
-            toQValue vlang = (QString)Utils::toShift(resultset);
-            toQValue vfrmt = (QString)Utils::toShift(resultset);
-            toQValue vcset = (QString)Utils::toShift(resultset);
-            if (!vlang.isNull())
-            {
-                tmp = QString("             LANGUAGE COLUMN %1\n").arg((QString)vlang);
-                parameters += tmp;
-            }
-            if (!vfrmt.isNull())
-            {
-                tmp = QString("             FORMAT COLUMN %1\n").arg((QString)vfrmt);
-                parameters += tmp;
-            }
-            if (!vcset.isNull())
-            {
-                tmp = QString("             CHARSET COLUMN %1\n").arg((QString)vcset);
-                parameters += tmp;
-            }
+            tmp = QString("             LANGUAGE COLUMN %1\n").arg((QString)vlang);
+            parameters += tmp;
+        }
+        if (!vfrmt.isNull())
+        {
+            tmp = QString("             FORMAT COLUMN %1\n").arg((QString)vfrmt);
+            parameters += tmp;
+        }
+        if (!vcset.isNull())
+        {
+            tmp = QString("             CHARSET COLUMN %1\n").arg((QString)vcset);
+            parameters += tmp;
         }
     }
     prefs += sql;
@@ -784,13 +781,13 @@ QString toOracleExtract::createTableText(
     ret += ")\n";
     if (!toConfigurationNewSingle::Instance().option(Oracle::SkipOrgMonBool).toBool())
     {
-        if (connection().version() >= "0800" && ext.getStorage() && ! organization.isEmpty() )
+        if (ext.getStorage() && ! organization.isEmpty() )
         {
             ret += "ORGANIZATION        ";
             ret += organization;
             ret += "\n";
         }
-        if (connection().version() >= "0801" && ext.getStorage() && ! monitoring.isEmpty() )
+        if (ext.getStorage() && ! monitoring.isEmpty() )
         {
             ret += monitoring;
             ret += "\n";
@@ -1184,83 +1181,6 @@ static toSQL SQLPartitionedIOTInfo("toOracleExtract:PartitionedIOTInfo",
                                    "must have same columns and binds",
                                    "0801");
 
-static toSQL SQLPartitionedIOTInfo8("toOracleExtract:PartitionedIOTInfo",
-                                    "SELECT\n"
-                                    "        'N/A'                         AS monitoring\n"
-                                    "      , t.table_name\n"
-                                    "      , LTRIM(t.degree)               AS degree\n"
-                                    "      , LTRIM(t.instances)            AS instances\n"
-                                    "      , 'INDEX'                       AS organization\n"
-                                    "      , DECODE(\n"
-                                    "                LTRIM(t.cache)\n"
-                                    "               ,'Y','CACHE'\n"
-                                    "               ,    'NOCACHE'\n"
-                                    "              )                       AS cache\n"
-                                    "      , 'N/A'                         AS pct_used\n"
-                                    "      , p.def_pct_free                AS pct_free\n"
-                                    "      , p.def_ini_trans               AS ini_trans\n"
-                                    "      , p.def_max_trans               AS max_trans\n"
-                                    "      ,DECODE(\n"
-                                    "               p.def_initial_extent\n"
-                                    "              ,'DEFAULT',s.initial_extent\n"
-                                    "              ,p.def_initial_extent * :bs<char[100]> * 1024\n"
-                                    "             )                        AS initial_extent\n"
-                                    "      ,DECODE(\n"
-                                    "               p.def_next_extent\n"
-                                    "              ,'DEFAULT',s.next_extent\n"
-                                    "              ,p.def_next_extent * :bs<char[100]> * 1024\n"
-                                    "             )                        AS next_extent\n"
-                                    "      , DECODE(\n"
-                                    "                p.def_min_extents\n"
-                                    "               ,'DEFAULT',s.min_extents\n"
-                                    "               ,p.def_min_extents\n"
-                                    "              )                       AS min_extents\n"
-                                    "      , DECODE(\n"
-                                    "                p.def_max_extents\n"
-                                    "               ,'DEFAULT',DECODE(\n"
-                                    "                                  s.max_extents\n"
-                                    "                                 ,2147483645,'unlimited'\n"
-                                    "                                 ,s.max_extents\n"
-                                    "                                )\n"
-                                    "               ,2147483645,'unlimited'\n"
-                                    "               ,p.def_max_extents\n"
-                                    "              )                       AS max_extents\n"
-                                    "      , DECODE(\n"
-                                    "                p.def_pct_increase\n"
-                                    "               ,'DEFAULT',s.pct_increase\n"
-                                    "               ,p.def_pct_increase\n"
-                                    "              )                       AS pct_increase\n"
-                                    "      , DECODE(\n"
-                                    "                p.def_freelists\n"
-                                    "               ,0,1\n"
-                                    "               ,NVL(p.def_freelists,1)\n"
-                                    "              )                       AS freelists\n"
-                                    "      , DECODE(\n"
-                                    "                p.def_freelist_groups\n"
-                                    "               ,0,1\n"
-                                    "               ,NVL(p.def_freelist_groups,1)\n"
-                                    "              )                       AS freelist_groups\n"
-                                    "      , 'N/A'                         AS buffer_pool\n"
-                                    "      , DECODE(\n"
-                                    "                p.def_logging \n"
-                                    "               ,'NO','NOLOGGING'\n"
-                                    "               ,     'LOGGING'\n"
-                                    "              )                       AS logging\n"
-                                    "      , p.def_tablespace_name         AS tablespace_name\n"
-                                    "      , t.blocks - NVL(t.empty_blocks,0)\n"
-                                    " FROM\n"
-                                    "        sys.all_all_tables    t\n"
-                                    "      , sys.all_part_indexes  p\n"
-                                    "      , sys.dba_tablespaces   s\n"
-                                    " WHERE\n"
-                                    "            t.table_name      = :name<char[100]>\n"
-                                    "        AND p.table_name      = t.table_name\n"
-                                    "        AND s.tablespace_name = p.def_tablespace_name\n"
-                                    "        AND t.owner           = :own<char[100]>\n"
-                                    "        AND p.owner           = t.owner",
-                                    "",
-                                    "0800");
-
 static toSQL SQLPartitionIndexNames("toOracleExtract:PartitionIndexNames",
                                     "SELECT index_name\n"
                                     "  FROM sys.all_part_indexes\n"
@@ -1304,104 +1224,6 @@ QString toOracleExtract::createPartitionedIOT(
     ret += createComments(owner, name);
     return ret;
 }
-
-static toSQL SQLIndexPartition8("toOracleExtract:IndexPartition",
-                                "SELECT\n"
-                                "        i.partitioning_type\n"
-                                "      , 'N/A'                         AS subpartitioning_type\n"
-                                "      , i.locality\n"
-                                "      , 0                             AS compressed\n"
-                                "      , 'INDEX'                       AS organization\n"
-                                "      , 'N/A'                         AS cache\n"
-                                "      , 'N/A'                         AS pct_used\n"
-                                "      , i.def_pct_free\n"
-                                "      , DECODE(\n"
-                                "                i.def_ini_trans\n"
-                                "               ,0,1\n"
-                                "               ,null,1\n"
-                                "               ,i.def_ini_trans\n"
-                                "              )                       AS ini_trans\n"
-                                "      , DECODE(\n"
-                                "                i.def_max_trans\n"
-                                "               ,0,255\n"
-                                "               ,null,255\n"
-                                "               ,i.def_max_trans\n"
-                                "              )                       AS max_trans\n"
-                                "      ,DECODE(\n"
-                                "               i.def_initial_extent\n"
-                                "              ,'DEFAULT',s.initial_extent\n"
-                                "              ,i.def_initial_extent * :bs<char[100]> * 1024\n"
-                                "             )                        AS initial_extent\n"
-                                "      ,DECODE(\n"
-                                "               i.def_next_extent\n"
-                                "              ,'DEFAULT',s.next_extent\n"
-                                "              ,i.def_next_extent * :bs<char[100]> * 1024\n"
-                                "             )                        AS next_extent\n"
-                                "      , DECODE(\n"
-                                "                i.def_min_extents\n"
-                                "               ,'DEFAULT',s.min_extents\n"
-                                "               ,i.def_min_extents\n"
-                                "              )                       AS min_extents\n"
-                                "      , DECODE(\n"
-                                "                i.def_max_extents\n"
-                                "               ,'DEFAULT',DECODE(\n"
-                                "                                  s.max_extents\n"
-                                "                                 ,2147483645,'unlimited'\n"
-                                "                                 ,s.max_extents\n"
-                                "                                )\n"
-                                "               ,2147483645,'unlimited'\n"
-                                "               ,i.def_max_extents\n"
-                                "              )                       AS max_extents\n"
-                                "      , DECODE(\n"
-                                "                i.def_pct_increase\n"
-                                "               ,'DEFAULT',s.pct_increase\n"
-                                "               ,i.def_pct_increase\n"
-                                "              )                       AS pct_increase\n"
-                                "      , DECODE(\n"
-                                "                i.def_freelists\n"
-                                "               ,0,1\n"
-                                "               ,null,1\n"
-                                "               ,i.def_freelists\n"
-                                "              )                       AS freelists\n"
-                                "      , DECODE(\n"
-                                "                i.def_freelist_groups\n"
-                                "               ,0,1\n"
-                                "               ,null,1\n"
-                                "               ,i.def_freelist_groups\n"
-                                "              )                       AS freelist_groups\n"
-                                "      , 'N/A'                         AS buffer_pool\n"
-                                "      , DECODE(\n"
-                                "                i.def_logging\n"
-                                "               ,'NO','NOLOGGING'\n"
-                                "               ,     'LOGGING'\n"
-                                "              )                       AS logging\n"
-                                "      , NVL(i.def_tablespace_name,s.tablespace_name)\n"
-                                "      , GREATEST(\n"
-                                "                  DECODE(\n"
-                                "                          i.def_initial_extent\n"
-                                "                         ,'DEFAULT',s.initial_extent / :bs<char[100]> / 1024\n"
-                                "                         ,i.def_initial_extent\n"
-                                "                        )\n"
-                                "                 ,DECODE(\n"
-                                "                          i.def_next_extent\n"
-                                "                         ,'DEFAULT',s.next_extent / :bs<char[100]> / 1024\n"
-                                "                         ,i.def_next_extent\n"
-                                "                        )\n"
-                                "                )                     AS blocks\n"
-                                " FROM\n"
-                                "        sys.all_part_indexes  i\n"
-                                "      , sys.dba_tablespaces   s\n"
-                                "      , sys.all_part_tables   t\n"
-                                " WHERE\n"
-                                "            i.index_name      = :nam<char[100]>\n"
-                                "        AND t.table_name      = i.table_name\n"
-                                "        AND s.tablespace_name = t.def_tablespace_name\n"
-                                "        AND i.owner           = :own<char[100]>\n"
-                                "        AND n.owner           = i.owner\n"
-                                "        AND t.owner           = i.owner",
-                                "Get information about index partitions, "
-                                "must have same columns and same columns",
-                                "0800");
 
 static toSQL SQLIndexPartition("toOracleExtract:IndexPartition",
                                "SELECT\n"
@@ -1503,7 +1325,8 @@ static toSQL SQLIndexPartition("toOracleExtract:IndexPartition",
                                "        AND i.owner           = :own<char[100]>\n"
                                "        AND n.owner           = i.owner\n"
                                "        AND t.owner           = i.owner",
-                               "",
+                               "Get information about index partitions, "
+                               "must have same columns and same columns",
                                "0801");
 
 QString toOracleExtract::createPartitionedIndex(
@@ -1636,87 +1459,6 @@ static toSQL SQLPartitionTableInfo("toOracleExtract:PartitionTableInfo",
                                    "same binds and columns",
                                    "0801");
 
-static toSQL SQLPartitionTableInfo8("toOracleExtract:PartitionTableInfo",
-                                    "SELECT\n"
-                                    "        'N/A'                         AS monitoring\n"
-                                    "      , t.table_name\n"
-                                    "      , LTRIM(t.degree)               AS degree\n"
-                                    "      , LTRIM(t.instances)            AS instances\n"
-                                    "      , DECODE(\n"
-                                    "                t.iot_type\n"
-                                    "               ,'IOT','INDEX'\n"
-                                    "               ,      'HEAP'\n"
-                                    "              )                       AS organization\n"
-                                    "      , DECODE(\n"
-                                    "                LTRIM(t.cache)\n"
-                                    "               ,'Y','CACHE'\n"
-                                    "               ,    'NOCACHE'\n"
-                                    "              )                       AS cache\n"
-                                    "      , p.def_pct_used\n"
-                                    "      , p.def_pct_free                AS pct_free\n"
-                                    "      , p.def_ini_trans               AS ini_trans\n"
-                                    "      , p.def_max_trans               AS max_trans\n"
-                                    "      ,DECODE(\n"
-                                    "               p.def_initial_extent\n"
-                                    "              ,'DEFAULT',s.initial_extent\n"
-                                    "              ,p.def_initial_extent * :bs<char[100]> * 1024\n"
-                                    "             )                        AS initial_extent\n"
-                                    "      ,DECODE(\n"
-                                    "               p.def_next_extent\n"
-                                    "              ,'DEFAULT',s.next_extent\n"
-                                    "              ,p.def_next_extent * :bs<char[100]> * 1024\n"
-                                    "             )                        AS next_extent\n"
-                                    "      , DECODE(\n"
-                                    "                p.def_min_extents\n"
-                                    "               ,'DEFAULT',s.min_extents\n"
-                                    "               ,p.def_min_extents\n"
-                                    "              )                       AS min_extents\n"
-                                    "      , DECODE(\n"
-                                    "                p.def_max_extents\n"
-                                    "               ,'DEFAULT',DECODE(\n"
-                                    "                                  s.max_extents\n"
-                                    "                                 ,2147483645,'unlimited'\n"
-                                    "                                 ,s.max_extents\n"
-                                    "                                )\n"
-                                    "               ,2147483645,'unlimited'\n"
-                                    "               ,p.def_max_extents\n"
-                                    "              )                       AS max_extents\n"
-                                    "      , DECODE(\n"
-                                    "                p.def_pct_increase\n"
-                                    "               ,'DEFAULT',s.pct_increase\n"
-                                    "               ,p.def_pct_increase\n"
-                                    "              )                       AS pct_increase\n"
-                                    "      , DECODE(\n"
-                                    "                p.def_freelists\n"
-                                    "               ,0,1\n"
-                                    "               ,NVL(p.def_freelists,1)\n"
-                                    "              )                       AS freelists\n"
-                                    "      , DECODE(\n"
-                                    "                p.def_freelist_groups\n"
-                                    "               ,0,1\n"
-                                    "               ,NVL(p.def_freelist_groups,1)\n"
-                                    "              )                       AS freelist_groups\n"
-                                    "      , 'N/A'                         AS buffer_pool\n"
-                                    "      , DECODE(\n"
-                                    "                p.def_logging \n"
-                                    "               ,'NO','NOLOGGING'\n"
-                                    "               ,     'LOGGING'\n"
-                                    "              )                       AS logging\n"
-                                    "      , p.def_tablespace_name         AS tablespace_name\n"
-                                    "      , t.blocks - NVL(t.empty_blocks,0)\n"
-                                    " FROM\n"
-                                    "        sys.all_all_tables   t\n"
-                                    "      , sys.all_part_tables  p\n"
-                                    "      , sys.dba_tablespaces  s\n"
-                                    " WHERE\n"
-                                    "            t.table_name      = :nam<char[100]>\n"
-                                    "        AND p.table_name      = t.table_name\n"
-                                    "        AND s.tablespace_name = p.def_tablespace_name\n"
-                                    "        AND t.owner           = :own<char[100]>\n"
-                                    "        AND p.owner           = t.owner",
-                                    "",
-                                    "0800");
-
 static toSQL SQLPartitionType("toOracleExtract:PartitionType",
                               "SELECT\n"
                               "        partitioning_type\n"
@@ -1730,20 +1472,6 @@ static toSQL SQLPartitionType("toOracleExtract:PartitionType",
                               "        AND owner = :own<char[100]>",
                               "Get partition type, must have same binds and columns",
                               "0801");
-
-static toSQL SQLPartitionType8("toOracleExtract:PartitionType",
-                               "SELECT\n"
-                               "        partitioning_type\n"
-                               "      , partition_count\n"
-                               "      , 'N/A'                        AS subpartitioning_type\n"
-                               "      , 'N/A'                        AS def_subpartition_count\n"
-                               " FROM\n"
-                               "        sys.all_part_tables\n"
-                               " WHERE\n"
-                               "            table_name = :nam<char[100]>\n"
-                               "        AND owner = :own<char[100]>",
-                               "",
-                               "0800");
 
 static toSQL SQLPartitionSegment("toOracleExtract:PartitionSegment",
                                  "SELECT\n"
@@ -1781,42 +1509,6 @@ static toSQL SQLPartitionSegment("toOracleExtract:PartitionSegment",
                                  "Information about segment storage for partitioned tables, "
                                  "must have same binds and columns",
                                  "0801");
-
-static toSQL SQLPartitionSegment8("toOracleExtract:PartitionSegment",
-                                  "SELECT\n"
-                                  "        partition_name\n"
-                                  "      , high_value\n"
-                                  "      , 'N/A'\n"
-                                  "      , pct_used\n"
-                                  "      , pct_free\n"
-                                  "      , ini_trans\n"
-                                  "      , max_trans\n"
-                                  "      , initial_extent\n"
-                                  "      , next_extent\n"
-                                  "      , min_extent\n"
-                                  "      , DECODE(\n"
-                                  "                max_extent\n"
-                                  "               ,2147483645,'unlimited'\n"
-                                  "               ,           max_extent\n"
-                                  "              )                       AS max_extents\n"
-                                  "      , pct_increase\n"
-                                  "      , NVL(freelists,1)\n"
-                                  "      , NVL(freelist_groups,1)\n"
-                                  "      , 'N/A'                         AS buffer_pool\n"
-                                  "      , DECODE(\n"
-                                  "                logging \n"
-                                  "               ,'NO','NOLOGGING'\n"
-                                  "               ,     'LOGGING'\n"
-                                  "              )                       AS logging\n"
-                                  "      , tablespace_name\n"
-                                  "      , blocks - NVL(empty_blocks,0)\n"
-                                  " FROM\n"
-                                  "        sys.all_tab_partitions\n"
-                                  " WHERE  table_name = :nam<char[100]>\n"
-                                  "   AND  table_owner = :own<char[100]>\n"
-                                  " ORDER BY partition_name",
-                                  "",
-                                  "0800");
 
 static toSQL SQLSubPartitionName("toOracleExtract:SubPartitionName",
                                  "SELECT subpartition_name,\n"
@@ -2060,15 +1752,6 @@ static toSQL SQLIndexColumns("toOracleExtract:IndexColumns",
                              " ORDER BY column_position",
                              "Get column names from index, same binds and columns",
                              "0801");
-static toSQL SQLIndexColumns7("toOracleExtract:IndexColumns",
-                              "SELECT column_name,\n"
-                              "       'ASC'\n"
-                              "  FROM sys.all_ind_columns\n"
-                              " WHERE index_name = :nam<char[100]>\n"
-                              "   AND index_owner = :own<char[100]>\n"
-                              " ORDER BY column_position",
-                              "",
-                              "0700");
 
 // fix for #2692105: Can't extract DDL for some (probably function-based) indexes
 //static toSQL SQLIndexFunction("toOracleExtract:IndexFunction",
@@ -2184,40 +1867,6 @@ static toSQL SQLRangePartitions("toOracleExtract:RangePartitions",
                                 "Get information about partition ranges, must have same binds "
                                 "and columns",
                                 "0801");
-
-static toSQL SQLRangePartitions8("toOracleExtract:RangePartitions",
-                                 "SELECT  partition_name\n"
-                                 "      , high_value\n"
-                                 "      , 'N/A'                         AS cache\n"
-                                 "      , 'N/A'                         AS pct_used\n"
-                                 "      , pct_free\n"
-                                 "      , ini_trans\n"
-                                 "      , max_trans\n"
-                                 "      , initial_extent\n"
-                                 "      , next_extent\n"
-                                 "      , min_extent\n"
-                                 "      , DECODE(\n"
-                                 "                max_extent\n"
-                                 "               ,2147483645,'unlimited'\n"
-                                 "               ,           max_extent\n"
-                                 "              )                       AS max_extents\n"
-                                 "      , pct_increase\n"
-                                 "      , NVL(freelists,1)\n"
-                                 "      , NVL(freelist_groups,1)\n"
-                                 "      , 'N/A'                         AS buffer_pool\n"
-                                 "      , DECODE(\n"
-                                 "                logging \n"
-                                 "               ,'NO','NOLOGGING'\n"
-                                 "               ,     'LOGGING'\n"
-                                 "              )                       AS logging\n"
-                                 "      , tablespace_name\n"
-                                 "      , leaf_blocks                   AS blocks\n"
-                                 " FROM   sys.all_ind_partitions\n"
-                                 " WHERE      index_name  =  :nam<char[100]>\n"
-                                 "        AND index_owner =  :own<char[100]>\n"
-                                 " ORDER BY partition_name",
-                                 "",
-                                 "0801");
 
 static toSQL SQLIndexSubPartitionName("toOracleExtract:IndexSubPartitionName",
                                       "SELECT subpartition_name,\n"
@@ -2381,21 +2030,17 @@ QString toOracleExtract::segmentAttributes(toQList &result)
                 ret += QString("%1  PCTINCREASE       %2\n").arg(indent).arg(pctIncrease);
             ret += QString("%1  FREELISTS         %2\n").arg(indent).arg(freelists);
             ret += QString("%1  FREELIST GROUPS   %2\n").arg(indent).arg(freelistGroups);
-            if (connection().version() >= "0801")
-            {
-                ret += QString("%1  BUFFER_POOL       %2\n").arg(indent).arg(quote(bufferPool));
-            }
+            ret += QString("%1  BUFFER_POOL       %2\n").arg(indent).arg(quote(bufferPool));
             ret += indent;
             ret += ")\n";
-            if (connection().version() >= "0800")
-                ret += QString("%1%2\n").arg(indent).arg(logging);
+            ret += QString("%1%2\n").arg(indent).arg(logging);
         }
         ret += QString("%1TABLESPACE          %2\n").arg(indent).arg(quote(tablespace));
     }
     return ret;
 }
 
-static toSQL SQLTableColumns9("toOracleExtract:TableColumns",
+static toSQL SQLTableColumns("toOracleExtract:TableColumns",
                               "SELECT  column_name,\n"
                               "        RPAD(\n"
                               "             DECODE(\n"
@@ -2488,189 +2133,6 @@ static toSQL SQLTableColumns9("toOracleExtract:TableColumns",
                               " ORDER BY column_id",
                               "Extract column definitions from table",
                               "0900");
-
-static toSQL SQLTableColumns("toOracleExtract:TableColumns",
-                             "SELECT  column_name,\n"
-                             "        RPAD(\n"
-                             "             DECODE(\n"
-                             "                     data_type\n"
-                             "                    ,'NUMBER',DECODE(\n"
-                             "                                      data_precision\n"
-                             "                                     ,null,DECODE(\n"
-                             "                                                   data_scale\n"
-                             "                                                  ,0,'INTEGER'\n"
-                             "                                                  ,  'NUMBER'\n"
-                             "                                                 )\n"
-                             "                                     ,'NUMBER'\n"
-                             "                                    )\n"
-                             "                    ,'RAW'     ,'RAW'\n"
-                             "                    ,'CHAR'    ,'CHAR'\n"
-                             "                    ,'NCHAR'   ,'NCHAR'\n"
-                             "                    ,'UROWID'  ,'UROWID'\n"
-                             "                    ,'VARCHAR2','VARCHAR2'\n"
-                             "                    ,data_type\n"
-                             "                   )\n"
-                             "               || DECODE(\n"
-                             "                          data_type\n"
-                             "                         ,'DATE',null\n"
-                             "                         ,'LONG',null\n"
-                             "                         ,'NUMBER',DECODE(\n"
-                             "                                           data_precision\n"
-                             "                                          ,null,null\n"
-                             "                                          ,'('\n"
-                             "                                         )\n"
-                             "                         ,'RAW'      ,'('\n"
-                             "                         ,'CHAR'     ,'('\n"
-                             "                         ,'NCHAR'    ,'('\n"
-                             "                         ,'UROWID'   ,'('\n"
-                             "                         ,'VARCHAR2' ,'('\n"
-                             "                         ,'NVARCHAR2','('\n"
-                             "                         ,null\n"
-                             "                        )\n"
-                             "               || DECODE(\n"
-                             "                          data_type\n"
-                             "                         ,'RAW'      ,data_length\n"
-                             "                         ,'CHAR'     ,data_length\n"
-                             "                         ,'NCHAR'    ,data_length\n"
-                             "                         ,'UROWID'   ,data_length\n"
-                             "                         ,'VARCHAR2' ,data_length\n"
-                             "                         ,'NVARCHAR2',data_length\n"
-                             "                         ,'NUMBER'   ,data_precision\n"
-                             "                         , null\n"
-                             "                        )\n"
-                             "               || DECODE(\n"
-                             "                          data_type\n"
-                             "                         ,'NUMBER',DECODE(\n"
-                             "                           TO_CHAR(data_precision)\n"
-                             "                          ,null,null\n"
-                             "                          ,DECODE(\n"
-                             "                                   TO_CHAR(data_scale)\n"
-                             "                                  ,null,null\n"
-                             "                                  ,0   ,null\n"
-                             "                                  ,',' || data_scale\n"
-                             "                                 )\n"
-                             "                              )\n"
-                             "                        )\n"
-                             "               || DECODE(\n"
-                             "                          data_type\n"
-                             "                         ,'DATE',null\n"
-                             "                         ,'LONG',null\n"
-                             "                         ,'NUMBER',DECODE(\n"
-                             "                                           data_precision\n"
-                             "                                          ,null,null\n"
-                             "                                          ,')'\n"
-                             "                                         )\n"
-                             "                         ,'RAW'      ,')'\n"
-                             "                         ,'CHAR'     ,')'\n"
-                             "                         ,'NCHAR'    ,')'\n"
-                             "                         ,'UROWID'   ,')'\n"
-                             "                         ,'VARCHAR2' ,')'\n"
-                             "                         ,'NVARCHAR2',')'\n"
-                             "                         ,null\n"
-                             "                        )\n"
-                             "             ,32\n"
-                             "            )\n"
-                             "     , data_default\n"
-                             "     , DECODE(\n"
-                             "                nullable\n"
-                             "               ,'N','NOT NULL'\n"
-                             "               ,     null\n"
-                             "              )\n"
-                             "  FROM sys.all_tab_columns\n"
-                             " WHERE table_name = :nam<char[100]>\n"
-                             "   AND owner = :own<char[100]>\n"
-                             " ORDER BY column_id",
-                             "",
-                             "0800");
-
-static toSQL SQLTableColumns7("toOracleExtract:TableColumns",
-                              "       SELECT\n"
-                              "        column_name,\n"
-                              "        RPAD(\n"
-                              "             DECODE(\n"
-                              "                     data_type\n"
-                              "                    ,'NUMBER',DECODE(\n"
-                              "                                      data_precision\n"
-                              "                                     ,null,DECODE(\n"
-                              "                                                   data_scale\n"
-                              "                                                  ,0,'INTEGER'\n"
-                              "                                                  ,  'NUMBER'\n"
-                              "                                                 )\n"
-                              "                                     ,'NUMBER'\n"
-                              "                                    )\n"
-                              "                    ,'RAW'     ,'RAW'\n"
-                              "                    ,'CHAR'    ,'CHAR'\n"
-                              "                    ,'UROWID'  ,'UROWID'\n"
-                              "                    ,'VARCHAR2','VARCHAR2'\n"
-                              "                    ,data_type\n"
-                              "                   )\n"
-                              "               || DECODE(\n"
-                              "                          data_type\n"
-                              "                         ,'DATE',null\n"
-                              "                         ,'LONG',null\n"
-                              "                         ,'NUMBER',DECODE(\n"
-                              "                                           data_precision\n"
-                              "                                          ,null,null\n"
-                              "                                          ,'('\n"
-                              "                                         )\n"
-                              "                         ,'RAW'      ,'('\n"
-                              "                         ,'CHAR'     ,'('\n"
-                              "                         ,'UROWID'   ,'('\n"
-                              "                         ,'VARCHAR2' ,'('\n"
-                              "                         ,null\n"
-                              "                        )\n"
-                              "               || DECODE(\n"
-                              "                          data_type\n"
-                              "                         ,'RAW'      ,data_length\n"
-                              "                         ,'CHAR'     ,data_length\n"
-                              "                         ,'UROWID'   ,data_length\n"
-                              "                         ,'VARCHAR2' ,data_length\n"
-                              "                         ,'NUMBER'   ,data_precision\n"
-                              "                         , null\n"
-                              "                        )\n"
-                              "               || DECODE(\n"
-                              "                          data_type\n"
-                              "                         ,'NUMBER',DECODE(\n"
-                              "                                          data_precision\n"
-                              "                                          ,null,null\n"
-                              "                                          ,DECODE(\n"
-                              "                                                  data_scale\n"
-                              "                                                 ,null,null\n"
-                              "                                                 ,0   ,null\n"
-                              "                                                 ,',' || data_scale\n"
-                              "                                                 )\n"
-                              "                                         )\n"
-                              "                        )\n"
-                              "               || DECODE(\n"
-                              "                          data_type\n"
-                              "                         ,'DATE',null\n"
-                              "                         ,'LONG',null\n"
-                              "                         ,'NUMBER',DECODE(\n"
-                              "                                           data_precision\n"
-                              "                                          ,null,null\n"
-                              "                                          ,')'\n"
-                              "                                         )\n"
-                              "                         ,'RAW'      ,')'\n"
-                              "                         ,'CHAR'     ,')'\n"
-                              "                         ,'UROWID'   ,')'\n"
-                              "                         ,'VARCHAR2' ,')'\n"
-                              "                         ,'NVARCHAR2',')'\n"
-                              "                         ,null\n"
-                              "                        )\n"
-                              "             ,33\n"
-                              "            )\n"
-                              "     , data_default\n"
-                              "     , DECODE(\n"
-                              "                nullable\n"
-                              "               ,'N','NOT NULL'\n"
-                              "               ,     null\n"
-                              "              )\n"
-                              "  FROM sys.all_tab_columns\n"
-                              " WHERE table_name = :nam<char[100]>\n"
-                              "   AND owner = :own<char[100]>\n"
-                              " ORDER BY column_id",
-                              "",
-                              "0700");
 
 QString toOracleExtract::tableColumns(
                                       const QString &owner,
@@ -2780,12 +2242,8 @@ void toOracleExtract::describeAttributes(
     addDescription(dsp, ctx, "STORAGE", QString("PCTINCREASE %1").arg(pctIncrease));
     addDescription(dsp, ctx, "STORAGE", QString("FREELISTS %1").arg(freelists));
     addDescription(dsp, ctx, "STORAGE", QString("FREELIST GROUPS %1").arg(freelistGroups));
-    if (connection().version() >= "0801")
-    {
-        addDescription(dsp, ctx, "STORAGE", QString("BUFFER_POOL %1").arg(quote(bufferPool)));
-    }
-    if (connection().version() >= "0800")
-        addDescription(dsp, ctx, "PARAMETERS", logging);
+    addDescription(dsp, ctx, "STORAGE", QString("BUFFER_POOL %1").arg(quote(bufferPool)));
+    addDescription(dsp, ctx, "PARAMETERS", logging);
     addDescription(dsp, ctx, "PARAMETERS", QString("TABLESPACE %1").arg(quote(tablespace)));
 }
 
@@ -3377,9 +2835,9 @@ void toOracleExtract::describeTableText(
     QString ret;
     addDescription(lst, ctx);
     describeTableColumns(lst, ctx, owner, name);
-    if (connection().version() >= "0800" && ext.getStorage() && !organization.isEmpty() )
+    if (ext.getStorage() && !organization.isEmpty() )
         addDescription(lst, ctx, "PARAMETERS", QString("ORGANIZATION %1").arg(organization));
-    if (connection().version() >= "0801" && ext.getStorage() && ! monitoring.isEmpty()  )
+    if (ext.getStorage() && ! monitoring.isEmpty()  )
         addDescription(lst, ctx, "PARAMETERS", monitoring);
     if (ext.getParallel() && ! degree.isEmpty() && ! instances.isEmpty() )
     {
@@ -3410,22 +2868,6 @@ static toSQL SQLListConstraint("toOracleExtract:ListConstraint",
                                "   AND constraint_name = :nam<char[100]>",
                                "Get information about a constraint, same binds and columns",
                                "0800");
-
-static toSQL SQLListConstraint7("toOracleExtract:ListConstraint",
-                                "SELECT table_name,\n"
-                                "       constraint_type,\n"
-                                "       search_condition,\n"
-                                "       r_owner,\n"
-                                "       r_constraint_name,\n"
-                                "       delete_rule,\n"
-                                "       DECODE(status,'ENABLED','ENABLE','DISABLE'),\n"
-                                "       NULL,\n"
-                                "       NULL\n"
-                                "  FROM sys.all_constraints\n"
-                                " WHERE owner = :own<char[100]>\n"
-                                "   AND constraint_name = :nam<char[100]>",
-                                "",
-                                "0700");
 
 static toSQL SQLConstraintTable("toOracleExtract:ConstraintTable",
                                 "SELECT table_name\n"
@@ -3493,19 +2935,11 @@ QString toOracleExtract::createConstraint(
                     ret += "ON DELETE CASCADE\n";
             }
         }
-        if (connection().version() < "08")
-        {
-            if (status != "ENABLED")
-                ret += status;
-        }
-        else
-        {
-            ret += defferable;
-            ret += "\nINITIALLY ";
-            ret += deffered;
-            ret += "\n";
-            ret += status;
-        }
+        ret += defferable;
+        ret += "\nINITIALLY ";
+        ret += deffered;
+        ret += "\n";
+        ret += status;
         ret += ";\n\n\n";
     }
     return ret;
@@ -3775,26 +3209,6 @@ QString toOracleExtract::createFunction(
     return displaySource(owner, name, "FUNCTION", false);
 }
 
-static toSQL SQLIndexInfo7("toOracleExtract:IndexInfo",
-                           "SELECT  'N/A'                           AS partitioned\n"
-                           "      , table_name\n"
-                           "      , table_owner\n"
-                           "      , NULL\n"
-                           "      , DECODE(\n"
-                           "                uniqueness\n"
-                           "               ,'UNIQUE',' UNIQUE'\n"
-                           "               ,null\n"
-                           "              )\n"
-                           "      , null                            AS bitmap\n"
-                           "      , null                            AS domain\n"
-                           "      , null\n"
-                           "      , null\n"
-                           "      , null\n"
-                           "  FROM sys.all_indexes\n"
-                           " WHERE index_name = :nam<char[100]>\n"
-                           "   AND owner = :own<char[100]>",
-                           "Initial information about an index, same binds and columns",
-                           "0700");
 static toSQL SQLIndexInfo("toOracleExtract:IndexInfo",
                           "SELECT partitioned\n"
                           "      , table_name\n"
@@ -3821,7 +3235,7 @@ static toSQL SQLIndexInfo("toOracleExtract:IndexInfo",
                           "  FROM sys.all_indexes\n"
                           " WHERE index_name = :nam<char[100]>\n"
                           "   AND owner = :own<char[100]>",
-                          "",
+                          "Initial information about an index, same binds and columns",
                           "0800");
 
 static toSQL SQLIndexSegment("toOracleExtract:IndexSegment",
@@ -3877,100 +3291,6 @@ static toSQL SQLIndexSegment("toOracleExtract:IndexSegment",
                              "Get information about how index is stored",
                              "0801");
 
-static toSQL SQLIndexSegment8("toOracleExtract:IndexSegment",
-                              "SELECT  LTRIM(i.degree)\n"
-                              "      , LTRIM(i.instances)\n"
-                              "      , 0                             AS compressed\n"
-                              "      , 'INDEX'                       AS organization\n"
-                              "      , 'N/A'                         AS cache\n"
-                              "      , 'N/A'                         AS pct_used\n"
-                              "      , i.pct_free\n"
-                              "      , DECODE(\n"
-                              "                i.ini_trans\n"
-                              "               ,0,1\n"
-                              "               ,null,1\n"
-                              "               ,i.ini_trans\n"
-                              "              )                       AS ini_trans\n"
-                              "      , DECODE(\n"
-                              "                i.max_trans\n"
-                              "               ,0,255\n"
-                              "               ,null,255\n"
-                              "               ,i.max_trans\n"
-                              "              )                       AS max_trans\n"
-                              "      , i.initial_extent\n"
-                              "      , i.next_extent\n"
-                              "      , i.min_extents\n"
-                              "      , DECODE(\n"
-                              "                i.max_extents\n"
-                              "               ,2147483645,'unlimited'\n"
-                              "               ,           i.max_extents\n"
-                              "              )                       AS max_extents\n"
-                              "      , i.pct_increase\n"
-                              "      , NVL(i.freelists,1)\n"
-                              "      , NVL(i.freelist_groups,1)\n"
-                              "      , i.buffer_pool                 AS buffer_pool\n"
-                              "      , DECODE(\n"
-                              "                i.logging\n"
-                              "               ,'NO','NOLOGGING'\n"
-                              "               ,     'LOGGING'\n"
-                              "              )                       AS logging\n"
-                              "      , i.tablespace_name             AS tablespace_name\n"
-                              "      , s.blocks\n"
-                              "  FROM  sys.all_indexes   i\n"
-                              "      , %1  s\n"
-                              " WHERE  i.index_name   = :nam<char[100]>\n"
-                              "   AND  s.segment_type = 'INDEX'\n"
-                              "   AND  s.segment_name = i.index_name\n"
-                              "   AND  i.owner        = :own<char[100]>\n"
-                              "   AND  s.owner        = i.owner",
-                              "",
-                              "0800");
-
-static toSQL SQLIndexSegment7("toOracleExtract:IndexSegment",
-                              "SELECT  'N/A'                         AS degree\n"
-                              "      , 'N/A'                         AS instances\n"
-                              "      , 0                             AS compressed\n"
-                              "      , 'INDEX'                       AS organization\n"
-                              "      , 'N/A'                         AS cache\n"
-                              "      , 'N/A'                         AS pct_used\n"
-                              "      , i.pct_free\n"
-                              "      , DECODE(\n"
-                              "                i.ini_trans\n"
-                              "               ,0,1\n"
-                              "               ,null,1\n"
-                              "               ,i.ini_trans\n"
-                              "              )                       AS ini_trans\n"
-                              "      , DECODE(\n"
-                              "                i.max_trans\n"
-                              "               ,0,255\n"
-                              "               ,null,255\n"
-                              "               ,i.max_trans\n"
-                              "              )                       AS max_trans\n"
-                              "      , i.initial_extent\n"
-                              "      , i.next_extent\n"
-                              "      , i.min_extents\n"
-                              "      , DECODE(\n"
-                              "                i.max_extents\n"
-                              "               ,2147483645,'unlimited'\n"
-                              "               ,           i.max_extents\n"
-                              "              )                       AS max_extents\n"
-                              "      , i.pct_increase\n"
-                              "      , NVL(i.freelists,1)\n"
-                              "      , NVL(i.freelist_groups,1)\n"
-                              "      , 'N/A'                         AS buffer_pool\n"
-                              "      , 'N/A'                         AS logging\n"
-                              "      , i.tablespace_name             AS tablespace_name\n"
-                              "      , s.blocks\n"
-                              "  FROM  sys.all_indexes   i\n"
-                              "      , %1  s\n"
-                              " WHERE  i.index_name   = :nam<char[100]>\n"
-                              "   AND  s.segment_name = i.index_name\n"
-                              "   AND  s.segment_type = 'INDEX'\n"
-                              "   AND  i.owner        = :own<char[100]>\n"
-                              "   AND  s.owner        = i.owner",
-                              "",
-                              "0700");
-
 QString toOracleExtract::createIndex(
                                      const QString &owner,
                                      const QString &name)
@@ -4015,7 +3335,7 @@ QString toOracleExtract::createIndex(
     ret += indexColumns("", owner, name);
     if (domain == "DOMAIN")
     {
-        if (connection().version() >= "0801" && domOwner == "CTXSYS" && domName == "CONTEXT")
+        if (domOwner == "CTXSYS" && domName == "CONTEXT")
         {
             ret = createContextPrefs(owner, name, ret);
             return ret;
@@ -4024,7 +3344,7 @@ QString toOracleExtract::createIndex(
                arg(quote(domOwner)).arg(quote(domName)).arg(prepareDB(domParam));
         return ret;
     }
-    if (connection().version() >= "0800" && ext.getParallel() && ! degree.isEmpty() && ! instances.isEmpty() )
+    if (ext.getParallel() && ! degree.isEmpty() && ! instances.isEmpty() )
     {
         ret += QString("PARALLEL\n"
                        "(\n"
@@ -4306,15 +3626,6 @@ static toSQL SQLTableType("toOracleExtract:TableType",
                           "Get table type, must have same columns and binds",
                           "0800");
 
-static toSQL SQLTableType7("toOracleExtract:TableType",
-                           "SELECT 'NO',\n"
-                           "      'NOT IOT'\n"
-                           " FROM sys.all_tables\n"
-                           "WHERE table_name = :nam<char[100]>\n"
-                           "  AND owner = :own<char[100]>",
-                           "",
-                           "0700");
-
 static toSQL SQLTableInfo("toOracleExtract:TableInfo",
                           "SELECT\n"
                           "        DECODE(\n"
@@ -4380,120 +3691,6 @@ static toSQL SQLTableInfo("toOracleExtract:TableInfo",
                           "Get information about a vanilla table, must have same binds and columns",
                           "0801");
 
-static toSQL SQLTableInfo8("toOracleExtract:TableInfo",
-                           "SELECT\n"
-                           "        'N/A'                         AS monitoring\n"
-                           "      , 'N/A'                         AS table_name\n"
-                           "      , LTRIM(t.degree)\n"
-                           "      , LTRIM(t.instances)\n"
-                           "      , DECODE(\n"
-                           "                t.iot_type\n"
-                           "               ,'IOT','INDEX'\n"
-                           "               ,      'HEAP'\n"
-                           "              )                       AS organization\n"
-                           "      , DECODE(\n"
-                           "                LTRIM(t.cache)\n"
-                           "               ,'Y','CACHE'\n"
-                           "               ,    'NOCACHE'\n"
-                           "              )\n"
-                           "      , t.pct_used\n"
-                           "      , t.pct_free\n"
-                           "      , DECODE(\n"
-                           "                t.ini_trans\n"
-                           "               ,0,1\n"
-                           "               ,null,1\n"
-                           "               ,t.ini_trans\n"
-                           "              )                       AS ini_trans\n"
-                           "      , DECODE(\n"
-                           "                t.max_trans\n"
-                           "               ,0,255\n"
-                           "               ,null,255\n"
-                           "               ,t.max_trans\n"
-                           "              )                       AS max_trans\n"
-                           "      , t.initial_extent\n"
-                           "      , t.next_extent\n"
-                           "      , t.min_extents\n"
-                           "      , DECODE(\n"
-                           "                t.max_extents\n"
-                           "               ,2147483645,'unlimited'\n"
-                           "               ,           t.max_extents\n"
-                           "              )                       AS max_extents\n"
-                           "      , NVL(t.pct_increase,0)\n"
-                           "      , NVL(t.freelists,1)\n"
-                           "      , NVL(t.freelist_groups,1)\n"
-                           "      , 'N/A'                         AS buffer_pool\n"
-                           "      , DECODE(\n"
-                           "                t.logging\n"
-                           "               ,'NO','NOLOGGING'\n"
-                           "               ,     'LOGGING'\n"
-                           "              )                       AS logging\n"
-                           "      , t.tablespace_name             AS tablespace_name\n"
-                           "      , s.blocks - NVL(t.empty_blocks,0)\n"
-                           " FROM\n"
-                           "        sys.all_tables    t\n"
-                           "      , %1  s\n"
-                           " WHERE\n"
-                           "            t.table_name   = :nam<char[100]>\n"
-                           "        AND t.table_name   = s.segment_name\n"
-                           "        AND s.segment_type = 'TABLE'\n"
-                           "        AND s.owner        = :own<char[100]>\n"
-                           "        AND t.owner        = s.owner",
-                           "",
-                           "0800");
-
-static toSQL SQLTableInfo7("toOracleExtract:TableInfo",
-                           "SELECT\n"
-                           "        'N/A'                         AS monitoring\n"
-                           "      , 'N/A'                         AS table_name\n"
-                           "      , LTRIM(t.degree)\n"
-                           "      , LTRIM(t.instances)\n"
-                           "      , 'N/A'                         AS organization\n"
-                           "      , DECODE(\n"
-                           "                LTRIM(t.cache)\n"
-                           "               ,'Y','CACHE'\n"
-                           "               ,    'NOCACHE'\n"
-                           "              )\n"
-                           "      , t.pct_used\n"
-                           "      , t.pct_free\n"
-                           "      , DECODE(\n"
-                           "                t.ini_trans\n"
-                           "               ,0,1\n"
-                           "               ,null,1\n"
-                           "               ,t.ini_trans\n"
-                           "              )                       AS ini_trans\n"
-                           "      , DECODE(\n"
-                           "                t.max_trans\n"
-                           "               ,0,255\n"
-                           "               ,null,255\n"
-                           "               ,t.max_trans\n"
-                           "              )                       AS max_trans\n"
-                           "      , t.initial_extent\n"
-                           "      , t.next_extent\n"
-                           "      , t.min_extents\n"
-                           "      , DECODE(\n"
-                           "                t.max_extents\n"
-                           "               ,2147483645,'unlimited'\n"
-                           "               ,           t.max_extents\n"
-                           "              )                       AS max_extents\n"
-                           "      , NVL(t.pct_increase,0)\n"
-                           "      , NVL(t.freelists,1)\n"
-                           "      , NVL(t.freelist_groups,1)\n"
-                           "      , 'N/A'                         AS buffer_pool\n"
-                           "      , 'N/A'                         AS logging\n"
-                           "      , t.tablespace_name             AS tablespace_name\n"
-                           "      , s.blocks - NVL(t.empty_blocks,0)\n"
-                           " FROM\n"
-                           "        sys.all_tables    t\n"
-                           "      , %1  s\n"
-                           " WHERE\n"
-                           "            t.table_name   = :nam<char[100]>\n"
-                           "        AND t.table_name   = s.segment_name\n"
-                           "        AND s.segment_type = 'TABLE'\n"
-                           "        AND s.owner        = :own<char[100]>\n"
-                           "        AND t.owner        = s.owner",
-                           "",
-                           "0700");
-
 QString toOracleExtract::createTable(const QString &owner, const QString &name)
 {
     toConnectionSubLoan conn(ext.connection());
@@ -4543,27 +3740,6 @@ static toSQL SQLTableConstraints("toOracleExtract:TableConstraints",
                                  "     , constraint_name",
                                  "Get constraints tied to a table except referential, same binds and columns",
                                  "0800");
-static toSQL SQLTableConstraints7("toOracleExtract:TableConstraints",
-                                  "SELECT\n"
-                                  "        constraint_type,\n"
-                                  "        constraint_name,\n"
-                                  "        search_condition\n"
-                                  " FROM\n"
-                                  "        sys.all_constraints cn\n"
-                                  " WHERE      table_name       = :nam<char[100]>\n"
-                                  "        AND owner            = :own<char[100]>\n"
-                                  "        AND constraint_type IN('P','U','C')\n"
-                                  " ORDER\n"
-                                  "    BY\n"
-                                  "       DECODE(\n"
-                                  "               constraint_type\n"
-                                  "              ,'P',1\n"
-                                  "              ,'U',2\n"
-                                  "              ,'C',4\n"
-                                  "             )\n"
-                                  "     , constraint_name",
-                                  "",
-                                  "0703");
 
 static toSQL SQLTableReferences("toOracleExtract:TableReferences",
                                 "SELECT\n"
@@ -4583,24 +3759,6 @@ static toSQL SQLTableReferences("toOracleExtract:TableReferences",
                                 "     , constraint_name",
                                 "Get foreign constraints from a table, same binds and columns",
                                 "0800");
-
-static toSQL SQLTableReferences7("toOracleExtract:TableReferences",
-                                 "SELECT\n"
-                                 "        constraint_name\n"
-                                 " FROM\n"
-                                 "        sys.all_constraints cn\n"
-                                 " WHERE      table_name       = :nam<char[100]>\n"
-                                 "        AND owner            = :own<char[100]>\n"
-                                 "        AND constraint_type IN('R')\n"
-                                 " ORDER\n"
-                                 "    BY\n"
-                                 "       DECODE(\n"
-                                 "               constraint_type\n"
-                                 "              ,'R',1\n"
-                                 "             )\n"
-                                 "     , constraint_name",
-                                 "",
-                                 "0703");
 
 static toSQL SQLTableTriggers("toOracleExtract:TableTriggers",
                               "SELECT  trigger_name\n"
@@ -4799,78 +3957,6 @@ static toSQL SQLTablespaceInfo("toOracleExtract:TablespaceInfo",
                                "Get tablespace information, must have same columns and binds",
                                "0801");
 
-static toSQL SQLTablespaceInfo8("toOracleExtract:TablespaceInfo",
-                                "SELECT  initial_extent\n"
-                                "      , next_extent\n"
-                                "      , min_extents\n"
-                                "      , DECODE(\n"
-                                "                max_extents\n"
-                                "               ,2147483645,'unlimited'\n"
-                                "               ,null,DECODE(\n"
-                                "                             :bs<char[100]>\n"
-                                "                            , 1,  57\n"
-                                "                            , 2, 121\n"
-                                "                            , 4, 249\n"
-                                "                            , 8, 505\n"
-                                "                            ,16,1017\n"
-                                "                            ,32,2041\n"
-                                "                            ,'\?\?\?'\n"
-                                "                           )\n"
-                                "               ,max_extents\n"
-                                "              )                       AS max_extents\n"
-                                "      , pct_increase\n"
-                                "      , min_extlen\n"
-                                "      , contents\n"
-                                "      , DECODE(\n"
-                                "                logging \n"
-                                "               ,'NO','NOLOGGING'\n"
-                                "               ,     'LOGGING'\n"
-                                "              )                       AS logging\n"
-                                "      , 'N/A'                         AS extent_management\n"
-                                "      , 'N/A'                         AS allocation_type\n"
-                                " FROM\n"
-                                "        sys.dba_tablespaces\n"
-                                " WHERE\n"
-                                "        tablespace_name = :nam<char[100]>",
-                                "",
-                                "0800");
-
-static toSQL SQLTablespaceInfo7("toOracleExtract:TablespaceInfo",
-                                "SELECT  initial_extent\n"
-                                "      , next_extent\n"
-                                "      , min_extents\n"
-                                "      , DECODE(\n"
-                                "                max_extents\n"
-                                "               ,2147483645,'unlimited'\n"
-                                "               ,null,DECODE(\n"
-                                "                             $block_size\n"
-                                "                            , 1,  57\n"
-                                "                            , 2, 121\n"
-                                "                            , 4, 249\n"
-                                "                            , 8, 505\n"
-                                "                            ,16,1017\n"
-                                "                            ,32,2041\n"
-                                "                            ,'\?\?\?'\n"
-                                "                           )\n"
-                                "               ,max_extents\n"
-                                "              )                       AS max_extents\n"
-                                "      , pct_increase\n"
-                                "      , min_extlen\n"
-                                "      , contents\n"
-                                "      , DECODE(\n"
-                                "                logging \n"
-                                "               ,'NO','NOLOGGING'\n"
-                                "               ,     'LOGGING'\n"
-                                "              )                       AS logging\n"
-                                "      , 'N/A'                         AS extent_management\n"
-                                "      , 'N/A'                         AS allocation_type\n"
-                                " FROM\n"
-                                "        sys.dba_tablespaces\n"
-                                " WHERE\n"
-                                "        tablespace_name = :nam<char[100]>",
-                                "",
-                                "0700");
-
 static toSQL SQLDatafileInfo("toOracleExtract:DatafileInfo",
                              "SELECT\n"
                              "        file_name\n"
@@ -4894,22 +3980,6 @@ static toSQL SQLDatafileInfo("toOracleExtract:DatafileInfo",
                              "Get information about datafiles in a tablespace, "
                              "same binds and columns",
                              "0800");
-
-static toSQL SQLDatafileInfo7("toOracleExtract:DatafileInfo",
-                              "SELECT\n"
-                              "        file_name\n"
-                              "      , bytes\n"
-                              "      , 'N/A'                                 AS autoextensible\n"
-                              "      , 'N/A'                                 AS maxbytes\n"
-                              "      , DECODE(:bs<char[100]>,\n"
-                              "               NULL,'N/A','N/A')              AS increment_by\n"
-                              " FROM\n"
-                              "        sys.dba_data_files\n"
-                              " WHERE\n"
-                              "        tablespace_name = :nam<char[100]>\n"
-                              " ORDER  BY file_name",
-                              "",
-                              "0700");
 
 QString toOracleExtract::createTablespace(const QString &name)
 {
@@ -4963,7 +4033,7 @@ QString toOracleExtract::createTablespace(const QString &name)
                arg(comma).
                arg(prepareDB(fileName)).
                arg(bytes);
-        if (connection().version() >= "0800" && ext.getStorage())
+        if (ext.getStorage())
         {
             ret += "       AUTOEXTEND ";
             if (autoExtensible == "YES")
@@ -5002,10 +4072,9 @@ QString toOracleExtract::createTablespace(const QString &name)
                    arg(pctIncrease);
             if (minExtlen.toInt() > 0)
                 ret += QString("MINIMUM EXTENT   %1\n").arg(minExtlen);
-            if (connection().version() >= "0801")
-                ret += "EXTENT MANAGEMENT DICTIONARY\n";
+            ret += "EXTENT MANAGEMENT DICTIONARY\n";
         }
-        if (connection().version() >= "0800" && (contents != "TEMPORARY" || extentManagement != "LOCAL"))
+        if ((contents != "TEMPORARY" || extentManagement != "LOCAL"))
         {
             ret += logging;
             ret += "\n";
@@ -5033,26 +4102,6 @@ static toSQL SQLTriggerInfo("toOracleExtract:TriggerInfo",
                             "        AND owner        = :own<char[100]>",
                             "Get information about triggers, must have same binds and columns",
                             "0801");
-
-static toSQL SQLTriggerInfo8("toOracleExtract:TriggerInfo",
-                             "SELECT\n"
-                             "        trigger_type\n"
-                             "      , RTRIM(triggering_event)\n"
-                             "      , table_owner\n"
-                             "      , table_name\n"
-                             "      , 'TABLE'                           AS base_object_type\n"
-                             "      , referencing_names\n"
-                             "      , upper(description)\n"
-                             "      , when_clause\n"
-                             "      , trigger_body\n"
-                             "      , DECODE(status,'ENABLED','ENABLE','DISABLE')\n"
-                             " FROM\n"
-                             "        sys.all_triggers\n"
-                             " WHERE\n"
-                             "            trigger_name = :nam<char[100]>\n"
-                             "        AND owner        = :own<char[100]>",
-                             "",
-                             "0800");
 
 QString toOracleExtract::createTrigger(const QString &owner, const QString &name)
 {
@@ -5342,16 +4391,11 @@ void toOracleExtract::describeConstraint(const QString &owner, const QString &na
         if (status.startsWith("ENABLE"))
             status = "ENABLED";
 
-        if (connection().version() < "08")
-            ret = status;
-        else
-        {
-            addDescription(lst, ctx, "STATUS", defferable);
-            ret = "INITIALLY ";
-            ret += deffered;
-            addDescription(lst, ctx, "STATUS", ret);
-            ret = status;
-        }
+        addDescription(lst, ctx, "STATUS", defferable);
+        ret = "INITIALLY ";
+        ret += deffered;
+        addDescription(lst, ctx, "STATUS", ret);
+        ret = status;
         addDescription(lst, ctx, "STATUS", ret);
     }
 }
@@ -5509,7 +4553,7 @@ void toOracleExtract::describeIndex(const QString &owner, const QString &name, s
         addDescription(lst, ctx, "DOMAIN", QString("PARAMETERS %1").arg(domParam));
         return ;
     }
-    if (connection().version() >= "0800" && ext.getParallel() && ! degree.isEmpty() && ! instances.isEmpty())
+    if (ext.getParallel() && ! degree.isEmpty() && ! instances.isEmpty())
     {
         addDescription(lst, ctx, "PARALLEL", QString("DEGREE %1").arg(degree));
         addDescription(lst, ctx, "PARALLEL", QString("INSTANCES %1").arg(instances));
@@ -5773,7 +4817,7 @@ void toOracleExtract::describeTablespace(const QString &owner, const QString &na
         addDescription(lst, cctx);
         addDescription(lst, cctx, QString("SIZE %3").arg(bytes));
 
-        if (connection().version() >= "0800" && ext.getStorage())
+        if (ext.getStorage())
         {
             QString ret = "AUTOEXTEND ";
             if (autoExtensible == "YES")
@@ -5808,7 +4852,7 @@ void toOracleExtract::describeTablespace(const QString &owner, const QString &na
             addDescription(lst, ctx, QString("MINIMUM EXTENT %1").arg(minExtlen));
             addDescription(lst, ctx, "EXTENT MANAGEMENT DICTIONARY");
         }
-        if (connection().version() >= "0800" && (contents != "TEMPORARY" || extentManagement != "LOCAL"))
+        if ((contents != "TEMPORARY" || extentManagement != "LOCAL"))
             addDescription(lst, ctx, logging);
     }
 }

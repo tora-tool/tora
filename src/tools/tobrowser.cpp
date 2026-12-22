@@ -744,13 +744,6 @@ static toSQL SQLListTableNames("toBrowser:ListTableNames",
                                " ORDER BY Table_Name",
                                "simplified version of the toBrowser:ListTables",
                                "0800");
-static toSQL SQLListTables7("toBrowser:ListTables",
-                            "SELECT Table_Name,NULL \" Ignore\",NULL \" Ignore2\",Tablespace_name \" Ignore2\"\n"
-                            "  FROM SYS.ALL_TABLES WHERE OWNER = :f1<char[101]>\n"
-                            "   AND UPPER(TABLE_NAME) LIKE :f2<char[101]>\n"
-                            " ORDER BY Table_Name",
-                            "",
-                            "0703");
 static toSQL SQLListTablesPgSQL("toBrowser:ListTables",
                                 "SELECT c.relname AS \"Table Name\"\n"
                                 "  FROM pg_class c LEFT OUTER JOIN pg_namespace n ON c.relnamespace=n.oid\n"

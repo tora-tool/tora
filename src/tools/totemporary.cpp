@@ -90,9 +90,7 @@ class toTemporaryTool : public toTool
         }
         bool canHandle(const toConnection &conn) override
         {
-            if (conn.providerIs("Oracle") && conn.version() >= "0800")
-                return true;
-            return false;
+            return conn.providerIs("Oracle");
         }
         void closeWindow(toConnection &connection) override {};
 };

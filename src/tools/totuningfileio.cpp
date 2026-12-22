@@ -59,16 +59,6 @@ static toSQL SQLFileIO("toTuning:FileIO",
                        "Get file for files and tablespaces. Must have same columns.",
                        "0801");
 
-static toSQL SQLFileIO8("toTuning:FileIO",
-                        "select a.name,b.name,sysdate,\n"
-                        "       c.phyrds,c.phywrts,c.phyblkrd,c.phyblkwrt,\n"
-                        "       c.avgiotim*10,c.miniotim*10,c.maxiortm*10,c.maxiowtm*10\n"
-                        "  from v$tablespace a,v$datafile b,v$filestat c\n"
-                        " where a.ts# = b.ts# and b.file# = c.file#\n"
-                        " order by a.name",
-                        "",
-                        "0800");
-
 toTuningFileIO::toTuningFileIO(QWidget *parent)
     : QWidget(parent)
 {
@@ -92,11 +82,8 @@ toTuningFileIO::toTuningFileIO(QWidget *parent)
         QComboBox *combo = new QComboBox(Box);
         combo->addItem(tr("File I/O"));
         combo->addItem(tr("File timing"));
-        if (toConnection::currentConnection(this).version() >= "0800")
-        {
-            combo->addItem(tr("Tablespace I/O"));
-            combo->addItem(tr("Tablespace timing"));
-        }
+        combo->addItem(tr("Tablespace I/O"));
+        combo->addItem(tr("Tablespace timing"));
         vbox->addWidget(combo);
         connect(combo, &QComboBox::activated, this, &toTuningFileIO::changeCharts);
 
@@ -264,8 +251,6 @@ void toTuningFileIO::refresh(void)
         try
         {
             toConnection &conn = toConnection::currentConnection(this);
-            if (conn.version() < "0800")
-                return ;
             LastStamp = CurrentStamp;
             CurrentStamp = time(NULL);
             Query = new toEventQuery(this, conn, toSQL::string(SQLFileIO, conn), toQueryParams(), toEventQuery::READ_ALL);

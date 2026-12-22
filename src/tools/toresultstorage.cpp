@@ -303,54 +303,6 @@ static toSQL SQLShowCoalesced("toResultStorage:ShowCoalesced",
                               "All columns must be present in output (Should be 12)",
                               "0801");
 
-static toSQL SQLShowCoalesced8("toResultStorage:ShowCoalesced",
-                               "SELECT d.tablespace_name,\n"
-                               "       d.status,\n"
-                               "       ' ',\n"
-                               "       d.contents,\n"
-                               "       d.logging,\n"
-                               "       TO_CHAR(ROUND(NVL(a.bytes / b.unit, 0),2)),\n"
-                               "       TO_CHAR(ROUND(NVL(f.bytes,0) / b.unit,2)),\n"
-                               "       TO_CHAR(ROUND(NVL(f.bytes,0)/NVL(a.bytes,1)*100)),\n" // free%
-                               "       TO_CHAR(ROUND(NVL(a.maxbytes / b.unit, 0),2)),\n"
-                               "       '-',\n"
-                               "       TO_CHAR(ROUND(f.percent_extents_coalesced,1))||'%',\n"
-                               "       '-',\n"
-                               "       TO_CHAR(f.total_extents)\n"
-                               "  FROM sys.dba_tablespaces d,\n"
-                               "       (select tablespace_name, sum(bytes) bytes, sum(maxbytes) maxbytes from sys.dba_data_files group by tablespace_name) a,\n"
-                               "       (select tablespace_name, total_bytes bytes, total_extents, percent_extents_coalesced from sys.dba_free_space_coalesced) f,\n"
-                               "       (select :unt<int> unit from sys.dual) b\n"
-                               " WHERE d.tablespace_name = a.tablespace_name(+)\n"
-                               "   AND d.tablespace_name = f.tablespace_name(+)\n"
-                               " ORDER BY d.tablespace_name",
-                               "",
-                               "0800");
-
-static toSQL SQLShowCoalesced7("toResultStorage:ShowCoalesced",
-                               "SELECT d.tablespace_name,\n"
-                               "       d.status,\n"
-                               "       ' ',\n"
-                               "       d.contents,\n"
-                               "       'N/A',\n"
-                               "       TO_CHAR(ROUND(NVL(a.bytes / b.unit, 0),2)),\n"
-                               "       TO_CHAR(ROUND(NVL(f.bytes,0) / b.unit,2)),\n"
-                               "       TO_CHAR(ROUND(NVL(f.bytes,0)/NVL(a.bytes,1)*100)),\n" // free%
-                               "       '-',\n"
-                               "       '-',\n"
-                               "       TO_CHAR(ROUND(f.percent_extents_coalesced,1))||'%',\n"
-                               "       '-',\n"
-                               "       TO_CHAR(f.total_extents)\n"
-                               "  FROM sys.dba_tablespaces d,\n"
-                               "       (select tablespace_name, sum(bytes) bytes from sys.dba_data_files group by tablespace_name) a,\n"
-                               "       (select tablespace_name, total_bytes bytes, total_extents, percent_extents_coalesced from sys.dba_free_space_coalesced) f,\n"
-                               "       (select :unt<int> unit from sys.dual) b\n"
-                               " WHERE d.tablespace_name = a.tablespace_name(+)\n"
-                               "   AND d.tablespace_name = f.tablespace_name(+)\n"
-                               " ORDER BY d.tablespace_name",
-                               "",
-                               "0703");
-
 static toSQL SQLNoShowCoalesced(
     "toResultStorage:NoCoalesced",
     "SELECT d.tablespace_name,\n"           /* 1 */
@@ -413,54 +365,6 @@ static toSQL SQLNoShowCoalesced(
     "columns which may make the query sluggish on some DB:s. "
     "All columns must be present in output (Should be 12)",
     "0801");
-
-static toSQL SQLNoShowCoalesced8("toResultStorage:NoCoalesced",
-                                 "SELECT d.tablespace_name,\n"
-                                 "       d.status,\n"
-                                 "       ' ',\n"
-                                 "       d.contents,\n"
-                                 "       d.logging,\n"
-                                 "       TO_CHAR(ROUND(NVL(a.bytes,0) / b.unit,2)),\n"
-                                 "       TO_CHAR(ROUND(NVL(f.bytes,0) / b.unit,2)),\n"
-                                 "       TO_CHAR(ROUND(NVL(f.bytes,0)/NVL(a.bytes,1)*100)),\n" // free%
-                                 "       TO_CHAR(ROUND(NVL(a.maxbytes,0) / b.unit,2)),\n"
-                                 "       '-',\n"
-                                 "       '-',\n"
-                                 "       TO_CHAR(ROUND(NVL(f.maxbytes,0) / b.unit,2)),\n"
-                                 "       TO_CHAR(f.total_extents)\n"
-                                 "  FROM sys.dba_tablespaces d,\n"
-                                 "       (select tablespace_name, sum(bytes) bytes, sum(maxbytes) maxbytes from sys.dba_data_files group by tablespace_name) a,\n"
-                                 "       (select tablespace_name, NVL(sum(bytes),0) bytes, count(1) total_extents, NVL(max(bytes),0) maxbytes from sys.dba_free_space group by tablespace_name) f,\n"
-                                 "       (select :unt<int> unit from sys.dual) b\n"
-                                 " WHERE d.tablespace_name = a.tablespace_name(+)\n"
-                                 "   AND d.tablespace_name = f.tablespace_name(+)\n"
-                                 " ORDER BY d.tablespace_name",
-                                 "",
-                                 "0800");
-
-static toSQL SQLNoShowCoalesced7("toResultStorage:NoCoalesced",
-                                 "SELECT d.tablespace_name,\n"
-                                 "       d.status,\n"
-                                 "       ' ',\n"
-                                 "       d.contents,\n"
-                                 "       'N/A',\n"
-                                 "       TO_CHAR(ROUND(NVL(a.bytes,0) / b.unit,2)),\n"
-                                 "       TO_CHAR(ROUND(NVL(f.bytes,0) / b.unit,2)),\n"
-                                 "       TO_CHAR(ROUND(NVL(f.bytes,0)/NVL(a.bytes,1)*100)),\n" // free%
-                                 "       '-',\n"
-                                 "       '-',\n"
-                                 "       '-',\n"
-                                 "       TO_CHAR(ROUND(NVL(f.maxbytes,0) / b.unit,2)),\n"
-                                 "       TO_CHAR(f.total_extents)\n"
-                                 "  FROM sys.dba_tablespaces d,\n"
-                                 "       (select tablespace_name, sum(bytes) bytes from sys.dba_data_files group by tablespace_name) a,\n"
-                                 "       (select tablespace_name, NVL(sum(bytes),0) bytes, count(1) total_extents, NVL(max(bytes),0) maxbytes from sys.dba_free_space group by tablespace_name) f,\n"
-                                 "       (select :unt<int> unit from sys.dual) b\n"
-                                 " WHERE d.tablespace_name = a.tablespace_name(+)\n"
-                                 "   AND d.tablespace_name = f.tablespace_name(+)\n"
-                                 " ORDER BY d.tablespace_name",
-                                 "",
-                                 "0703");
 
 static toSQL SQLDatafile(
     "toResultStorage:Datafile",
@@ -529,97 +433,6 @@ static toSQL SQLDatafile(
     "Display information about a datafile in a tablespace. "
     "All columns must be present in the output (Should be 14)",
     "0900");
-
-static toSQL SQLDatafile8(
-    "toResultStorage:Datafile",
-    "SELECT d.tablespace_name,\n"
-    "       v.name,\n"
-    "       v.status,\n"
-    "       v.enabled,\n"
-    "       ' ',\n"
-    "       ' ',\n"
-    "       to_char ( round ( d.bytes / b.unit,\n"
-    "                         2 ) ),\n"
-    "       to_char ( round ( s.bytes / b.unit,\n"
-    "                         2 ) ),\n"
-    "       TO_CHAR(ROUND(NVL(s.bytes,0)/NVL(d.bytes,1)*100)),\n" // free%
-    "       to_char ( round ( d.maxbytes / b.unit,\n"
-    "                         2 ) ),\n"
-    "       '-',\n"
-    "       ' ',\n"
-    "       to_char ( round ( s.maxbytes / b.unit,\n"
-    "                         2 ) ),\n"
-    "       to_char ( s.num ),\n"
-    "       NULL,\n"            // Used to fill in tablespace name
-    "       v.file#\n"          // Needed by toStorage to work
-    "  FROM ( SELECT :unt<int> unit\n"
-    "           FROM sys.dual ) b,\n"
-    "       sys.dba_data_files d,\n"
-    "       v$datafile v,\n"
-    "       ( SELECT file_id,\n"
-    "                NVL ( SUM ( bytes ),\n"
-    "                      0 ) bytes,\n"
-    "                COUNT ( 1 ) num,\n"
-    "                NVL ( MAX ( bytes ),\n"
-    "                      0 ) maxbytes\n"
-    "           FROM sys.dba_free_space\n"
-    "          GROUP BY file_id ) s\n"
-    " WHERE d.file_id = v.file#\n"
-    "   AND d.file_id = s.file_id ( + )\n"
-    " UNION ALL SELECT d.tablespace_name,\n"
-    "       v.name,\n"
-    "       v.status,\n"
-    "       v.enabled,\n"
-    "       ' ',\n"
-    "       ' ',\n"
-    "       to_char ( round ( d.bytes / b.unit,\n"
-    "                         2 ) ),\n"
-    "       to_char ( round ( ( d.user_bytes - t.bytes_cached ) / b.unit,\n"
-    "                         2 ) ),\n"
-    "       TO_CHAR(ROUND(NVL(d.user_bytes - t.bytes_cached,0)/NVL(d.bytes,1)*100)),\n" // free%
-    "       to_char ( round ( d.maxbytes / b.unit,\n"
-    "                         2 ) ),\n"
-    "       '-',\n"
-    "       ' ',\n"
-    "       ' ',\n"
-    "       '1',\n"
-    "       NULL,\n"
-    "       v.file#\n"
-    "  FROM ( SELECT :unt<int> unit\n"
-    "           FROM sys.dual ) b,\n"
-    "       sys.dba_temp_files d,\n"
-    "       v$tempfile v,\n"
-    "       v$temp_extent_pool t\n"
-    " WHERE d.file_id = v.file#\n"
-    "   AND t.file_id = d.file_id ( + )",
-    "",
-    "0800");
-
-static toSQL SQLDatafile7("toResultStorage:Datafile",
-                          "SELECT  d.tablespace_name,\n"
-                          "    v.name,\n"
-                          "    v.status,\n"
-                          "    v.enabled,\n"
-                          "    ' ',\n"
-                          "    ' ',\n"
-                          "        to_char(round(d.bytes/b.unit,2)),\n"
-                          "        to_char(round(s.bytes/b.unit,2)),\n"
-                          "       TO_CHAR(ROUND(NVL(s.bytes,0)/NVL(d.bytes,1)*100)),\n" // free%
-                          "        '-',\n"
-                          "        '-',\n"
-                          "    ' ',\n"
-                          "        to_char(round(s.maxbytes/b.unit,2)),\n"
-                          "    to_char(s.num),\n"
-                          "        NULL,\n"
-                          "        v.file#\n"
-                          "  FROM  sys.dba_data_files d,\n"
-                          "    v$datafile v,\n"
-                          "    (SELECT file_id, NVL(SUM(bytes),0) bytes, COUNT(1) num,NVL(MAX(bytes),0) maxbytes FROM sys.dba_free_space  GROUP BY file_id) s,\n"
-                          "        (select :unt<int> unit from sys.dual) b\n"
-                          " WHERE  (s.file_id (+)= d.file_id)\n"
-                          "   AND  (d.file_name = v.name)",
-                          "",
-                          "0703");
 
 void toResultStorage::saveSelected(void)
 {
