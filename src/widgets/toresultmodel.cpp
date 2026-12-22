@@ -709,6 +709,9 @@ QVariant toResultModel::headerData(int section, Qt::Orientation orientation, int
             return Headers[section].name;
         else if (role == Qt::UserRole)
             return Headers[section].datatype;
+        // a heading stands on the side its values are on
+        else if (role == Qt::TextAlignmentRole)
+            return int(Headers[section].align | Qt::AlignVCenter);
         else
             return QVariant();
     }

@@ -328,6 +328,9 @@ QVariant toResultPlanModel::data(const QModelIndex &index, int role) const
     if (!index.isValid())
         return QVariant();
 
+    // a figure stands under its heading: on the side the heading is on
+    if (role == Qt::TextAlignmentRole && index.column() < Headers.size())
+        return int(Headers[index.column()].align | Qt::AlignVCenter);
     if (role != Qt::DisplayRole)
         return QVariant();
 
