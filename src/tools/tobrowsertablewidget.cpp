@@ -293,7 +293,7 @@ static toSQL SQLTableTriggerSapDB("toBrowser:TableTrigger",
                                   "",
                                   "SapDB");
 static toSQL SQLTableTrigger("toBrowser:TableTrigger",
-                             "SELECT Trigger_Name,Triggering_Event,Column_Name,Status,Description \n"
+                             "SELECT Trigger_Name,Triggering_Event,Status,Description \n"
                              "  FROM SYS.ALL_TRIGGERS\n"
                              " WHERE Table_Owner = :f1<char[101]> AND Table_Name = :f2<char[101]>",
                              "",
