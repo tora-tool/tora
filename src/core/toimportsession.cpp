@@ -90,6 +90,20 @@ void toImportSession::describeColumns(toImportRecipe::Source &source, int count)
     }
 }
 
+// What is wrong with the rows given for a block of data; empty if nothing
+static QString blockUnsound(qint64 headerRow, qint64 firstRow, qint64 lastRow)
+{
+    if (headerRow < 0)
+        return toImportSession::tr("The heading row is %1: give its number, or 0 for a file without headings").arg(headerRow);
+    if (firstRow < 1)
+        return toImportSession::tr("The first row of the data is %1: rows are counted from 1").arg(firstRow);
+    if (lastRow < 0)
+        return toImportSession::tr("The last row of the data is %1: give its number, or 0 for the end of the file").arg(lastRow);
+    if (lastRow && lastRow < firstRow)
+        return toImportSession::tr("The last row of the data (%1) is above its first row (%2)").arg(lastRow).arg(firstRow);
+    return QString();
+}
+
 QString toImportSession::setBlock(const QString &id, qint64 headerRow, qint64 firstRow, qint64 lastRow)
 {
     const QString stopped = checkSources(false);
@@ -98,8 +112,8 @@ QString toImportSession::setBlock(const QString &id, qint64 headerRow, qint64 fi
     toImportRecipe::Source *source = Recipe.source(id);
     if (!source)
         return tr("There is no source %1").arg(id);
-    if (headerRow < 0 || firstRow < 1 || lastRow < 0 || (lastRow && lastRow < firstRow))
-        return tr("The rows of the block of data are not sound");
+    if (const QString unsound = blockUnsound(headerRow, firstRow, lastRow); !unsound.isEmpty())
+        return unsound;
     // the steps were measured on the block as it was: they go first, by the user's hand
     for (const toImportRecipe::Step &step : std::as_const(Recipe.steps))
         if (step.on == id || Recipe.reads(step).contains(id))
@@ -209,8 +223,8 @@ QString toImportSession::addSource(const QString &id, const QString &file, const
         return tr("There is a source %1 already").arg(id);
     if (Recipe.sources.size() >= toImportRecipe::MaxSources)
         return tr("A recipe has at most %1 sources").arg(int(toImportRecipe::MaxSources));
-    if (headerRow < 0 || firstRow < 1 || lastRow < 0 || (lastRow && lastRow < firstRow))
-        return tr("The rows of the block of data are not sound");
+    if (const QString unsound = blockUnsound(headerRow, firstRow, lastRow); !unsound.isEmpty())
+        return unsound;
     toImportRecipe::Source source;
     source.id = id;
     source.kind = textFile(file) ? QStringLiteral("csv") : QStringLiteral("xlsx");
