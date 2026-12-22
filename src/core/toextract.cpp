@@ -181,7 +181,7 @@ void toExtract::create(QTextStream &ret, const toExtract::ObjectList &objects)
                 try
                 {
                     if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test"))
-                        && qEnvironmentVariable("TORA_TEST_EXTRACT_FAILS") == name)
+                        && !name.isEmpty() && qEnvironmentVariable("TORA_TEST_EXTRACT_FAILS") == name)
                         throw QString::fromLatin1("made to fail by the test");
                     if (ext)
                     {
