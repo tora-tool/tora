@@ -40,6 +40,7 @@
 #include "core/toconnectionlife.h"
 #include "core/utils.h"
 #include "core/tojsonpretty.h"
+#include "core/toquestion.h"
 #include "core/toeditortheme.h"
 #include "widgets/toscintilla.h"
 #include "editor/tosqltext.h"
@@ -51,6 +52,8 @@
 #include <QtCore/QSaveFile>
 #include <QtCore/QAbstractItemModel>
 #include <QCheckBox>
+#include <QtGui/QCloseEvent>
+#include <QMessageBox>
 #include <QAction>
 #include <Qsci/qsciscintilla.h>
 #include <Qsci/qscilexerjson.h>
@@ -368,13 +371,43 @@ bool toModelEditor::eventFilter(QObject *obj, QEvent *event)
     if(event->type() == QEvent::KeyPress)
     {
         QKeyEvent *keyEvent = static_cast<QKeyEvent*>(event);
-        if(keyEvent->key() == Qt::Key_Escape || keyEvent->key() == Qt::Key_Return)
+        // where the value can be changed Return is a line of the text
+        const bool newLine = (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter) && Editable && obj == Editor;
+        if (!newLine && (keyEvent->key() == Qt::Key_Escape || keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter))
         {
             close();
             return true; // mark the event as handled
         }
     }
     return false;
+}
+
+// A changed value is not given up unasked
+void toModelEditor::closeEvent(QCloseEvent *event)
+{
+    if (Editable && Editor->isModified() && result() != QDialog::Accepted)
+    {
+        QMessageBox box(QMessageBox::Question, tr("Keep the change?"),
+                        tr("You changed this value. Put the change back into the cell?"),
+                        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+        box.setObjectName("memoDiscardQuestion");
+        box.setProperty("assistantGate", true);   // the user's to answer
+        box.setDefaultButton(QMessageBox::Save);
+        box.setEscapeButton(QMessageBox::Cancel);
+        const int answer = toQuestion::exec(&box);
+        if (answer == QMessageBox::Cancel)
+        {
+            event->ignore();
+            return;
+        }
+        if (answer == QMessageBox::Save)
+        {
+            store();
+            event->accept();
+            return;
+        }
+    }
+    QDialog::closeEvent(event);
 }
 
 void toModelEditor::readSettings()

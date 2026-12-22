@@ -133,6 +133,10 @@ class toResultTableViewEdit : public toResultTableView
          */
         virtual void keyPressEvent(QKeyEvent * event);
 
+        /** A double click on a long value opens it in a window of its own;
+         *  a short one is typed in its cell. */
+        bool edit(const QModelIndex &index, EditTrigger trigger, QEvent *event) override;
+
         /*
          * Helper function - allocate new instance of model
          * toResultTableView uses toResultModel

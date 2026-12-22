@@ -37,6 +37,8 @@
 
 #include "widgets/toresultmodeledit.h"
 #include "core/utils.h"
+#include "core/toqvalue.h"
+#include "editor/tomodeleditor.h"
 #include "core/toconnectiontraits.h"
 #include "core/toconnectionsub.h"
 #include "core/toglobalevent.h"
@@ -131,6 +133,24 @@ toResultModelEdit* toResultTableViewEdit::editModel()
 void toResultTableViewEdit::slotHandleDoubleClick(const QModelIndex &)
 {
     // do nothing, when editable toResultTableView was clicked
+}
+
+bool toResultTableViewEdit::edit(const QModelIndex &index, EditTrigger trigger, QEvent *event)
+{
+    if (trigger == QAbstractItemView::DoubleClicked && index.isValid() && (model()->flags(index) & Qt::ItemIsEditable))
+    {
+        const toQValue value = model()->data(index, Qt::UserRole).value<toQValue>();
+        const QString text = model()->data(index, Qt::EditRole).toString();
+        // a LOB, text of several lines, or more than the cell can show
+        const bool fits = fontMetrics().horizontalAdvance(text.left(2000)) <= qMax(60, columnWidth(index.column()) - 8);
+        if (value.isComplexType() || text.contains(QLatin1Char('\n')) || !fits)
+        {
+            toModelEditor *ed = new toModelEditor(this, model(), index);
+            ed->exec();
+            return false;
+        }
+    }
+    return toResultTableView::edit(index, trigger, event);
 }
 
 void toResultTableViewEdit::slotApplyColumnRules()
