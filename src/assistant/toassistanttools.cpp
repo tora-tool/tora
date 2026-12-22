@@ -1610,7 +1610,9 @@ QList<toAssistantTool> makeTools()
             { "ceiling", type == toAssistantContext::Development
               ? "Development: TOra itself asks the user nothing. Your own permission mode decides what you ask them."
               : type == toAssistantContext::Test
-              ? "Test: TOra asks the user once for each object you compile in this session. For the rest your own permission mode decides."
+              ? "Test: TOra asks the user once for each object you compile or create as code (a procedure, function, trigger, view, by compile_object "
+                "or by a CREATE through execute_statement), before a load of imported rows, and before an action that starts a run or works on many "
+                "objects. For the rest your own permission mode decides."
               : "Production: TOra shows the user every change - statement, script, compile - and runs it only if they agree, whatever your own mode." },
             { "your_own_tools", QJsonObject { { "web", now.web }, { "shell_commands", now.shell } } },
             { "editor_tabs", tabs }, { "user_has_uncommitted_changes", now.uncommitted },

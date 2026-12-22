@@ -787,6 +787,44 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
     // it saw goes into the outcome, so that the result says it.
     const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
     outcome.connectionType = permissions.type;
+    // Test: code is made on MySQL, MariaDB and PostgreSQL by a statement, not
+    // by compile_object. The user is asked as there: once for each object.
+    if (permissions.type == Test)
+    {
+        static const QRegularExpression makes(
+            "^(?:\\s|--[^\\n]*\\n|#[^\\n]*\\n|/\\*.*?\\*/)*CREATE\\b[^;(]*?\\b"
+            "(PACKAGE\\s+BODY|PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE\\s+BODY|TYPE|VIEW|EVENT)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?"
+            "([`\"\\w.$#]+)",
+            QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+        const QRegularExpressionMatch made = makes.match(sql);
+        const QString object = made.hasMatch() ? made.captured(1).simplified().toUpper() + " " + made.captured(2) : QString();
+        const QString agreed = m_connection->description(true) + " " + object;
+        if (!object.isEmpty() && !m_agreed.contains(agreed))
+        {
+            QMessageBox box(QMessageBox::Warning, tr("The assistant asks to create code"),
+                            tr("The assistant wants to create or replace %1 on %2.").arg(object, m_connection->description(false)),
+                            QMessageBox::NoButton, sheet->window());
+            box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
+            box.setInformativeText((reason.isEmpty() ? QString() : tr("Its reason: %1").arg(reason) + "\n\n")
+                                   + tr("It runs in the session of your worksheet. You are asked once for this object in this session."));
+            box.setDetailedText(sql);
+            QPushButton *yes = box.addButton(tr("Create"), QMessageBox::ActionRole);
+            QPushButton *no = box.addButton(tr("Don't create"), QMessageBox::RejectRole);
+            box.setDefaultButton(no);
+            box.setEscapeButton(no);
+            emit activity(tr("Waiting for your answer about creating %1 ...").arg(object));
+            toQuestion::exec(&box);
+            outcome.askedUser = true;
+            if (box.clickedButton() != yes)
+            {
+                outcome.declined = true;
+                emit activity(tr("You declined to create %1.").arg(object));
+                done(outcome);
+                return;
+            }
+            m_agreed << agreed;
+        }
+    }
     if (permissions.production())
     {
         outcome.askedUser = true;

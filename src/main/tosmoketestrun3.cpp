@@ -599,6 +599,24 @@ void toSmokeTest::runPart3()
              !sharedWritten && ownWritten && readBack >= int(toAssistantContext::Test),
              QString("shared entry written: %1; own entry written: %2; read back from the earlier form: %3")
              .arg(sharedWritten ? "yes" : "no", ownWritten ? "yes" : "no").arg(readBack));
+        // On a Test connection code made by a statement is the user's to allow,
+        // as a compile is there
+        {
+            toAssistantPermissions test;
+            test.type = toAssistantContext::Test;
+            test.store(*m_connection);
+            m_seen.clear();
+            toAssistantContext::Outcome code;
+            bool codeAnswered = false;
+            session->runWithConsent("create or replace view TORA_SMOKE_GATE_V as select 1 as x", toAssistantTools::Change, "smoke test",
+                                    [&](const toAssistantContext::Outcome &outcome) { code = outcome; codeAnswered = true; });
+            for (int waited = 0; !codeAnswered && waited < 10000; waited += 100)
+                wait(100);
+            step("Assistant on a Test connection: code made by a statement is asked of the user first, and a no is a no",
+                 m_seen.contains("create code") && code.askedUser && code.declined && !code.ran,
+                 QString("dialog \"%1\"; asked %2, declined %3, ran %4%5").arg(m_seen).arg(code.askedUser).arg(code.declined).arg(code.ran)
+                 .arg(codeAnswered ? QString() : QString("; no answer came")));
+        }
         {
             QSettings settings;
             settings.beginGroup("Assistant");
