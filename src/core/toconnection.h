@@ -196,6 +196,22 @@ class toConnection : public QObject
             return Color;
         }
 
+        /** The name the user gave the connection, empty when none. */
+        inline QString const& name() const
+        {
+            return ConnectionOptions.name;
+        }
+
+        inline void setName(QString const& name)
+        {
+            ConnectionOptions.name = name.simplified();
+        }
+
+        /** What to show the user for this connection: its name, else its
+         *  description. Never a key: settings, the keychain and the local
+         *  index go by the address. */
+        QString label(bool version = false) const;
+
         /** Get version string for connection. */
         inline const QString &version() const
         {

@@ -489,7 +489,8 @@ void toAssistantDock::showConnection()
                          : tr("%1 is a production connection: TOra shows you every change before it runs. Click to change."))
                         .arg(connection.description(false)));
     m_badge->show();
-    m_connectionLabel->setText(connection.description(false));
+    m_connectionLabel->setText(connection.label());
+    m_connectionLabel->setToolTip(connection.description(true));
 }
 
 // From the terminal to the chat window or back. With an agent running it is

@@ -218,8 +218,10 @@ QStringList toViewConnections::compactLines(const toConnectionOptions &opt, cons
     QFont strongFont = font;
     strongFont.setWeight(QFont::DemiBold);
     const QFontMetrics strong(strongFont), fm(font);
-    const QString first = opt.username.isEmpty() ? opt.database : tr("%1 · %2").arg(opt.database, opt.username);
-    QStringList lines { strong.elidedText(first, Qt::ElideRight, width) };
+    const QString who = opt.username.isEmpty() ? opt.database : tr("%1 · %2").arg(opt.database, opt.username);
+    QStringList lines { strong.elidedText(opt.name.isEmpty() ? who : opt.name, Qt::ElideRight, width) };
+    if (!opt.name.isEmpty())
+        lines << fm.elidedText(who, Qt::ElideRight, width);
 
     // the provider by its short name; the whole one is in the tooltip. A
     // connection may also name its Qt driver (QPSQL, QMYSQL, QODBC); only
@@ -317,6 +319,7 @@ toViewConnections::toViewConnections(QWidget *parent,
     TableView->verticalHeader()->setVisible(false);
     TableView->hideColumn(0);
     TableView->hideColumn(5);
+    TableView->hideColumn(6);
     // which kind of database a row is, after the columns it is found by
     TableView->horizontalHeader()->moveSection(1, 4);
     TableView->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -531,6 +534,8 @@ void toViewConnections::handleActivated(const QModelIndex &index)
                 opt.color,
                 opt.options);
 
+            if (retCon)
+                retCon->setName(opt.name);
             if (retCon)
                 toGlobalEventSingle::Instance().addConnection(retCon, true);
             if (self)

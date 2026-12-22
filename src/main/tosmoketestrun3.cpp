@@ -543,6 +543,40 @@ void toSmokeTest::runPart3()
         wait(500);
     }
 
+    // A connection the user named is shown by that name; what is kept under
+    // its address stays there
+    if (alive && sheet && m_connection)
+    {
+        m_doing = "connection name";
+        const QString address = m_connection->description(false), type = QString::number(toAssistantPermissions::of(*m_connection).type);
+        const QString unnamed = m_connection->label();
+        m_connection->setName("  TORA smoke   name ");
+        QString listed;
+        toConnectionRegistry &registry = toConnectionRegistrySing::Instance();
+        for (int row = 0; row < registry.rowCount(QModelIndex()); ++row)
+            if (registry.connections().value(row) == m_connection)
+                listed = registry.data(registry.index(row, 0), Qt::DisplayRole).toString();
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        QJsonObject context;
+        bool answered = false;
+        if (const toAssistantTool *tool = toAssistantTools::find("get_context"))
+            tool->run(QJsonObject(), *session, [&](const QJsonObject &given) { context = given; answered = true; });
+        for (int waited = 0; !answered && waited < 10000; waited += 100)
+            wait(100);
+        delete session.data();
+        const bool kept = m_connection->description(false) == address
+                          && QString::number(toAssistantPermissions::of(*m_connection).type) == type;
+        const QString named = m_connection->label();
+        m_connection->setName(QString());
+        step("A connection the user named is shown by that name, and its address is still what things are kept under",
+             unnamed == address && named == "TORA smoke name" && listed == named && kept
+             && context.value("connection_name").toString() == named && context.value("connection").toString().startsWith(address)
+             && m_connection->label() == address,
+             QString("unnamed \"%1\"; named \"%2\"; listed \"%3\"; address kept %4; get_context name \"%5\", connection \"%6\"")
+             .arg(unnamed, named, listed).arg(kept).arg(context.value("connection_name").toString(), context.value("connection").toString()));
+    }
+
     // On a connection marked Production the assistant's statement is shown
     // to the user first, who decides (the testing assistant saw an INSERT
     // run without it)

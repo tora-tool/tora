@@ -577,6 +577,11 @@ void toConnection::commandCallback(QAction *act)
     }
 }
 
+QString toConnection::label(bool version) const
+{
+    return name().isEmpty() ? description(version) : name();
+}
+
 QString toConnection::description(bool version) const
 {
     QString ret(User);

@@ -166,7 +166,7 @@ QVariant toConnectionRegistry::data(const QModelIndex &idx, int role) const
     switch (role)
     {
         case Qt::DisplayRole:
-            return QVariant(m_ConnectionsList.at(idx.row())->description());
+            return QVariant(m_ConnectionsList.at(idx.row())->label(true));
         case Qt::DecorationRole:
             {
                 QString const& color = m_ConnectionsList.at(idx.row())->color();

@@ -105,6 +105,7 @@ void toConnectionModel::readConfig()
             color,
             Settings.value("port", 0).toInt(),
             options);
+        opt.name = Settings.value("name").toString().simplified();
         m_data[pos] = opt;
         Settings.endGroup();
     }
@@ -159,6 +160,10 @@ void toConnectionModel::saveConnection(toConnectionOptions const &opt)
     Settings.setValue("database", opt.database);
     Settings.setValue("schema",   opt.schema);
     Settings.setValue("color",    opt.color);
+    if (opt.name.isEmpty())
+        Settings.remove("name");
+    else
+        Settings.setValue("name", opt.name);
 
     Settings.remove("options");
     Settings.beginGroup("options");
@@ -194,6 +199,8 @@ QVariant toConnectionModel::headerData(int section, Qt::Orientation orientation,
             return "Username";
         case 5 :
             return "Schema";
+        case 6 :
+            return "Name";
     }
     return "oops!";
 }
@@ -223,6 +230,8 @@ QVariant toConnectionModel::data(const QModelIndex & index, int role) const
                     return opt.username;
                 case 5 :
                     return opt.schema;
+                case 6 :
+                    return opt.name;
                 default :
                     return "oops!";
             }

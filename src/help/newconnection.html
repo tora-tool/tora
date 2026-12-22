@@ -26,6 +26,7 @@ code, pre { font-family: monospace; }
 <tr><td><b>Schema</b></td><td>Oracle only, optional: a schema to switch to after logging in, so that names without a schema refer to it.</td></tr>
 <tr><td><b>Database</b></td><td>For <b>Oracle (Instant Client)</b> the service name; for <b>Oracle (TNS)</b> an alias from <code>tnsnames.ora</code>.</td></tr>
 <tr><td><b>Options</b></td><td>Settings of the provider; see <a href="#options">Options</a>.</td></tr>
+<tr><td><b>Name</b></td><td>Optional: what to call the connection; see <a href="#names">Names</a>.</td></tr>
 <tr><td><b>Color</b></td><td>A color that marks the connection, e.g. red for production; see <a href="#colors">Colors</a>.</td></tr>
 </table>
 <p><b>Test</b> opens a connection only to try the details, and says whether it worked or shows the database&#x27;s error. <b>Connect</b> saves the connection to the list and opens it; <b>Enter</b> does the same.</p>
@@ -56,6 +57,9 @@ code, pre { font-family: monospace; }
 <p><b>Import Connections</b> (in the dialog, and under <b>File</b>) reads:</p>
 <ul><li>a <b>TOra connections file</b> written by Export Connections. When the file holds passwords TOra asks for the primary password; leave it empty to import the connections without them. A file that was changed after it was written is refused.</li><li>connections saved by TOra 1.3, Oracle SQL Developer 1.5 (without passwords) or SquirrelSQL 2.6.</li></ul>
 <p>Connections already in the list are skipped.</p>
+<h2><a name="names"></a>Names</h2>
+<p><b>Name</b> is a label of your own for a connection, for instance &quot;HR test server&quot;. Where you give one it is shown in place of the user and database: in the Connections list, on the tabs of the tools when more than one connection is open, in the connection selector on the toolbar and in the <b>Session</b> menu. The tooltip still shows the address.</p>
+<p>The name is only a label. Saved passwords, the local index and the assistant&#x27;s connection type are kept under the address, so naming or renaming a connection loses nothing, and two saved connections may bear the same name. An exported file of connections carries the names. To change a name, choose the connection in the list, edit <b>Name</b> and connect or save.</p>
 <h2><a name="colors"></a>Colors</h2>
 <p><b>Color</b> marks a connection with a color, shown in the list of saved connections, in the connection selector on the toolbar and in the icons on the tabs of the tools that use the connection. The colors are those set under <b>Preferences &gt; Global Settings</b>, <b>Use Colors in Connections</b>; at first they are Production (red), Development (green) and Testing (blue).</p>
 <h2><a name="client"></a>The Oracle client</h2>

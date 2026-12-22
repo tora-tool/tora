@@ -38,7 +38,7 @@ namespace toConnectionFile
 {
     struct Entry
     {
-        QString provider, host, database, username, schema, color;
+        QString provider, host, database, username, schema, color, name;
         int port = 0;
         QStringList options;
         /** Only when the file was written or opened with a primary password */

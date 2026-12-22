@@ -22,6 +22,7 @@ details of the connection to open.
 | **Schema** | Oracle only, optional: a schema to switch to after logging in, so that names without a schema refer to it. |
 | **Database** | For **Oracle (Instant Client)** the service name; for **Oracle (TNS)** an alias from `tnsnames.ora`. |
 | **Options** | Settings of the provider; see [Options](#options). |
+| **Name** | Optional: what to call the connection; see [Names](#names). |
 | **Color** | A color that marks the connection, e.g. red for production; see [Colors](#colors). |
 
 **Test** opens a connection only to try the details, and says whether it
@@ -131,6 +132,21 @@ starts as that computer treats a new one, and you set the type there.
   passwords) or SquirrelSQL 2.6.
 
 Connections already in the list are skipped.
+
+## Names {#names}
+<!-- index: connection name; naming a connection; alias -->
+
+**Name** is a label of your own for a connection, for instance
+"HR test server". Where you give one it is shown in place of the user
+and database: in the Connections list, on the tabs of the tools when more
+than one connection is open, in the connection selector on the toolbar and
+in the **Session** menu. The tooltip still shows the address.
+
+The name is only a label. Saved passwords, the local index and the
+assistant's connection type are kept under the address, so naming or
+renaming a connection loses nothing, and two saved connections may bear the
+same name. An exported file of connections carries the names. To change a
+name, choose the connection in the list, edit **Name** and connect or save.
 
 ## Colors {#colors}
 <!-- index: connection colors; production, marking -->

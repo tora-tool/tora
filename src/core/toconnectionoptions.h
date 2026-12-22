@@ -73,6 +73,10 @@ class toConnectionOptions
         QString toString() const;
 
         QString provider, host, database, username, password, schema, color;
+        /** What the user calls the connection; shown in place of the address
+         *  where there is one. Only a label: two connections are the same
+         *  with or without it, and nothing is kept under it. */
+        QString name;
         quint16 port;
         QSet<QString> options;
         bool enabled;

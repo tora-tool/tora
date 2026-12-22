@@ -114,6 +114,12 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ### New
 
+- A connection can be given a name of your own in the connection dialog
+  (optional). It is shown in the Connections list, on tabs, in the toolbar's
+  connection box and in the Session menu in place of the user and
+  database; saved passwords and settings stay under the address. Exported
+  connection files carry it.
+
 - Windows: the assistant's terminal is inside the panel, as on Linux. Before,
   TOra opened Windows Terminal in a window of its own. Needs Windows 10
   version 1809 or later; on an older Windows it is as before.

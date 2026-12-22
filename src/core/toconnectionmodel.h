@@ -76,7 +76,7 @@ class toConnectionModel : public QAbstractTableModel
         QVariant data(const QModelIndex & index, int role = Qt::DisplayRole) const;
         int columnCount(const QModelIndex & parent = QModelIndex()) const
         {
-            return 6;
+            return 7;
         };
         int rowCount(const QModelIndex & parent = QModelIndex()) const
         {

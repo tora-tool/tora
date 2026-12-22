@@ -140,6 +140,7 @@ QList<toConnectionFile::Entry> toConnectionExport::entries(const QList<toConnect
         entry.username = each.username;
         entry.schema = each.schema;
         entry.color = each.color;
+        entry.name = each.name;
         entry.options = QStringList(each.options.begin(), each.options.end());
         list << entry;
     }
@@ -150,8 +151,11 @@ QList<toConnectionOptions> toConnectionExport::connections(const QList<toConnect
 {
     QList<toConnectionOptions> list;
     for (const toConnectionFile::Entry &entry : entries)
+    {
         list << toConnectionOptions(entry.provider, entry.host, entry.database, entry.username, entry.password, entry.schema, entry.color,
                                     entry.port, QSet<QString>(entry.options.begin(), entry.options.end()));
+        list.last().name = entry.name;
+    }
     return list;
 }
 

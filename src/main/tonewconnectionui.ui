@@ -415,6 +415,26 @@
         </widget>
        </item>
        <item>
+        <widget class="QLabel" name="connectionNameLabel">
+         <property name="text">
+          <string>&amp;Name (optional)</string>
+         </property>
+         <property name="buddy">
+          <cstring>ConnectionName</cstring>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLineEdit" name="ConnectionName">
+         <property name="toolTip">
+          <string>What to call this connection in the Connections list, on tabs and in menus. Left empty, its user and database are shown.</string>
+         </property>
+         <property name="maxLength">
+          <number>60</number>
+         </property>
+        </widget>
+       </item>
+       <item>
         <widget class="QLabel" name="label_2">
          <property name="text">
           <string>Color</string>
@@ -530,6 +550,7 @@
   <tabstop>SqlNet</tabstop>
   <tabstop>SysDba</tabstop>
   <tabstop>SysOper</tabstop>
+  <tabstop>ConnectionName</tabstop>
   <tabstop>colorComboBox</tabstop>
   <tabstop>testConnectionButton</tabstop>
   <tabstop>saveConnectionButton</tabstop>

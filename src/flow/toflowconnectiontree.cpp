@@ -172,12 +172,17 @@ namespace
             n.place += QLatin1Char(':') + QString::number(port);
         return n;
     }
+    // A connection the user named goes by that name alone
     Named named(toConnection *connection)
     {
+        if (!connection->name().isEmpty())
+            return Named { connection->name(), QString() };
         return named(connection->user(), connection->database(), connection->host(), 0);
     }
     Named named(const toConnectionOptions &saved)
     {
+        if (!saved.name.isEmpty())
+            return Named { saved.name, QString() };
         return named(saved.username, saved.database, saved.host, saved.port);
     }
     QString shown(const Named &n, const QHash<QString, QSet<QString>> &places)

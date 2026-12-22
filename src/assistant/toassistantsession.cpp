@@ -1131,6 +1131,7 @@ toAssistantContext::Situation toAssistantSession::situation() const
     const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
     Situation now;
     now.connection = m_connection->description(true);
+    now.connectionName = m_connection->name();
     const bool mysql = dialect() == MySql;
     const bool pg = dialect() == Postgres;
     now.user = mysql || pg ? m_connection->user() : m_connection->user().toUpper();
@@ -1258,7 +1259,8 @@ QString toAssistantSession::openTabOn(const QString &connection, const QString &
     for (toConnection *each : toConnectionRegistrySing::Instance().connections())
     {
         open << each->description(false);
-        if (each->description(false).compare(wanted, Qt::CaseInsensitive) == 0 || each->description(true).compare(wanted, Qt::CaseInsensitive) == 0)
+        if ((!each->name().isEmpty() && each->name().compare(wanted, Qt::CaseInsensitive) == 0)
+                || each->description(false).compare(wanted, Qt::CaseInsensitive) == 0 || each->description(true).compare(wanted, Qt::CaseInsensitive) == 0)
             found = each;
     }
     if (!found)

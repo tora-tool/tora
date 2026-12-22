@@ -1617,6 +1617,8 @@ QList<toAssistantTool> makeTools()
             { "your_own_tools", QJsonObject { { "web", now.web }, { "shell_commands", now.shell } } },
             { "editor_tabs", tabs }, { "user_has_uncommitted_changes", now.uncommitted },
         };
+        if (!now.connectionName.isEmpty())
+            result.insert("connection_name", now.connectionName);
         if (!now.uncommittedIn.isEmpty())
             result.insert("uncommitted_in", QJsonArray::fromStringList(now.uncommittedIn));
         if (!now.editedIn.isEmpty())

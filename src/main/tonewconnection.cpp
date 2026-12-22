@@ -431,6 +431,8 @@ void toNewConnection::writeSettings(bool checkHistory)
         Settings.setValue("database", Database->currentText());
         Settings.setValue("schema", Schema->text());
         Settings.setValue("color", colorComboBox->itemData(colorComboBox->currentIndex()));
+        if (!ConnectionName->text().simplified().isEmpty())
+            Settings.setValue("name", ConnectionName->text().simplified());
 
         Settings.beginGroup("options");
         QList<QCheckBox *> widgets = OptionGroup->findChildren<QCheckBox *>();
@@ -471,6 +473,8 @@ void toNewConnection::writeSettings(bool checkHistory)
         Settings.setValue("database", opt.database);
         Settings.setValue("schema", opt.schema);
         Settings.setValue("color", opt.color);
+        if (!opt.name.isEmpty())
+            Settings.setValue("name", opt.name);
         Settings.setValue("port", opt.port);
         carryOver(opt.provider, opt.username, opt.host, opt.port, opt.database);
         Settings.beginGroup("options");
@@ -610,6 +614,7 @@ void toNewConnection::loadPrevious(const QModelIndex & current)
     Password->clear();
     Port->setValue(opt.port);
     Schema->setText(opt.schema);
+    ConnectionName->setText(opt.name);
     readSavedPassword();
     int ix = colorComboBox->findData(opt.color);
     // safe fallback routine for undefined colors...
@@ -943,7 +948,11 @@ toConnection* toNewConnection::makeConnection(bool savePrefs, bool test)
         for (const auto connections = toConnectionRegistrySing::Instance().connections(); toConnection *conn : connections)
         {
             if (!test && opts == *conn)
+            {
+                if (!opts.name.isEmpty())
+                    conn->setName(opts.name);
                 return conn;
+            }
         }
 
         toConnection *retCon = new toConnection(opts);
@@ -1028,6 +1037,7 @@ toConnectionOptions toNewConnection::makeConnectionOtions(bool test) const
                              , color
                              , port
                              , options);
+    opts.name = ConnectionName->text().simplified();
     return opts;
 }
 

@@ -82,7 +82,7 @@ void toChangeConnection::popupMenu(void)
             if (toToolWidget::currentTool(this)->canHandle(*i))
             {
                 // TODO use QAbstractListModel QModelIndex data here. display also QPixmap
-                QAction *act = menu()->addAction(i->description());
+                QAction *act = menu()->addAction(i->label(true));
                 act->setCheckable(true);
                 act->setData(QVariant::fromValue(i->connectionOptions()));
                 if (conn.connectionOptions() == i->connectionOptions())

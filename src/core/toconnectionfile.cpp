@@ -49,6 +49,8 @@ namespace
             one["user"] = entry.username;
             one["schema"] = entry.schema;
             one["color"] = entry.color;
+            if (!entry.name.isEmpty())   // a file without names reads as one of before them
+                one["name"] = entry.name;
             QStringList options = entry.options;
             options.sort();
             one["options"] = QJsonArray::fromStringList(options);
@@ -176,6 +178,7 @@ namespace
             entry.username = one.value("user").toString();
             entry.schema = one.value("schema").toString();
             entry.color = one.value("color").toString();
+            entry.name = one.value("name").toString().simplified();
             for (const QJsonValue &option : one.value("options").toArray())
                 entry.options << option.toString();
             if (entry.provider.isEmpty() || entry.port < 0 || entry.port > 65535)

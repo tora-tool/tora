@@ -119,6 +119,7 @@ class toAssistantContext
         struct Situation
         {
             QString connection, user, schema;
+            QString connectionName;   // what the user calls the connection, empty when unnamed
             /** The kind of database and its version, as "Oracle 23.26" or "MySQL 8.4.13" */
             QString database;
             int type = Development;

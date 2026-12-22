@@ -49,7 +49,9 @@ int main(int argc, char **argv)
         two.port = 5432;
         two.database = "hr";
         two.username = "hr";
+        two.name = QString::fromUtf8("HR \xe2\x80\x93 test server");
         Entry three = two;
+        three.name.clear();
         three.provider = "MySQL";
         three.port = 3306;
         three.password = "another one";
@@ -61,7 +63,7 @@ int main(int argc, char **argv)
             return false;
         for (int i = 0; i < a.size(); ++i)
             if (a[i].provider != b[i].provider || a[i].host != b[i].host || a[i].port != b[i].port || a[i].database != b[i].database
-                    || a[i].username != b[i].username || a[i].schema != b[i].schema || a[i].color != b[i].color || a[i].options != b[i].options
+                    || a[i].username != b[i].username || a[i].schema != b[i].schema || a[i].color != b[i].color || a[i].name != b[i].name || a[i].options != b[i].options
                     || (passwords ? a[i].password != b[i].password : !b[i].password.isEmpty()))
                 return false;
         return true;

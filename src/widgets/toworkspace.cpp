@@ -218,7 +218,7 @@ void toWorkSpace::slotToolCaptionChanged(QWidget *w)
 
 void toWorkSpace::retitle()
 {
-    struct Tab { int index; QString whole, connection, user, database; };
+    struct Tab { int index; QString whole, connection, user, database, name; };
     QList<Tab> tabs;
     QSet<QString> connections;
     for (int at = 0; at < m_tabBar->count(); ++at)
@@ -226,14 +226,16 @@ void toWorkSpace::retitle()
         toToolWidget *window = dynamic_cast<toToolWidget*>(m_tabBar->tabData(at).value<QWidget*>());
         if (!window || !m_toolsRegistry.contains(window))
             continue;
-        Tab tab { at, window->windowTitle(), QString(), QString(), QString() };
+        Tab tab { at, window->windowTitle(), QString(), QString(), QString(), QString() };
         try
         {
             const toConnection &connection = window->connection();
             tab.connection = connection.description();
             tab.user = connection.user();
             tab.database = connection.database();
-            connections << tab.connection;
+            tab.name = connection.name();
+            // by the connection itself: two logins to one database on two servers read alike
+            connections << QString::number(quintptr(&connection), 16);
         }
         catch (...)
         {
@@ -252,7 +254,8 @@ void toWorkSpace::retitle()
             // the service of "//host:1521/SERVICE", the alias of a TNS name
             const QString database = tab.database.section(QLatin1Char('/'), -1);
             if (connections.size() > 1)
-                text = QStringLiteral("%1@%2: %3").arg(tab.user.toUpper(), database, text);
+                text = tab.name.isEmpty() ? QStringLiteral("%1@%2: %3").arg(tab.user.toUpper(), database, text)
+                       : QStringLiteral("%1: %2").arg(tab.name, text);
         }
         if (m_tabBar->tabText(tab.index) != text)
             m_tabBar->setTabText(tab.index, text);

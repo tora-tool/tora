@@ -864,7 +864,7 @@ void toMain::updateConnectionsMenu(void)
     for (toConnection *each : Connections.connections())
     {
         const QPointer<toConnection> guarded(each);
-        QAction *go = switchTo->addAction(each->description(false));
+        QAction *go = switchTo->addAction(each->label());
         go->setCheckable(true);
         go->setChecked(each == current);
         connect(go, &QAction::triggered, this, [this, guarded]()
@@ -872,7 +872,7 @@ void toMain::updateConnectionsMenu(void)
             if (guarded)
                 Connections.changeConnection(*guarded);
         });
-        QAction *end = disconnectOne->addAction(each->description(false));
+        QAction *end = disconnectOne->addAction(each->label());
         connect(end, &QAction::triggered, this, [this, guarded]()
         {
             if (!guarded)
@@ -1267,7 +1267,7 @@ void toMain::setNeedCommit(toToolWidget *tool, bool needCommit)
     const bool pending = !holding.isEmpty();
 
     int pos = ConnectionSelection->currentIndex();
-    QString dsc = conn.description();
+    QString dsc = conn.label(true);
     if (pending)
         dsc += QString::fromLatin1(" *");
     ConnectionSelection->setCurrentIndex(pos);
