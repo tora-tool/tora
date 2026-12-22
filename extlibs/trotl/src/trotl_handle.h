@@ -250,8 +250,23 @@ struct TROTL_EXPORT OciEnvAlloc : public OciSimpleHandle<OCIEnv>
 
 	OciEnvAlloc(ub4 oci_mode=OCI_OBJECT|OCI_THREADED)	// OCI_OBJECT for OCINumber... functions
 	{
-		//Note: the characterset constant number for UTF8 = 871 can be retrieved in NOTE.93358.1 SCRIPT: Where to Find Specifications of Character Encoding
-		ub2 cs = 871, ncs =871;
+		// The set this program's own text is handed over in: UTF-8, which Oracle
+		// names AL32UTF8. (Not the database's set: the client library converts
+		// between the two.) Oracle's "UTF8" is CESU-8: a character outside the
+		// Basic Multilingual Plane is six bytes there, which read as UTF-8 are no
+		// character, and written as UTF-8 are stored as replacement characters.
+		// The id is asked of the client by name; 873 is what Oracle documents for it.
+		ub2 cs = 873;
+		{
+			OCIEnv *asked = NULL;
+			if (OCIEnvNlsCreate(&asked, OCI_DEFAULT, 0, 0, 0, 0, 0, 0, 0, 0) == OCI_SUCCESS && asked)
+			{
+				if (const ub2 id = OCINlsCharSetNameToId(asked, (const oratext *)"AL32UTF8"))
+					cs = id;
+				OCIHandleFree(asked, OCI_HTYPE_ENV);
+			}
+		}
+		const ub2 ncs = cs;
 		//sword res = OCICALL(OCIEnvCreate(&_handle, oci_mode, 0/*ctxp*/, 0, 0, 0, 0/*xtramem_sz*/, 0/*usrmempp*/));
 		sword res = OCICALL(OCIEnvNlsCreate(&_handle, oci_mode, 0/*ctxp*/, 0, 0, 0, 0/*xtramem_sz*/, 0/*usrmempp*/, cs, ncs));
 		//std::cerr << "OCIEnvCreate:" << res << std::endl;

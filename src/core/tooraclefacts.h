@@ -34,6 +34,7 @@ namespace toOracleFacts
         QString OwnInstance;        // the instance of this connection ("1")
         bool GlobalViews = false;   // every GV$ view of globalViews() can be read
         QString GlobalViewsError;   // the database's answer when not
+        QString CharacterSet;       // the set the database stores CHAR, VARCHAR2 and CLOB in ("AL32UTF8")
     };
 
     /** The GV$ views TOra reads on a cluster database. */

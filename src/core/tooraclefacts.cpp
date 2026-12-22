@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 #include "core/tooraclefacts.h"
+#include "core/utils.h"
 
 #include "core/toconnection.h"
 #include "core/toconnectionsubloan.h"
@@ -101,6 +102,11 @@ namespace
             facts.Instances = values.at(0).toInt();
             facts.OwnInstance = values.at(1).trimmed();
         }
+        // what the database can store: TOra speaks UTF-8 to the client, which converts
+        QStringList set;
+        if (ask(connection, QString::fromLatin1("SELECT value FROM nls_database_parameters WHERE parameter = 'NLS_CHARACTERSET'"), &set, nullptr)
+                && !set.isEmpty())
+            facts.CharacterSet = set.at(0).trimmed().toUpper();
         // the GV$ views, where they will be read: a cluster (and the smoke
         // test's run of the cluster statements against one instance)
         const bool forced = QCoreApplication::arguments().contains("--smoke-test") && qEnvironmentVariableIsSet("TORA_TEST_FORCE_CLUSTER");
@@ -169,6 +175,20 @@ void toOracleFacts::start(toConnection &connection)
             state->Done = true;
         }
         Changed.wakeAll();
+        locker.unlock();
+        // A database that is not Unicode keeps only the characters of its own
+        // set; the others it stores as "?" without a word. Said once, on connecting.
+        static const QStringList whole = { "AL32UTF8", "UTF8", "UTFE" };
+        if (!facts.CharacterSet.isEmpty() && !whole.contains(facts.CharacterSet))
+        {
+            const QString set = facts.CharacterSet;
+            QMetaObject::invokeMethod(qApp, [set]
+            {
+                Utils::toStatusMessage(QCoreApplication::translate("toOracleFacts",
+                                       "This database stores text in the character set %1: a character that set does not have is stored as \"?\".").arg(set),
+                                       false, false);
+            }, Qt::QueuedConnection);
+        }
     });
 }
 
