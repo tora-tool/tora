@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/toeditortheme.h"
 #include "core/toquestion.h"
 
 #include <QtGui/QFontMetrics>
@@ -148,7 +149,7 @@ namespace
         // long lines fold: nothing of it is off to the side
         shown->setLineWrapMode(QPlainTextEdit::WidgetWidth);
         shown->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-        shown->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        shown->setFont(toEditorTheme::fixedFont());
         const QFontMetrics metrics(shown->font());
         int rows = 1;
         for (const QString &line : detail.split('\n'))

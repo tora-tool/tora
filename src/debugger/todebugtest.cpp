@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/toeditortheme.h"
 #include "debugger/todebugtest.h"
 
 #include "core/toconnection.h"
@@ -77,7 +78,7 @@ toDebugTestDialog::toDebugTestDialog(toConnection &connection, QWidget *parent)
     m_result = new QPlainTextEdit(this);
     m_result->setObjectName(QStringLiteral("debugTestResult"));
     m_result->setReadOnly(true);
-    m_result->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    m_result->setFont(toEditorTheme::fixedFont());
     m_result->setMinimumSize(640, 280);
     layout->addWidget(m_result, 1);
 

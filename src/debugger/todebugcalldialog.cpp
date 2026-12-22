@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 
+#include "core/toeditortheme.h"
 #include "debugger/todebugcalldialog.h"
 
 #include <QCheckBox>
@@ -119,7 +120,7 @@ toDebugCallDialog::toDebugCallDialog(const QList<toDebugRoutine> &routines, QWid
     blockLayout->addWidget(m_blockNote);
     m_block = new QPlainTextEdit(blockArea);
     m_block->setObjectName(QStringLiteral("debugCallBlock"));
-    m_block->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    m_block->setFont(toEditorTheme::fixedFont());
     m_block->setLineWrapMode(QPlainTextEdit::NoWrap);
     connect(m_block, &QPlainTextEdit::textChanged, this, [this] {
         if (!m_remaking)

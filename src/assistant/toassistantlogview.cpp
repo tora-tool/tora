@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/toeditortheme.h"
 #include "assistant/toassistantlogview.h"
 #include "assistant/toassistantlog.h"
 
@@ -91,7 +92,7 @@ toAssistantLogView::toAssistantLogView(QWidget *parent)
     m_table->setColumnWidth(toAssistantLog::What, 420);
     m_detail = new QPlainTextEdit(split);
     m_detail->setReadOnly(true);
-    m_detail->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    m_detail->setFont(toEditorTheme::fixedFont());
     m_detail->setPlaceholderText(tr("Choose a line above to see the whole call: what the agent gave the tool, and the answer."));
     split->setStretchFactor(0, 3);
     split->setStretchFactor(1, 2);

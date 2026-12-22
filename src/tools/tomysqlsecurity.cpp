@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/toeditortheme.h"
 #include "tools/tomysqlsecurity.h"
 
 #include "core/toconnectionsubloan.h"
@@ -168,8 +169,8 @@ toMySqlSecurity::toMySqlSecurity(toTool &tool, QWidget *parent, toConnection &co
     QTabWidget *tabs = new QTabWidget(splitter);
     Grants = new QPlainTextEdit(tabs);
     Grants->setReadOnly(true);
-    Grants->setLineWrapMode(QPlainTextEdit::NoWrap);
-    Grants->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    Grants->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    Grants->setFont(toEditorTheme::fixedFont());
     tabs->addTab(Grants, tr("Grants"));
     Details = new QTreeWidget(tabs);
     Details->setHeaderLabels({ tr("Setting"), tr("Value") });

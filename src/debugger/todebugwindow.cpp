@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 
+#include "core/toeditortheme.h"
 #include "debugger/todebugwindow.h"
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonArray>
@@ -703,7 +704,7 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
     m_output = new QPlainTextEdit(m_panes);
     m_output->setObjectName(QStringLiteral("debuggerOutput"));
     m_output->setReadOnly(true);
-    m_output->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    m_output->setFont(toEditorTheme::fixedFont());
     m_panes->addTab(m_output, tr("Output"));
 
     // The debugger's own lines of the log, where the run is watched: the
@@ -722,7 +723,7 @@ toDebugger::toDebugger(QWidget *parent, toConnection &connection)
     m_log->setReadOnly(true);
     m_log->setMaximumBlockCount(toLog::Limit);
     m_log->setLineWrapMode(QPlainTextEdit::NoWrap);
-    m_log->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    m_log->setFont(toEditorTheme::fixedFont());
     logLayout->addWidget(m_logOn);
     logLayout->addWidget(m_log, 1);
     m_panes->addTab(logPage, tr("Log"));

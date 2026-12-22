@@ -1594,7 +1594,19 @@ void toMain::bindSchema(toToolWidget *tool)
             SchemaSelection->setCurrentText(m_boundSchema->currentText());
         }
         else
-            SchemaSelection->addItem(tr("(no schema)"));
+        {
+            // a tool without a schema of its own: the connection's, to read, not to choose
+            QString schema;
+            try
+            {
+                // asked of the registry: the tool in front may be on its way out
+                schema = toConnectionRegistrySing::Instance().currentConnection().defaultSchema();
+            }
+            catch (...)
+            {
+            }
+            SchemaSelection->addItem(schema.isEmpty() ? tr("(no schema)") : schema);
+        }
         SchemaSelection->setEnabled(m_boundSchema != nullptr);
         SchemaSelection->blockSignals(blocked);
     };

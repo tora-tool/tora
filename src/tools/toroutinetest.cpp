@@ -5,6 +5,7 @@
 // Oracle Client libraries and distribute executables, as long as you follow
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
+#include "core/toeditortheme.h"
 #include "tools/toroutinetest.h"
 
 #include "core/toconnection.h"
@@ -300,7 +301,7 @@ toRoutineTest::toRoutineTest(QWidget *parent, toConnection &connection)
     Out = new QPlainTextEdit(wrote);
     Out->setObjectName("routineTestOutput");
     Out->setReadOnly(true);
-    Out->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    Out->setFont(toEditorTheme::fixedFont());
     Out->setLineWrapMode(QPlainTextEdit::NoWrap);
     Out->setFrameShape(QFrame::NoFrame);
     wroteDown->addWidget(Out, 1);

@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 
+#include "core/toeditortheme.h"
 #include "tools/topgsecurity.h"
 
 #include "core/toconnectionsubloan.h"
@@ -193,8 +194,8 @@ toPgSecurity::toPgSecurity(toTool &tool, QWidget *parent, toConnection &connecti
     QTabWidget *tabs = new QTabWidget(splitter);
     Definition = new QPlainTextEdit(tabs);
     Definition->setReadOnly(true);
-    Definition->setLineWrapMode(QPlainTextEdit::NoWrap);
-    Definition->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    Definition->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    Definition->setFont(toEditorTheme::fixedFont());
     tabs->addTab(Definition, tr("Definition"));
     Privileges = new toResultTableView(true, false, tabs);
     Privileges->setSQL(QString::fromLatin1(PrivilegesSql));

@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/toeditortheme.h"
 #include "tools/tomysqlserver.h"
 
 #include "core/toconnectionsubloan.h"
@@ -155,7 +156,7 @@ toMySqlServer::toMySqlServer(toTool &tool, QWidget *parent, toConnection &connec
     InnoDb = new QPlainTextEdit(Tabs);
     InnoDb->setReadOnly(true);
     InnoDb->setLineWrapMode(QPlainTextEdit::NoWrap);
-    InnoDb->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    InnoDb->setFont(toEditorTheme::fixedFont());
     Tabs->addTab(InnoDb, tr("InnoDB"));
 
     // the sys schema's reports, if the login may read them

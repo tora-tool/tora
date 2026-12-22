@@ -60,4 +60,7 @@ namespace toEditorTheme
 
     /** The font for code: the system's fixed width font at a comfortable size */
     TORA_EXPORT QFont defaultCodeFont();
+
+    /** That font at the size of the program's other text: for panes that show code or output */
+    TORA_EXPORT QFont fixedFont();
 }

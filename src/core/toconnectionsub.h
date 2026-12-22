@@ -206,7 +206,6 @@ class TORA_EXPORT toConnectionSub
             while (Canceling)
                 CancelOver.wait(&mutex);
             LastSql = sql;
-            LastSql.remove('\'');
             Over = false;
             return ++Statement;
         }

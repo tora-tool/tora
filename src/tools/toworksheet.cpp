@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toeditortheme.h"
 #include "core/topgstatement.h"
 #include "core/toquestion.h"
 #include "tools/toworksheet.h"
@@ -977,7 +978,7 @@ void toWorksheet::setup(bool autoLoad)
     ScriptOutput->setObjectName(QStringLiteral("scriptOutput"));
     ScriptOutput->setReadOnly(true);
     ScriptOutput->setLineWrapMode(QPlainTextEdit::NoWrap);
-    ScriptOutput->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    ScriptOutput->setFont(toEditorTheme::fixedFont());
     ScriptOutput->setPlaceholderText(tr("Run Script (%1) writes here what each statement gave").arg(QStringLiteral("F5")));
     ResultTab->addTab(ScriptOutput, tr("Script Output"));
 

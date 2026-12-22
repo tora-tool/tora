@@ -5,6 +5,7 @@
 // Oracle Client libraries and distribute executables, as long as you follow
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
+#include "core/toeditortheme.h"
 #include "tools/toobjectchange.h"
 
 #include "core/toconnection.h"
@@ -77,7 +78,7 @@ toObjectChange::toObjectChange(toConnection &connection, const QString &title, c
     Shown = new QPlainTextEdit(this);
     Shown->setObjectName("objectChangeSql");
     Shown->setReadOnly(true);
-    Shown->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    Shown->setFont(toEditorTheme::fixedFont());
     Shown->setLineWrapMode(QPlainTextEdit::WidgetWidth);
     // two to six lines before it scrolls
     const int line = Shown->fontMetrics().lineSpacing();

@@ -189,6 +189,7 @@ toFlowBrowser::toFlowBrowser(toBrowser *browser)
     });
     line->addWidget(Copy);
     Head->installEventFilter(this);
+    Name->installEventFilter(this);
     Acts = new QHBoxLayout;
     Acts->setContentsMargins(0, 0, 0, 0);
     Acts->setSpacing(6);
@@ -320,6 +321,9 @@ bool toFlowBrowser::eventFilter(QObject *watched, QEvent *event)
         // the name is cut for the room it has now
         QTimer::singleShot(0, this, &toFlowBrowser::sync);
     }
+    // the name's own place can change with the head staying as wide (the side list resized, a button shown)
+    else if (watched == Name && event->type() == QEvent::Resize)
+        QTimer::singleShot(0, this, &toFlowBrowser::sync);
     return QObject::eventFilter(watched, event);
 }
 

@@ -98,6 +98,13 @@ QFont toEditorTheme::defaultCodeFont()
     return font;
 }
 
+QFont toEditorTheme::fixedFont()
+{
+    QFont font = defaultCodeFont();
+    font.setPointSizeF(QGuiApplication::font().pointSizeF() > 0 ? QGuiApplication::font().pointSizeF() : 10);
+    return font;
+}
+
 toStylesMap toEditorTheme::builtinStyles(bool dark, const QFont &font)
 {
     // Follow the desktop's own colors for paper and text when it is of the
