@@ -20,6 +20,7 @@
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTemporaryDir>
 #include <QtGui/QStandardItemModel>
+#include <QtCore/QRegularExpression>
 
 #include <iostream>
 
@@ -201,6 +202,33 @@ int main(int argc, char **argv)
                 every = every && gapsSheet.contains(QString("<row r=\"%1\"").arg(row));
             check(every && !gapsSheet.contains("<row r=\"7\""), exactly ? "every empty row is in the sheet (exact)" : "every empty row is in the sheet");
         }
+
+        // a date or timestamp column in the ISO form is a moment of the sheet; the same text
+        // in another column, a date before 1900, one with a zone or finer than a millisecond stays text
+        QStandardItemModel days(6, 3);
+        days.setHorizontalHeaderLabels({ "#", "CREATED", "NOTE" });
+        days.setHeaderData(1, Qt::Horizontal, QString("DATETIME"), Qt::UserRole);
+        days.setHeaderData(2, Qt::Horizontal, QString("VARCHAR"), Qt::UserRole);
+        const char *created[6] = { "2026-12-01", "2026-12-01 13:30:00", "2026-12-01 13:30:00.250", "1850-01-01", "2026-12-01 13:30:00.123456", "01-DEC-26" };
+        for (int row = 0; row < 6; ++row)
+        {
+            days.setData(days.index(row, 0), QString::number(row + 1), Qt::EditRole);
+            days.setData(days.index(row, 1), QString(created[row]), Qt::EditRole);
+            days.setData(days.index(row, 2), QString("2026-12-01"), Qt::EditRole);
+        }
+        const QString daysFile = folder.path() + "/days.xlsx";
+        check(toXlsxWriter::write(daysFile, whole, &days, QString(), nullptr).isEmpty(), "a workbook with dates is written");
+        QProcess dayRows;
+        dayRows.start(unzip, { "-p", daysFile, "xl/worksheets/sheet1.xml" });
+        dayRows.waitForFinished(10000);
+        const QString daySheet = QString::fromUtf8(dayRows.readAllStandardOutput());
+        const auto cell = [&](const QString &at) { return QRegularExpression("<c r=\"" + at + "\"[^>]*>(.*?)</c>").match(daySheet).captured(0); };
+        check(cell("A2").contains("<v>46357</v>") && !cell("A2").contains("inlineStr") && cell("A2").contains(" s=\""), "a date is a day of the sheet, with a format");
+        check(cell("A3").contains("<v>46357.5625</v>"), "a date with a time is that moment");
+        check(cell("A4").contains("<v>46357.56250289") , "a millisecond is kept");
+        check(cell("A5").contains("1850-01-01") && cell("A6").contains("13:30:00.123456") && cell("A7").contains("01-DEC-26"),
+              "a date before 1900, one finer than a millisecond and one in another form stay text");
+        check(cell("B2").contains("2026-12-01") && !cell("B2").contains("<v>46357"), "the same text in a text column stays text");
     }
     else
         std::cout << "(no unzip here: the content of the sheet was not looked at)\n";

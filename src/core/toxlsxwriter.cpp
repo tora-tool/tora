@@ -12,6 +12,8 @@
 
 #include <QtCore/QAbstractItemModel>
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDate>
+#include <QtCore/QTime>
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
@@ -39,6 +41,41 @@ bool toXlsxWriter::available()
     return false;
 #endif
 }
+
+#ifdef TORA_HAVE_XLSXWRITER
+namespace
+{
+    // A value of a date or timestamp column written in the ISO form, as a
+    // moment a sheet holds: from 1900 on, to the millisecond, without a zone.
+    // Anything else stays the text the grid shows.
+    bool asMoment(const QString &type, const QString &text, lxw_datetime &when, bool &withTime, bool &withFraction)
+    {
+        const QString kind = type.toUpper();
+        if (!(kind.startsWith(QLatin1String("DATE")) || kind.startsWith(QLatin1String("TIMESTAMP")))
+                || kind.contains(QLatin1String("TZ")) || kind.contains(QLatin1String("ZONE")))
+            return false;
+        static const QRegularExpression shape(QStringLiteral("^(\\d{4})-(\\d{2})-(\\d{2})(?:[ T](\\d{2}):(\\d{2}):(\\d{2})(?:\\.(\\d{1,3}))?)?$"));
+        const QRegularExpressionMatch m = shape.match(text);
+        if (!m.hasMatch())
+            return false;
+        const QDate date(m.captured(1).toInt(), m.captured(2).toInt(), m.captured(3).toInt());
+        withTime = !m.captured(4).isEmpty();
+        withFraction = !m.captured(7).isEmpty();
+        const QTime time = withTime ? QTime(m.captured(4).toInt(), m.captured(5).toInt(), m.captured(6).toInt()) : QTime(0, 0);
+        // before March 1900 a sheet counts a day that never was
+        if (!date.isValid() || !time.isValid() || date < QDate(1900, 3, 1))
+            return false;
+        when = {};
+        when.year = date.year();
+        when.month = date.month();
+        when.day = date.day();
+        when.hour = time.hour();
+        when.min = time.minute();
+        when.sec = time.second() + (withFraction ? m.captured(7).leftJustified(3, '0').toInt() / 1000.0 : 0.0);
+        return true;
+    }
+}
+#endif
 
 bool toXlsxWriter::isNumber(const QString &text)
 {
@@ -168,6 +205,12 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
         return dropped(QCoreApplication::translate("toXlsxWriter", "The sheet could not be made"));
     lxw_format *bold = workbook_add_format(book);
     format_set_bold(bold);
+    lxw_format *dayFormat = workbook_add_format(book);
+    format_set_num_format(dayFormat, "yyyy-mm-dd");
+    lxw_format *momentFormat = workbook_add_format(book);
+    format_set_num_format(momentFormat, "yyyy-mm-dd hh:mm:ss");
+    lxw_format *exactFormat = workbook_add_format(book);
+    format_set_num_format(exactFormat, "yyyy-mm-dd hh:mm:ss.000");
     // A row whose cells are all empty still has to be in the sheet: the
     // library writes no row without a cell, and leaves out a blank cell
     // without a format.
@@ -303,7 +346,14 @@ QString toXlsxWriter::write(const QString &file, const toExportSettings &setting
                                     ? QCoreApplication::translate("toXlsxWriter", "the database gave no reason") : unread));
             if (value.isEmpty())
                 continue;   // a null, or nothing: an empty cell
-            const lxw_error error = plain && isNumber(value)
+            lxw_datetime when;
+            bool withTime = false, withFraction = false;
+            const bool moment = plain && asMoment(model->headerData(columns.at(i), Qt::Horizontal, Qt::UserRole).toString(), value,
+                                                  when, withTime, withFraction);
+            const lxw_error error = moment
+                                    ? worksheet_write_datetime(sheet, line, lxw_col_t(i), &when,
+                                                               withFraction ? exactFormat : withTime ? momentFormat : dayFormat)
+                                    : plain && isNumber(value)
                                     ? worksheet_write_number(sheet, line, lxw_col_t(i), value.toDouble(), nullptr)
                                     : worksheet_write_string(sheet, line, lxw_col_t(i), text(value, line, i).constData(), nullptr);
             if (error != LXW_NO_ERROR)

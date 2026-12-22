@@ -310,6 +310,8 @@ QString toLook::styleSheet()
             "QDockWidget::title { background: %1; color: %5; border-bottom: 1px solid %2; padding: 8px 8px; }\n"
             "QHeaderView::section { background: %1; color: %5; border: none; border-bottom: 1px solid %2; }\n"
             "QHeaderView::section:horizontal:hover { background: %3; }\n"
+            // a list's heading starts where its cells start
+            "QTreeView QHeaderView::section:horizontal { padding-left: 4px; }\n"
             "QStatusBar { border-top: 1px solid %2; }\n"
             "QToolBar#worksheetToolbar { padding: 5px 8px; spacing: 5px; }\n"
             "QToolBar#worksheetToolbar QToolButton#worksheetRun, QToolButton#worksheetRunScript,"

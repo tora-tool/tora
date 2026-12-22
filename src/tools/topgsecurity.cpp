@@ -252,7 +252,11 @@ void toPgSecurity::refresh()
     for (int i = 0; i < Roles->topLevelItemCount(); ++i)
         if (Roles->topLevelItem(i)->text(0) == wanted)
             current = Roles->topLevelItem(i);
-    Roles->setCurrentItem(current);
+    {
+        // shown once, below: twice, the second reading of the privileges would stop the first
+        const QSignalBlocker once(Roles);
+        Roles->setCurrentItem(current);
+    }
     showRole();
 }
 

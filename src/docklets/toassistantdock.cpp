@@ -62,6 +62,40 @@
 #include <QtWidgets/QTabBar>
 #include <QtWidgets/QTabWidget>
 #include <QtWidgets/QVBoxLayout>
+#include <QtGui/QPainter>
+
+namespace
+{
+    // A line that gives way: what does not fit ends in an ellipsis, and the
+    // tooltip has it whole. A plain label would hold the panel as wide as its text.
+    class ShortenedLine : public QLabel
+    {
+    public:
+        using QLabel::QLabel;
+        QSize minimumSizeHint() const override
+        {
+            return QSize(0, QLabel::minimumSizeHint().height());
+        }
+        QSize sizeHint() const override
+        {
+            return QSize(0, QLabel::sizeHint().height());
+        }
+    protected:
+        void paintEvent(QPaintEvent *) override
+        {
+            QPainter painter(this);
+            painter.setPen(palette().color(foregroundRole()));
+            const QString shown = fontMetrics().elidedText(text(), Qt::ElideRight, contentsRect().width());
+            painter.drawText(contentsRect(), int(alignment()) | Qt::TextSingleLine, shown);
+        }
+        bool event(QEvent *e) override
+        {
+            if (e->type() == QEvent::ToolTip)
+                setToolTip(fontMetrics().horizontalAdvance(text()) > contentsRect().width() ? text() : QString());
+            return QLabel::event(e);
+        }
+    };
+}
 
 REGISTER_VIEW("Assistant", toAssistantDock);
 
@@ -300,7 +334,7 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     QHBoxLayout *foot = new QHBoxLayout(footer);
     foot->setContentsMargins(8, 2, 8, 3);
     m_connectionLabel = new QLabel(footer);
-    m_activity = new QLabel(footer);
+    m_activity = new ShortenedLine(footer);
     m_activity->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     for (QLabel *label : { m_connectionLabel, m_activity })
     {

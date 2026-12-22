@@ -222,6 +222,9 @@ toPgServer::toPgServer(toTool &tool, QWidget *parent, toConnection &connection)
     Overview = new QTreeWidget(Tabs);
     Overview->setColumnCount(3);
     Overview->setHeaderLabels({ tr("Measure"), tr("Value"), tr("Per second") });
+    // the headings of the numbers stand where the numbers do
+    for (int i : { 1, 2 })
+        Overview->headerItem()->setTextAlignment(i, Qt::AlignRight | Qt::AlignVCenter);
     Overview->setRootIsDecorated(false);
     Overview->setAlternatingRowColors(true);
     Overview->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -237,6 +240,8 @@ toPgServer::toPgServer(toTool &tool, QWidget *parent, toConnection &connection)
     statusLayout->addWidget(filter);
     StatusModel = new QStandardItemModel(0, 3, this);
     StatusModel->setHorizontalHeaderLabels({ tr("Name"), tr("Value"), tr("Per second") });
+    for (int i : { 1, 2 })
+        StatusModel->horizontalHeaderItem(i)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     StatusFilter = new QSortFilterProxyModel(this);
     StatusFilter->setSourceModel(StatusModel);
     StatusFilter->setFilterCaseSensitivity(Qt::CaseInsensitive);

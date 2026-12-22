@@ -589,15 +589,18 @@ toQColumnDescriptionList psqlQuery::describe(QSqlRecord record, const QVector<in
                 break;
             case INT8OID:
                 desc.Datatype = QString::fromLatin1("INT8OID");
+                desc.AlignRight = true;   // numbers stand on the right, as with the other databases
                 break;
             case INT2OID:
                 desc.Datatype = QString::fromLatin1("INT2OID");
+                desc.AlignRight = true;   // numbers stand on the right, as with the other databases
                 break;
             case INT2VECTOROID:
                 desc.Datatype = QString::fromLatin1("INT2VECTOROID");
                 break;
             case INT4OID:
                 desc.Datatype = QString::fromLatin1("INT4OID");
+                desc.AlignRight = true;   // numbers stand on the right, as with the other databases
                 break;
             case REGPROCOID:
                 desc.Datatype = QString::fromLatin1("REGPROCOID");
@@ -640,9 +643,11 @@ toQColumnDescriptionList psqlQuery::describe(QSqlRecord record, const QVector<in
                 break;
             case FLOAT4OID:
                 desc.Datatype = QString::fromLatin1("FLOAT4OID");
+                desc.AlignRight = true;   // numbers stand on the right, as with the other databases
                 break;
             case FLOAT8OID:
                 desc.Datatype = QString::fromLatin1("FLOAT8OID");
+                desc.AlignRight = true;   // numbers stand on the right, as with the other databases
                 break;
             case ABSTIMEOID:
                 desc.Datatype = QString::fromLatin1("ABSTIMEOID");
@@ -703,6 +708,7 @@ toQColumnDescriptionList psqlQuery::describe(QSqlRecord record, const QVector<in
                 break;
             case NUMERICOID:
                 desc.Datatype = QString::fromLatin1("NUMERICOID");
+                desc.AlignRight = true;   // numbers stand on the right, as with the other databases
                 break;
             case REFCURSOROID:
                 desc.Datatype = QString::fromLatin1("REFCURSOROID");
