@@ -400,10 +400,12 @@ void psqlQuery::asSent(QVariant &value)
 {
 #ifdef TORA_HAVE_LIBPQ
     // Qt makes a QDateTime of a timestamp (to the millisecond, in the
-    // computer's zone) and a QUuid of a uuid: these are shown as the
+    // computer's zone), a QDate of a date (none of 'infinity', and a year
+    // BC without its era) and a QUuid of a uuid: these are shown as the
     // server sent them, as psql shows them
     switch (Record.field(CurrentColumn).metaType().id())
     {
+        case QMetaType::QDate:
         case QMetaType::QDateTime:
         case QMetaType::QTime:
         case QMetaType::QUuid:
