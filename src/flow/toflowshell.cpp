@@ -891,6 +891,7 @@ void toFlowShell::enter()
             P.showDocklet(AssistantLet, true);
     }
     In = true;
+    frameAssistant(true);
     for (QToolBar *bar : P.classicBars)
         bar->hide();
     for (toDockbar *bar : P.sideBars)
@@ -994,6 +995,7 @@ void toFlowShell::leave()
     QSettings settings;
     QMainWindow *window = P.window;
     In = false;
+    frameAssistant(false);
     settings.setValue(Framed, false);
     Bar->hide();
     Side->hide();
@@ -1121,6 +1123,22 @@ void toFlowShell::restyle()
         "QToolButton#flowNavRow:focus { border-top: 1px solid %9; }")
         .arg(c(t.panel), c(t.line), c(t.ink), c(t.soft), c(t.hover), c(t.sub), c(t.on), c(t.mint), c(t.blue)));
 
+    if (AssistantLet)
+        AssistantLet->setStyleSheet(QStringLiteral(
+            "QWidget#assistantHeader { background: %1; }"
+            "QLabel#assistantTitle { color: %3; font-size: 15px; font-weight: 650; background: transparent; padding-right: 8px; }"
+            "QToolButton#assistantAgent { color: %4; font-weight: 500; background: transparent; border: none; border-radius: 5px; padding: 5px 7px; }"
+            "QToolButton#assistantAgent:hover { background: %5; color: %3; }"
+            "QToolButton#assistantNew, QToolButton#assistantReload, QToolButton#assistantMore"
+            " { background: transparent; border: none; border-radius: 5px; padding: 6px; }"
+            "QToolButton#assistantNew:hover, QToolButton#assistantReload:hover, QToolButton#assistantMore:hover { background: %5; }"
+            "QPushButton#assistantStart { background: %6; color: %7; border: 1px solid %6; border-radius: 5px; padding: 6px 14px; font-weight: 600; }"
+            "QPushButton#assistantStart:hover { background: %8; border-color: %8; }"
+            "QPushButton#assistantContinue { background: transparent; color: %3; border: 1px solid %2; border-radius: 5px; padding: 6px 14px; }"
+            "QPushButton#assistantContinue:hover { background: %5; }"
+            "QPushButton#assistantStart:focus, QPushButton#assistantContinue:focus { border: 1px solid %9; }")
+            .arg(c(t.panel), c(t.line), c(t.ink), c(t.soft), c(t.hover), c(t.mint), dark ? QStringLiteral("#04242b") : QStringLiteral("#ffffff"), c(t.solid), c(t.blue)));
+
     Tone = dark ? QStringLiteral("dark") : QStringLiteral("light");
     for (toFlowSheetBar *row : P.window->findChildren<toFlowSheetBar*>())
         row->restyle();
@@ -1187,6 +1205,61 @@ void toFlowShell::restyle()
     SchemaChip->update();
     if (Schema)
         Schema->restyle();
+}
+
+void toFlowShell::frameAssistant(bool on)
+{
+    if (!AssistantLet)
+        return;
+    // the button of the top row shows and hides the column: no title bar with a close button of its own
+    if (on && !AssistantBar)
+    {
+        AssistantBar = new QWidget(AssistantLet);
+        AssistantLet->setTitleBarWidget(AssistantBar);
+    }
+    else if (!on && AssistantBar)
+    {
+        AssistantLet->setTitleBarWidget(nullptr);
+        delete AssistantBar;
+    }
+    if (QWidget *head = AssistantLet->findChild<QWidget*>("assistantHeader"))
+    {
+        if (on)
+            head->setFixedHeight(45);
+        else
+        {
+            head->setMinimumHeight(0);
+            head->setMaximumHeight(QWIDGETSIZE_MAX);
+        }
+        if (head->layout())
+            head->layout()->setContentsMargins(on ? QMargins(16, 0, 8, 0) : QMargins(6, 3, 4, 3));
+        if (QWidget *title = head->findChild<QWidget*>("assistantTitle"))
+            title->setVisible(on);
+    }
+    static const char *const buttons[][3] = { { "assistantNew", "plus", "add" }, { "assistantReload", "refresh", "refresh" }, { "assistantMore", "more", "" } };
+    for (const auto &each : buttons)
+        if (QToolButton *button = AssistantLet->findChild<QToolButton*>(QLatin1String(each[0])))
+        {
+            if (on)
+            {
+                button->setIconSize(QSize(17, 17));
+                bool known = false;
+                for (const Tinted &one : std::as_const(Icons))
+                    known = known || one.button == button;
+                if (!known)
+                    Icons << Tinted { button, QLatin1String(each[1]), OnHead };
+            }
+            else
+            {
+                for (int i = Icons.size() - 1; i >= 0; --i)
+                    if (Icons.at(i).button == button)
+                        Icons.removeAt(i);
+                button->setIconSize(QSize());
+                button->setIcon(*each[2] ? toIcons::icon(QLatin1String(each[2])) : QIcon());
+            }
+        }
+    if (!on)
+        AssistantLet->setStyleSheet(QString());
 }
 
 void toFlowShell::refresh()

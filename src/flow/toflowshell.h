@@ -72,6 +72,8 @@ class toFlowShell : public QObject
         /** The tabs of the tools and the rows of the SQL editors, as this workspace draws them */
         void dress();
         void undress();
+        /** The Assistant's column under one header row, as the column at the left has; or as its panel came */
+        void frameAssistant(bool on);
         QToolButton *barButton(QWidget *parent, const QString &icon, const QString &text, QAction *action);
 
         Parts P;
@@ -93,6 +95,7 @@ class toFlowShell : public QObject
         QButtonGroup *Rows = nullptr;
         QPointer<toDocklet> ConnectionsLet, ModelLet, AssistantLet, FilesLet;
         QPointer<QWidget> ModelPage, FilesPage;
+        QPointer<QWidget> AssistantBar;   // stands where the Assistant panel's title bar was
         // the tabs of the tools
         QPointer<QTabBar> Tabs;
         QPointer<QToolButton> NewTab;

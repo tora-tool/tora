@@ -62,6 +62,7 @@ class toAssistantDock : public toDocklet
     protected:
         /** Its width, the first time it shows on this computer */
         void showEvent(QShowEvent *event) override;
+        void changeEvent(QEvent *event) override;
 
     private slots:
         void start();
@@ -99,6 +100,8 @@ class toAssistantDock : public toDocklet
 
         QStackedWidget *m_pages;
         QLabel *m_message, *m_connectionLabel, *m_activity;
+        void showSaid();
+        QString m_said;             // what the message page says, without its colors
         bool m_whatShown = false;   // the longer text of the welcome, behind "What is this?"
         QPushButton *m_start;
         QPointer<class toAssistantLogView> m_log;

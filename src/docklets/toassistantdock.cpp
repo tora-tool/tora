@@ -50,6 +50,7 @@
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QDialog>
 #include <QtWidgets/QDialogButtonBox>
+#include <QtCore/QEvent>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QMainWindow>
@@ -79,9 +80,15 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
 
     // ---- One thin row: the agent, what the connection is, and a few buttons
     QWidget *header = new QWidget(body);
+    header->setObjectName("assistantHeader");
     QHBoxLayout *top = new QHBoxLayout(header);
     top->setContentsMargins(6, 3, 4, 3);
     top->setSpacing(4);
+    // the panel's name, for a window that shows the panel without a title bar of its own
+    QLabel *title = new QLabel(tr("Assistant"), header);
+    title->setObjectName("assistantTitle");
+    title->hide();
+    top->addWidget(title);
     const auto flat = [header](const QString &tip)
     {
         QToolButton *button = new QToolButton(header);
@@ -94,6 +101,7 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     toAssistantChatStore::setFolder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/assistant-history/chats");
     m_agentId = QSettings().value("Assistant/Agent", "claude").toString();
     m_agent = flat(tr("The agent program that runs here. Choosing another takes effect when it is next started."));
+    m_agent->setObjectName("assistantAgent");
     m_agent->setPopupMode(QToolButton::InstantPopup);
     m_agent->setToolButtonStyle(Qt::ToolButtonTextOnly);
     QFont strong = m_agent->font();
@@ -141,14 +149,17 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     top->addStretch(1);
 
     m_new = flat(tr("New chat: end this conversation with the agent and start a fresh one"));
+    m_new->setObjectName("assistantNew");
     m_new->setIcon(toIcons::icon("add"));
     top->addWidget(m_new);
     // not "restart": beside a database tool that would be read as restarting the database
     m_restart = flat(tr("Reload the agent and continue this chat, where the agent can. For when it hangs, or after changing a setting. The database is not touched."));
+    m_restart->setObjectName("assistantReload");
     m_restart->setIcon(toIcons::icon("refresh"));
     top->addWidget(m_restart);
 
     QToolButton *more = flat(tr("More"));
+    more->setObjectName("assistantMore");
     more->setText(QString::fromUtf8("\u22ef"));
     more->setPopupMode(QToolButton::InstantPopup);
     more->setStyleSheet("QToolButton::menu-indicator { image: none; }");
@@ -270,8 +281,10 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     });
     messageLayout->addWidget(m_message);
     m_start = new QPushButton(messagePage);
+    m_start->setObjectName("assistantStart");
     messageLayout->addWidget(m_start, 0, Qt::AlignLeft);
     m_continue = new QPushButton(tr("Continue the last chat"), messagePage);
+    m_continue->setObjectName("assistantContinue");
     m_continue->setToolTip(tr("Start the agent with the conversation it had last in this project folder: it remembers what was said and done.\n"
                               "The agent keeps its conversations itself; TOra asks it to take up the latest."));
     messageLayout->addWidget(m_continue, 0, Qt::AlignLeft);
@@ -647,13 +660,29 @@ void toAssistantDock::resumeShown()
 
 void toAssistantDock::say(const QString &html, const QString &button)
 {
-    m_message->setText(html);
+    m_said = html;
+    showSaid();
     m_start->setText(button);
     m_start->setVisible(!button.isEmpty());
     // only Claude Code is asked to continue for now: the others are started without a way to
     m_continue->setVisible(!button.isEmpty() && m_agentId == "claude");
     m_pages->setCurrentIndex(0);
     showRunning(false);
+}
+
+// A label keeps the link color it was made with: said in the text, and said
+// again when the colors change
+void toAssistantDock::showSaid()
+{
+    QString html = m_said;
+    m_message->setText(html.replace("<a href=", QString("<a style=\"color: %1;\" href=").arg(palette().color(QPalette::Link).name())));
+}
+
+void toAssistantDock::changeEvent(QEvent *event)
+{
+    toDocklet::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange && !m_said.isEmpty())
+        showSaid();
 }
 
 void toAssistantDock::stop(bool now)
