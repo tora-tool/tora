@@ -193,8 +193,34 @@ int main(int argc, char **argv)
         file.close();
         check(!batch.start({ script, "100%" }, &problem) && !problem.isEmpty(), "a batch file is not given an argument it would read its own way", problem);
         check(batch.start({ script, "plain", "two words" }, &problem), "a batch file starts", problem);
-        check(waitFor([&]() { return batch.program->ended(); }, 15000) && batch.shows("batch got plain and two words"), "and gets its arguments",
+        check(waitFor([&]() { return batch.program->ended(); }, 15000) && batch.shows("batch got \"plain\" and two words"), "and gets its arguments",
               batch.screen.screenText().join('|'));
+
+        // what the command interpreter would read as its own arrives as text
+        const QString teller = QCoreApplication::applicationDirPath() + "/terminalprocesstest-tell.cmd";
+        const QString told = QCoreApplication::applicationDirPath() + "/terminalprocesstest-told.txt";
+        QFile::remove(told);
+        QFile tell(teller);
+        check(tell.open(QIODevice::WriteOnly)
+              && tell.write("@echo off\r\n:next\r\nif \"%~1\"==\"\" goto :eof\r\n>>\"%~dp0terminalprocesstest-told.txt\" echo \"%~1\"\r\nshift /1\r\ngoto next\r\n") > 0,
+              "a batch file that tells its arguments is written");
+        tell.close();
+        const QStringList given { "a&b", "a|b", "a^b", "(x)", "a<b>c", "!x!", "&echo", "C:\\R&D\\mcp.json" };
+        Terminal careful;
+        check(careful.start(QStringList { teller } + given, &problem), "a batch file starts with arguments of that kind", problem);
+        check(waitFor([&]() { return careful.program->ended(); }, 15000), "and ends");
+        QFile read(told);
+        QStringList got;
+        if (read.open(QIODevice::ReadOnly))
+            for (const QByteArray &line : read.readAll().split('\n'))
+                if (!line.trimmed().isEmpty())
+                    got << QString::fromLocal8Bit(line.trimmed());
+        QStringList wanted;
+        for (const QString &one : given)
+            wanted << "\"" + one + "\"";
+        check(got == wanted, "each arrives as it was given", got.join(' '));
+        QFile::remove(told);
+        QFile::remove(teller);
         QFile::remove(script);
     }
 

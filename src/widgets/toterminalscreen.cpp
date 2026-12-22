@@ -48,6 +48,7 @@ namespace
                                   u"\u251c\u2524\u2534\u252c\u2502\u2264\u2265\u03c0\u2260\u00a3\u00b7";
 
     const int MostParameters = 32;
+    const int MostIntermediates = 4;
     const int MostText = 4096;
 }
 
@@ -183,8 +184,12 @@ bool toTerminalScreen::takeBell()
 
 void toTerminalScreen::notKnown(const QByteArray &what)
 {
-    if (++Unknown[what] == 1)
-        qCDebug(toTerminalLog) << "not read:" << what;
+    // a program can send any number of kinds: the table stays small
+    QByteArray key = what.left(40);
+    if (!Unknown.contains(key) && Unknown.size() >= 200)
+        key = "(more kinds)";
+    if (++Unknown[key] == 1)
+        qCDebug(toTerminalLog) << "not read:" << key;
 }
 
 toTerminalScreen::Line &toTerminalScreen::at(int row)
@@ -220,12 +225,40 @@ void toTerminalScreen::breakWide(int row, int column)
         cells[column - 1].code = 0;
         cells[column - 1].more = 0;
         cells[column - 1].attributes &= ~Wide;
+        cells[column].attributes &= ~WideTail;
     }
     else if ((cells[column].attributes & Wide) && column + 1 < Columns)
     {
+        cells[column].code = 0;
+        cells[column].more = 0;
+        cells[column].attributes &= ~Wide;
         cells[column + 1].code = 0;
         cells[column + 1].attributes &= ~WideTail;
     }
+}
+
+// Cells from a column on are about to move: only a character that the
+// move would cut in two is lost, one that moves whole stays.
+void toTerminalScreen::splitWide(int row, int column)
+{
+    if (column > 0 && column < Columns && (at(row).cells[column].attributes & WideTail))
+        breakWide(row, column);
+}
+
+// The joined characters of cells that were written over are still in the
+// line's list: dropped when the list has outgrown the line.
+void toTerminalScreen::tidy(Line &line)
+{
+    if (line.more.size() < line.cells.size())
+        return;
+    QStringList kept;
+    for (Cell &cell : line.cells)
+        if (cell.more)
+        {
+            kept.append(line.more.value(cell.more - 1));
+            cell.more = quint16(kept.size());
+        }
+    line.more = kept;
 }
 
 void toTerminalScreen::erase(int row, int from, int to)
@@ -240,11 +273,11 @@ void toTerminalScreen::erase(int row, int from, int to)
     const Cell empty = blank();
     for (int column = from; column <= to; column++)
         here.cells[column] = empty;
-    if (from == 0 && to == Columns - 1)
-    {
-        here.more.clear();
+    // erased to its end, the line no longer runs on into the next
+    if (to == Columns - 1)
         here.wrapped = false;
-    }
+    if (from == 0 && to == Columns - 1)
+        here.more.clear();
 }
 
 void toTerminalScreen::scrollUp(int top, int bottom, int count, bool keep)
@@ -311,7 +344,7 @@ void toTerminalScreen::moveTo(int row, int column)
 
 void toTerminalScreen::clampCursor()
 {
-    Now->row = qBound(0, Now->row, Rows - 1);
+    Now->row = Origin ? qBound(Now->top, Now->row, Now->bottom) : qBound(0, Now->row, Rows - 1);
     Now->column = qBound(0, Now->column, Columns - 1);
 }
 
@@ -459,7 +492,8 @@ void toTerminalScreen::feed(const QByteArray &bytes)
             {
                 Partial = (Partial << 6) | (byte & 0x3f);
                 if (--Expected == 0)
-                    put((Partial > 0x10ffff || (Partial >= 0xd800 && Partial <= 0xdfff)) ? char32_t(0xfffd) : Partial);
+                    // also a character written in more bytes than it needs: it could hide a control
+                    put((Partial > 0x10ffff || Partial < Least || (Partial >= 0xd800 && Partial <= 0xdfff)) ? char32_t(0xfffd) : Partial);
                 continue;
             }
             Expected = 0;
@@ -471,16 +505,19 @@ void toTerminalScreen::feed(const QByteArray &bytes)
         {
             Partial = byte & 0x1f;
             Expected = 1;
+            Least = 0x80;
         }
         else if (byte >= 0xe0 && byte <= 0xef)
         {
             Partial = byte & 0x0f;
             Expected = 2;
+            Least = 0x800;
         }
         else if (byte >= 0xf0 && byte <= 0xf4)
         {
             Partial = byte & 0x07;
             Expected = 3;
+            Least = 0x10000;
         }
         else
             put(0xfffd);
@@ -514,6 +551,7 @@ void toTerminalScreen::put(char32_t code)
                 // not the end of the string but a new sequence
                 Reading = Escape;
                 Intermediates.clear();
+                TooLong = false;
                 put(code);
             }
             return;
@@ -534,6 +572,7 @@ void toTerminalScreen::put(char32_t code)
     {
         Reading = Escape;
         Intermediates.clear();
+        TooLong = false;
         return;
     }
     if (code == 0x18 || code == 0x1a)
@@ -558,7 +597,10 @@ void toTerminalScreen::put(char32_t code)
         case EscapeIntermediate:
             if (code >= 0x20 && code <= 0x2f)
             {
-                Intermediates += char(code);
+                if (Intermediates.size() < MostIntermediates)
+                    Intermediates += char(code);
+                else
+                    TooLong = true;
                 Reading = EscapeIntermediate;
             }
             else if (Reading == Escape && code == '[')
@@ -566,6 +608,8 @@ void toTerminalScreen::put(char32_t code)
                 Reading = Csi;
                 Parameters.clear();
                 ParameterOpen = false;
+                ParameterExtra = false;
+                TooLong = false;
                 Marker = 0;
                 Intermediates.clear();
             }
@@ -582,7 +626,9 @@ void toTerminalScreen::put(char32_t code)
             else
             {
                 Reading = Ground;
-                if (code <= 0x7e)
+                if (TooLong)
+                    notKnown("ESC, too long");
+                else if (code <= 0x7e)
                     escape(uchar(code));
             }
             break;
@@ -593,9 +639,11 @@ void toTerminalScreen::put(char32_t code)
                 {
                     if (Parameters.size() < MostParameters)
                         Parameters.append(QList<int> { -1 });
+                    else
+                        ParameterExtra = true; // more than are kept: left out, not added to the last
                     ParameterOpen = true;
                 }
-                if (Parameters.size() <= MostParameters && !Parameters.isEmpty())
+                if (!ParameterExtra && !Parameters.isEmpty())
                 {
                     int &value = Parameters.last().last();
                     value = qMin((value < 0 ? 0 : value) * 10 + int(code - '0'), 99999);
@@ -603,11 +651,20 @@ void toTerminalScreen::put(char32_t code)
             }
             else if (code == ';' || code == ':')
             {
-                if (!ParameterOpen && Parameters.size() < MostParameters)
-                    Parameters.append(QList<int> { -1 });
+                if (!ParameterOpen)
+                {
+                    if (Parameters.size() < MostParameters)
+                        Parameters.append(QList<int> { -1 });
+                    else
+                        ParameterExtra = true;
+                }
                 if (code == ';')
+                {
                     ParameterOpen = false;
-                else if (!Parameters.isEmpty())
+                    if (Parameters.size() >= MostParameters)
+                        ParameterExtra = true;
+                }
+                else if (!ParameterExtra && !Parameters.isEmpty())
                 {
                     if (Parameters.last().size() < 8)
                         Parameters.last().append(-1);
@@ -617,11 +674,19 @@ void toTerminalScreen::put(char32_t code)
             else if (code >= 0x3c && code <= 0x3f)
                 Marker = uchar(code);
             else if (code >= 0x20 && code <= 0x2f)
-                Intermediates += char(code);
+            {
+                if (Intermediates.size() < MostIntermediates)
+                    Intermediates += char(code);
+                else
+                    TooLong = true;
+            }
             else if (code >= 0x40 && code <= 0x7e)
             {
                 Reading = Ground;
-                csi(uchar(code));
+                if (TooLong)
+                    notKnown("CSI, too long");
+                else
+                    csi(uchar(code));
             }
             else
                 Reading = Ground;
@@ -839,7 +904,7 @@ void toTerminalScreen::csi(uchar final)
         case '@':
         {
             const int cells = qMin(count(), Columns - now.column);
-            breakWide(now.row, now.column);
+            splitWide(now.row, now.column);
             QList<Cell> &line = at(now.row).cells;
             line.insert(now.column, cells, blank());
             line.resize(Columns);
@@ -886,11 +951,11 @@ void toTerminalScreen::csi(uchar final)
             moveTo(count(0) - 1, count(1) - 1);
             break;
         case 'I':
-            for (int done = count(); done > 0; done--)
+            for (int done = qMin(count(), Columns); done > 0; done--)
                 control(0x09);
             break;
         case 'Z':
-            for (int done = count(); done > 0; done--)
+            for (int done = qMin(count(), Columns); done > 0; done--)
             {
                 int column = now.column - 1;
                 while (column > 0 && !Tabs.at(column))
@@ -989,7 +1054,8 @@ void toTerminalScreen::csi(uchar final)
             break;
         case 'b':
             if (Last)
-                for (int done = qMin(count(), Columns * Rows); done > 0; done--)
+                // no more than fills the screen from here: past that it would only scroll
+                for (int done = qMin(count(), (Rows - 1 - now.row) * Columns + Columns - now.column); done > 0; done--)
                     print(Last);
             break;
         case 'c':
@@ -1329,6 +1395,7 @@ void toTerminalScreen::print(char32_t code)
             return;
         if (!target.more)
         {
+            tidy(line);
             if (line.more.size() >= 0xffff)
                 return;
             line.more.append(QString());
@@ -1367,7 +1434,7 @@ void toTerminalScreen::print(char32_t code)
     Line &line = at(now.row);
     if (Insert)
     {
-        breakWide(now.row, now.column);
+        splitWide(now.row, now.column);
         line.cells.insert(now.column, wide, blank());
         line.cells.resize(Columns);
         if (line.cells.last().attributes & Wide)
@@ -1393,6 +1460,8 @@ void toTerminalScreen::print(char32_t code)
 
     if (now.column + wide >= Columns)
     {
+        // written anew to its end: whether it runs on is decided by what comes
+        line.wrapped = false;
         now.column = Columns - 1;
         now.pendingWrap = AutoWrap;
     }

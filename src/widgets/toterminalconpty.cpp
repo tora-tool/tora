@@ -73,9 +73,11 @@ namespace
     }
 
     // One argument as the C runtime of the program takes it apart again
-    QString quoted(const QString &argument)
+    // @param always in quotes whatever it holds: the command interpreter
+    // reads & | < > ^ ( ) outside quotes as its own
+    QString quoted(const QString &argument, bool always = false)
     {
-        if (!argument.isEmpty() && !argument.contains(' ') && !argument.contains('\t') && !argument.contains('"'))
+        if (!always && !argument.isEmpty() && !argument.contains(' ') && !argument.contains('\t') && !argument.contains('"'))
             return argument;
         QString result = "\"";
         int slashes = 0;
@@ -303,15 +305,21 @@ bool toTerminalConPty::start(const QString &program, const QStringList &argument
     {
         // A batch file is run by the command interpreter, which reads
         // quotes and percent signs its own way: an argument with them
-        // would not arrive as it was given.
-        for (const QString &argument : arguments)
-            if (argument.contains('"') || argument.contains('%') || argument.contains('\n') || argument.contains('\r'))
+        // would not arrive as it was given. Everything else is literal to
+        // it inside quotes, so every piece goes in quotes, and /v:off
+        // keeps an exclamation mark from naming a variable.
+        const QStringList pieces = QStringList(arguments) << file;
+        for (const QString &piece : pieces)
+            if (piece.contains('"') || piece.contains('%') || piece.contains('\n') || piece.contains('\r'))
                 return failed(tr("%1 is a batch file, and an argument for it holds a character a batch file cannot be given safely.").arg(program));
         wchar_t system[MAX_PATH + 1];
         const UINT length = GetSystemDirectoryW(system, MAX_PATH);
         if (length == 0 || length > MAX_PATH)
             return failed(qt_error_string(int(GetLastError())));
-        line = quoted(QString::fromWCharArray(system, int(length)) + "\\cmd.exe") + " /d /s /c \"" + line + "\"";
+        line = quoted(QDir::toNativeSeparators(file), true);
+        for (const QString &argument : arguments)
+            line += " " + quoted(argument, true);
+        line = quoted(QString::fromWCharArray(system, int(length)) + "\\cmd.exe") + " /d /v:off /s /c \"" + line + "\"";
     }
 
     const std::shared_ptr<Shared> run = std::make_shared<Shared>();

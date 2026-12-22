@@ -19,6 +19,7 @@
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QScrollBar>
 #include <cstdio>
+#include <random>
 
 static int failed = 0, checks = 0;
 
@@ -215,6 +216,111 @@ int main(int argc, char **argv)
     check(picture.pixel(picture.width() - 3, 3) == QColor(Qt::white).rgb(), "the light ground");
     view.feed("\x1b]11;?\x07");
     check(taken().startsWith("\x1b]11;rgb:ffff/ffff/ffff"), "and the program is told of it", readable(sent));
+
+    // --- anything a program may send, with the view drawn, sized, scrolled
+    // and selected in between: no check but that it holds (run it under a
+    // sanitizer). TORA_TERMINAL_ROUNDS sets how long; the seed is fixed.
+    {
+        std::mt19937 random(20261222);
+        const auto upTo = [&](int most) { return int(random() % uint(most)); };
+        const auto piece = [&]()
+        {
+            QByteArray made;
+            static const char *const wide[] = { "\xe4\xb8\xad", "\xf0\x9f\x98\x80", "\xcc\x81", "\xef\xb8\x8f", "\xe2\x80\x8d", "\xe2\x94\x80", "\xe2\x96\x88", "\xe2\x95\xad" };
+            static const char finals[] = "@ABCDEFGHIJKLMPSTXZ`abcdefghlmnpqrstu";
+            switch (upTo(10))
+            {
+                case 0: case 1:
+                    for (int count = upTo(60); count > 0; count--)
+                        made += char(0x20 + upTo(95));
+                    break;
+                case 2:
+                    for (int count = upTo(20); count > 0; count--)
+                        made += wide[upTo(8)];
+                    break;
+                case 3:
+                    made += "\r\n";
+                    break;
+                case 4: case 5: case 6:
+                    made = "\x1b[";
+                    if (upTo(4) == 0)
+                        made += "?>"[upTo(2)];
+                    for (int count = upTo(5); count > 0; count--)
+                        made += QByteArray::number(upTo(upTo(4) ? 60 : 100000)) + (upTo(6) ? ';' : ':');
+                    made += QByteArray::number(upTo(120));
+                    made += finals[upTo(int(sizeof finals) - 1)];
+                    break;
+                case 7:
+                {
+                    static const int modes[] = { 1, 6, 7, 25, 47, 1049, 1000, 1002, 1003, 1004, 1006, 2004, 2026, 4 };
+                    made = "\x1b[" + QByteArray(upTo(5) ? "?" : "") + QByteArray::number(modes[upTo(14)]) + (upTo(2) ? 'h' : 'l');
+                    break;
+                }
+                case 8:
+                    made = "\x1b[" + QByteArray::number(30 + upTo(78)) + ";" + QByteArray::number(upTo(9)) + "m";
+                    break;
+                default:
+                    for (int count = upTo(12); count > 0; count--)
+                        made += char(upTo(256));
+                    break;
+            }
+            return made;
+        };
+        const auto mouse = [&](QEvent::Type type, Qt::MouseButton button, Qt::KeyboardModifiers modifiers)
+        {
+            const QPointF at(upTo(view.viewport()->width() + 40) - 20, upTo(view.viewport()->height() + 40) - 20);
+            QMouseEvent event(type, at, view.viewport()->mapToGlobal(at), button, type == QEvent::MouseButtonRelease ? Qt::NoButton : button, modifiers);
+            QApplication::sendEvent(view.viewport(), &event);
+        };
+        bool ok = false;
+        int rounds = qEnvironmentVariableIntValue("TORA_TERMINAL_ROUNDS", &ok);
+        if (!ok)
+            rounds = 400;
+        qint64 painted = 0;
+        for (int round = 0; round < rounds; round++)
+        {
+            QByteArray stream;
+            for (int count = 1 + upTo(30); count > 0; count--)
+                stream += piece();
+            // in pieces, as a pipe delivers them
+            for (int at = 0; at < stream.size();)
+            {
+                const int size = 1 + upTo(200);
+                view.feed(stream.mid(at, size));
+                at += size;
+            }
+            switch (upTo(8))
+            {
+                case 0:
+                    view.resize(40 + upTo(900), 20 + upTo(500));
+                    break;
+                case 1:
+                    view.verticalScrollBar()->setValue(upTo(view.verticalScrollBar()->maximum() + 1));
+                    break;
+                case 2:
+                    mouse(QEvent::MouseButtonPress, Qt::LeftButton, upTo(2) ? Qt::ShiftModifier : Qt::NoModifier);
+                    mouse(QEvent::MouseMove, Qt::LeftButton, Qt::ShiftModifier);
+                    mouse(QEvent::MouseButtonRelease, Qt::LeftButton, Qt::ShiftModifier);
+                    view.copy();
+                    break;
+                case 3:
+                    mouse(QEvent::MouseButtonDblClick, Qt::LeftButton, Qt::ShiftModifier);
+                    mouse(QEvent::MouseButtonRelease, Qt::LeftButton, Qt::ShiftModifier);
+                    break;
+                case 4:
+                    view.setDark(upTo(2) == 0);
+                    view.copyAll();
+                    break;
+                default:
+                    break;
+            }
+            QApplication::processEvents();
+            const QImage image = view.grab().toImage();
+            painted += image.width() * image.height();
+            sent.clear();
+        }
+        check(painted > 0 || rounds == 0, "the view draws whatever a program sends", QString::number(painted));
+    }
 
     if (failed)
         printf("%d of %d checks failed\n", failed, checks);

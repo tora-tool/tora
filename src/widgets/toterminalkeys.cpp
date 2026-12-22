@@ -149,8 +149,19 @@ QByteArray toTerminalKeys::pasted(const QString &text, bool bracketed)
     sent.replace('\n', '\r');
     if (!bracketed)
         return sent.toUtf8();
-    // text that holds the end mark itself must not end the paste early
-    sent.remove(QChar(0x1b));
+    // Text that holds the end mark itself must not end the paste early, and
+    // no other control may reach the program as if typed: of the controls
+    // only tab and the line end stay (U+009B is the 8-bit form of ESC [).
+    QString clean;
+    clean.reserve(sent.size());
+    for (const QChar one : std::as_const(sent))
+    {
+        const ushort code = one.unicode();
+        const bool control = code < 0x20 || code == 0x7f || (code >= 0x80 && code <= 0x9f);
+        if (!control || code == '\t' || code == '\r')
+            clean += one;
+    }
+    sent = clean;
     return "\x1b[200~" + sent.toUtf8() + "\x1b[201~";
 }
 

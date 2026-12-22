@@ -166,6 +166,8 @@ class toTerminalScreen
         int parameter(int index, int fallback) const;
         void answer(const QByteArray &bytes) { Answers += bytes; }
         void breakWide(int row, int column);
+        void splitWide(int row, int column);
+        static void tidy(Line &line);
 
         int Columns, Rows;
         Buffer Main, Alternate;
@@ -195,8 +197,11 @@ class toTerminalScreen
         State Reading = Ground;
         char32_t Partial = 0;
         int Expected = 0;
+        char32_t Least = 0;        // the smallest character the bytes under way may give
         QList<QList<int>> Parameters;
         bool ParameterOpen = false;
+        bool ParameterExtra = false; // more parameters than are kept
+        bool TooLong = false;        // more intermediate bytes than a sequence has
         uchar Marker = 0;
         QByteArray Intermediates;
         QByteArray Text;

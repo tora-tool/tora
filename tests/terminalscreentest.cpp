@@ -14,6 +14,7 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <cstdio>
 
@@ -320,6 +321,84 @@ int main(int argc, char **argv)
         check(mouse(64, true, false, Qt::ControlModifier, 0, 0, true) == "\x1b[<80;1;1M", "the wheel with Ctrl");
         check(mouse(0, true, true, none, 0, 0, true) == "\x1b[<32;1;1M", "a drag");
         check(mouse(2, true, false, none, 1, 1, false) == "\x1b[M\"\"\"" && mouse(2, false, false, none, 1, 1, false) == "\x1b[M#\"\"", "the old form");
+    }
+
+    // --- what a program must not be able to do, and what real redraws need
+    {
+        check(toTerminalKeys::pasted(QString::fromUtf8("a\xc2\x9b" "31mX\x07" "b\tc\rd\x7f"), true) == "\x1b[200~a31mXb\tc\rd\x1b[201~", "a paste holds no control but tab and line end");
+
+        // any number of kinds of unknown sequences, and one of any length
+        Screen many(20, 3);
+        many.feed("\x1b[" + QByteArray(100000, ' ') + "m\x1b" + QByteArray(100000, '#') + "8ok");
+        for (int number = 1000; number < 3000; number++)
+            many.feed("\x1b]" + QByteArray::number(number) + ";x\x07");
+        int longest = 0;
+        for (auto kind = many.unknown().cbegin(); kind != many.unknown().cend(); ++kind)
+            longest = qMax(longest, int(kind.key().size()));
+        check(many.unknown().size() <= 201 && longest <= 40 && many.unknown().value("CSI, too long") == 1 && many.unknown().value("ESC, too long") == 1
+              && shown(many) == "ok", "what is not read is counted in a table that stays small",
+              QString("%1 kinds, longest %2: %3").arg(many.unknown().size()).arg(longest).arg(shown(many)));
+
+        // a cell with a joined character, written again and again
+        Screen joined(10, 3);
+        for (int round = 0; round < 70000; round++)
+            joined.feed("\x1b[1;1He\xcc\x81\x1b[2;3Hx\xef\xb8\x8f");
+        check(joined.line(joined.history()).more.size() <= 10 && joined.line(joined.history() + 1).more.size() <= 10
+              && shown(joined) == QString::fromUtf8("e\xcc\x81\n  x\xef\xb8\x8f"), "joined characters of cells written over are let go",
+              QString("%1 and %2 kept: %3").arg(joined.line(joined.history()).more.size()).arg(joined.line(joined.history() + 1).more.size()).arg(shown(joined)));
+
+        // insertion beside and inside a wide character
+        Screen whole(10, 2);
+        whole.feed("a\xe4\xb8\xad" "b\x1b[2G\x1b[@");
+        check(shown(whole) == QString::fromUtf8("a \xe4\xb8\xad" "b") && (cellAt(whole, 0, 2).attributes & Screen::Wide) && (cellAt(whole, 0, 3).attributes & Screen::WideTail),
+              "a wide character moved whole by an insertion stays whole", shown(whole));
+        Screen cut(10, 2);
+        cut.feed("a\xe4\xb8\xad" "b\x1b[3G\x1b[@");
+        bool halves = false;
+        for (int column = 0; column < 10; column++)
+            halves = halves || (cellAt(cut, 0, column).attributes & (Screen::Wide | Screen::WideTail));
+        check(shown(cut) == "a   b" && !halves, "one cut in two by an insertion leaves no half", shown(cut));
+        Screen typedIn(10, 2);
+        typedIn.feed("a\xe4\xb8\xad" "b\x1b[2G\x1b[4hx");
+        check(shown(typedIn) == QString::fromUtf8("ax\xe4\xb8\xad" "b"), "insert mode moves a wide character whole", shown(typedIn));
+
+        // a line that ran on, redrawn shorter
+        Screen redrawn(10, 3);
+        redrawn.feed("1234567890x\x1b[Hshort\x1b[K");
+        check(redrawn.text(redrawn.history(), 0, redrawn.history() + 1, 10) == "short\nx", "a line erased to its end no longer runs on into the next",
+              redrawn.text(redrawn.history(), 0, redrawn.history() + 1, 10));
+        Screen rewritten(10, 3);
+        rewritten.feed("1234567890x\x1b[H\x1b[?7lABCDEFGHIJ\x1b[?7h");
+        check(rewritten.text(rewritten.history(), 0, rewritten.history() + 1, 10) == "ABCDEFGHIJ\nx", "nor one written anew to its last column",
+              rewritten.text(rewritten.history(), 0, rewritten.history() + 1, 10));
+
+        // repeats and tab moves of any count do not hold the caller
+        Screen busy(80, 24);
+        QByteArray much;
+        for (int round = 0; round < 20000; round++)
+            much += "a\x1b[99999b\x1b[99999I\x1b[99999Z";
+        QElapsedTimer took;
+        took.start();
+        busy.feed(much);
+        check(took.elapsed() < 1500, "repeats of any count are bounded by the screen", QString::number(took.elapsed()));
+
+        // more parameters than are kept
+        Screen styled(10, 2);
+        QByteArray zeros;
+        for (int count = 0; count < 31; count++)
+            zeros += "0;";
+        styled.feed("\x1b[" + zeros + "1;4mX");
+        check((cellAt(styled, 0, 0).attributes & Screen::Bold) && !(cellAt(styled, 0, 0).attributes & Screen::Underline), "parameters past the last kept are left out",
+              QString::number(cellAt(styled, 0, 0).attributes, 16));
+
+        // a control written in more bytes than it needs is no control
+        check(after("\xe0\x80\x9b[31mX\xf0\x80\x80\x9bY") == QString::fromUtf8("\xef\xbf\xbd[31mX\xef\xbf\xbdY"), "an overlong character is not read", after("\xe0\x80\x9b[31mX\xf0\x80\x80\x9bY"));
+
+        // the cursor restored into a region that has changed
+        Screen region(20, 12);
+        region.feed("\x1b[5;8r\x1b[?6h\x1b" "7\x1b[9;10r\x1b" "8\x1b[6n");
+        const QByteArray told = region.takeAnswers();
+        check(told == "\x1b[1;1R", "a restored cursor is inside the scroll region it reports against", QString::fromLatin1(told.toPercentEncoding()));
     }
 
     // --- recordings of real programs
