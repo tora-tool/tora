@@ -53,9 +53,9 @@ int main(int argc, char **argv)
     check(launch.arguments.value(launch.arguments.indexOf("--mcp-config") + 1) == "/tmp/mcp.json", "TOra's tools are pointed to");
     check(launch.arguments.value(launch.arguments.indexOf("--allowedTools") + 1) == "mcp__tora__get_context,mcp__tora__run_query",
           "only TOra's tools that read need no asking; the rest is left to the agent's own mode");
-    check(launch.arguments.value(launch.arguments.indexOf("--disallowedTools") + 1) == "NotebookEdit,Bash,WebFetch,WebSearch",
+    check(launch.arguments.value(launch.arguments.indexOf("--disallowedTools") + 1) == "NotebookEdit,Bash,PowerShell,WebFetch,WebSearch",
           "the tools that are off: " + launch.arguments.join(' '));
-    check(toAssistantLaunch::disallowedTools(true, false) == (QStringList { "NotebookEdit", "Bash" }), "with web lookups allowed the web tools stay on");
+    check(toAssistantLaunch::disallowedTools(true, false) == (QStringList { "NotebookEdit", "Bash", "PowerShell" }), "with web lookups allowed the web tools stay on");
     check(toAssistantLaunch::disallowedTools(false, true) == (QStringList { "NotebookEdit", "WebFetch", "WebSearch" }), "with the shell allowed Bash stays on");
     check(!toAssistantLaunch::disallowedTools(false, false).contains("Edit") && !toAssistantLaunch::disallowedTools(false, false).contains("Write"),
           "the file tools are on: they work in the project folder");
@@ -133,7 +133,7 @@ int main(int argc, char **argv)
         check(claudeChat.arguments.mid(0, 9) == (QStringList { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                                                                "--include-partial-messages", "--permission-prompt-tool", "stdio" })
               && claudeChat.arguments.contains("--mcp-config") && claudeChat.arguments.contains("mcp__tora__get_context")
-              && claudeChat.arguments.value(claudeChat.arguments.indexOf("--disallowedTools") + 1) == "NotebookEdit,Bash,WebFetch,WebSearch"
+              && claudeChat.arguments.value(claudeChat.arguments.indexOf("--disallowedTools") + 1) == "NotebookEdit,Bash,PowerShell,WebFetch,WebSearch"
               && !claudeChat.arguments.contains("--dangerously-skip-permissions") && !claudeChat.arguments.contains("--permission-mode")
               && !claudeChat.environment.join(' ').contains("ANTHROPIC_API_KEY"),
               "Claude Code for the chat window: lines of JSON, TOra's tools, the same tools off, no API key: " + claudeChat.arguments.join(' '));

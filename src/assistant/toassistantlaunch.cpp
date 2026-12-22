@@ -35,7 +35,7 @@ QStringList toAssistantLaunch::disallowedTools(bool allowWeb, bool allowShell)
 {
     QStringList tools { "NotebookEdit" };
     if (!allowShell)
-        tools << "Bash";
+        tools << "Bash" << "PowerShell";   // Claude Code on Windows has a shell tool of that name too
     if (!allowWeb)
         tools << "WebFetch" << "WebSearch";
     return tools;
