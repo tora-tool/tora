@@ -81,6 +81,12 @@ namespace
 // the columns of the mapping
 enum { MapName, MapType, MapRequired, MapKey, MapSource, MapConstant, MapFormat, MapOptions, MapCheck, MapColumns };
 
+// The red of what fails, readable on a light and on a dark list
+static QColor failInk(const QPalette &colors)
+{
+    return colors.color(QPalette::Base).lightness() < 128 ? QColor(0xF0, 0x80, 0x78) : QColor(0xC0, 0x20, 0x20);
+}
+
 // what a source combo holds for an entry
 const int SourceKind = Qt::UserRole, SourceColumn = Qt::UserRole + 1, SourceName = Qt::UserRole + 2;
 
@@ -1226,7 +1232,7 @@ void toImportData::showChecks()
         }
         item->setText(says.join(QStringLiteral("; ")));
         item->setToolTip(item->text());
-        item->setForeground(bad ? QBrush(QColor(0xC0, 0x20, 0x20)) : QBrush());
+        item->setForeground(bad ? QBrush(failInk(palette())) : QBrush());
     }
     // what the check says is read whole: the column is as wide as its words,
     // and takes the room that is left when they are short
@@ -1271,15 +1277,17 @@ void toImportData::showRows()
         QTableWidgetItem *status = new QTableWidgetItem(row.reasons.isEmpty() ? tr("ok") : row.reasons.join(QStringLiteral("; ")));
         status->setToolTip(status->text());
         if (!row.reasons.isEmpty())
-            status->setForeground(QColor(0xC0, 0x20, 0x20));
+            status->setForeground(failInk(palette()));
         Rows->setItem(r, 1, status);
         for (int c = 0; c < columns.size(); ++c)
         {
             QTableWidgetItem *item = new QTableWidgetItem(row.values.value(columns.at(c)));
             if (row.failed.contains(columns.at(c)))
             {
-                item->setBackground(QColor(0xFF, 0xD8, 0xD8));
-                item->setForeground(QColor(0x60, 0x00, 0x00));
+                // on a dark list the light wash would not show under the look's own row colors: the value itself is lit
+                const bool dark = palette().color(QPalette::Base).lightness() < 128;
+                item->setBackground(dark ? QColor(0x5A, 0x1F, 0x1F) : QColor(0xFF, 0xD8, 0xD8));
+                item->setForeground(dark ? QColor(0xFF, 0xB4, 0xA8) : QColor(0x60, 0x00, 0x00));
                 item->setToolTip(tr("As read from the file: this value fails the check"));
             }
             Rows->setItem(r, c + 2, item);
