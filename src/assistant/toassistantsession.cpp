@@ -2429,6 +2429,15 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
     if (grid->editTriggers() == QAbstractItemView::NoEditTriggers)
         return refuse("this Data tab cannot be edited: its Read Only switch is on, or the table's rows cannot be told apart (no key)");
 
+    // Moving to another row posts what waits, and putting a refused row back
+    // drops all of it: with changes of the user's waiting neither is ours to do
+    bool typing = false;
+    for (const QWidget *editor : grid->viewport()->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
+        typing = typing || (editor->isVisible() && editor->hasFocus());
+    if (!model->changes().isEmpty() || typing)
+        return refuse("the Data tab holds changes that are not posted yet (the user's, or yours from a call with post: false): "
+                      "the user posts or cancels them in the grid first. Nothing was changed.");
+
     const QJsonObject values = input.value("values").toObject();
     if (values.isEmpty())
         return refuse("values is empty: name at least one column and what to put there");

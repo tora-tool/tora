@@ -1190,7 +1190,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
 
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     const toResultModel::HeaderList & Headers = Model->headers();
-    // MySQL: a cell nobody typed in is left out, for the column's default or
+    // MySQL: a cell nobody gave a value is left out, for the column's default or
     // AUTO_INCREMENT to give its value; an empty text there is an error for a
     // number and not NULL for a text. (Oracle: an empty text is NULL.)
     const bool mysql = conn.ParentConnection.providerIs("QMYSQL");
@@ -1202,7 +1202,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
 
     for (int i = 1 + Model->PriKeys.size(), col = 0; i < change.row.size(); i++)
     {
-        if ((mysql || postgres) && change.row[i].isNull())
+        if ((mysql || postgres) && change.row[i].isNull() && !change.given.contains(i))
             continue;
         if (col++ > 0)
             sqlColumns += ", ";
@@ -1219,6 +1219,12 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         if (col > 1)
             sqlValuePlaceHolders += (",");
 
+        // a NULL somebody gave: as the literal, where '' would be an empty text
+        if ((mysql || postgres) && change.row[i].isNull())
+        {
+            sqlValuePlaceHolders += QLatin1String("NULL");
+            continue;
+        }
         // bytes (a row duplicated with its BLOB) as a hexadecimal literal,
         // X'00FF'. The cell itself: val above is its text.
         if (mysql && change.row[i].isBinary())

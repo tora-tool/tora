@@ -45,6 +45,7 @@
 #include "widgets/toscintilla.h"
 #include "editor/tosqltext.h"
 
+#include <QtWidgets/QAbstractItemView>
 #include <QtGui/QKeyEvent>
 #include <QVBoxLayout>
 #include <QDialogButtonBox>
@@ -150,6 +151,10 @@ toModelEditor::toModelEditor(QWidget *parent,
     vbox->addWidget(Editor);
 
     Editable = Model->flags(Current) & Qt::ItemIsEditable;
+    // a grid switched to Read Only keeps its model's cells editable
+    if (const QAbstractItemView *view = qobject_cast<QAbstractItemView*>(parent))
+        if (view->editTriggers() == QAbstractItemView::NoEditTriggers)
+            Editable = false;
     Editor->setReadOnly(!Editable);
     if (!Editable)
     {

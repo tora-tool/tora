@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toconnectionlabel.h"
 #include "widgets/toworkspace.h"
 #include "core/tosingletonimpl.h"
 #include "widgets/totoolwidget.h"
@@ -266,6 +267,11 @@ void toWorkSpace::retitle()
             alike[brief(tab)] << tab.key;
             alikeOfKind[brief(tab) + QLatin1Char('|') + tab.kind] << tab.key;
         }
+    // the order the connections were met in, for those that name no server
+    QHash<QString, int> serverNumbers;
+    for (const Tab &tab : std::as_const(tabs))
+        if (!tab.key.isEmpty() && !serverNumbers.contains(tab.key))
+            serverNumbers.insert(tab.key, serverNumbers.size() + 1);
     for (const Tab &tab : std::as_const(tabs))
     {
         if (tab.index < 0 || tab.index >= m_tabBar->count())
@@ -280,7 +286,7 @@ void toWorkSpace::retitle()
             {
                 QString who = tab.user + QLatin1Char('@') + database;
                 if (alikeOfKind.value(brief(tab) + QLatin1Char('|') + tab.kind).size() > 1)
-                    who += QStringLiteral(" (%1)").arg(tab.host);
+                    who += QStringLiteral(" (%1)").arg(toConnectionLabel::server(tab.host, tab.database, serverNumbers.value(tab.key)));
                 else if (alike.value(brief(tab)).size() > 1)
                     who += QStringLiteral(" (%1)").arg(tab.kind);
                 text = tab.name.isEmpty() ? QStringLiteral("%1: %2").arg(who, text) : QStringLiteral("%1: %2").arg(tab.name, text);

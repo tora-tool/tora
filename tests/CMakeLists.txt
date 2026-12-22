@@ -546,6 +546,12 @@ target_link_libraries(oracleclientordertest PRIVATE Qt6::Core)
 set_target_properties(oracleclientordertest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME oracleclientorder COMMAND oracleclientordertest)
 
+add_executable(connectionlabeltest connectionlabeltest.cpp)
+target_include_directories(connectionlabeltest PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_BINARY_DIR}/src)
+target_link_libraries(connectionlabeltest PRIVATE Qt6::Core)
+set_target_properties(connectionlabeltest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME connectionlabel COMMAND connectionlabeltest)
+
 # The readers of the import of table data: zip files, workbooks, delimited text.
 add_executable(zipreadertest zipreadertest.cpp ${PROJECT_SOURCE_DIR}/src/core/tozipreader.cpp)
 target_include_directories(zipreadertest PRIVATE ${PROJECT_SOURCE_DIR}/src)

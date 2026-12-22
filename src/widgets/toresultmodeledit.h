@@ -71,6 +71,8 @@ class toResultModelEdit : public toResultModel
                                           * numbercolumn */
             toQValue           newValue;     /* data after the change */
             toQueryAbstr::Row       row;          /* data before the change */
+            QSet<int>          given;        /* a new row: the columns somebody
+                                          * gave a value, NULL included */
         };
 
         toResultModelEdit(toEventQuery *query,

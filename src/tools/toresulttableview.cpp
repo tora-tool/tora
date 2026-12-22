@@ -106,14 +106,14 @@ class toResultOneLine : public QStyledItemDelegate
                 return text;
             return text.left(end) + QChar(0x2026);
         }
-        // A cell emptied in place is NULL where the column takes one: an
+        // A cell the user emptied in place is NULL where the column takes one: an
         // empty text there is seldom what was meant, and a date or a number
         // cannot hold it. A column that refuses NULL keeps the empty text.
         void setModelData(QWidget *editor, QAbstractItemModel *model, const QModelIndex &index) const override
         {
             const QLineEdit *line = qobject_cast<QLineEdit*>(editor);
             const toResultModelEdit *rows = qobject_cast<toResultModelEdit*>(model);
-            if (line && rows && line->text().isEmpty() && index.column() < rows->headers().size()
+            if (line && rows && line->isModified() && line->text().isEmpty() && index.column() < rows->headers().size()
                     && rows->headers().at(index.column()).nullAllowed)
             {
                 const QVariant held = model->data(index, Qt::UserRole);

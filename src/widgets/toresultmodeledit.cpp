@@ -399,6 +399,7 @@ void toResultModelEdit::recordChange(const QModelIndex &index,
         if (Changes[changeIndex].kind == Add && Changes[changeIndex].row[0].getRowDesc().key == rowDesc.getRowDesc().key)
         {
             Changes[changeIndex].row[index.column()] = newValue;
+            Changes[changeIndex].given.insert(index.column());
             return;
         }
     }

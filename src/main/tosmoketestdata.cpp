@@ -9,6 +9,12 @@
 // The smoke test, part: data. See tosmoketest.cpp.
 
 #include <QtCore/QPointer>
+#include <QtCore/QTimer>
+#include <QtGui/QMouseEvent>
+#include <QtWidgets/QCheckBox>
+#include <QtWidgets/QLineEdit>
+#include <QtWidgets/QAbstractItemDelegate>
+#include "editor/tomodeleditor.h"
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonDocument>
@@ -477,7 +483,134 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         const QJsonObject nulled = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", QJsonValue() } } } });
         commit();
         const QString heldNull = print(table, "id", "coalesce(name, '<null>')");
+        // a change of the user's that waits: the tool neither posts it nor drops it
+        ready();
+        const bool userTyped = set(rowOf("ID", "1"), "NAME", "the user's");
+        const QJsonObject beside = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "tool" } } } });
+        const QJsonObject besideTyped = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "tool" } } },
+                                                           { "post", false } });
+        const QJsonObject besideRefused = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "ID", "1" } } } });
+        const bool userKept = grid->editModel()->changes().size() == 1 && rowOf("NAME", "the user's") >= 0 && !data->hasUncommitted();
+        const QString userOutside = print(table, "id", "coalesce(name, '<null>')");
+        grid->revertChanges();
+        wait(300);
+        // a cell holding an empty text, entered and left untouched, stays an empty text; one the user empties is NULL
+        QString untouched = "not tried";
+        if (!m_oracle)     // (Oracle has no empty text)
+        {
+            ready();
+            call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "" } } } });
+            commit();
+            ready();
+            const QModelIndex cell = grid->editModel()->index(rowOf("ID", "2"), column("NAME"));
+            QStyleOptionViewItem option;
+            QAbstractItemDelegate *delegate = grid->itemDelegateForIndex(cell);
+            QWidget *editor = delegate->createEditor(grid->viewport(), option, cell);
+            delegate->setEditorData(editor, cell);
+            delegate->setModelData(editor, grid->editModel(), cell);
+            delete editor;
+            untouched = QString("changes waiting: %1; the cell is NULL: %2; the table holds [%3]")
+                        .arg(grid->editModel()->changes().size()).arg(!cell.data(Qt::UserRole).isValid() || cell.data(Qt::UserRole).isNull())
+                        .arg(print(table, "id", "coalesce(name, '<null>')"));
+            grid->revertChanges();
+        }
+        ready();
+        bool emptied = false;
+        {
+            const QModelIndex cell = grid->editModel()->index(rowOf("ID", "1"), column("NAME"));
+            QStyleOptionViewItem option;
+            QAbstractItemDelegate *delegate = grid->itemDelegateForIndex(cell);
+            QWidget *editor = delegate->createEditor(grid->viewport(), option, cell);
+            delegate->setEditorData(editor, cell);
+            if (QLineEdit *line = qobject_cast<QLineEdit*>(editor))
+            {
+                // as the user does it: the keys, which mark the text as changed
+                line->selectAll();
+                QKeyEvent press(QEvent::KeyPress, Qt::Key_Backspace, Qt::NoModifier);
+                QApplication::sendEvent(line, &press);
+            }
+            delegate->setModelData(editor, grid->editModel(), cell);
+            delete editor;
+            emptied = grid->editModel()->changes().size() == 1 && (!cell.data(Qt::UserRole).isValid() || cell.data(Qt::UserRole).isNull());
+            grid->revertChanges();
+            wait(300);
+        }
+        // Read Only: a double click on a value of several lines shows it and lets nothing be typed
+        QString looked = "the editor did not open";
+        {
+            ready();
+            call(QJsonObject { { "key", QJsonObject { { "ID", "1" } } }, { "values", QJsonObject { { "NAME", "two\nlines" } } } });
+            commit();
+            ready();
+            QCheckBox *readOnly = nullptr;
+            for (QCheckBox *box : data->findChildren<QCheckBox*>())
+                if (box->text().remove('&') == "Read Only")
+                    readOnly = box;
+            const bool was = readOnly && readOnly->isChecked();
+            if (readOnly)
+                readOnly->setChecked(true);
+            const QModelIndex cell = grid->editModel()->index(rowOf("ID", "1"), column("NAME"));
+            grid->scrollTo(cell);
+            m_answersOwn = true;
+            QTimer::singleShot(600, this, [&looked]
+            {
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (toModelEditor *memo = qobject_cast<toModelEditor*>(top))
+                    {
+                        looked = QString("title [%1]; read-only hint: %2").arg(memo->windowTitle()).arg(memo->findChild<QWidget*>("memoReadOnlyHint") != nullptr);
+                        memo->reject();
+                    }
+            });
+            const QPoint at = grid->visualRect(cell).center();
+            // (a double click on a cell that was not pressed first is taken as a press)
+            QMouseEvent down(QEvent::MouseButtonPress, at, grid->viewport()->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(grid->viewport(), &down);
+            QMouseEvent up(QEvent::MouseButtonRelease, at, grid->viewport()->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(grid->viewport(), &up);
+            QMouseEvent twice(QEvent::MouseButtonDblClick, at, grid->viewport()->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(grid->viewport(), &twice);
+            wait(900);
+            m_answersOwn = false;
+            if (readOnly)
+                readOnly->setChecked(was);
+            if (!readOnly)
+                looked = "no Read Only switch found";
+        }
+        // a new row: a NULL that was given goes in as NULL, a column nobody named gets its default
+        QString defaults = "not tried";
+        if (!m_oracle)     // (on Oracle every column of a new row is written)
+        {
+            const QString withDefault = m_pg ? "tora_key_default" : "TORA_KEY_DEFAULT";
+            runAll({ dropOf(withDefault) });
+            const QString made = runAll({ "create table " + withDefault + " (id integer primary key, name varchar(20) default 'dflt')",
+                                          "insert into " + withDefault + " values (1, 'one')" });
+            if (made.isEmpty() && shows(withDefault, 1))
+            {
+                const QJsonObject asNull = call(QJsonObject { { "add", true }, { "values", QJsonObject { { "ID", "5" }, { "NAME", QJsonValue() } } } });
+                waitUntil([&] { return grid->editModel() && grid->editModel()->columnCount() > 1 && grid->editModel()->rowCount() >= 2; }, 10);
+                const QJsonObject unnamed = call(QJsonObject { { "add", true }, { "values", QJsonObject { { "ID", "6" } } } });
+                commit();
+                defaults = print(withDefault, "id", "coalesce(name, '<null>')")
+                           + QString(" (posted %1, %2)").arg(asNull.value("posted").toBool()).arg(unnamed.value("posted").toBool());
+            }
+            else
+                defaults = "the table could not be made or shown: " + made.simplified().left(120);
+            runAll({ dropOf(withDefault) });
+            shows(table, 2);
+        }
         delete session.data();
+        step("Assistant, edit_grid_row: with a change of the user's waiting in the grid it changes nothing, posts nothing and drops nothing",
+             userTyped && beside.contains("error") && besideTyped.contains("error") && besideRefused.contains("error") && userKept
+             && !userOutside.contains("the user's") && !userOutside.contains("tool"),
+             QString("the user's change still waits: %1; other sessions see [%2]; answers: %3 | %4").arg(userKept).arg(userOutside,
+                     beside.value("error").toString().left(70), besideTyped.value("error").toString().left(40)));
+        step("Data tab: a cell holding an empty text that is entered and left stays as it is; a cell the user empties becomes NULL",
+             emptied && (m_oracle || untouched.startsWith("changes waiting: 0; the cell is NULL: 0")),
+             QString("emptied by the user is NULL and waits: %1; entered and left: %2").arg(emptied).arg(untouched));
+        step("Data tab, Read Only: a double click on a value of several lines opens it to be read, not changed",
+             looked.contains("read-only") && looked.contains("hint: 1"), looked);
+        step("Data tab: a new row's value given as NULL is written as NULL, and a column nobody named gets its default",
+             m_oracle || defaults.startsWith("1=one,5=<null>,6=dflt (posted 1, 1)"), defaults);
         step("Assistant, edit_grid_row: a row is changed and posted in the Data tab and waits for the user's commit; a refused row leaves nothing behind",
              changed.value("posted").toBool() && changed.contains("not_committed") && waits && !outside.contains("by the tool")
              && refused.contains("error") && !refused.value("posted").toBool() && clean

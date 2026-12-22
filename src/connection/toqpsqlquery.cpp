@@ -732,7 +732,8 @@ toQColumnDescriptionList psqlQuery::describe(QSqlRecord record, const QVector<in
             }
             desc.Datatype += QString::fromLatin1(")");
         }
-        desc.Null = !info.requiredStatus();
+        // the driver does not know this of a query's column: unknown is not "refuses NULL"
+        desc.Null = info.requiredStatus() != QSqlField::Required;
         ColumnDescriptions.append(desc);
     }
     return ColumnDescriptions;
