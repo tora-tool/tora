@@ -45,15 +45,14 @@
 void toFilesize::setup()
 {
     QVBoxLayout *vlayout = new QVBoxLayout(this);
-    vlayout->addSpacing(15);
+    vlayout->setContentsMargins(0, 0, 0, 0);
     setLayout(vlayout);
 
     QWidget *hcontainer = new QWidget(this);
     vlayout->addWidget(hcontainer);
     QHBoxLayout *layout = new QHBoxLayout(hcontainer);
-    layout->setContentsMargins(10, 10, 10, 10);
+    layout->setContentsMargins(8, 4, 8, 6);
     layout->setSpacing(10);
-    vlayout->addSpacing(2);
     hcontainer->setLayout(layout);
     vlayout->addWidget(hcontainer);
 

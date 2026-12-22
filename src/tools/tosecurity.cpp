@@ -1296,6 +1296,10 @@ toSecurity::toSecurity(QWidget *main, toConnection &connection)
 
     DDL = new toResultCode(Tabs);
     Tabs->addTab(DDL, tr("Script"));
+    // the names are short: the room goes to what is shown of the one chosen
+    splitter->setStretchFactor(0, 0);
+    splitter->setStretchFactor(1, 1);
+    splitter->setSizes(QList<int>() << 260 << 900);
 
     UserList->setSelectionMode(toTreeWidget::Single);
     connect(UserList, qOverload<toTreeWidgetItem *>(&toListView::selectionChanged),

@@ -35,7 +35,7 @@
           </property>
         </widget>
       </item>
-      <item row="0" column="3" >
+      <item row="1" column="0" >
         <widget class="QLabel" name="ProfileLabel" >
           <property name="text" >
             <string>P&amp;rofile</string>
@@ -48,13 +48,33 @@
           </property>
         </widget>
       </item>
-      <item rowspan="1" row="0" column="4" colspan="2" >
+      <item row="1" column="1" >
         <widget class="QComboBox" name="Profile" />
       </item>
-      <item rowspan="1" row="0" column="1" colspan="2" >
-        <widget class="QLineEdit" name="Name" />
+      <item row="0" column="1" >
+        <widget class="QLineEdit" name="Name" >
+          <property name="minimumSize" >
+            <size>
+              <width>320</width>
+              <height>0</height>
+            </size>
+          </property>
+        </widget>
       </item>
-      <item row="6" column="3" >
+      <item row="0" column="2" >
+        <spacer name="SpacerRight" >
+          <property name="orientation" >
+            <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" >
+            <size>
+              <width>40</width>
+              <height>20</height>
+            </size>
+          </property>
+        </spacer>
+      </item>
+      <item row="6" column="1" >
         <spacer name="Spacer4" >
           <property name="sizeHint" >
             <size>
@@ -70,7 +90,7 @@
           </property>
         </spacer>
       </item>
-      <item rowspan="1" row="1" column="0" colspan="6" >
+      <item rowspan="1" row="2" column="0" colspan="2" >
         <widget class="QTabWidget" name="Authentication" >
           <property name="sizePolicy" >
             <sizepolicy>
@@ -224,7 +244,7 @@
           </widget>
         </widget>
       </item>
-      <item rowspan="1" row="3" column="3" colspan="2" >
+      <item row="4" column="0" >
         <widget class="QLabel" name="TextLabel6_2" >
           <property name="text" >
             <string>&amp;Temporary Tablespace</string>
@@ -237,20 +257,17 @@
           </property>
         </widget>
       </item>
-      <item rowspan="1" row="5" column="0" colspan="6" >
+      <item rowspan="1" row="5" column="0" colspan="3" >
         <widget class="QCheckBox" name="Locked" >
           <property name="text" >
             <string>&amp;Account Locked</string>
           </property>
         </widget>
       </item>
-      <item row="3" column="5" >
+      <item row="4" column="1" >
         <widget class="QComboBox" name="TempSpace" />
       </item>
-      <item rowspan="1" row="4" column="0" colspan="6" >
-        <widget class="Line" name="Line1" />
-      </item>
-      <item rowspan="1" row="3" column="0" colspan="2" >
+      <item row="3" column="0" >
         <widget class="QLabel" name="TextLabel6" >
           <property name="text" >
             <string>&amp;Default Tablespace</string>
@@ -263,11 +280,8 @@
           </property>
         </widget>
       </item>
-      <item row="3" column="2" >
+      <item row="3" column="1" >
         <widget class="QComboBox" name="DefaultSpace" />
-      </item>
-      <item rowspan="1" row="2" column="0" colspan="6" >
-        <widget class="Line" name="Line2" />
       </item>
     </layout>
   </widget>

@@ -484,7 +484,7 @@ toStorageDialog::toStorageDialog(const QString &tablespace, QWidget *parent, boo
                 QString temp = (QString)Utils::toShift(result);
 
                 Mode = NewDatafile;
-                setWindowTitle(tr("Add datafile"));
+                setWindowTitle(tr("Add datafile to %1").arg(tablespace));
                 Tablespace = NULL;
                 Default = NULL;
                 Drop = NULL;
@@ -505,7 +505,7 @@ toStorageDialog::toStorageDialog(const QString &tablespace, QWidget *parent, boo
             Drop = new toDropTablespace(DialogTab);
             // its options: the tab was given Datafile, which is null here, so they never showed
             DialogTab->addTab(Drop, tr("Drop Tablespace"));
-            setWindowTitle(tr("Drop Tablespace"));
+            setWindowTitle(tr("Drop tablespace %1").arg(tablespace));
             connect(Drop, &toDropTablespace::validContent, this, &toStorageDialog::validContent);
             emit validContent(true);
         }
@@ -540,6 +540,7 @@ toStorageDialog::toStorageDialog(toConnection &conn, const QString &tablespace, 
     try
     {
         Mode = ModifyTablespace;
+        setWindowTitle(tr("Modify tablespace %1").arg(tablespace));
         Datafile = NULL;
         Tablespace = new toStorageTablespace(DialogTab);
         DialogTab->addTab(Tablespace, tr("Tablespace"));
@@ -641,7 +642,7 @@ toStorageDialog::toStorageDialog(toConnection &conn, const QString &tablespace,
                                          temp != QString::fromLatin1("PERMANENT") &&
                                          temp != QString::fromLatin1("UNDO"), true, DialogTab);
         DialogTab->addTab(Datafile, tr("Datafile"));
-        setWindowTitle(tr("Modify datafile"));
+        setWindowTitle(tr("Modify datafile of %1").arg(tablespace));
         Tablespace = NULL;
         Default = NULL;
 
