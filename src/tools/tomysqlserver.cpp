@@ -73,6 +73,8 @@ QString number(double value, int decimals = 0)
 
 QString bytes(double value)
 {
+    if (qint64(value) == 1)
+        return QCoreApplication::translate("toMySqlServer", "1 byte");   // Qt writes "1 bytes"
     return QLocale().formattedDataSize(qint64(value), 1, QLocale::DataSizeTraditionalFormat);
 }
 

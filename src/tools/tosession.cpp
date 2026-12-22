@@ -1512,8 +1512,9 @@ void toSession::slotRefresh(void)
             QString extra;
             switch (Select->currentIndex())
             {
-                case 0: // only active users: what runs a statement now
-                    extra = "   AND p.command NOT IN ('Sleep', 'Daemon')\n";
+                case 0: // only active users: what runs a statement now, or sleeps holding a transaction
+                    extra = MySqlTransactions ? "   AND p.command <> 'Daemon' AND (p.command <> 'Sleep' OR t.trx_id IS NOT NULL)\n"
+                            : "   AND p.command NOT IN ('Sleep', 'Daemon')\n";
                     break;
                 case 1:
                     break;

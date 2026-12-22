@@ -492,7 +492,8 @@ bool toAssistantSession::mariaDb() const
 
 QString toAssistantSession::databaseKind() const
 {
-    return dialect() == MySql ? QString("MySQL") : dialect() == Postgres ? QString("PostgreSQL") : QString("Oracle");
+    return dialect() == MySql ? (m_connection && m_connection->mariaDb() ? QString("MariaDB") : QString("MySQL"))
+           : dialect() == Postgres ? QString("PostgreSQL") : QString("Oracle");
 }
 
 int toAssistantSession::textModes() const
@@ -2549,8 +2550,8 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
             if (path.isEmpty() || !error.isEmpty())
                 return done(QJsonObject { { "error", error.isEmpty() ? QString("no copy was written") : error } });
             QJsonObject given { { "file", QDir::toNativeSeparators(path) },
-                                { "link", QUrl::fromLocalFile(path).toString() },
-                                { "folder_link", QUrl::fromLocalFile(QFileInfo(path).absolutePath()).toString() },
+                                { "link", QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded) },
+                                { "folder_link", QUrl::fromLocalFile(QFileInfo(path).absolutePath()).toString(QUrl::FullyEncoded) },
                                 { "rows", double(rows) },
                                 { "holds", "exactly the rows that are in the table from this load, as they went in; rows left out are not in it" } };
             if (otherEncoding && !toImportFile::isWorkbook(path))

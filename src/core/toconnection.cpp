@@ -32,6 +32,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "core/toconnection.h"
+#include <QtCore/QRegularExpression>
 #include "core/tooraclefacts.h"
 #include "core/toconnectionsub.h"
 #include "core/toconnectiontraits.h"
@@ -602,7 +603,12 @@ QString toConnection::description(bool version) const
         if (!Version.isEmpty())
         {
             ret += QString::fromLatin1(" [");
-            ret += Version;
+            // PostgreSQL's is kept as toSQL compares it, "1807": shown as 18.7
+            static const QRegularExpression four("^\\d{4}$");
+            if (providerIs("QPSQL") && four.match(Version).hasMatch() && Version != QLatin1String("0000"))
+                ret += QString::number(Version.left(2).toInt()) + QLatin1Char('.') + QString::number(Version.mid(2).toInt());
+            else
+                ret += Version;
             ret += QString::fromLatin1("]");
         }
     }

@@ -8,6 +8,7 @@
 
 #include "core/toxlsxwriter.h"
 #include "assistant/toassistantgui.h"
+#include <QtCore/QSettings>
 #include "core/toshellpart.h"
 #include "widgets/toresultmodel.h"
 
@@ -419,6 +420,8 @@ QString toAssistantGui::exportGrid(QWidget *tool, const QString &format, const Q
                               csv ? int(toListViewFormatterIdentifier::CSV) : int(toListViewFormatterIdentifier::XLSX),
                               false, true, ",", "\"");
     settings.hiddenColumns = hidden;
+    // as the user's own export of CSV: with the mark Excel needs to read the file as UTF-8, unless they switched it off
+    settings.byteOrderMark = csv && QSettings().value("Export/CsvByteOrderMark", true).toBool();
     QString text;
     try
     {
