@@ -1606,6 +1606,7 @@ QList<toAssistantTool> makeTools()
                                                            : context.dialect() == toAssistantContext::Postgres ? "PostgreSQL" : "Oracle")
                                                  : now.database },
             { "connection_type", QString::fromLatin1(types[type]) },
+            { "tora_version", context.programVersion() },
             { "ceiling", type == toAssistantContext::Development
               ? "Development: TOra itself asks the user nothing. Your own permission mode decides what you ask them."
               : type == toAssistantContext::Test
@@ -2930,7 +2931,8 @@ QList<toAssistantTool> makeTools()
 
     add("execute_statement",
         "Ask to run one statement that changes data or objects: INSERT, UPDATE, DELETE, MERGE, DDL, or a PL/SQL block. "
-        "It runs in the user's own session and is NOT committed. The statement is written at the end of the editor tab in front, with the "
+        "It runs in the user's own session and is NOT committed. A statement the database commits at once (DDL on Oracle and MySQL) is "
+        "refused while that session has uncommitted work: it would commit the user's work with it. The statement is written at the end of the editor tab in front, with the "
         "reason above it as a comment, so that the user sees what ran (not into a tab that holds the source of a PL/SQL unit); a statement "
         "there that has no written end is ended first. On a Production connection TOra shows it to the user first, who decides. "
         "The result says whether it ran, was declined, or failed. COMMIT and ROLLBACK are refused: the user does those in TOra.",

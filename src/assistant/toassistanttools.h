@@ -236,6 +236,8 @@ class toAssistantContext
          * @param runs for an action that executes what is in the editor: the
          * statements it will run, to be shown to the user where TOra asks
          * @param ask ask the user first whatever the type of the connection */
+        /** The version of TOra the tools belong to, as About shows it */
+        virtual QString programVersion() const { return QString(); }
         virtual void triggerAction(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done)
         {
             Q_UNUSED(id);

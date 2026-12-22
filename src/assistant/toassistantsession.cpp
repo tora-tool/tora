@@ -9,6 +9,7 @@
 #include "parsing/toscriptsplit.h"
 #include "core/toquestion.h"
 #include "core/toglobalevent.h"
+#include "core/toraversion.h"
 #include "assistant/toassistantsession.h"
 #include "debugger/todebugwindow.h"
 #include "core/toshellpart.h"
@@ -753,6 +754,31 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         outcome.message = sessionTaken();
         done(outcome);
         return;
+    }
+    // A statement the database commits at once commits with it whatever
+    // waits in that session: the user's work, ended without their word.
+    // (PostgreSQL's own commands for outside a transaction are refused by
+    // its session, with its words.)
+    if (dialect() != Postgres && toAssistantTools::commitsAtOnce(sql, dialect()))
+    {
+        bool pending = false;
+        try
+        {
+            pending = sheet->hasTransaction();
+        }
+        catch (...)
+        {
+        }
+        if (pending)
+        {
+            outcome.message = QString("not run: the session of the tab \"%1\" has uncommitted work, and %2 commits a statement like this "
+                                      "at once, together with that work. Committing or rolling back is the user's to do: tell them, and "
+                                      "call again when the tab has nothing uncommitted.")
+                              .arg(sheet->windowTitle().remove('&'), databaseKind());
+            emit activity(tr("A statement was not run: it would have committed the uncommitted work in %1.").arg(sheet->windowTitle().remove('&')));
+            done(outcome);
+            return;
+        }
     }
 
     // The ceiling of the connection's type: on production TOra asks, whatever
@@ -1912,6 +1938,11 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
         QTimer::singleShot(50, self.data(), [again]() { if (again) again(); });
     };
     (*look)();
+}
+
+QString toAssistantSession::programVersion() const
+{
+    return QString::fromLatin1(TORAVERSION);
 }
 
 void toAssistantSession::triggerSettled(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done)

@@ -2655,6 +2655,30 @@ void toSmokeTest::runPart5()
                 if (sheet->hasTransaction())
                     rollBack(sheet);
                 waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                if (!m_pg)
+                {
+                    // Oracle, MySQL: DDL commits what waits in its session. With a change
+                    // of the user's waiting it is not sent: the change stays theirs to end.
+                    const QString made = t + "_made";
+                    const QString there = m_oracle ? "select count(*) from user_tables where table_name = upper('" + made + "')"
+                                                   : "select count(*) from information_schema.tables where table_schema = database() and table_name = '" + made + "'";
+                    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, false);
+                    execute("update " + t + " set u = 35 where id = 1");
+                    answer = execute("create table " + made + " (x integer)");
+                    if (!answer.value("error").toString().contains("uncommitted work") || !sheet->hasTransaction()
+                            || otherSession(there) != "0" || otherSession(u) != "32")
+                        wrong << QString("DDL with a change waiting: transaction open %1, another session reads %2 and counts %3 tables, answer %4")
+                                 .arg(sheet->hasTransaction()).arg(otherSession(u), otherSession(there), brief(answer));
+                    rollBack(sheet);
+                    waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+                    // nothing waits: the same statement runs
+                    answer = execute("create table " + made + " (x integer)");
+                    if (!answer.value("ran").toBool() || otherSession(there) != "1")
+                        wrong << "DDL with nothing waiting: " + brief(answer);
+                    execute("drop table " + made);
+                    if (otherSession(there) != "0")
+                        wrong << "the table made for the step is still there";
+                }
                 if (m_pg)
                 {
                     const QString made = t + "_made";
@@ -2697,7 +2721,7 @@ void toSmokeTest::runPart5()
                 if (otherSession(u) != "12")
                     wrong << QString("the row put back: [%1], another session reads %2").arg(restored.left(120), otherSession(u));
                 step("Assistant, execute_statement: its answer says whether the statement was committed, as another session finds it, with auto commit "
-                     "on and off, and a commit that fails is its error",
+                     "on and off, a commit that fails is its error, and DDL that would commit the user's waiting change is not sent",
                      tool && wrong.isEmpty(), tool ? wrong.join(" | ") : QString("no such tool"));
             }
             {

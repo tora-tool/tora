@@ -119,6 +119,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
          * @return what was done, or why nothing, for the user */
         QList<GuiAction> guiActions() override;
         void triggerAction(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done) override;
+        QString programVersion() const override;
         void triggerSettled(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done);
         Grid readResults(int maxRows, const QString &name = QString()) override;
         Dialog readDialog() override;
