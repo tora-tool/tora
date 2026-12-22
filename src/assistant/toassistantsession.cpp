@@ -1749,7 +1749,7 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
             what += " " + tr("It may commit on its own: it has %1.").arg(risks.join(", "));
         box.setInformativeText(QString("<p><b>%1</b></p>%2<p>%3</p>")
                                .arg(what.toHtmlEscaped(), reason.isEmpty() ? QString() : tr("<p>Its reason: %1</p>").arg(reason.toHtmlEscaped()),
-                                    tr("The whole script is under \"Show Details\". It runs exactly as shown; there are no bind values.")));
+                                    tr("The whole script is below. It runs exactly as shown; there are no bind values.")));
         box.setTextFormat(Qt::RichText);
         box.setDetailedText(statements.join("\n\n-- next statement\n"));
         QPushButton *run = box.addButton(tr("Run it"), QMessageBox::ActionRole);
@@ -2010,7 +2010,7 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
                         QMessageBox::NoButton, mainWindow());
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
         box.setInformativeText("<b>" + what.toHtmlEscaped() + "</b>"
-                               + (runs.isEmpty() ? QString() : "<p>" + tr("It executes what is in the editor: %n statement(s), under \"Show Details\". "
+                               + (runs.isEmpty() ? QString() : "<p>" + tr("It executes what is in the editor: %n statement(s), shown below. "
                                                                       "Nothing is committed for you.", nullptr, int(runs.size())) + "</p>"));
         box.setTextFormat(Qt::RichText);
         if (!runs.isEmpty())

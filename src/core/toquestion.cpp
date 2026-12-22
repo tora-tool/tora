@@ -8,6 +8,12 @@
 
 #include "core/toquestion.h"
 
+#include <QtGui/QFontMetrics>
+#include <QtGui/QFontDatabase>
+#include <QtWidgets/QDialogButtonBox>
+#include <QtWidgets/QGridLayout>
+#include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QMessageBox>
 #include <QtCore/QEvent>
 #include <QtCore/QEventLoop>
 #include <QtCore/QList>
@@ -114,6 +120,50 @@ namespace
     }
 }
 
+namespace
+{
+    // A question is TOra's own window with all it asks about in sight. The
+    // system's own box (macOS) words its buttons in the system's language
+    // and lays them out its way; and text kept behind a details button is
+    // agreed to unread.
+    void whole(QMessageBox *box)
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+        box->setOption(QMessageBox::Option::DontUseNativeDialog);
+#endif
+        const QString detail = box->detailedText();
+        if (detail.isEmpty() || box->findChild<QPlainTextEdit*>("questionText"))
+            return;
+        box->setDetailedText(QString());
+        QGridLayout *grid = qobject_cast<QGridLayout*>(box->layout());
+        QDialogButtonBox *buttons = box->findChild<QDialogButtonBox*>();
+        if (!grid || !buttons)
+        {
+            box->setDetailedText(detail);
+            return;
+        }
+        QPlainTextEdit *shown = new QPlainTextEdit(detail, box);
+        shown->setObjectName("questionText");
+        shown->setReadOnly(true);
+        // long lines fold: nothing of it is off to the side
+        shown->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+        shown->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+        shown->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        const QFontMetrics metrics(shown->font());
+        int rows = 1;
+        for (const QString &line : detail.split('\n'))
+            rows += 1 + int(line.size()) / 64;
+        const int lines = qBound(3, rows, 16);
+        shown->setFixedHeight(lines * metrics.lineSpacing() + 2 * shown->frameWidth() + 8);
+        shown->setMinimumWidth(qMin(720, 64 * metrics.averageCharWidth()));
+        const int columns = qMax(1, grid->columnCount());
+        const int row = grid->rowCount();
+        grid->removeWidget(buttons);
+        grid->addWidget(shown, row, 0, 1, columns);
+        grid->addWidget(buttons, row + 1, 0, 1, columns);
+    }
+}
+
 namespace toQuestion
 {
     const char *const StaysUsable = "toQuestionStaysUsable";
@@ -122,6 +172,8 @@ namespace toQuestion
     {
         if (!dialog)
             return QDialog::Rejected;
+        if (QMessageBox *box = qobject_cast<QMessageBox*>(dialog))
+            whole(box);
         // Use standard modal handling without a usable window or under an
         // existing modal dialog that would block input to the question.
         if (!qApp || QApplication::activeModalWidget())
