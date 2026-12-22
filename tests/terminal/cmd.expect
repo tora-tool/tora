@@ -1,0 +1,10 @@
+# cmd.exe: two commands, forty lines that scroll, the window made smaller
+# (80x24 to 60x12) while they come, exit.
+alternate 0
+cursor 11 0
+line 0 line 36
+line 4 line 40
+line 8 done
+line 10 user1@DESKTOP C:\Users\user1\tora-builds\winterm\demo>exit
+history 40
+unknown 2

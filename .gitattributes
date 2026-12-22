@@ -18,6 +18,8 @@ tests/**/*.diff    -text
 tests/**/*.scan    -text
 tests/**/*.xdot    -text
 tests/**/*.dump    -text
+tests/**/*.rec     binary
+tests/**/*.expect  -text
 tests/**/*.out     -text
 tests/**/*.offers  -text
 tests/**/*.json    -text

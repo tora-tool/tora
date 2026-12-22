@@ -112,6 +112,12 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ## Not released yet
 
+### New
+
+- Windows: the assistant's terminal is inside the panel, as on Linux. Before,
+  TOra opened Windows Terminal in a window of its own. Needs Windows 10
+  version 1809 or later; on an older Windows it is as before.
+
 ### Fixed
 
 - PostgreSQL, MySQL, MariaDB: a statement with a bind variable runs on a

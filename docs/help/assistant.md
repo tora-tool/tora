@@ -30,6 +30,13 @@ between them in the **⋯** menu. Where TOra has no terminal of its own, it
 opens the agent in a terminal window of your desktop. **+** starts a new chat; the reload button
 restarts the agent and continues the chat.
 
+In the terminal, Ctrl+Shift+C copies the selected text and Ctrl+Shift+V
+pastes; both are also in its right-click menu. Shift+Page Up and
+Shift+Page Down go back through what has scrolled away. On Windows the
+terminal in the panel needs Windows 10 version 1809 or later; before that
+TOra opens Windows Terminal. When the panel or TOra closes, the agent that
+ran in the terminal is ended with it.
+
 In the chat window the agent asks before it uses a tool that needs your
 yes: **Allow** or **Don't allow**. When it asks you a question with
 choices, TOra shows the question with its choices and a field for an answer

@@ -1053,6 +1053,8 @@ void toTerminalScreen::csi(uchar final)
         case 't':
             if (parameter(0, 0) == 18)
                 answer("\x1b[8;" + QByteArray::number(Rows) + ";" + QByteArray::number(Columns) + "t");
+            else if (parameter(0, 0) == 8)
+                ; // the pseudo console repeats the size it was given: the widget decides its size
             else
                 notKnown("CSI " + QByteArray::number(parameter(0, 0)) + " t");
             break;

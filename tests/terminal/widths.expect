@@ -1,0 +1,17 @@
+# Each line is a text, a bar and the column the console held its cursor at
+# after the text. The bar's own place on the screen is the text's width here.
+# The console counts a cell for a combining mark (line 3); the screen, as
+# programs that lay out text do, none.
+line 0 ascii|5
+line 1 日本語|6
+line 2 a😀b|4
+line 3 éx|3
+line 4 한글|4
+line 5 ─█✻●|4
+cell 0 5 0 0 0
+cell 1 6 0 0 0
+cell 2 4 0 0 0
+cell 3 2 0 0 0
+cell 4 4 0 0 0
+cell 5 4 0 0 0
+unknown 2

@@ -118,8 +118,14 @@ cells for East Asian Width W and F of Unicode 16 (the ranges are in
 characters, variation selectors and the zero width joiner (they join the
 character before them), one for everything else. A sequence joined by
 ZWJ takes the cells of its parts, as the console's host counts it. The
-unit test has a line with CJK, an emoji and a combining mark; the
-recordings add what the host really sent for such lines.
+unit test has a line with CJK, an emoji and a combining mark. The
+recording `widths.rec` holds the column the host itself reported after
+such texts (Windows 11 build 26300): CJK, Hangul, an emoji and the
+drawing characters agree with the table. A combining mark does not: the
+host counts a cell for it, the screen none, as the programs that lay out
+their own text (Claude Code among them) do. A program that leaves the
+layout to the host and writes combining marks can so be a column off
+until its next full redraw.
 
 Lines scrolled off the top of the main screen are kept, 10,000 of them, as
 on Linux.
@@ -133,7 +139,10 @@ on Linux.
   out on purpose.
 - Reflow of long lines when the width changes: the pseudo console sends
   the screen again for the new size; lines already scrolled off keep the
-  width they had.
+  width they had. The host reflows its own copy, so the lines it sends
+  again can begin a line or two later than where this screen stood: those
+  lines are then missing from what can be scrolled back to (seen in
+  `claude.rec`: one line of sixty).
 - Input methods: composed text is taken when it is committed; the
   composition is not drawn in the terminal while it is typed.
 - Windows before 10 1809: no terminal in the panel, Windows Terminal as

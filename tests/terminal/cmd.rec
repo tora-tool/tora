@@ -1,0 +1,382 @@
+S 80 24
+D 16
+[?9001h[?1004h
+D 98
+[?25l[2J[m[HMicrosoft Windows [Version 10.0.26300.10253]]0;C:\WINDOWS\system32\cmd.exe[?25h
+D 49
+
+(c) Microsoft Corporation. All rights reserved.
+D 49
+
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 2
+
+
+D 54
+user1@DESKTOP C:\Users\user1\tora-builds\winterm\demo>
+D 17
+echo one ^& ver
+
+D 65
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  one & ver
+D 11
+one & ver
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 2
+
+
+D 54
+user1@DESKTOP C:\Users\user1\tora-builds\winterm\demo>
+D 40
+for /l %i in (1,1,40) do @echo line %i
+
+D 62
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 1
+D 8
+line 1
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 62
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 2
+D 8
+line 2
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 62
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 3
+D 8
+line 3
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 62
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 4
+D 8
+line 4
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 62
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 5
+D 55
+line 5
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 62
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 6
+D 8
+line 6
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 62
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 7
+D 8
+line 7
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 62
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 8
+D 8
+line 8
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 62
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 9
+D 8
+line 9
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 10
+D 9
+line 10
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 11
+D 9
+line 11
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 12
+D 9
+line 12
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 13
+D 9
+line 13
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 14
+D 9
+line 14
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 15
+D 9
+line 15
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 16
+D 9
+line 16
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 17
+D 8
+line 17
+D 1
+
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 18
+D 8
+line 18
+D 1
+
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 19
+D 8
+line 19
+D 1
+
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 20
+D 8
+line 20
+D 1
+
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 21
+D 9
+line 21
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 22
+D 9
+line 22
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 23
+D 9
+line 23
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 24
+D 9
+line 24
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 25
+D 9
+line 25
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 26
+D 8
+line 26
+D 1
+
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 27
+D 8
+line 27
+D 48
+
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 28
+D 8
+line 28
+D 1
+
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 29
+D 9
+line 29
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 30
+D 8
+line 30
+D 1
+
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 31
+D 9
+line 31
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 32
+D 8
+line 32
+S 60 12
+D 168
+[?25l[8;12;60t[12;1H
+[Hline 22[K
+line 23[K
+line 24[K
+line 25[K
+line 26[K
+line 27[K
+line 28[K
+line 29[K
+line 30[K
+line 31[K
+line 32[K
+[K[?25h
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 33
+D 8
+line 33
+D 1
+
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 34
+D 8
+line 34
+D 1
+
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 35
+D 9
+line 35
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 36
+D 9
+line 36
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 37
+D 8
+line 37
+D 1
+
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 38
+D 9
+line 38
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 39
+D 9
+line 39
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 63
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  line 40
+D 9
+line 40
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 1
+
+
+D 54
+user1@DESKTOP C:\Users\user1\tora-builds\winterm\demo>
+D 21
+echo d
+[11;60Hdone
+D 1
+
+
+D 60
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - echo  done
+D 5
+done
+D 1
+
+
+D 47
+]0;Administrator: C:\WINDOWS\system32\cmd.exe
+D 1
+
+
+D 54
+user1@DESKTOP C:\Users\user1\tora-builds\winterm\demo>
+D 5
+exit
+D 1
+
+
+D 54
+]0;Administrator: C:\WINDOWS\system32\cmd.exe - exit
+D 32
+]0;C:\WINDOWS\system32\cmd.exe
+D 16
+[?9001l[?1004l

@@ -1,0 +1,13 @@
+# Claude Code: trust question, one prompt, an answer of 60 lines that
+# scrolls, the window made smaller (100x30 to 80x20), /exit.
+alternate 0
+cursor 19 0
+line 1 ✻ Crunched for 2s · done 5:15 AM
+has /exit                           Exit the CLI
+line 17 Resume this session with:
+line 18 claude --resume 00000000-0000-0000-0000-000000000000
+history 60
+unknown 9
+cell 1 0 2a8a8a8 0 0
+cell 3 0 2888888 0 0
+cell 6 4 2b1b9f9 0 0

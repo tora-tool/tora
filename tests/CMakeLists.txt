@@ -869,7 +869,7 @@ add_executable(terminalscreentest terminalscreentest.cpp ${PROJECT_SOURCE_DIR}/s
 target_include_directories(terminalscreentest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(terminalscreentest PRIVATE Qt6::Core Qt6::Gui)
 set_target_properties(terminalscreentest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
-add_test(NAME terminalscreen COMMAND terminalscreentest)
+add_test(NAME terminalscreen COMMAND terminalscreentest ${CMAKE_CURRENT_SOURCE_DIR}/terminal)
 
 # Tools to look at the terminal without TOra around it; not tests, not installed.
 if(WIN32)

@@ -1,0 +1,29 @@
+S 80 24
+D 16
+[?9001h[?1004h
+D 99
+[?25l[2J[m[H]0;Administrator: C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe[?25h
+D 5
+ascii
+D 13
+|5
+日本語
+D 4
+|6
+
+D 10
+a😀b|4
+
+D 4
+éx
+D 10
+|3
+한글
+D 16
+|4
+─█✻●
+D 4
+|4
+
+D 16
+[?9001l[?1004l
