@@ -1475,6 +1475,51 @@ void toMain::connectionSelectionChanged(void)
     {
         (*i)->enableAction(conn);
     }
+
+    // The tab in front follows the connection (Go to connection, the
+    // connection box): left behind, it would be another connection's under
+    // this one's name, and Commit and Rollback would speak of the wrong one.
+    // A tab brought to the front has changed the connection itself: nothing to do.
+    toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
+    bool others = false;
+    try
+    {
+        others = front && &front->connection() != &conn;
+    }
+    catch (...)
+    {
+    }
+    if (others)
+    {
+        QPointer<toToolWidget> pick = m_lastOf.value(&conn);
+        if (!pick)
+            for (toToolWidget *each : toWorkSpaceSingle::Instance().toolWindowList())
+                try
+                {
+                    if (!pick && &each->connection() == &conn)
+                        pick = each;
+                }
+                catch (...)
+                {
+                }
+        const toConnection *wanted = &conn;
+        if (pick)
+            QTimer::singleShot(0, this, [pick, wanted]()
+        {
+            // still the connection in front, and still another's tab
+            try
+            {
+                toToolWidget *now = toWorkSpaceSingle::Instance().currentTool();
+                if (pick && !toConnectionRegistrySing::Instance().isEmpty()
+                        && &toConnectionRegistrySing::Instance().currentConnection() == wanted
+                        && (!now || &now->connection() != wanted))
+                    toWorkSpaceSingle::Instance().setCurrentTool(pick);
+            }
+            catch (...)
+            {
+            }
+        });
+    }
 }
 
 void toMain::editOpenFile(const QString &file)
@@ -1568,6 +1613,15 @@ void toMain::slotActiveToolChaged(toToolWidget *tool)
     // TODO: implement non-blocking version of hasTransaction
     //setNeedCommit(tool, tool ? tool->hasTransaction() : false);
     lastToolWidget = tool;
+    // the tab of each connection that was in front last: where Go to connection returns to
+    try
+    {
+        if (tool)
+            m_lastOf.insert(&tool->connection(), tool);
+    }
+    catch (...)
+    {
+    }
     bindSchema(tool);
 }
 

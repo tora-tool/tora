@@ -210,6 +210,11 @@ namespace
                     return 0;
                 if (hint == SH_TabBar_Alignment)
                     return Qt::AlignLeft;
+#ifdef Q_OS_MACOS
+                // macOS has no Alt-key letters: none is underlined, on tabs, labels or buttons
+                if (hint == SH_UnderlineShortcut)
+                    return 0;
+#endif
                 if (hint == SH_UnderlineShortcut && toLook::theme() == toLook::Theme::Flow && qobject_cast<const QMenuBar*>(widget))
                     return AltWatch::down ? 1 : 0;
                 return QProxyStyle::styleHint(hint, option, widget, data);

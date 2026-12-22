@@ -46,6 +46,8 @@
 #include <QVBoxLayout>
 #include <QLabel>
 #include <QtCore/QVariant>
+#include <QtCore/QHash>
+#include <QtCore/QSet>
 #include <QtGui/QPixmap>
 #include <QtGui/QIcon>
 
@@ -221,7 +223,7 @@ void toWorkSpace::slotToolCaptionChanged(QWidget *w)
 
 void toWorkSpace::retitle()
 {
-    struct Tab { int index; QString whole, connection, user, database, name; };
+    struct Tab { int index; QString whole, connection, user, database, name, kind, host, key; };
     QList<Tab> tabs;
     QSet<QString> connections;
     for (int at = 0; at < m_tabBar->count(); ++at)
@@ -229,7 +231,7 @@ void toWorkSpace::retitle()
         toToolWidget *window = dynamic_cast<toToolWidget*>(m_tabBar->tabData(at).value<QWidget*>());
         if (!window || !m_toolsRegistry.contains(window))
             continue;
-        Tab tab { at, window->windowTitle(), QString(), QString(), QString(), QString() };
+        Tab tab { at, window->windowTitle(), QString(), QString(), QString(), QString(), QString(), QString(), QString() };
         try
         {
             const toConnection &connection = window->connection();
@@ -237,6 +239,14 @@ void toWorkSpace::retitle()
             tab.user = connection.user();
             tab.database = connection.database();
             tab.name = connection.name();
+            // Oracle folds a login's name to upper case; the others keep it as typed
+            if (connection.providerIs("Oracle"))
+                tab.user = tab.user.toUpper();
+            tab.kind = connection.providerIs("Oracle") ? QStringLiteral("Oracle") : connection.providerIs("QPSQL") ? QStringLiteral("PostgreSQL")
+                       : connection.providerIs("QMYSQL") ? (connection.mariaDb() ? QStringLiteral("MariaDB") : QStringLiteral("MySQL"))
+                       : connection.provider();
+            tab.host = connection.host();
+            tab.key = QString::number(quintptr(&connection), 16);
             // by the connection itself: two logins to one database on two servers read alike
             connections << QString::number(quintptr(&connection), 16);
         }
@@ -246,6 +256,16 @@ void toWorkSpace::retitle()
         }
         tabs << tab;
     }
+    // Two connections that read alike as user@database are told apart by
+    // the kind of database, and by the server where that is the same too
+    const auto brief = [](const Tab &tab) { return tab.user + QLatin1Char('@') + tab.database.section(QLatin1Char('/'), -1); };
+    QHash<QString, QSet<QString>> alike, alikeOfKind;
+    for (const Tab &tab : std::as_const(tabs))
+        if (tab.name.isEmpty() && !tab.key.isEmpty())
+        {
+            alike[brief(tab)] << tab.key;
+            alikeOfKind[brief(tab) + QLatin1Char('|') + tab.kind] << tab.key;
+        }
     for (const Tab &tab : std::as_const(tabs))
     {
         if (tab.index < 0 || tab.index >= m_tabBar->count())
@@ -257,8 +277,14 @@ void toWorkSpace::retitle()
             // the service of "//host:1521/SERVICE", the alias of a TNS name
             const QString database = tab.database.section(QLatin1Char('/'), -1);
             if (connections.size() > 1)
-                text = tab.name.isEmpty() ? QStringLiteral("%1@%2: %3").arg(tab.user.toUpper(), database, text)
-                       : QStringLiteral("%1: %2").arg(tab.name, text);
+            {
+                QString who = tab.user + QLatin1Char('@') + database;
+                if (alikeOfKind.value(brief(tab) + QLatin1Char('|') + tab.kind).size() > 1)
+                    who += QStringLiteral(" (%1)").arg(tab.host);
+                else if (alike.value(brief(tab)).size() > 1)
+                    who += QStringLiteral(" (%1)").arg(tab.kind);
+                text = tab.name.isEmpty() ? QStringLiteral("%1: %2").arg(who, text) : QStringLiteral("%1: %2").arg(tab.name, text);
+            }
         }
         if (m_tabBar->tabText(tab.index) != text)
             m_tabBar->setTabText(tab.index, text);

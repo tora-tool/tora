@@ -150,7 +150,11 @@ toMySqlServer::toMySqlServer(toTool &tool, QWidget *parent, toConnection &connec
     statusView->setSortingEnabled(true);
     statusView->sortByColumn(0, Qt::AscendingOrder);
     statusView->verticalHeader()->hide();
-    statusView->horizontalHeader()->setStretchLastSection(true);
+    // the names get the room: the two numbers are as wide as they are
+    statusView->horizontalHeader()->setStretchLastSection(false);
+    statusView->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    statusView->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    statusView->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     statusView->setEditTriggers(QAbstractItemView::NoEditTriggers);
     statusLayout->addWidget(statusView);
     Tabs->addTab(status, tr("Status"));

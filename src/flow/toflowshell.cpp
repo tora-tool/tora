@@ -1286,6 +1286,9 @@ void toFlowShell::refresh()
                 database = database.mid(at + 1);
             if (!front.user().isEmpty() && !database.isEmpty())
                 brief = tr("%1 · %2").arg(front.user(), database);
+            // the name the user gave it, as the tree and the tabs show it
+            if (!front.name().isEmpty())
+                brief = front.name();
         }
         catch (...)
         {

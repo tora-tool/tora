@@ -41,6 +41,7 @@
 
 #include <QLabel>
 #include <QtCore/QPointer>
+#include <QtCore/QHash>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QTimer>
 #include <QMessageBox>
@@ -400,6 +401,7 @@ class toMain : public toMainWindow
         QPlainTextEdit &loggingWidget;
 
         toToolWidget *lastToolWidget;
+        QHash<const toConnection*, QPointer<toToolWidget>> m_lastOf;
 
 #ifdef QT_DEBUG
         QTimer *reportTimer;
