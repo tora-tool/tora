@@ -145,6 +145,9 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
          * @param done error: it failed; message: what the database said */
         void runForAssistant(const QString &sql, toSyntaxAnalyzer::statementClassEnum type,
                              std::function<void(bool error, const QString &message)> done);
+        /** A statement the assistant ran in this worksheet's session, outside the
+         *  editor: a line in Messages, so that the user sees what was done here. */
+        void assistantRan(const QString &statement, const QString &result);
         /** The session of this worksheet, held for it from now on: for a script the user has agreed to */
         QSharedPointer<toConnectionSubLoan> assistantLoan();
         /** Something was run in that session: show whether it left changes to commit */

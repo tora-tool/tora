@@ -4342,6 +4342,14 @@ void toWorksheet::addLog(const QString &result, const QString &statement)
     }
 }
 
+void toWorksheet::assistantRan(const QString &statement, const QString &result)
+{
+    addLog(tr("%1 (run by the assistant)").arg(result.trimmed()), statement);
+    // the worksheet's clock times the user's statements, not this one
+    if (LastLogItem)
+        LastLogItem->setText(3, QString());
+}
+
 void toWorksheet::queryStarted(const toSyntaxAnalyzer::statement &stat)
 {
 

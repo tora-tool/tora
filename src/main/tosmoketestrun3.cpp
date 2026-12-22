@@ -577,6 +577,35 @@ void toSmokeTest::runPart3()
              .arg(unnamed, named, listed).arg(kept).arg(context.value("connection_name").toString(), context.value("connection").toString()));
     }
 
+    // What the assistant's run_script ran in the user's session is listed in Messages
+    if (alive && sheet && m_connection)
+    {
+        m_doing = "assistant: run_script is listed";
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        QJsonObject result;
+        bool answered = false;
+        const QString marked = m_oracle ? QString("select 4711 from dual") : QString("select 4711");
+        if (const toAssistantTool *tool = toAssistantTools::find("run_script"))
+            tool->run(QJsonObject { { "script", marked + ";\n" }, { "reason", "smoke test" } }, *session,
+                      [&](const QJsonObject &given) { result = given; answered = true; });
+        for (int waited = 0; !answered && waited < 20000; waited += 100)
+            wait(100);
+        delete session.data();
+        QString listed;
+        for (QTabWidget *tabs : sheet->findChildren<QTabWidget*>())
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabText(i).remove('&') == "Messages")
+                    if (QTreeWidget *list = qobject_cast<QTreeWidget*>(tabs->widget(i)))
+                        for (int j = 0; j < list->topLevelItemCount(); ++j)
+                            if (list->topLevelItem(j)->text(0).contains("4711"))
+                                listed = list->topLevelItem(j)->text(1).simplified().left(90);
+        step("Assistant, run_script: what it ran in the worksheet's session is listed in Messages as the assistant's",
+             answered && listed.contains("run by the assistant"),
+             QString("answered %1; listed \"%2\"; answer %3").arg(answered).arg(listed)
+             .arg(QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(120)));
+    }
+
     // On a connection marked Production the assistant's statement is shown
     // to the user first, who decides (the testing assistant saw an INSERT
     // run without it)

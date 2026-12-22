@@ -1870,7 +1870,7 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
         each.loan = loan;
         each.sql = statement;
         each.maxRows = ScriptRows;
-        each.done = [this, result, failed, statement](const Rows &rows)
+        each.done = [this, result, failed, statement, shown](const Rows &rows)
         {
             m_lastScriptStatement = statement;
             m_lastScriptAt = QDateTime::currentDateTime();
@@ -1890,6 +1890,8 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
                                 return said.isEmpty() ? QString("done") : said;
                             }();
             result->statements << ran;
+            if (shown)
+                shown->assistantRan(statement, ran.message);
             if (!rows.ok)
                 *failed = true;
         };
@@ -2016,6 +2018,11 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
     {
         // what the action says of itself, where it says more than its name
         QString why = action->toolTip().simplified();
+        // a tool of another kind of database
+        if (m_connection)
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (tool && tool->getAction() == action && !tool->canHandle(*m_connection))
+                    why = QString("this tool is not for %1").arg(databaseKind());
         if (why.isEmpty() || why == action->text().remove('&').simplified())
             why = "it does not apply to what is in front, or needs a connection or a selection";
         result.message = QString("\"%1\" is disabled just now: %2").arg(what, why);
