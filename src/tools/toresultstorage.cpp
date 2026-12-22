@@ -164,12 +164,13 @@ class toResultStorageItemDelegate: public QItemDelegate
                     int w_free = (int) (pct.at(1).toDouble() * width / 100);
                     int w_auto = width - w_used - w_free;
 
+                    // used, free, and the room the files may still grow into: colors that sit in a light and a dark list
                     painter->fillRect(left, top,
-                                      w_used, height, QBrush(Qt::darkRed/*Qt::red*/));
+                                      w_used, height, QBrush(QColor("#b24a3f")));
                     painter->fillRect(left + w_used, top,
-                                      w_free, height, QBrush(Qt::darkGreen/*Qt::green*/));
+                                      w_free, height, QBrush(QColor("#2f8f5b")));
                     painter->fillRect(left + w_used + w_free, top,
-                                      w_auto, height, QBrush(Qt::darkBlue/*Qt::blue*/));
+                                      w_auto, height, QBrush(QColor("#5b7083")));
                     painter->setPen(Qt::white);
                     painter->drawText(option.rect, Qt::TextSingleLine, str);
                 }
