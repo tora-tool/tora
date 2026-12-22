@@ -129,6 +129,133 @@ toTerminal *toTerminal::create(QWidget *parent)
     return new QTermTerminal(parent);
 }
 
+#elif defined(TORA_HAVE_CONPTY)
+
+#include "widgets/toterminalconpty.h"
+#include "widgets/toterminalview.h"
+
+#include <QtCore/QTimer>
+#include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
+#include <QtWidgets/QMenu>
+#include <QtWidgets/QVBoxLayout>
+
+namespace
+{
+    // Windows: TOra's own view over a pseudo console (docs/WINDOWS-TERMINAL.md)
+    class ConsoleTerminal : public toTerminal
+    {
+        public:
+            explicit ConsoleTerminal(QWidget *parent)
+                : toTerminal(parent)
+                , m_view(new toTerminalView(this))
+            {
+                QVBoxLayout *layout = new QVBoxLayout(this);
+                layout->setContentsMargins(0, 0, 0, 0);
+                layout->addWidget(m_view);
+                setFocusProxy(m_view);
+                m_view->setObjectName("terminalView");
+
+                m_view->setContextMenuPolicy(Qt::CustomContextMenu);
+                connect(m_view, &QWidget::customContextMenuRequested, this, [this](const QPoint &at)
+                {
+                    QMenu menu(this);
+                    QAction *copy = menu.addAction(tr("&Copy"), m_view, &toTerminalView::copy);
+                    copy->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_C));
+                    copy->setEnabled(m_view->hasSelection());
+                    QAction *paste = menu.addAction(tr("&Paste"), m_view, &toTerminalView::paste);
+                    paste->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
+                    paste->setEnabled(!QGuiApplication::clipboard()->text().isEmpty());
+                    menu.addSeparator();
+                    menu.addAction(tr("Copy &all that is on the screen"), m_view, &toTerminalView::copyAll);
+                    menu.addSeparator();
+                    QAction *hint = menu.addAction(tr("Select with the mouse; hold Shift if the program takes the mouse itself"));
+                    hint->setEnabled(false);
+                    menu.exec(m_view->viewport()->mapToGlobal(at));
+                });
+                connect(m_view, &toTerminalView::sized, this, [this](int columns, int rows)
+                {
+                    if (m_program)
+                        m_program->resize(columns, rows);
+                    else if (m_waiting)
+                        begin();
+                });
+            }
+
+            void start(const QString &program, const QStringList &arguments, const QStringList &environment,
+                       const QString &workingDirectory) override
+            {
+                if (m_program || m_waiting)
+                    return;
+                m_file = program;
+                m_arguments = arguments;
+                m_environment = environment;
+                m_folder = workingDirectory;
+                m_waiting = true;
+                // The program is told the size of its screen when it starts.
+                // A terminal that was just made has none yet: it starts when
+                // it has been laid out, or after a moment as it is.
+                if (m_view->isVisible() && m_view->viewport()->width() > 100)
+                    begin();
+                else
+                    QTimer::singleShot(300, this, [this]()
+                    {
+                        if (m_waiting)
+                            begin();
+                    });
+                m_view->setFocus();
+            }
+
+            void setDark(bool dark) override
+            {
+                m_view->setDark(dark);
+            }
+
+        private:
+            void begin()
+            {
+                m_waiting = false;
+                m_program = new toTerminalConPty(this);
+                connect(m_program, &toTerminalConPty::readyRead, this, &ConsoleTerminal::drain);
+                connect(m_view, &toTerminalView::typed, m_program, &toTerminalConPty::write);
+                QString problem;
+                if (!m_program->start(m_file, m_arguments, m_environment, m_folder, m_view->columns(), m_view->rows(), &problem))
+                    // stays to be read; closing the terminal is the user's
+                    m_view->feed(("\x1b[31m" + tr("%1 could not be started: %2").arg(m_file, problem) + "\x1b[0m\r\n").toUtf8());
+            }
+
+            // A part at a time, so that a program that writes without end
+            // leaves the window usable
+            void drain()
+            {
+                m_view->feed(m_program->take(64 * 1024));
+                if (m_program->pending())
+                    QTimer::singleShot(0, this, &ConsoleTerminal::drain);
+                else if (m_program->ended() && !m_over)
+                {
+                    m_over = true;
+                    emit finished();
+                }
+            }
+
+            toTerminalView *m_view;
+            toTerminalConPty *m_program = nullptr;
+            QString m_file, m_folder;
+            QStringList m_arguments, m_environment;
+            bool m_waiting = false, m_over = false;
+    };
+}
+
+bool toTerminal::available()
+{
+    return toTerminalConPty::available();
+}
+
+toTerminal *toTerminal::create(QWidget *parent)
+{
+    return available() ? new ConsoleTerminal(parent) : nullptr;
+}
+
 #else
 
 bool toTerminal::available()

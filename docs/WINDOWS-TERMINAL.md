@@ -68,7 +68,7 @@ any way.
 | The tab or panel is closed while it runs | The view's destructor detaches from the shared state and hands the handles to the closing thread: close the pseudo console (the programs on it get the console's close event), wait up to two seconds for the program, end the job, close the handles, join reader and writer. The destructor returns at once. |
 | TOra exits while it runs | As above; if TOra's process is gone before the closing thread is done, the job handle closes with the process and the system ends the job. The pseudo console's host ends when its pipes close. |
 | TOra is ended by force or crashes | The job handle closes with the process: same result. |
-| The program cannot be started | `start()` writes the system's message into the terminal and emits `finished()` from the event loop (not from inside `start()`). No thread is started, nothing is left. |
+| The program cannot be started | The system's message is written into the terminal, which stays so that it can be read; closing it is the user's. No thread was started, nothing is left. |
 | The window is resized during output | The size goes to the pseudo console and to the screen at once on the UI thread; output that was on its way for the old size is drawn into the new one and the program redraws when it gets the size. |
 
 `ClosePseudoConsole` waits for its host process on Windows versions before
@@ -77,18 +77,49 @@ is only called on the closing thread while the reader still drains.
 
 ## The screen
 
-Read: printing with UTF-8 (wide and combining characters, by the width
-tables of Qt), C0 controls, cursor movement and position, erase in line and
-display, insert and delete of characters and lines, scroll region and
-scrolling, tab stops, save and restore cursor, SGR (16, 256 and 24-bit
-colors; bold, faint, italic, underline, inverse, hidden, strike),
-alternate screen (47, 1047, 1049), cursor visible and its shape, auto wrap,
-origin mode, insert mode, application cursor and keypad keys, bracketed
-paste, focus reports, mouse reports (1000, 1002, 1003 with 1006),
-synchronized output (2026), title (OSC 0, 2), hyperlinks (OSC 8: the text
-is shown, the link is not followed), device attributes and status reports
-(answered), soft and full reset. Unknown sequences are read to their end
-and dropped.
+The screen class is scoped to what arrives through a pseudo console. The
+console's host either draws the program's screen again in a narrow set of
+sequences (Windows 10 and 11 before 24H2) or passes the program's own
+sequences on (24H2 and later), so the list is the first set plus what
+programs like Claude Code send themselves:
+
+- printing in UTF-8, the C0 controls (BEL, BS, HT, LF, CR, SO, SI);
+- cursor movement and position (CUU, CUD, CUF, CUB, CNL, CPL, CHA, CUP,
+  HVP, VPA, HPA), tab stops (HTS, TBC, CHT, CBT), save and restore
+  (DECSC, DECRC, and the SCO forms);
+- erase in line and display (EL, ED, also ED 3 for the history, ECH),
+  insert and delete of characters and lines (ICH, DCH, IL, DL), repeat
+  (REP);
+- scroll region and scrolling (DECSTBM, SU, SD, IND, RI, NEL);
+- SGR: 16, 256 and 24-bit colors with semicolons or colons; bold, faint,
+  italic, underline, inverse, hidden, strike;
+- alternate screen (47, 1047, 1049), cursor visible (25) and its shape
+  (DECSCUSR), auto wrap (7), origin mode (6), insert mode (4), new line
+  mode (20), the line drawing set (ESC ( 0);
+- modes passed through to the terminal: application cursor keys (1) and
+  keypad, bracketed paste (2004), focus reports (1004), mouse reports
+  (1000, 1002, 1003 with 1006), synchronized output (2026);
+- title (OSC 0, 2); hyperlinks (OSC 8: the text is shown, the link is not
+  followed);
+- questions, answered: device attributes (DA1, DA2), status and cursor
+  position (DSR 5, 6), a mode's state (DECRQM), the size in cells
+  (CSI 18 t), the default colors (OSC 10, 11);
+- soft and full reset (DECSTR, RIS).
+
+Anything else is read to its end and dropped, never drawn as text. Each
+kind is counted (`toTerminalScreen::unknown()`) and written once to the
+log category `tora.terminal`; the test tools print the counts, so a
+program that needs something not on the list shows up by name.
+
+**Widths.** Columns only stay where the console's host put them if both
+count a character's cells alike. The screen class uses its own table: two
+cells for East Asian Width W and F of Unicode 16 (the ranges are in
+`toterminalscreen.cpp`), none for nonspacing and enclosing marks, format
+characters, variation selectors and the zero width joiner (they join the
+character before them), one for everything else. A sequence joined by
+ZWJ takes the cells of its parts, as the console's host counts it. The
+unit test has a line with CJK, an emoji and a combining mark; the
+recordings add what the host really sent for such lines.
 
 Lines scrolled off the top of the main screen are kept, 10,000 of them, as
 on Linux.
@@ -110,10 +141,17 @@ on Linux.
 
 ## Testing
 
-- `terminalscreen` (ctest, every platform): sequences in, cells, cursor,
-  answers and key bytes out.
+- `terminalscreen` (ctest, every platform): sequences in; cells, cursor,
+  answers and key bytes out. It also plays the recordings in
+  `tests/terminal`: the bytes a pseudo console delivered for real programs
+  (Claude Code, cmd), with the final screen's text and chosen cells
+  compared.
+- `terminalview` (ctest, every platform, off screen): the view without a
+  program: keys, mouse, selection, paste, scrolling, painting on a grid.
 - `terminaldump` (Windows, not installed): runs a program under the pseudo
   console without a window and prints the screen at the end; used over ssh
   for the cases of the table above, with the process list checked after
-  each.
-- The view in the panel with Claude Code: by eye, on the Surface.
+  each. It also makes the recordings.
+- `terminalviewtool` (Linux, not installed): the view over a pseudo
+  terminal of Unix, to look at it with real programs.
+- The view in the panel with Claude Code: by eye, on Windows.

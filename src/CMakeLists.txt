@@ -164,6 +164,17 @@ if(qtermwidget6_FOUND)
   target_compile_definitions(tora PRIVATE TORA_HAVE_QTERMWIDGET)
 endif()
 
+# Windows has no QTermWidget: there the terminal is TOra's own, a view over a
+# pseudo console (docs/WINDOWS-TERMINAL.md).
+if(WIN32)
+  target_sources(tora PRIVATE
+    widgets/toterminalscreen.cpp widgets/toterminalscreen.h
+    widgets/toterminalkeys.cpp widgets/toterminalkeys.h
+    widgets/toterminalview.cpp widgets/toterminalview.h
+    widgets/toterminalconpty.cpp widgets/toterminalconpty.h)
+  target_compile_definitions(tora PRIVATE TORA_HAVE_CONPTY)
+endif()
+
 if(TORA_ENABLE_ORACLE)
   # The Oracle provider is a plugin loaded at run time; it resolves core symbols from the executable.
   add_library(poracle MODULE

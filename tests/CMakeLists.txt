@@ -860,3 +860,49 @@ if(PostgreSQL_FOUND)
   add_test(NAME pgrows COMMAND pgrowstest)
   set_tests_properties(pgrows PROPERTIES SKIP_RETURN_CODE 77)
 endif()
+
+# The terminal of the Assistant panel on Windows: its screen (what a program
+# writes, as cells) and what it sends for keys, with recordings of what real
+# programs sent through a pseudo console (tests/terminal).
+add_executable(terminalscreentest terminalscreentest.cpp ${PROJECT_SOURCE_DIR}/src/widgets/toterminalscreen.cpp
+  ${PROJECT_SOURCE_DIR}/src/widgets/toterminalkeys.cpp)
+target_include_directories(terminalscreentest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(terminalscreentest PRIVATE Qt6::Core Qt6::Gui)
+set_target_properties(terminalscreentest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME terminalscreen COMMAND terminalscreentest)
+
+# Tools to look at the terminal without TOra around it; not tests, not installed.
+if(WIN32)
+  # A program under a pseudo console: output, input, and nothing left running
+  # however it ends.
+  add_executable(terminalprocesstest terminalprocesstest.cpp ${PROJECT_SOURCE_DIR}/src/widgets/toterminalconpty.cpp
+    ${PROJECT_SOURCE_DIR}/src/widgets/toterminalconpty.h ${PROJECT_SOURCE_DIR}/src/widgets/toterminalscreen.cpp)
+  target_include_directories(terminalprocesstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(terminalprocesstest PRIVATE Qt6::Core)
+  set_target_properties(terminalprocesstest PROPERTIES AUTOMOC ON AUTOUIC OFF AUTORCC OFF)
+  add_test(NAME terminalprocess COMMAND terminalprocesstest)
+  set_tests_properties(terminalprocess PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+
+  add_executable(terminaldump terminaldump.cpp ${PROJECT_SOURCE_DIR}/src/widgets/toterminalconpty.cpp
+    ${PROJECT_SOURCE_DIR}/src/widgets/toterminalconpty.h ${PROJECT_SOURCE_DIR}/src/widgets/toterminalscreen.cpp)
+  target_include_directories(terminaldump PRIVATE ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(terminaldump PRIVATE Qt6::Core)
+  set_target_properties(terminaldump PROPERTIES AUTOMOC ON AUTOUIC OFF AUTORCC OFF)
+elseif(UNIX AND NOT APPLE)
+  add_executable(terminalviewtool terminalviewtool.cpp ${PROJECT_SOURCE_DIR}/src/widgets/toterminalview.cpp
+    ${PROJECT_SOURCE_DIR}/src/widgets/toterminalview.h ${PROJECT_SOURCE_DIR}/src/widgets/toterminalscreen.cpp
+    ${PROJECT_SOURCE_DIR}/src/widgets/toterminalkeys.cpp)
+  target_include_directories(terminalviewtool PRIVATE ${PROJECT_SOURCE_DIR}/src)
+  target_link_libraries(terminalviewtool PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets util)
+  set_target_properties(terminalviewtool PROPERTIES AUTOMOC ON AUTOUIC OFF AUTORCC OFF)
+endif()
+
+# The terminal's view without a program: keys, mouse, selection, paste, painting.
+add_executable(terminalviewtest terminalviewtest.cpp ${PROJECT_SOURCE_DIR}/src/widgets/toterminalview.cpp
+  ${PROJECT_SOURCE_DIR}/src/widgets/toterminalview.h ${PROJECT_SOURCE_DIR}/src/widgets/toterminalscreen.cpp
+  ${PROJECT_SOURCE_DIR}/src/widgets/toterminalkeys.cpp)
+target_include_directories(terminalviewtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(terminalviewtest PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
+set_target_properties(terminalviewtest PROPERTIES AUTOMOC ON AUTOUIC OFF AUTORCC OFF)
+add_test(NAME terminalview COMMAND terminalviewtest)
+set_tests_properties(terminalview PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)

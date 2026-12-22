@@ -97,7 +97,8 @@ find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 if(UNIX AND NOT APPLE)
   find_package(Qt6 6.4 REQUIRED COMPONENTS DBus)
 endif()
-# The terminal of the assistant dock. Where there is none (Windows) the dock
+# The terminal of the assistant dock: QTermWidget on Linux and macOS; Windows
+# has a terminal of TOra's own (src/CMakeLists.txt). A build without either
 # opens the agent in a terminal window of the system instead.
 find_package(qtermwidget6 QUIET)
 

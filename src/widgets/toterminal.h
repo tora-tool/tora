@@ -11,16 +11,17 @@
 #include <QtWidgets/QWidget>
 
 /** A terminal in a widget, running one program. TOra's own interface to
- * whatever draws it, so that the widget behind it can change: today
- * QTermWidget, where that exists (not on Windows).
+ * whatever draws it, so that the widget behind it can change: QTermWidget
+ * where that exists, on Windows TOra's own (toTerminalView over a pseudo
+ * console).
  */
 class toTerminal : public QWidget
 {
         Q_OBJECT;
     public:
-        /** Whether this build can show a terminal */
+        /** Whether this build, on this system, can show a terminal */
         static bool available();
-        /** A terminal, or null if there is none in this build */
+        /** A terminal, or null if there is none */
         static toTerminal *create(QWidget *parent);
 
         /** Start the program. @param environment all of it, NAME=value */
