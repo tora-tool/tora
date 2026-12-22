@@ -1171,6 +1171,16 @@ void toSmokeTest::run()
         return;
     }
 
+    // TORA_SMOKE_ONLY=terminal: the Assistant panel's terminal alone
+    terminalTest();
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("terminal"))
+    {
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
+
     // PostgreSQL's sslmode: a choice among the options of the connection
     // dialog, which reaches libpq
     if (m_pg)

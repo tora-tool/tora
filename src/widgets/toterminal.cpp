@@ -222,6 +222,8 @@ namespace
                 if (!m_program->start(m_file, m_arguments, m_environment, m_folder, m_view->columns(), m_view->rows(), &problem))
                     // stays to be read; closing the terminal is the user's
                     m_view->feed(("\x1b[31m" + tr("%1 could not be started: %2").arg(m_file, problem) + "\x1b[0m\r\n").toUtf8());
+                // which program this is, for a test that looks whether it is gone
+                m_view->setProperty("processId", qulonglong(m_program->processId()));
             }
 
             // A part at a time, so that a program that writes without end

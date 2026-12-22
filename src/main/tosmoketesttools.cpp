@@ -28,6 +28,8 @@
 #include "tools/tolinechart.h"
 #include "tools/tobarchart.h"
 #include "tools/topiechart.h"
+#include "widgets/toterminal.h"
+#include "assistant/toassistantlaunch.h"
 
 void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QString &folder)
 {
@@ -3127,4 +3129,226 @@ void toSmokeTest::connectionsPanelTest()
     saved->setupData(before);
     panel->setVisible(shownBefore);
     wait(100);
+}
+
+// Whether the system still has a process of this id (Windows; elsewhere not asked)
+static bool processThere(qulonglong id)
+{
+#ifdef Q_OS_WIN
+    QProcess list;
+    list.start("tasklist", { "/FI", QString("PID eq %1").arg(id), "/NH", "/FO", "CSV" });
+    list.waitForFinished(15000);
+    return list.readAllStandardOutput().contains("\"" + QByteArray::number(id) + "\"");
+#else
+    Q_UNUSED(id);
+    return false;
+#endif
+}
+
+// The Assistant panel's terminal with a program of the test's own, set as
+// the agent "of your own": what it writes is drawn, the panel says when it
+// ends by itself, and a program still running is ended when a new one is
+// started. Where the terminal widget gives its text (TOra's own, on
+// Windows) the text is read and keys are typed; elsewhere only the ends.
+// TORA_TEST_TERMINAL_CLAUDE=1: Claude Code itself after that, with pictures
+// in TORA_TEST_PICTURES. TORA_TEST_TERMINAL_KEEP=1: the last program is left
+// running, for the one who looks at what stays when TOra is gone.
+void toSmokeTest::terminalTest()
+{
+    m_doing = "terminal";
+    if (!toTerminal::available())
+    {
+        step("Assistant panel, terminal: skipped", true, "this build has no terminal widget");
+        return;
+    }
+    QDockWidget *dock = nullptr;
+    for (QDockWidget *one : m_window->findChildren<QDockWidget*>())
+        if (one->objectName() == "Assistant Docklet")
+            dock = one;
+    QToolButton *agents = dock ? dock->findChild<QToolButton*>("assistantAgent") : nullptr;
+    QAbstractButton *start = dock ? dock->findChild<QAbstractButton*>("assistantStart") : nullptr;
+    QAbstractButton *fresh = dock ? dock->findChild<QAbstractButton*>("assistantNew") : nullptr;
+    QLabel *message = dock ? dock->findChild<QLabel*>("assistantMessage") : nullptr;
+    if (!agents || !agents->menu() || !start || !fresh || !message)
+    {
+        step("Assistant panel, terminal: the panel and its controls are there", false);
+        return;
+    }
+    const bool shown = dock->isVisible();
+    dock->show();
+    wait(300);
+
+    QSettings settings;
+    const QVariant agentBefore = settings.value("Assistant/Agent"), commandBefore = settings.value("Assistant/CustomCommand"),
+                   modeBefore = settings.value("Assistant/Mode");
+    const auto choose = [&](const QString &name)
+    {
+        for (QAction *action : agents->menu()->actions())
+            if (action->text().startsWith(name))
+            {
+                action->trigger();
+                return true;
+            }
+        return false;
+    };
+    const auto terminal = [&]() -> toTerminal*
+    {
+        // a terminal the panel has let go is deleted later, which inside a
+        // step is never: done here, as the main loop does it
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        return dock->findChild<toTerminal*>();
+    };
+    // the widget that holds the text, if this terminal gives it
+    const auto view = [&]() -> QWidget*
+    {
+        toTerminal *now = terminal();
+        return now ? now->findChild<QWidget*>("terminalView") : nullptr;
+    };
+    const auto screen = [&]()
+    {
+        QString text;
+        if (QWidget *from = view())
+            QMetaObject::invokeMethod(from, "screenText", Qt::DirectConnection, Q_RETURN_ARG(QString, text));
+        return text;
+    };
+    const auto type = [&](const QString &text)
+    {
+        QWidget *to = view();
+        for (const QChar one : text)
+        {
+            if (!to)
+                return;
+            QKeyEvent press(QEvent::KeyPress, one == '\r' ? Qt::Key_Return : 0, Qt::NoModifier, QString(one));
+            QApplication::sendEvent(to, &press);
+        }
+    };
+    const auto key = [&](int which)
+    {
+        if (QWidget *to = view())
+        {
+            QKeyEvent press(QEvent::KeyPress, which, Qt::NoModifier);
+            QApplication::sendEvent(to, &press);
+        }
+    };
+
+#ifdef Q_OS_WIN
+    const QString brief = "cmd.exe /c echo TORA-TERMINAL-ONE&ping -n 4 127.0.0.1";
+    const QString lasting = "cmd.exe /k echo TORA-TERMINAL-TWO";
+#else
+    const QString brief = "/bin/sleep 3";
+    const QString lasting = "/bin/sh -c \"echo TORA-TERMINAL-TWO; sleep 600\"";
+#endif
+
+    // a program that ends by itself
+    settings.setValue("Assistant/Mode", 0);
+    settings.setValue("Assistant/CustomCommand", brief);
+    const bool chosen = choose(toAssistantAgent::find("custom").name);
+    start->click();
+    const bool began = waitUntil([&]() { return terminal() != nullptr; }, 20);
+    const bool reads = began && view() != nullptr;
+    bool drawn = true;
+    if (reads)
+        drawn = waitUntil([&]() { return !terminal() || screen().contains("TORA-TERMINAL-ONE"); }, 15) && terminal();
+    const QString first = screen();
+    // QTermWidget off screen does not tell that its program ended: asked of TOra's own terminal only
+    const bool ended = began && waitUntil([&]() { return !terminal() && message->text().contains("has ended"); }, reads ? 30 : 6);
+    step("Assistant panel, terminal: a program's output is drawn, and when it ends by itself the panel says so",
+         chosen && began && drawn && (ended || !reads),
+         QString("agent chosen %1, terminal %2, drawn %3 (%4), ended %5: %6").arg(chosen ? "yes" : "no", began ? "yes" : "no",
+                 reads ? (drawn ? "yes" : "no") : "not read", first.simplified().left(80), ended ? "yes" : "no", message->text().left(80)));
+
+    // one that stays: typed to, then ended by a new start
+    settings.setValue("Assistant/CustomCommand", lasting);
+    choose(toAssistantAgent::find("custom").name);
+    start->click();
+    bool again = waitUntil([&]() { return terminal() != nullptr; }, 20);
+    bool typed = true;
+    qulonglong id = 0;
+    if (again && view())
+    {
+        typed = waitUntil([&]() { return screen().contains("TORA-TERMINAL-TWO"); }, 15);
+        id = view()->property("processId").toULongLong();
+        type("echo TYPED-%OS%\r");
+        typed = typed && waitUntil([&]() { return screen().contains("TYPED-Windows_NT"); }, 15);
+    }
+    else
+        wait(1500);
+    const QString second = screen();
+    const bool running = id == 0 || processThere(id);
+    const QPointer<toTerminal> old = terminal();
+    fresh->click();
+    const bool replaced = waitUntil([&]() { return terminal() && terminal() != old.data(); }, 20);
+    const bool gone = id == 0 || waitUntil([&]() { return !processThere(id); }, 10);
+    step("Assistant panel, terminal: what is typed reaches the program, and a new start ends the program that ran",
+         again && typed && running && replaced && gone,
+         QString("terminal %1, typed %2 (%3), process %4 ran %5, new terminal %6, the old process gone %7").arg(again ? "yes" : "no",
+                 typed ? "yes" : "no", second.simplified().right(60)).arg(id).arg(running ? "yes" : "no", replaced ? "yes" : "no",
+                         id ? (gone ? "yes" : "no") : "not looked at"));
+
+    if (qEnvironmentVariableIsSet("TORA_TEST_TERMINAL_CLAUDE"))
+    {
+        const bool claude = choose("Claude Code");
+        start->click();
+        bool there = waitUntil([&]() { return terminal() && !screen().trimmed().isEmpty(); }, 40);
+        wait(8000);
+        picture("terminal-claude-1");
+        if (screen().contains("Trust this folder"))
+        {
+            key(Qt::Key_Down);
+            wait(500);
+            type("\r");
+            wait(12000);
+            picture("terminal-claude-2");
+        }
+        const QString working = screen();
+        m_window->resize(m_window->width() - 160, m_window->height() - 80);
+        wait(3000);
+        picture("terminal-claude-3");
+        type("/exit");
+        wait(1500);
+        type("\r");
+        const bool left = waitUntil([&]() { return !terminal() && message->text().contains("has ended"); }, 30);
+        picture("terminal-claude-4");
+        step("Assistant panel, terminal: Claude Code draws in it and leaves at /exit", claude && there && left,
+             QString("chosen %1, drew %2, ended %3: %4").arg(claude ? "yes" : "no", there ? "yes" : "no", left ? "yes" : "no",
+                     working.simplified().left(200)));
+    }
+
+    if (qEnvironmentVariableIsSet("TORA_TEST_TERMINAL_KEEP"))
+    {
+        settings.setValue("Assistant/CustomCommand", lasting);
+        choose(toAssistantAgent::find("custom").name);
+        start->click();
+        waitUntil([&]() { return terminal() != nullptr; }, 20);
+        wait(2000);
+        if (QWidget *text = view())
+            printf("terminal kept: process %llu\n", text->property("processId").toULongLong());
+        fflush(stdout);
+        return;
+    }
+
+    // the panel stopped while a program runs, as when its connection closes
+    if (!terminal())
+    {
+        settings.setValue("Assistant/CustomCommand", lasting);
+        choose(toAssistantAgent::find("custom").name);
+        start->click();
+        waitUntil([&]() { return terminal() != nullptr; }, 20);
+        wait(1500);
+    }
+    const qulonglong last = view() ? view()->property("processId").toULongLong() : 0;
+    const bool lastRan = last == 0 || processThere(last);
+    QMetaObject::invokeMethod(dock, "stop", Qt::DirectConnection, Q_ARG(bool, false));
+    const bool closed = waitUntil([&]() { return terminal() == nullptr; }, 10);
+    const bool lastGone = last == 0 || waitUntil([&]() { return !processThere(last); }, 10);
+    step("Assistant panel, terminal: stopped with a program running, the terminal and the program are gone", closed && lastRan && lastGone,
+         QString("process %1 ran %2, terminal closed %3, process gone %4").arg(last).arg(lastRan ? "yes" : "no", closed ? "yes" : "no",
+                 last ? (lastGone ? "yes" : "no") : "not looked at"));
+
+    // as it was
+    settings.setValue("Assistant/CustomCommand", commandBefore);
+    settings.setValue("Assistant/Mode", modeBefore);
+    choose(toAssistantAgent::find(agentBefore.isValid() ? agentBefore.toString() : QString("claude")).name);
+    wait(300);
+    dock->setVisible(shown);
 }

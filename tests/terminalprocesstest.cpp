@@ -228,13 +228,13 @@ int main(int argc, char **argv)
     {
         Terminal terminal;
         terminal.piece = 2000;
-        check(terminal.start({ "cmd.exe", "/c", "for /l %i in (1,1,4000) do @echo line %i of many" }), "a program that writes much starts");
+        check(terminal.start({ "cmd.exe", "/c", "for /l %i in (1,1,8000) do @echo line %i of many" }), "a program that writes much starts");
         int sizes = 0;
         QElapsedTimer clock;
         clock.start();
         const bool over = waitFor([&]()
         {
-            if (clock.elapsed() > 150 * (sizes + 1) && sizes < 12)
+            if (clock.elapsed() > 30 * (sizes + 1) && sizes < 12)
             {
                 sizes++;
                 const int columns = 60 + (sizes % 4) * 15, rows = 15 + (sizes % 3) * 10;
@@ -244,7 +244,7 @@ int main(int argc, char **argv)
             return terminal.program->ended();
         }, 120000);
         check(over, "it comes to its end");
-        check(terminal.shows("line 4000 of many"), "with its last line on the screen", terminal.screen.screenText().join('|'));
+        check(terminal.shows("line 8000 of many"), "with its last line on the screen", terminal.screen.screenText().join('|'));
         check(sizes > 3, "after several sizes", QString::number(sizes));
         terminal.program->resize(100, 30); // after the end: nothing happens
         terminal.program->write("ignored");

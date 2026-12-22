@@ -163,4 +163,17 @@ on Linux.
   each. It also makes the recordings.
 - `terminalviewtool` (Linux, not installed): the view over a pseudo
   terminal of Unix, to look at it with real programs.
-- The view in the panel with Claude Code: by eye, on Windows.
+- `terminalprocess` (ctest, Windows): programs under the pseudo console:
+  one that ends by itself, typed input, a program that is not found, a
+  batch file, the terminal destroyed while a program and its child run,
+  the owning process gone, much output with the size changing.
+- The smoke test's steps "Assistant panel, terminal" (`TORA_SMOKE_ONLY=terminal`
+  runs them alone): in TOra itself, the panel with a program set as the
+  agent of the user's own: output drawn, the panel saying when it ended,
+  keys typed, the program ended by a new start and by the panel's stop.
+  With `TORA_TEST_TERMINAL_CLAUDE` Claude Code is started in it and
+  pictures are saved; with `TORA_TEST_TERMINAL_KEEP` a program is left
+  running when TOra exits, for a look at the process list afterwards. On
+  Linux the same steps run against QTermWidget, without reading its text.
+- How it looks and feels with Claude Code (fonts, colors, selection, paste,
+  resizing by hand, an input method): by eye, on Windows.
