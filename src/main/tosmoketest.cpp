@@ -1704,8 +1704,10 @@ void toSmokeTest::run()
                         statementX += editor->marginWidth(m);
                     statementX += editor->marginWidth(2) / 2;
                     const QString file = editor->marginToolTip(fileX), statement = editor->marginToolTip(statementX);
+                    // the workspace marks the statement with a bracket: no second column of numbers there
+                    const bool bracket = toLook::theme() == toLook::Theme::Flow;
                     step("Editor: the file's line numbers and the statement's line numbers each say which they are",
-                         file.contains("file") && statement.contains("statement") && editor->marginWidth(2) > 0,
+                         file.contains("file") && (bracket ? editor->marginWidth(2) == 0 : statement.contains("statement") && editor->marginWidth(2) > 0),
                          QString("left margin: \"%1\"; statement margin (%2 px): \"%3\"").arg(file).arg(editor->marginWidth(2)).arg(statement));
                 }
                 if (qEnvironmentVariableIsSet("TORA_SMOKE_PICTURES"))
