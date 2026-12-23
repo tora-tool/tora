@@ -63,8 +63,8 @@ static QString show(const QVariant &v)
     return v.isValid() ? QStringLiteral("%1(%2)").arg(QString::fromLatin1(v.metaType().name()), v.toString().left(60)) : QStringLiteral("NULL");
 }
 
-// a row as psqlQuery::readValue gives it: NULL as no value, times,
-// timestamps and uuids as the server sent them
+// Expected values for the kept rows. Ordinary dates are QDates. For
+// dates Qt cannot represent, compare with the original server text.
 static QVector<QVariant> qtRow(QSqlQuery &query)
 {
     QVector<QVariant> row;
@@ -81,6 +81,14 @@ static QVector<QVariant> qtRow(QSqlQuery &query)
         else
             switch (record.field(i).metaType().id())
             {
+                case QMetaType::QDate:
+                    if (result)
+                    {
+                        const QString text = QString::fromUtf8(PQgetvalue(result, PQntuples(result) == 1 ? 0 : query.at(), i));
+                        if (text == "infinity" || text == "-infinity" || text.endsWith(" BC"))
+                            value = text;
+                    }
+                    break;
                 case QMetaType::QDateTime:
                 case QMetaType::QTime:
                 case QMetaType::QUuid:
@@ -197,6 +205,7 @@ int main(int argc, char **argv)
         " 123456789012345678901234567890.1230000::numeric as num, 'NaN'::numeric as numnan, 0.000::numeric as numzero,"
         " true as yes, false as no, '\\x00ff0041'::bytea as bin, ''::bytea as binempty,"
         " '2026-12-18'::date as d, 'infinity'::date as dinf, '0001-01-01'::date as dmin,"
+        " '-infinity'::date as dneg, '0044-03-15 BC'::date as dbc,"
         " '13:14:15.123'::time as tm, '13:14:15+02'::timetz as tmz,"
         " '2026-12-18 01:02:03.456789'::timestamp as ts, '2026-12-18 01:02:03.456789+05:30'::timestamptz as tsz,"
         " 'infinity'::timestamp as tsinf, '1 year 2 mons 3 days 04:05:06.789'::interval as iv,"
