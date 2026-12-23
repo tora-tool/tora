@@ -1024,6 +1024,23 @@ bool toResultTableData::postChanges()
     // stays and these rows stay edited.
     // a Post that is refused leaves nothing of its own in a session it opened
     const bool began = Session.isNull();
+    // the session this Post opened goes back: the tab then holds no
+    // transaction and does not read as having uncommitted work
+    const auto giveBack = [this]
+    {
+        if (!Session)
+            return;
+        try
+        {
+            postStep([](toConnectionSubLoan &loan) { loan->rollback(); return 0u; });
+        }
+        catch (const PostAbandoned &) { throw; }
+        catch (...)
+        {
+            (*Session)->setBroken();
+        }
+        endSession();
+    };
     try
     {
         if (Session)
@@ -1033,6 +1050,8 @@ bool toResultTableData::postChanges()
     catch (const QString &str)
     {
         // no session to post in, or one that takes no savepoint: the edits stay
+        if (began)
+            giveBack();
         Utils::toStatusMessage(str);
         ProgressBar->setVisible(false);
         showUncommitted();
@@ -1134,21 +1153,9 @@ bool toResultTableData::postChanges()
         Changes.clear();
         Model->clearStatus();
     }
-    if (error && began && Session)
-    {
-        // nothing was posted before this: the session goes back, so the tab
-        // holds no transaction and does not read as having uncommitted work
-        try
-        {
-            postStep([](toConnectionSubLoan &loan) { loan->rollback(); return 0u; });
-        }
-        catch (const PostAbandoned &) { throw; }
-        catch (...)
-        {
-            conn->setBroken();
-        }
-        endSession();
-    }
+    // nothing was posted before this
+    if (error && began)
+        giveBack();
     showUncommitted();
     if (error)
         return false;

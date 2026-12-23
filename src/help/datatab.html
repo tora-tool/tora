@@ -23,6 +23,7 @@ code, pre { font-family: monospace; }
 <p>Editing happens in three steps:</p>
 <ol><li><b>Post</b> writes your edited rows to the table. Moving the cursor to another row posts the row you left; deleting a row posts at once. Posted rows are written, but only you see them until you commit.</li><li><b>Commit</b> makes the posted rows permanent and visible to others.</li><li><b>Rollback</b> undoes the posted rows instead and reads the table again.</li></ol>
 <p>The Data tab works in a database session of its own, so committing or rolling back here does not touch the transactions of your SQL Editors. While rows are posted but not committed, the status bar shows <b>Uncommitted changes</b>, and closing the table or the Schema Browser asks whether to <b>Commit</b>, <b>Rollback</b> or <b>Cancel</b> (keep it open).</p>
+<p>While <b>Post</b> is waiting, you can work in another tool. After five seconds TOra asks the database to stop the statement. If the statement or the cancel request is still running two seconds later, TOra sets that session aside for rollback and closure. You can no longer commit earlier changes in that session. The database may still hold locks until it responds. Check the table before you retry.</p>
 <p><b>Cancel edit</b> forgets edits not yet posted and reads the rows again.</p>
 <p>A view, or a table TOra cannot find a key for, cannot be changed: TOra keeps your edit, says why it cannot post it, and posts nothing.</p>
 <h2><a name="filter"></a>Sorting and filtering</h2>

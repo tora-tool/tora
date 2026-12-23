@@ -21,6 +21,7 @@
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QAbstractButton>
 #include "core/toquestion.h"
+#include "core/toglobalevent.h"
 #include "tools/toresultextent.h"
 #include "editor/tomodeleditor.h"
 #include <QtCore/QJsonArray>
@@ -484,7 +485,18 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             toWorkSpaceSingle::Instance().setCurrentTool(m_browser);
             wait(500);
         }
-        data->rollbackPosted();
+        // Rollback goes to the tab in front and says which other tab of the connection still holds work
+        QString toldLeft;
+        if (m_sheet)
+        {
+            toGlobalEventSingle::Instance().setNeedCommit(m_sheet, true);
+            toFileMenuSingle::Instance().rollbackAct->trigger();
+            wait(600);
+            toldLeft = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+            toGlobalEventSingle::Instance().setNeedCommit(m_sheet, false);
+        }
+        else
+            data->rollbackPosted();
         wait(600);
         const QString after = print(table, "id", "name");
         // null goes to the database as NULL, not as an empty text: committed, to be seen from outside
@@ -897,11 +909,12 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
              changed.value("posted").toBool() && changed.contains("not_committed") && waits && !outside.contains("by the tool")
              && refused.contains("error") && !refused.value("posted").toBool() && clean
              && unknown.value("error").toString().contains("no column") && beyond.contains("error") && !after.contains("by the tool")
-             && elsewhere && nulled.value("posted").toBool() && heldNull == "1=one,2=<null>"
+             && elsewhere && (!m_sheet || (toldLeft.contains("Still uncommitted in") && toldLeft.contains(m_sheet->windowTitle())))
+             && nulled.value("posted").toBool() && heldNull == "1=one,2=<null>"
              // (on Oracle the grid tells its rows apart by ROWID and knows no key columns to name)
              && onOne && (m_oracle || (keyId(byKey) == "1" && keyId(changed) == "2"))
              && crossed.value("error").toString().contains("does not hold") && !after.contains("by its key"),
-             QString("with the SQL Editor in front Rollback is lit: %1 (%2)").arg(elsewhere).arg(hint.left(80))
+             QString("with the SQL Editor in front Rollback is lit: %1 (%2); Rollback with both holding says \"%3\"").arg(elsewhere).arg(hint.left(80), toldLeft.left(120))
              + QString("; NULL: %1; by key: %2 on row 1: %3; crossed: %4")
              .arg("posted " + QString::number(nulled.value("posted").toBool()) + ", the table holds [" + heldNull + "]",
                   QString::fromUtf8(QJsonDocument(byKey).toJson(QJsonDocument::Compact)).left(120)).arg(onOne)

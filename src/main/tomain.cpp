@@ -1200,8 +1200,9 @@ void toMain::showLocalIndex()
 // one (a worksheet that had run nothing took TOra down); the work stayed.
 void toMain::endTransactions(bool commit)
 {
-    QList<toToolWidget*> holding;
-    toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
+    // guarded: a Post may wait for the database, and a tab can be closed meanwhile
+    QList<QPointer<toToolWidget>> holding;
+    QPointer<toToolWidget> front = toWorkSpaceSingle::Instance().currentTool();
     // the tools that said they hold work (setNeedCommit), as the buttons show
     for (const QPointer<toToolWidget> &tool : std::as_const(m_pending))
     {
@@ -1219,8 +1220,14 @@ void toMain::endTransactions(bool commit)
         return;
     }
     // the tool in front if it holds work, else the one that does; several are named and asked about
+    QStringList left;
     if (holding.contains(front))
+    {
+        for (const toToolWidget *tool : std::as_const(holding))
+            if (tool != front)
+                left << tool->windowTitle();
         holding = { front };
+    }
     else if (holding.size() > 1)
     {
         QStringList names;
@@ -1231,8 +1238,10 @@ void toMain::endTransactions(bool commit)
                                   QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return;
     }
-    for (toToolWidget *tool : std::as_const(holding))
+    for (const QPointer<toToolWidget> &tool : std::as_const(holding))
     {
+        if (!tool)
+            continue;
         try
         {
             if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool))
@@ -1244,6 +1253,16 @@ void toMain::endTransactions(bool commit)
         }
         TOCATCH;
     }
+    // the buttons stay lit for the others: say why. Nothing is said of the
+    // tab in front: its own message tells how its commit or rollback went.
+    m_pending.removeAll(QPointer<toToolWidget>());
+    QStringList still;
+    for (const QPointer<toToolWidget> &tool : std::as_const(m_pending))
+        if (tool && tool != front && left.contains(tool->windowTitle()))
+            still << tool->windowTitle();
+    if (!still.isEmpty() && front && !m_pending.contains(front))
+        Utils::toStatusMessage(tr("Still uncommitted in: %1. %2 again ends it there.").arg(still.join(", "), commit ? tr("Commit") : tr("Rollback")),
+                               false, false);
 }
 
 void toMain::setNeedCommit(toToolWidget *tool, bool needCommit)
