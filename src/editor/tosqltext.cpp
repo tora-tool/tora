@@ -441,6 +441,20 @@ void toSqlText::applyTheme()
     }
     setFont(font);
     setMarginsFont(font);
+    // A line is as high as the tallest font among all styles, used or not.
+    // The ones the highlighter does not describe would keep the
+    // application's font, which is taller than the code font on some
+    // systems and is taken at another moment each time: all get the code font.
+    {
+        const QsciLexer *described = super::lexer();
+        const QByteArray family = font.family().toUtf8();
+        for (int style = 0; style <= STYLE_MAX; ++style)
+            if (style != STYLE_LINENUMBER && (!described || described->description(style).isEmpty()))
+            {
+                SendScintilla(SCI_STYLESETFONT, style, family.constData());
+                SendScintilla(SCI_STYLESETSIZEFRACTIONAL, style, qRound(font.pointSizeF() * 100));
+            }
+    }
     // with the bracket the numbers stand on the text's own ground, and the text a little off them
     setMarginsBackgroundColor(bracketed() ? colors.paper : colors.marginPaper);
     setMarginsForegroundColor(colors.marginText);
