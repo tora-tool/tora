@@ -354,8 +354,11 @@ QString toLook::styleSheet()
                  dark ? QStringLiteral("#82f2da") : QStringLiteral("#005d55"),
                  dark ? QStringLiteral("#ffbd59") : QStringLiteral("#945000"),
                  dark ? QStringLiteral(":/icons-flow/overflow-dark.svg") : QStringLiteral(":/icons-flow/overflow-light.svg"))
+               // headings in the text's own size wherever they stand: the platform's smaller heading font
+               // came and went with the moment a list was made
+               + QStringLiteral("QHeaderView { font-size: %1pt; font-weight: normal; }\n").arg(QApplication::font().pointSizeF())
                // a row of a list is as high as a row of a grid (toFlowGrids gives a cell's text the same room)
-               + QStringLiteral("QTreeView::item { height: %1px; }\n").arg(QFontMetrics(QApplication::font()).height() + 14)
+               + QStringLiteral("QTreeView::item { height: %1px; padding-right: 12px; }\n").arg(QFontMetrics(QApplication::font()).height() + 14)
                + flowControls(dark);
     }
     if (choice == Theme::System || !modernStyle().isEmpty())

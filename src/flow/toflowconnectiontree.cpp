@@ -912,7 +912,7 @@ void toFlowConnectionTree::restyle()
         "QLineEdit#flowConnectionsFilter { background: %2; color: %3; border: 1px solid %4; border-radius: 6px; padding: 7px 9px; }"
         "QLineEdit#flowConnectionsFilter:focus { border-color: %5; }"
         "QTreeWidget#flowConnectionsTree { background: %1; color: %3; border: none; outline: none; show-decoration-selected: 1; }"
-        "QTreeWidget#flowConnectionsTree::item { height: 29px; border: none; padding-left: 2px; }"
+        "QTreeWidget#flowConnectionsTree::item { height: 29px; border: none; padding-left: 2px; padding-right: 0; }"
         "QTreeWidget#flowConnectionsTree::item:hover { background: %6; }"
         "QTreeWidget#flowConnectionsTree::item:selected { background: %7; color: %8; }"
         "QTreeWidget#flowConnectionsTree::branch { background: %1; }")

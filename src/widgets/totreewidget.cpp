@@ -35,6 +35,7 @@
 #include "widgets/totreewidget.h"
 
 
+#include <QHeaderView>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 
@@ -231,6 +232,7 @@ void toTreeWidget::setColumnAlignment(int column, int align)
     ColumnAlign.insert(column, align);
     if (headerItem())
         headerItem()->setTextAlignment(column, Qt::Alignment(align));
+    fitLastColumn();
     viewport()->update();
 }
 
@@ -265,8 +267,19 @@ int toTreeWidget::childCount(void) const
 
 void toTreeWidget::resizeColumnsToContents(void)
 {
+    fitLastColumn();
     for (int col = 0; col < QTreeWidget::columnCount(); col++)
         QTreeWidget::resizeColumnToContents(col);
+}
+
+// A last column of text takes the room that is left. One of numbers (or of
+// anything not written from the left) stays as wide as it is: stretched, its
+// values stand at the far edge, away from the names they belong to.
+void toTreeWidget::fitLastColumn()
+{
+    const int last = QTreeWidget::columnCount() - 1;
+    const bool fromLeft = !(ColumnAlign.value(last, 0) & (Qt::AlignRight | Qt::AlignHCenter));
+    header()->setStretchLastSection(last < 1 || fromLeft);
 }
 
 

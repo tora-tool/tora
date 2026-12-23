@@ -181,6 +181,8 @@ class toTreeWidget : public QTreeWidget
         {
             return ColumnAlign.value(column, 0);
         }
+        /** The last column takes the room left over only when it holds text */
+        void fitLastColumn();
 
 
         /**

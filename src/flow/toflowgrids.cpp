@@ -61,6 +61,10 @@ namespace
         for (int v = head->count() - 1; v >= 0 && last < 0; --v)
             if (!head->isSectionHidden(head->logicalIndex(v)))
                 last = head->logicalIndex(v);
+        // not a column of numbers: stretched, they stand at the far edge, away from the rest of their row
+        if (last >= 0 && head->sectionResizeMode(last) != QHeaderView::Stretch && grid->model()->rowCount() > 0
+                && (grid->model()->index(0, last).data(Qt::TextAlignmentRole).toInt() & Qt::AlignRight))
+            last = -1;
         // not where the columns are wider than the grid: there it would be cut to nothing
         if (last >= 0 && head->sectionResizeMode(last) != QHeaderView::Stretch
                 && head->length() - head->sectionSize(last) + 60 > grid->viewport()->width())
