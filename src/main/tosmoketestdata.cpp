@@ -14,6 +14,12 @@
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QAbstractItemDelegate>
+#include <QtWidgets/QTabWidget>
+#include <QtCore/QSettings>
+#include <QtWidgets/QMessageBox>
+#include <QtWidgets/QAbstractButton>
+#include "core/toquestion.h"
+#include "tools/toresultextent.h"
 #include "editor/tomodeleditor.h"
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonObject>
@@ -577,13 +583,14 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                 looked = "no Read Only switch found";
         }
         // a new row: a NULL that was given goes in as NULL, a column nobody named gets its default
-        QString defaults = "not tried";
+        QString defaults = "not tried", passed = "not tried", copied = "not tried";
         if (!m_oracle)     // (on Oracle every column of a new row is written)
         {
             const QString withDefault = m_pg ? "tora_key_default" : "TORA_KEY_DEFAULT";
             runAll({ dropOf(withDefault) });
-            const QString made = runAll({ "create table " + withDefault + " (id integer primary key, name varchar(20) default 'dflt')",
-                                          "insert into " + withDefault + " values (1, 'one')" });
+            const QString made = runAll({ "create table " + withDefault + " (id integer primary key, name varchar(20) default 'dflt', qty integer default 3, "
+                                          "twice integer generated always as (id * 2) stored)",
+                                          "insert into " + withDefault + " (id, name, qty) values (1, 'one', 1)" });
             if (made.isEmpty() && shows(withDefault, 1))
             {
                 const QJsonObject asNull = call(QJsonObject { { "add", true }, { "values", QJsonObject { { "ID", "5" }, { "NAME", QJsonValue() } } } });
@@ -592,13 +599,124 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                 commit();
                 defaults = print(withDefault, "id", "coalesce(name, '<null>')")
                            + QString(" (posted %1, %2)").arg(asNull.value("posted").toBool()).arg(unnamed.value("posted").toBool());
+                const auto holds = [&] { return print(withDefault, "id", m_pg ? "coalesce(name, '<null>') || '/' || coalesce(qty::text, '<null>')"
+                                                                              : "concat(coalesce(name, '<null>'), '/', coalesce(qty, '<null>'))"); };
+                const auto again = [&] { return waitUntil([&] { return grid->editModel() && grid->editModel()->columnCount() > 1
+                                                                       && rowOf("ID", "5") >= 0; }, 10); };
+                // an editor opened on a cell and closed with nothing typed
+                const auto pass = [&](int row, const QString &heading)
+                {
+                    const QModelIndex cell = grid->editModel()->index(row, column(heading));
+                    QStyleOptionViewItem option;
+                    QAbstractItemDelegate *delegate = grid->itemDelegateForIndex(cell);
+                    QWidget *editor = delegate->createEditor(grid->viewport(), option, cell);
+                    delegate->setEditorData(editor, cell);
+                    delegate->setModelData(editor, grid->editModel(), cell);
+                    delete editor;
+                };
+                // a row that holds NULLs (a text and a number): passing through its cells changes nothing
+                runAll({ "update " + withDefault + " set qty = null where id = 5" });
+                shows(withDefault, 3);
+                again();
+                pass(rowOf("ID", "5"), "NAME");
+                pass(rowOf("ID", "5"), "QTY");
+                const int waiting = grid->editModel()->changes().size();
+                grid->revertChanges();
+                // a new row: only its key typed, the other cells passed through, get their defaults
+                grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "5"), column("ID")));
+                grid->addRecord();
+                const int fresh = grid->currentIndex().row();
+                set(fresh, "ID", "7");
+                pass(fresh, "NAME");
+                pass(fresh, "QTY");
+                const bool freshPosted = data->maybeSave();
+                commit();
+                passed = QString("changes waiting on the row read: %1; new row posted: %2; ").arg(waiting).arg(freshPosted) + holds();
+                // a copy of the row with NULLs holds NULLs, not the defaults, and its computed column is the database's
+                shows(withDefault, 4);
+                again();
+                grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "5"), column("ID")));
+                grid->duplicateRecord();
+                const int copy = grid->currentIndex().row();
+                set(copy, "ID", "8");
+                const bool copyPosted = data->maybeSave();
+                commit();
+                copied = QString("posted: %1; ").arg(copyPosted) + holds() + "; twice of 8: "
+                         + otherSession("select twice from " + withDefault + " where id = 8");
             }
             else
                 defaults = "the table could not be made or shown: " + made.simplified().left(120);
             runAll({ dropOf(withDefault) });
             shows(table, 2);
         }
+        // Production: the user is asked first. What the user types into the
+        // grid while the question stands is theirs: the yes then changes nothing
+        QString gate = "not tried";
+        {
+            shows(table, 2);
+            ready();
+            QHash<QString, QVariant> typeSaid;
+            {
+                QSettings settings;
+                settings.beginGroup("Assistant");
+                for (const QString &key : settings.allKeys())
+                    if (key.endsWith("/type") || key.endsWith("/database"))
+                        typeSaid.insert(key, settings.value(key));
+            }
+            toAssistantPermissions production;
+            production.type = toAssistantContext::Production;
+            production.store(*m_connection);
+            m_answersOwn = true;
+            const auto answer = [&](bool typeFirst)
+            {
+                bool pressed = false;
+                QTimer watch;
+                connect(&watch, &QTimer::timeout, this, [&]
+                {
+                    QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                    if (pressed || !box || !box->property("assistantGate").toBool())
+                        return;
+                    pressed = true;
+                    if (typeFirst)
+                        set(rowOf("ID", "1"), "NAME", "meanwhile");
+                    for (QAbstractButton *button : box->buttons())
+                        if (button->text().remove('&') == "Change it")
+                            button->click();
+                });
+                watch.start(100);
+                const QJsonObject given = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "gated" } } } });
+                watch.stop();
+                return given;
+            };
+            const QJsonObject moved = answer(true);
+            const bool kept = grid->editModel()->changes().size() == 1 && rowOf("NAME", "meanwhile") >= 0 && !data->hasUncommitted();
+            const QString outsideThen = print(table, "id", "coalesce(name, '<null>')");
+            grid->revertChanges();
+            wait(300);
+            ready();
+            const QJsonObject plain = answer(false);
+            const bool plainWaits = data->hasUncommitted();
+            data->rollbackPosted();
+            wait(600);
+            m_answersOwn = false;
+            {
+                QSettings settings;
+                settings.beginGroup("Assistant");
+                for (const QString &key : settings.allKeys())
+                    if (key.endsWith("/type") || key.endsWith("/database"))
+                        settings.remove(key);
+                for (auto each = typeSaid.cbegin(); each != typeSaid.cend(); ++each)
+                    settings.setValue(each.key(), each.value());
+            }
+            gate = QString("typed meanwhile: %1; the user's change kept: %2; other sessions see gated: %3; a plain yes posts: %4, waits: %5")
+                   .arg(moved.value("error").toString().left(60)).arg(kept).arg(outsideThen.contains("gated"))
+                   .arg(plain.value("posted").toBool()).arg(plainWaits);
+            ready();
+        }
         delete session.data();
+        step("Assistant, edit_grid_row on a Production connection: what the user types while the question stands is kept, and the yes changes nothing then",
+             gate.startsWith("typed meanwhile: the Data tab changed while the user was asked") && gate.contains("kept: 1; other sessions see gated: 0")
+             && gate.endsWith("a plain yes posts: 1, waits: 1"), gate);
         step("Assistant, edit_grid_row: with a change of the user's waiting in the grid it changes nothing, posts nothing and drops nothing",
              userTyped && beside.contains("error") && besideTyped.contains("error") && besideRefused.contains("error") && userKept
              && !userOutside.contains("the user's") && !userOutside.contains("tool"),
@@ -611,6 +729,41 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
              looked.contains("read-only") && looked.contains("hint: 1"), looked);
         step("Data tab: a new row's value given as NULL is written as NULL, and a column nobody named gets its default",
              m_oracle || defaults.startsWith("1=one,5=<null>,6=dflt (posted 1, 1)"), defaults);
+        step("Data tab: an editor opened on a NULL cell and closed with nothing typed writes nothing, in a row read and in a new one",
+             m_oracle || (passed.startsWith("changes waiting on the row read: 0; new row posted: 1; ")
+                          && passed.contains("5=<null>/<null>") && passed.contains("7=dflt/3")), passed);
+        step("Data tab: a duplicated row holds the NULLs of its source, and a computed column is left to the database",
+             m_oracle || (copied.startsWith("posted: 1; ") && copied.contains("8=<null>/<null>") && copied.endsWith("twice of 8: 16")), copied);
+        if (m_oracle)
+        {
+            // the Extents map reads the table's whole tablespace: left, it gives the read up
+            QString map = "no Extents tab";
+            for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
+                for (int i = 0; tabs->isVisible() && i < tabs->count(); ++i)
+                    if (tabs->tabText(i).remove('&') == "Extents")
+                        if (toResultExtent *extents = qobject_cast<toResultExtent*>(tabs->widget(i)))
+                        {
+                            toStorageExtent *graph = extents->findChild<toStorageExtent*>();
+                            const int was = tabs->currentIndex();
+                            tabs->setCurrentIndex(i);
+                            const bool seen = graph && waitUntil([&] { return graph->reading(); }, 5);
+                            if (!seen)
+                                map = "the map was read before the tab could be left";
+                            else
+                            {
+                                tabs->setCurrentIndex(was);
+                                const bool gaveUp = !graph->reading();
+                                tabs->setCurrentIndex(i);
+                                const bool again = waitUntil([&] { return graph->reading() || !graph->tablespace().isEmpty(); }, 5);
+                                tabs->setCurrentIndex(was);
+                                map = QString("left: reading %1; shown again: reads %2; left again: reading %3")
+                                      .arg(!gaveUp).arg(again).arg(graph->reading());
+                            }
+                        }
+            step("Schema Browser, Extents: the map's read of the tablespace is given up when the tab is left, and starts again when it shows",
+                 map.startsWith("the map was read") || map == "left: reading 0; shown again: reads 1; left again: reading 0", map);
+            waitQuiet(20);
+        }
         step("Assistant, edit_grid_row: a row is changed and posted in the Data tab and waits for the user's commit; a refused row leaves nothing behind",
              changed.value("posted").toBool() && changed.contains("not_committed") && waits && !outside.contains("by the tool")
              && refused.contains("error") && !refused.value("posted").toBool() && clean

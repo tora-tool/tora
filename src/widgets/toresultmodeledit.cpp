@@ -123,7 +123,7 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
     Rows.insert(newRowPos, row);
     endInsertRows();
     unsorted();
-    recordAdd(row);
+    recordAdd(row, duplicate);
     return newRowPos;
 } // addRow
 
@@ -460,12 +460,13 @@ bool toResultModelEdit::rowChanged(int row) const
     return status == ADDED || status == MODIFIED;
 }
 
-void toResultModelEdit::recordAdd(const toQueryAbstr::Row &row)
+void toResultModelEdit::recordAdd(const toQueryAbstr::Row &row, bool duplicated)
 {
     struct ChangeSet change;
 
     change.row      = row;
     change.kind     = Add;
+    change.duplicated = duplicated;
 
     Changes.append(change);
     emit changed(changed());

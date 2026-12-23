@@ -1200,10 +1200,46 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
 
     QString sqlColumns, sqlValuePlaceHolders;
 
+    // A copied row: what the source held is the row, its NULLs too. The
+    // columns the database fills itself are the exception: a computed one
+    // takes no value at all, and a NULL is no number for an identity.
+    QSet<QString> computed, numbered;
+    bool known = false;
+    if ((mysql || postgres) && change.duplicated)
+        try
+        {
+            toQuery own(conn, QString("SELECT column_name, %1 FROM information_schema.columns WHERE table_schema = %2 AND table_name = %3")
+                        .arg(mysql ? "CASE WHEN COALESCE(generation_expression, '') <> '' THEN 'computed' "
+                                     "WHEN extra LIKE '%auto_increment%' THEN 'numbered' ELSE '' END"
+                                   : "CASE WHEN is_generated = 'ALWAYS' THEN 'computed' "
+                                     "WHEN is_identity = 'YES' OR column_default LIKE 'nextval(%' THEN 'numbered' ELSE '' END",
+                             connTraits.quoteVarchar(Owner), connTraits.quoteVarchar(Table)), toQueryParams());
+            while (!own.eof())
+            {
+                const QString name = (QString)own.readValue();
+                const QString kind = (QString)own.readValue();
+                if (kind == "computed")
+                    computed << name;
+                else if (kind == "numbered")
+                    numbered << name;
+                known = true;
+            }
+        }
+        catch (...)
+        {
+            known = false;     // as a row typed by hand: NULLs are left to the defaults
+        }
+
     for (int i = 1 + Model->PriKeys.size(), col = 0; i < change.row.size(); i++)
     {
-        if ((mysql || postgres) && change.row[i].isNull() && !change.given.contains(i))
-            continue;
+        if ((mysql || postgres) && !change.given.contains(i))
+        {
+            const QString name = Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
+            if (known && computed.contains(name))
+                continue;
+            if (change.row[i].isNull() && (!known || numbered.contains(name)))
+                continue;
+        }
         if (col++ > 0)
             sqlColumns += ", ";
         sqlColumns += connTraits.quote(Model->headerData(

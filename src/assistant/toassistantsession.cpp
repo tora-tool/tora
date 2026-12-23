@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include <QtCore/QPointer>
 #include "parsing/toscriptsplit.h"
 #include "core/toquestion.h"
 #include "core/toglobalevent.h"
@@ -2507,11 +2508,43 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
         QPushButton *no = box.addButton(tr("Don't"), QMessageBox::RejectRole);
         box.setDefaultButton(no);
         box.setEscapeButton(no);
-        toQuestion::exec(&box);
+        // While the question stands the user may close the tab, read the
+        // table again or type into the grid: what was asked about is the row
+        // as it was, so anything that moved ends the call
+        const QPointer<toToolWidget> frontThen(front);
+        const QPointer<toResultTableData> dataThen(data);
+        const QPointer<toResultTableViewEdit> gridThen(grid);
+        const QPointer<toResultModelEdit> modelThen(model);
+        const int columnsThen = model->columnCount(), rowsThen = model->rowCount();
+        const auto rowAsHeld = [](toResultModelEdit *of, int at)
+        {
+            QStringList held;
+            for (int c = 1; c < of->columnCount(); ++c)
+                held << of->data(of->index(at, c), Qt::DisplayRole).toString();
+            return held;
+        };
+        const QStringList rowThen = add ? QStringList() : rowAsHeld(model, row);
+        const bool yesClicked = (toQuestion::exec(&box), box.clickedButton() == yes);
         asked = true;
-        if (box.clickedButton() != yes)
+        if (!yesClicked)
             return done(QJsonObject { { "declined_by_user", true }, { "user_was_asked", true },
                                       { "note", "the user said no in TOra: nothing was changed. Do not try another way." } });
+        bool moved = !frontThen || !dataThen || !gridThen || !modelThen;
+        if (!moved)
+        {
+            moved = !data->isVisible() || toWorkSpaceSingle::Instance().currentTool() != front
+                    || grid->editModel() != model || model->columnCount() != columnsThen
+                    || !model->changes().isEmpty()
+                    || grid->editTriggers() == QAbstractItemView::NoEditTriggers;
+            for (const QWidget *editor : grid->viewport()->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
+                moved = moved || (editor->isVisible() && editor->hasFocus());
+            if (!moved && !add)
+                moved = model->rowCount() != rowsThen || row >= model->rowCount() || rowAsHeld(model, row) != rowThen;
+        }
+        if (moved)
+            return done(QJsonObject { { "error", "the Data tab changed while the user was asked (closed, read again, or edited): "
+                                                 "nothing was changed. Call get_context and read_results, then ask again." },
+                                      { "user_was_asked", true } });
     }
 
     auto said = std::make_shared<QStringList>();

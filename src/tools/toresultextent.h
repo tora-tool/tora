@@ -56,6 +56,12 @@ class toResultExtent : public QSplitter, public toResult
         toResultTableView *List;
         // asks which tablespace the table is in, off the window's thread
         QPointer<toEventQuery> Where;
+        // the tablespace whose map was given up when the tab was left; read
+        // again when it shows
+        QString LeftUnread;
+    protected:
+        void hideEvent(QHideEvent *event) override;
+        void showEvent(QShowEvent *event) override;
     public:
         toResultExtent(QWidget *parent, const char *name = NULL);
 
@@ -151,6 +157,10 @@ class toStorageExtent : public QWidget
         }
         /** Give up reading the map */
         void stop();
+        QString tablespace() const
+        {
+            return Tablespace;
+        }
 
         std::list<extentTotal> objects(void);
     protected:

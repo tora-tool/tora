@@ -142,6 +142,7 @@ void toResultExtent::query(const QString &sql, toQueryParams const& params)
 
         List->refreshWithParams(toQueryParams() << owner << table);
 
+        LeftUnread.clear();
         Graph->highlight(owner, table, QString());
         delete Where;
         Where = new toEventQuery(this, connection(), toSQL::string(SQLTableTablespace, connection()),
@@ -150,8 +151,13 @@ void toResultExtent::query(const QString &sql, toQueryParams const& params)
         {
             try
             {
-                if (query == Where && query->hasMore())
-                    Graph->setTablespace((QString) query->readValue());
+                if (query != Where || !query->hasMore())
+                    return;
+                const QString tablespace = (QString) query->readValue();
+                if (isVisible())
+                    Graph->setTablespace(tablespace);
+                else
+                    LeftUnread = tablespace;
             }
             TOCATCH
         });
@@ -163,6 +169,29 @@ void toResultExtent::query(const QString &sql, toQueryParams const& params)
         Where->start();
     }
     TOCATCH
+}
+
+// The map reads every extent of the tablespace, which takes minutes on a
+// large one: nobody waits for it on a tab that is not shown
+void toResultExtent::hideEvent(QHideEvent *event)
+{
+    if (Graph->reading())
+    {
+        LeftUnread = Graph->tablespace();
+        Graph->stop();
+    }
+    QSplitter::hideEvent(event);
+}
+
+void toResultExtent::showEvent(QShowEvent *event)
+{
+    QSplitter::showEvent(event);
+    if (!LeftUnread.isEmpty())
+    {
+        const QString tablespace = LeftUnread;
+        LeftUnread.clear();
+        Graph->setTablespace(tablespace);
+    }
 }
 
 void toResultExtent::clearData()

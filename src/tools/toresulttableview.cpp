@@ -113,7 +113,11 @@ class toResultOneLine : public QStyledItemDelegate
         {
             const QLineEdit *line = qobject_cast<QLineEdit*>(editor);
             const toResultModelEdit *rows = qobject_cast<toResultModelEdit*>(model);
-            if (line && rows && line->isModified() && line->text().isEmpty() && index.column() < rows->headers().size()
+            // entered and left: nothing was typed, so nothing is written (the
+            // editor's empty text would replace a NULL otherwise)
+            if (line && rows && !line->isModified())
+                return;
+            if (line && rows && line->text().isEmpty() && index.column() < rows->headers().size()
                     && rows->headers().at(index.column()).nullAllowed)
             {
                 const QVariant held = model->data(index, Qt::UserRole);

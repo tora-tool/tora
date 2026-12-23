@@ -70,7 +70,8 @@ static toSQL SQLListInvalid("toInvalid:ListInvalid",
 
 static toSQL SQLListSource("toInvalid:ListSource",
                            "SELECT Text FROM SYS.ALL_SOURCE\n"
-                           " WHERE Owner = :f1<char[101]> AND Name = :f2<char[101]> AND type = :f3<char[101]>",
+                           " WHERE Owner = :f1<char[101]> AND Name = :f2<char[101]> AND type = :f3<char[101]>\n"
+                           " ORDER BY Line",
                            "List source of an object.");
 
 static toSQL SQLReadErrors("toInvalid:ReadErrors",

@@ -58,7 +58,8 @@ static toSQL SQLSQLHeadPgSQL("toBrowser:CodeHead",
 static toSQL SQLSQLHead("toBrowser:CodeHead",
                         "SELECT Text FROM SYS.ALL_SOURCE\n"
                         " WHERE Owner = :f1<char[101]> AND Name = :f2<char[101]>\n"
-                        "   AND Type IN ('PACKAGE','TYPE')",
+                        "   AND Type IN ('PACKAGE','TYPE')\n"
+                        " ORDER BY Type, Line",
                         "");
 
 // Use pg_get_functiondef to preserve each overload's parameters, defaults,
@@ -89,7 +90,8 @@ static toSQL SQLSQLBodyPgSQL("toBrowser:CodeBody",
 static toSQL SQLSQLBody("toBrowser:CodeBody",
                         "SELECT Text FROM SYS.ALL_SOURCE\n"
                         " WHERE Owner = :f1<char[101]> AND Name = :f2<char[101]>\n"
-                        "   AND Type IN ('PROCEDURE','FUNCTION','PACKAGE BODY','TYPE BODY')",
+                        "   AND Type IN ('PROCEDURE','FUNCTION','PACKAGE BODY','TYPE BODY')\n"
+                        " ORDER BY Type, Line",
                         "");
 
 // Fetching from routine_definition table is not enough as it does not return information about

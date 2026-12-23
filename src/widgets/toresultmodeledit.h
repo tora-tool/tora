@@ -73,6 +73,7 @@ class toResultModelEdit : public toResultModel
             toQueryAbstr::Row       row;          /* data before the change */
             QSet<int>          given;        /* a new row: the columns somebody
                                           * gave a value, NULL included */
+            bool               duplicated = false; /* a new row copied from another */
         };
 
         toResultModelEdit(toEventQuery *query,
@@ -206,7 +207,7 @@ class toResultModelEdit : public toResultModel
         /**
          * Append a new row to Changes
          */
-        void recordAdd(const toQueryAbstr::Row &);
+        void recordAdd(const toQueryAbstr::Row &, bool duplicated);
 
         /**
          * Record a deletion in Changes
