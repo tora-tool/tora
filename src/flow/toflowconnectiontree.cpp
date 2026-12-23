@@ -1227,6 +1227,18 @@ void toFlowConnectionTree::fillMenu(QMenu &menu, QTreeWidgetItem *item)
         menu.addAction(tr("Open SQL &Editor"), this, [this, connection]() { editorOn(connection, true); })->setObjectName("flowTreeEditor");
         menu.addAction(tr("&Read the Objects Again"), this, [this, connection]() { read(connection, schemaOf(connection)); })
             ->setObjectName("flowTreeRefresh");
+        // on the connection's own row: this one, whichever tab is in front
+        if (what == OpenConnection)
+        {
+            menu.addSeparator();
+            const QPointer<toConnection> guarded(connection);
+            menu.addAction(tr("&Disconnect %1").arg(connection->label()), this, [guarded]()
+            {
+                // as File, Close Connection: its tools are asked first, and a no leaves all open
+                if (guarded && guarded->closeWidgets())
+                    toConnectionRegistrySing::Instance().removeConnection(guarded.data());
+            })->setObjectName("flowTreeDisconnect");
+        }
     }
 }
 

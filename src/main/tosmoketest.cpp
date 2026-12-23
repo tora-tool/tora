@@ -2239,13 +2239,88 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
                 wait(500);
             }
             toConnectionRegistrySing::Instance().changeConnection(*m_connection);
-            try
+            // A connection's own row ends that connection, whichever tab is in
+            // front: the other connection and its tabs stay
+            bool ended = false;
+            QTreeWidget *tree = nullptr;
+            for (QWidget *widget : QApplication::allWidgets())
+                if (QMenu *menu = qobject_cast<QMenu*>(widget); menu && menu->property("assistantMenu").toString().startsWith("Connections tree"))
+                    tree = qobject_cast<QTreeWidget*>(menu->parentWidget());
+            if (!tree && qEnvironmentVariable("TORA_TEST_THEME") == "flow")
+                step("Connections tree: Disconnect on a connection's row ends that connection alone, and is not the assistant's to trigger", false,
+                     QString("not tried: the workspace has no connections tree; named like it: %1")
+                     .arg([] { QStringList n; for (QWidget *w : QApplication::allWidgets()) if (w->objectName().contains("onnection")) n << w->objectName() + "/" + w->metaObject()->className(); return n.join(", "); }()));
+            if (tree)
             {
-                toConnectionRegistrySing::Instance().removeConnection(other);
+                const QPointer<toConnection> there(other);
+                other->setName("smoke second");
+                QMenu *rowMenu = nullptr;
+                for (QMenu *menu : tree->findChildren<QMenu*>())
+                    if (menu->property("assistantMenu").isValid())
+                        rowMenu = menu;
+                const auto rows = [&]
+                {
+                    int open = 0;
+                    for (int i = 0; i < tree->topLevelItemCount(); ++i)
+                        if (tree->topLevelItem(i)->data(0, Qt::UserRole).toInt() == 1)
+                            ++open;
+                    return open;
+                };
+                waitUntil([&] { return rows() == 2; }, 10);
+                const int before = rows();
+                int offered = 0;
+                QAction *its = nullptr;
+                QString refusal;
+                for (int i = 0; rowMenu && i < tree->topLevelItemCount(); ++i)
+                {
+                    if (tree->topLevelItem(i)->data(0, Qt::UserRole).toInt() != 1)
+                        continue;
+                    tree->setCurrentItem(tree->topLevelItem(i));
+                    emit rowMenu->aboutToShow();
+                    for (QAction *action : rowMenu->actions())
+                        if (action->objectName() == "flowTreeDisconnect")
+                        {
+                            ++offered;
+                            if (action->text().contains("smoke second"))
+                            {
+                                its = action;
+                                toAssistantContext::GuiAction described;
+                                described.id = "connections_tree.disconnect";
+                                described.text = action->text().remove(QChar('&'));
+                                refusal = toAssistantTools::actionRefused(described);
+                            }
+                        }
+                    if (its)
+                        break;
+                }
+                const bool mineOpen = browser && browser->isVisible();
+                if (its)
+                    its->trigger();
+                waitUntil([&] { return rows() == 1; }, 15);
+                bool mineLeft = false;
+                try
+                {
+                    mineLeft = &toConnectionRegistrySing::Instance().currentConnection() == m_connection;
+                }
+                catch (...)
+                {
+                }
+                ended = its && rows() == 1;
+                step("Connections tree: Disconnect on a connection's row ends that connection alone, and is not the assistant's to trigger",
+                     before == 2 && its && ended && mineLeft && mineOpen && browser && browser->isVisible() && refusal.contains("the user's to do"),
+                     QString("rows of open connections before: %1, with the entry: %2; after: %3; the first connection is still the one in front: %4, "
+                             "its Schema Browser open: %5; for the assistant: %6")
+                     .arg(before).arg(offered).arg(rows()).arg(mineLeft).arg(browser && browser->isVisible()).arg(refusal.left(70)));
+                Q_UNUSED(there);
             }
-            catch (...)
-            {
-            }
+            if (!ended)
+                try
+                {
+                    toConnectionRegistrySing::Instance().removeConnection(other);
+                }
+                catch (...)
+                {
+                }
         }
         step("edit: a second connection reading the same table without ORA_ROWSCN gets its own fallback",
              other && otherKeys == 1 && otherRows == 3 && otherOwn,

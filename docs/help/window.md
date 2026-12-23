@@ -19,7 +19,7 @@ front (for example **Browser** while a Schema Browser is in front),
 | Entry | Does |
 |---|---|
 | **New Connection** (Ctrl+G) | Opens the [New connection](newconnection.html) dialog. |
-| **Close Connection** | Closes the current connection and its tools. |
+| **Close Connection** | Closes the current connection and its tools; the entry names the connection. In the workspace, a right-click on a connection's row offers **Disconnect** for that connection, whichever tab is in front. |
 | **Local Index** | The [local index](gettingstarted.html#localindex) of the current connection. |
 | **Import Connections**, **Export Connections** | Read saved connections from a file, or write them to one for another computer; see [To another computer](newconnection.html#export). |
 | **Commit Connection** (Ctrl+Shift+C), **Rollback Connection** | Commits or rolls back the current connection's transaction. |

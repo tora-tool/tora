@@ -175,6 +175,17 @@ void toFileMenu::menuAboutToShow()
     bool hasconnection = !toConnectionRegistrySing::Instance().isEmpty();
     newConnAct->setEnabled(true);
     closeConnAct->setEnabled(hasconnection);
+    // which one it closes: the connection of the tab in front
+    QString closes;
+    try
+    {
+        if (hasconnection)
+            closes = toConnectionRegistrySing::Instance().currentConnection().label();
+    }
+    catch (...)
+    {
+    }
+    closeConnAct->setText(closes.isEmpty() ? tr("&Close Connection") : tr("&Close Connection %1").arg(closes));
     localIndexAct->setEnabled(hasconnection);
     //
     // Leave shared Commit and Rollback actions under toMain::setNeedCommit so
