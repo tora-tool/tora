@@ -83,5 +83,5 @@ class toFlowSheetBar : public QWidget
         QList<QAction*> Placed;
         QToolButton *More;
         QMenu *MoreMenu;
-        QLabel *ThisTab, *Keeps;
+        QLabel *ThisTab = nullptr, *Keeps = nullptr;
 };

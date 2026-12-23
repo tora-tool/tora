@@ -729,6 +729,15 @@ void toFlowShell::dress()
         {
             toFlowGrids::dress(space);
             toFlowBars::dress(space);
+            // a code pane has no frame of its own. The sheet's rule is not enough
+            // where the platform's style draws the frame of a scroll area itself.
+            for (QFrame *pane : space->findChildren<QFrame*>())
+                if (!pane->property("flowFrameWas").isValid() && pane->frameShape() != QFrame::NoFrame
+                        && (pane->inherits("QsciScintilla") || pane->inherits("toSqlTextView") || pane->inherits("QPlainTextEdit")))
+                {
+                    pane->setProperty("flowFrameWas", int(pane->frameShape()));
+                    pane->setFrameShape(QFrame::NoFrame);
+                }
         }
     for (QWidget *other : otherWindows(P.window))
         toFlowBars::dress(other);
@@ -815,6 +824,12 @@ void toFlowShell::undress()
         {
             toFlowGrids::undress(space);
             toFlowBars::undress(space);
+            for (QFrame *pane : space->findChildren<QFrame*>())
+                if (pane->property("flowFrameWas").isValid())
+                {
+                    pane->setFrameShape(QFrame::Shape(pane->property("flowFrameWas").toInt()));
+                    pane->setProperty("flowFrameWas", QVariant());
+                }
         }
     for (QWidget *other : otherWindows(P.window))
         toFlowBars::undress(other);

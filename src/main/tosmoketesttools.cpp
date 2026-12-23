@@ -1539,6 +1539,29 @@ void toSmokeTest::shot()
                 wait(6000);
                 break;
             }
+    // TORA_TEST_SHOT_OBJECT=name: that row of the Schema Browser's list of names chosen
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_OBJECT"))
+        for (QWidget *browser : m_window->findChildren<QWidget*>())
+            if (browser->inherits("toBrowser") && browser->isVisible())
+                for (QAbstractItemView *list : browser->findChildren<QAbstractItemView*>())
+                {
+                    if (!list->isVisible() || !list->model())
+                        continue;
+                    bool chosen = false;
+                    for (int row = 0; row < list->model()->rowCount() && !chosen; ++row)
+                        for (int column = 0; column < list->model()->columnCount() && !chosen; ++column)
+                            if (list->model()->index(row, column).data().toString() == qEnvironmentVariable("TORA_TEST_SHOT_OBJECT"))
+                            {
+                                list->setCurrentIndex(list->model()->index(row, column));
+                                emit list->clicked(list->model()->index(row, column));
+                                chosen = true;
+                            }
+                    if (chosen)
+                    {
+                        wait(2500);
+                        break;
+                    }
+                }
     // TORA_TEST_SHOT_TAB=text: the tab of that name of what the Schema Browser shows of an object
     if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_TAB"))
         for (QTabWidget *tabs : m_window->findChildren<QTabWidget*>())

@@ -82,9 +82,12 @@ namespace
             static void labelAction(QToolButton *button)
             {
                 auto *bar = qobject_cast<QToolBar *>(button->parentWidget());
-                if (!bar || !bar->parentWidget() || !bar->parentWidget()->inherits("toToolWidget")
-                    || bar->objectName() == "worksheetToolbar" || !button->defaultAction()
+                if (!bar || !bar->parentWidget() || bar->objectName() == "worksheetToolbar" || !button->defaultAction()
                     || button->toolButtonStyle() != Qt::ToolButtonIconOnly)
+                    return;
+                // a tool may ask for the words of a button no picture explains, on any of its bars
+                const bool asked = button->defaultAction()->property("barLabel").toBool();
+                if (!asked && !bar->parentWidget()->inherits("toToolWidget"))
                     return;
                 // the workspace may have drawn its own mark already: the action then says which picture it was
                 QString icon = toIcons::name(button->defaultAction()->icon());
@@ -93,8 +96,6 @@ namespace
                 // in the debugger, going on, halting and ending a run are named as the steps are
                 const bool run = bar->parentWidget()->inherits("toDebugger")
                                  && (icon == "executeall" || icon == "pause" || icon == "stop");
-                // a tool may ask for the words of a button no picture explains
-                const bool asked = button->defaultAction()->property("barLabel").toBool();
                 if (!run && !asked && icon != "refresh" && icon != "execute" && icon != "filter" && icon != "compile"
                     && icon != "todebug" && icon != "stepinto" && icon != "stepover" && icon != "returnfrom")
                     return;
@@ -199,6 +200,14 @@ namespace
                 // styles: the text with 8 pixels on either side.
                 if (type == CT_MenuBarItem && windows11())
                     return QSize(size.width() + 16, QProxyStyle::sizeFromContents(type, option, size, widget).height());
+                // a list's cell with the room the workspace's rule keeps at its right:
+                // the rule's padding is not counted when a column is fitted to what it holds
+                if (type == CT_ItemViewItem && m_theme == toLook::Theme::Flow && widget && widget->inherits("QTreeView"))
+                {
+                    QSize fitted = QProxyStyle::sizeFromContents(type, option, size, widget);
+                    fitted.rwidth() += 12;
+                    return fitted;
+                }
                 return QProxyStyle::sizeFromContents(type, option, size, widget);
             }
 

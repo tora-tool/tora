@@ -576,6 +576,9 @@ void toResultStorage::updateList(void)
         header()->setSortIndicator(0, Qt::AscendingOrder);
     }
     setSortingEnabled(true);
+    // no name cut either
+    if (const int wanted = qMin(360, sizeHintForColumn(0)); columnWidth(0) < wanted)
+        setColumnWidth(0, wanted);
     // no heading cut: a column is at least as wide as its heading says
     for (int column = 1; column < columnCount(); ++column)
         if (!isColumnHidden(column))

@@ -82,9 +82,10 @@ namespace
     QIcon drawn(const QString &mark, bool checkable)
     {
         const toLookTokens t = toLook::tokens();
-        QIcon icon = toFlowIcons::icon(mark, t.soft, t.faint, 18);
+        // in the text's own color: an action that can be used must not read as one that cannot
+        QIcon icon = toFlowIcons::icon(mark, t.ink, t.faint, 20);
         if (checkable)
-            icon.addPixmap(toFlowIcons::pixmap(mark, t.gold, 18), QIcon::Normal, QIcon::On);
+            icon.addPixmap(toFlowIcons::pixmap(mark, t.gold, 20), QIcon::Normal, QIcon::On);
         return icon;
     }
 

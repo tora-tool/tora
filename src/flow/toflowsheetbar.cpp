@@ -182,6 +182,23 @@ toFlowSheetBar::toFlowSheetBar(QToolBar *toolbar, QWidget *parent)
         row->addWidget(line);
         row->addSpacing(7);
     };
+    // The tab's own Commit and Rollback stand with its other actions, named as
+    // the tab's: the top bar has the connection's pair. Only a tool with a
+    // transaction of its own has these.
+    const auto transaction = [&]()
+    {
+        ThisTab = new QLabel(tr("This tab"), this);
+        ThisTab->setObjectName("flowSheetThisTab");
+        TabWord = withRole(toolbar, tool, "commit") != nullptr;
+        ThisTab->setVisible(TabWord);
+        if (!TabWord)
+            return;
+        rule();
+        row->addWidget(ThisTab);
+        row->addSpacing(2);
+        place("commit", "tick", tr("Commit"), toFlowBarButton::Plain);
+        place("rollback", "back", tr("Rollback"), toFlowBarButton::Plain);
+    };
     // A tool that names its own row (barPlan on its toolbar: roles in order,
     // "|" a rule) has each action say its icon, name and weight
     const QStringList plan = toolbar->property("barPlan").toStringList();
@@ -213,9 +230,12 @@ toFlowSheetBar::toFlowSheetBar(QToolBar *toolbar, QWidget *parent)
         place("script", "script", tr("Run script"), toFlowBarButton::Plain);
         place("explain", "plan", tr("Explain"), toFlowBarButton::Plain);
         place("stop", "stop", QString(), toFlowBarButton::Plain);
+        transaction();
         rule();
         place("focus", "focus", tr("Focus"), toFlowBarButton::Plain);
     }
+    if (!ThisTab)
+        transaction();
     More = new QToolButton(this);
     More->setObjectName("flowSheetMore");
     More->setAutoRaise(true);
@@ -243,16 +263,6 @@ toFlowSheetBar::toFlowSheetBar(QToolBar *toolbar, QWidget *parent)
                 connect(action, &QAction::changed, Keeps, [this, action]() { Keeps->setVisible(action->isVisible()); });
                 Placed << action;
             }
-    ThisTab = new QLabel(tr("This tab"), this);
-    ThisTab->setObjectName("flowSheetThisTab");
-    row->addSpacing(8);
-    row->addWidget(ThisTab);
-    row->addSpacing(2);
-    // only a tool with a transaction of its own has these
-    TabWord = withRole(toolbar, tool, "commit") != nullptr;
-    ThisTab->setVisible(TabWord);
-    place("commit", "tick", tr("Commit"), toFlowBarButton::Plain);
-    place("rollback", "back", tr("Rollback"), toFlowBarButton::Plain);
     restyle();
 }
 
