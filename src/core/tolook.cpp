@@ -248,6 +248,10 @@ static QString flowControls(bool dark)
         QLineEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled { color: %5; }
         QComboBox, QAbstractSpinBox { color: %4; background-color: %1; selection-background-color: %7; selection-color: %4; }
         QComboBox QAbstractItemView { background-color: %1; color: %4; selection-background-color: %7; selection-color: %4; }
+        /* one height for what stands in a tool's toolbar, the labeled button's */
+        toToolWidget QToolBar QComboBox, toToolWidget QToolBar QAbstractSpinBox { min-height: 26px; }
+        toToolWidget QToolBar QLineEdit { min-height: 20px; }
+        toToolWidget QToolBar QComboBox QLineEdit, toToolWidget QToolBar QAbstractSpinBox QLineEdit { min-height: 0; }
         QToolBar#worksheetToolbar QToolButton#worksheetFocus:checked { background: %7; color: %6; border-color: %6; }
         QWidget#worksheetPlanFlow QLabel { color: %4; font-weight: 600; }
         QComboBox#browserObjectType { font-weight: 600; }
