@@ -13,6 +13,7 @@
 #include "dotgraph.h"
 #include "core/tolook.h"
 #include "docklets/toviewconnections.h"
+#include <QtWidgets/QListWidget>
 #include <QtWidgets/QListView>
 #include <Qsci/qscilexersql.h>
 #include "tools/towaitpanel.h"
@@ -1605,10 +1606,22 @@ void toSmokeTest::shot()
     {
         toPreferences preferences(m_window);
         preferences.show();
+        // as large as it opens on a desktop: the test's screen is smaller than the window wants to be
+        preferences.resize(1100, 820);
         wait(1500);
         const QString folder = QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"));
         if (!folder.isEmpty())
+        {
             preferences.grab().save(folder + "/shot-prefs.png");
+            // and each of its pages
+            if (QListWidget *pages = preferences.findChild<QListWidget*>("TabSelection"))
+                for (int row = 0; row < pages->count(); ++row)
+                {
+                    pages->setCurrentRow(row);
+                    wait(400);
+                    preferences.grab().save(QString("%1/shot-prefs-%2.png").arg(folder).arg(row, 2, 10, QChar('0')));
+                }
+        }
         preferences.close();
     }
     // TORA_TEST_SHELL_TOOLS=1 (with TORA_TEST_THEME=flow): what the assistant reaches of the window outside the tools
@@ -2374,8 +2387,8 @@ void toSmokeTest::lookPictures()
             theme->setCurrentIndex(previous);
             page.saveSetting();
             wait(300);
-            // (a run that is in the workspace throughout goes back to no other look: the chart may stay in front)
-            restored = tabs->count() == count && (previous == flow || tabs->currentWidget() == grid) && bar->actions() == original;
+            // (the Chart page is there in every look and may stay in front until a statement runs)
+            restored = tabs->count() == count && bar->actions() == original;
         }
         // (when the whole test runs in Flow, there is no other look to go back to)
         if (sheet && restored && toLook::theme() != toLook::Theme::Flow)
@@ -2392,15 +2405,16 @@ void toSmokeTest::lookPictures()
             auto *exportButton = grid->findChild<QPushButton*>("resultFetchExport");
             step("Flow off: the line under a result is worded as before, without Export",
                  // (outside Flow only a result read through the store has the line)
-                 grid->fetchLineText() == (m_pg ? QString("1 row") : QString()) && (!exportButton || !exportButton->isVisible()),
-                 QString("\"%1\"").arg(grid->fetchLineText()));
+                 grid->fetchLineText() == (m_pg ? QString("1 row") : QString()) && (!exportButton || !exportButton->isVisible())
+                 && tabs->currentWidget() == grid,
+                 QString("\"%1\", in front \"%2\"").arg(grid->fetchLineText(), tabs->tabText(tabs->currentIndex())));
             sheet->editor()->setModified(false);
         }
         step("Flow: worksheet shortcuts, chart of loaded rows and original toolbar and tabs restored",
              controls && chart && restored,
-             QString("controls %1, chart %2, restored %3 (tabs %5 of %6, the result in front %7, the toolbar's actions as before %8), original rows %4")
+             QString("controls %1, chart %2, restored %3 (tabs %5 of %6, in front \"%7\", the toolbar's actions as before %8), original rows %4")
              .arg(controls).arg(chart).arg(restored).arg(rows).arg(tabs ? tabs->count() : -1).arg(count)
-             .arg(tabs && tabs->currentWidget() == grid).arg(bar && bar->actions() == original));
+             .arg(tabs ? tabs->tabText(tabs->currentIndex()) : QString()).arg(bar && bar->actions() == original));
     }
     // The lock graph reads only the current grid. Exercise both sets of
     // result columns without blocking a database session in the test.
