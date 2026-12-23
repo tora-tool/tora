@@ -6,6 +6,9 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "views/tosqltextview.h"
+#include <QtCore/QAbstractListModel>
+#include <QtCore/QElapsedTimer>
 #include "main/tosmoketestparts.h"
 #include <QtCore/QDateTime>
 
@@ -1570,6 +1573,49 @@ void toSmokeTest::run()
              wrapped.startsWith("1 line, ") && !wrapped.contains(" 1 row,") && wrapped.endsWith("unchanged") && plain == "1 line, 1 row, text unchanged"
              && !before.toBool(),
              QString("on: %1; off: %2; default %3").arg(wrapped, plain, before.toBool() ? "on" : "off"));
+    }
+    if (alive)
+    {
+        // the source of a package as the Schema Browser's Body pane takes it:
+        // rows of a model, one for each line
+        m_doing = "Source pane filled from rows";
+        struct Lines : QAbstractListModel
+        {
+            QStringList held;
+            int rowCount(const QModelIndex &parent = QModelIndex()) const override { return parent.isValid() ? 0 : int(held.size()); }
+            QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override
+            {
+                return role == Qt::DisplayRole && index.row() < held.size() ? QVariant(held.at(index.row())) : QVariant();
+            }
+            void add(const QStringList &more)
+            {
+                beginInsertRows(QModelIndex(), int(held.size()), int(held.size() + more.size()) - 1);
+                held += more;
+                endInsertRows();
+            }
+        } lines;
+        Views::toSqlTextView pane(nullptr);
+        pane.resize(700, 400);
+        pane.show();
+        wait(100);
+        toSqlText *shown = pane.findChild<toSqlText*>();
+        if (shown)
+            shown->setHighlighter(toSqlText::Oracle);
+        pane.setModel(&lines);
+        QStringList source("create or replace package body p is\n");
+        for (int i = 0; i < 6000; ++i)
+            source << QString("  procedure p%1 is begin l_total := l_total + %1; end; -- line %1\n").arg(i);
+        source << "end p;\n";
+        QElapsedTimer took;
+        took.start();
+        // as a query delivers them: some hundred rows at a time
+        for (int from = 0; from < source.size(); from += 500)
+            lines.add(source.mid(from, 500));
+        const qint64 filled = took.elapsed();
+        const bool whole = shown && shown->text() == source.join(QString());
+        step("Schema Browser: the source pane takes a package of 6,000 lines in well under a second",
+             whole && filled < 600, QString("%1 ms; the text is the source: %2").arg(filled).arg(whole));
+        pane.hide();
     }
     if (alive)
     {

@@ -112,10 +112,13 @@ void toSqlTextView::modelReset()
 {
     m_lines.clear();
     m_view->clear();
+    // One append for all of it: the editor works through its whole text at
+    // each change, which made a source of some thousand lines take seconds
+    QString text;
     for(int row = 0; row < m_model->rowCount(); row++)
     {
         QModelIndex index = m_model->index(row, column());
-        m_view->append(m_model->data(index).toString());
+        text += m_model->data(index).toString();
         // new line
         switch (m_view->eolMode())
         {
@@ -127,10 +130,12 @@ void toSqlTextView::modelReset()
 //                break;
             default:
                 // Unix is default one
-                m_view->append("\r");
+                text += QLatin1Char('\r');
                 break;
         }
     }
+    if (!text.isEmpty())
+        m_view->append(text);
 }
 
 int toSqlTextView::column() const
@@ -146,12 +151,15 @@ void toSqlTextView::rowsInserted(const QModelIndex &parent, int first, int last)
 {
     if (!m_lines.contains(first))
     {
+        QString text;
         for(int row = first; row <= last; row++)
         {
             m_lines.insert(row);
             QModelIndex index = m_model->index(row, column());
-            m_view->append(m_model->data(index).toString());
+            text += m_model->data(index).toString();
         }
+        if (!text.isEmpty())
+            m_view->append(text);
     }
 }
 
