@@ -105,7 +105,7 @@ toMySqlServer::toMySqlServer(toTool &tool, QWidget *parent, toConnection &connec
     RefreshAct = toolbar->addAction(toIcons::icon("refresh"), tr("Read the server's status again"), this, &toMySqlServer::refresh);
     RefreshAct->setShortcut(QKeySequence::Refresh);
     toolbar->addSeparator();
-    toolbar->addWidget(new QLabel(tr("Refresh") + " ", toolbar));
+    toolbar->addWidget(new QLabel(tr("Refresh every") + " ", toolbar));
     Refresh = new toRefreshCombo(toolbar);
     connect(Refresh->timer(), &QTimer::timeout, this, &toMySqlServer::refresh);
     toolbar->addWidget(Refresh);
@@ -124,6 +124,8 @@ toMySqlServer::toMySqlServer(toTool &tool, QWidget *parent, toConnection &connec
         Overview->headerItem()->setTextAlignment(i, Qt::AlignRight | Qt::AlignVCenter);
     Overview->setRootIsDecorated(false);
     Overview->setAlternatingRowColors(true);
+    // the numbers stay beside their names: the last column is not drawn out to the edge
+    Overview->header()->setStretchLastSection(false);
     Overview->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     Tabs->addTab(Overview, tr("Overview"));
 

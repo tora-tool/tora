@@ -1129,9 +1129,24 @@ void toMain::connectionsAdded()
             if (total > 0)
                 statusBar()->showMessage(what);
         });
-        connect(&indexer, &toMetadataIndexer::finished, this, [this](const QString &result, bool)
+        const QPointer<toConnection> its(connection);
+        connect(&indexer, &toMetadataIndexer::finished, this, [this, its](const QString &result, bool)
         {
-            // stays until something else is said there
+            // said for the connection in front only: under another's tab it
+            // would read as that one's. Stays until something else is said there
+            toConnection *front = nullptr;
+            try
+            {
+                if (toToolWidget *tool = toWorkSpaceSingle::Instance().currentTool())
+                    front = &tool->connection();
+            }
+            catch (...)
+            {
+            }
+            if (front && its && front != its.data())
+                return;
+            m_indexSaid = result;
+            m_indexSaidOf = its;
             statusBar()->showMessage(result);
         });
         indexer.start();
@@ -1571,6 +1586,12 @@ void toMain::slotActiveToolChaged(toToolWidget *tool)
     {
         if (tool)
             m_lastOf.insert(&tool->connection(), tool);
+        // an index's result does not stay under a tab of another connection
+        if (tool && !m_indexSaid.isEmpty() && statusBar()->currentMessage() == m_indexSaid && &tool->connection() != m_indexSaidOf.data())
+        {
+            m_indexSaid.clear();
+            statusBar()->clearMessage();
+        }
     }
     catch (...)
     {

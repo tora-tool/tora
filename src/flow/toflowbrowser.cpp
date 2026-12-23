@@ -204,6 +204,8 @@ toFlowBrowser::toFlowBrowser(toBrowser *browser)
         if (page->orientation() == Qt::Horizontal && page->count() == 2 && page->widget(1)->inherits("toBrowserBaseWidget"))
             dressPage(page);
 
+    // the object chosen names the tab: the head follows at once, not at the next pass over the window
+    connect(browser, &QWidget::windowTitleChanged, this, [this]() { QTimer::singleShot(0, this, &toFlowBrowser::sync); });
     restyle();
     Copy->ensurePolished();
     Copy->setProperty("flowFull", Copy->sizeHint().width());

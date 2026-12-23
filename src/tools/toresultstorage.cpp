@@ -578,6 +578,12 @@ void toResultStorage::updateList(void)
             setSelected(file, true);
         }
     }
+    // by name from A on the first time; after that as the user sorted it
+    if (!property("sortChosen").toBool())
+    {
+        setProperty("sortChosen", true);
+        header()->setSortIndicator(0, Qt::AscendingOrder);
+    }
     setSortingEnabled(true);
     // no heading cut: a column is at least as wide as its heading says
     for (int column = 1; column < columnCount(); ++column)

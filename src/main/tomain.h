@@ -348,6 +348,9 @@ class toMain : public toMainWindow
         QList<QPointer<toToolWidget>> m_pending;
         // shown while the local index of a connection is read
         QProgressBar *IndexProgress;
+        // the index result the status bar shows, and whose it is
+        QString m_indexSaid;
+        QPointer<toConnection> m_indexSaidOf;
 
         //! \brief Display current type of text edit selection (normal/block)
         QLabel * SelectionLabel;

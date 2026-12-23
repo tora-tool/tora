@@ -605,7 +605,7 @@ toTuning::toTuning(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 
-    toolbar->addWidget(new QLabel(tr("Refresh") + " ", toolbar));
+    toolbar->addWidget(new QLabel(tr("Refresh every") + " ", toolbar));
 
     Refresh = new toRefreshCombo(toolbar);
     connect(Refresh->timer(), &QTimer::timeout, this, &toTuning::refresh);

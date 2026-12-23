@@ -160,19 +160,24 @@ toResultParam::toResultParam(QWidget *parent, const char *name)
     else
     {
         // Two states: the session's parameters, and the database's when switched on
-        QIcon iconset;
-        iconset.addPixmap(toIcons::pixmap("tocurrent", 48), QIcon::Normal, QIcon::Off);
-        iconset.addPixmap(toIcons::pixmap("database", 48), QIcon::Normal, QIcon::On);
-        Toggle->setIcon(iconset);
+        // one picture at a time, each by its name: a look that draws its own knows which it is
+        Toggle->setIcon(toIcons::icon("tocurrent"));
+        connect(Toggle, &QAbstractButton::toggled, this, [this](bool global)
+        {
+            Toggle->setIcon(toIcons::icon(global ? "database" : "tocurrent"));
+        });
         connect(Toggle, &QAbstractButton::toggled, this, &toResultParam::showGlobal);
         Toggle->setToolTip(
             tr("Switch between global and session variables to show."));
     }
     // PostgreSQL has one list: the session's values, and when a change takes effect
     if (!pg)
+    {
         toolbar->addWidget(Toggle);
-
-    toolbar->addSeparator();
+        toolbar->addSeparator();
+    }
+    else
+        Toggle->hide(); // a child of the bar that is not in it would lie over its first button
 
     // the words on the buttons: the icons' own labels ("Save", "Database")
     // said nothing of what these do
