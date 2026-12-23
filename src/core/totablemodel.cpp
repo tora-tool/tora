@@ -119,8 +119,9 @@ QVariant toTableModelPriv::data(QModelIndex const& index, int role) const
                 return italic;
             }
             return QVariant();
-//    case Qt::TextAlignmentRole:
-//        return (int) Headers.at(index.column()).align;
+        // numbers stand on the right, as in the other grids
+        case Qt::TextAlignmentRole:
+            return data.isNumber() ? QVariant(int(Qt::AlignRight | Qt::AlignVCenter)) : QVariant();
         case Qt::UserRole:
             return data.toQVariant();
 // TODO Heran's patch
@@ -160,6 +161,12 @@ QVariant toTableModelPriv::headerData(int section,
         {
             case Qt::DisplayRole: return Headers[section].name;
             case Qt::UserRole:    return QVariant::fromValue(Headers[section]);
+            // a heading stands on the side its values are on
+            case Qt::TextAlignmentRole:
+                for (int row = 0; row < Rows.size() && row < 20; ++row)
+                    if (section < Rows.at(row).size() && !Rows.at(row).at(section).isNull())
+                        return Rows.at(row).at(section).isNumber() ? QVariant(int(Qt::AlignRight | Qt::AlignVCenter)) : QVariant();
+                return QVariant();
             default:              return QVariant();
         }
     }

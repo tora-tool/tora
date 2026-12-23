@@ -1048,10 +1048,10 @@ void toMetadataIndexer::end()
             const QStringList schemas = m_index->schemas();
             for (const QString &schema : schemas)
                 objects += m_index->objects(schema).size();
-            m_lastResult = (full ? tr("Local index built in %1 s (%2 s reading the dictionary): %3, %4 objects, %5.")
-                            : tr("Local index checked in %1 s (%2 s reading the dictionary): %3, %4 objects, %5."))
+            m_lastResult = (full ? tr("Local index built in %1 s (%2 s reading the dictionary): %3, %4, %5.")
+                            : tr("Local index checked in %1 s (%2 s reading the dictionary): %3, %4, %5."))
                            .arg(seconds, locale.toString(asked / 1000.0, 'f', 1), schemas.join(", "),
-                                locale.toString(objects), locale.formattedDataSize(size));
+                                objects == 1 ? tr("1 object") : tr("%1 objects").arg(locale.toString(objects)), locale.formattedDataSize(size));
             // a build is a check too: "last checked" is never before "built"
             const QString when = QDateTime::currentDateTime().toString(Qt::ISODate);
             // an index first filled by a refresh, or older than the note, is built now

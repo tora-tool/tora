@@ -159,7 +159,9 @@ class toResultTableData
 
         unsigned commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
 
-        void lockRow(toConnectionSubLoan &conn, const QString &keyCondition);
+        /** Runs a statement of a Post; one that waits longer than PostWaitSeconds is canceled and thrown */
+        unsigned postBounded(toConnectionSubLoan &conn, const QString &sql);
+        static const int PostWaitSeconds = 5;
         unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
         unsigned commitDelete(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
 

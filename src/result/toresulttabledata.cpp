@@ -58,6 +58,9 @@
 #include <QVBoxLayout>
 #include <QMessageBox>
 #include <QtCore/QSet>
+#include <chrono>
+#include <future>
+#include <thread>
 #include <QtGui/QCloseEvent>
 
 #include "result/toresultdatasingle.h"
@@ -1137,38 +1140,70 @@ void toResultTableData::refreshWarn()
     reload();
 }
 
-// The row is locked before it is changed, without waiting for long: a row
-// another session changed and has not committed would otherwise hold the
-// UPDATE, and the window with it, until that session ends its transaction.
-void toResultTableData::lockRow(toConnectionSubLoan &conn, const QString &keyCondition)
+// A statement of a Post, run beside the window's thread and given up after a
+// few seconds: one that waits for another session's lock (a row it changed,
+// or a table a key of this one refers to) would otherwise hold the window for
+// as long as that session keeps its transaction, for ever when that session
+// is a tab of this TOra.
+unsigned toResultTableData::postBounded(toConnectionSubLoan &conn, const QString &sql)
 {
-    const toConnection &connection = conn.ParentConnection;
-    toConnectionTraits const& connTraits = connection.getTraits();
-    const bool pg = connection.providerIs("QPSQL");
-    // Oracle and MariaDB wait a few seconds; MySQL and PostgreSQL can only wait for ever or not at all
-    const QString wait = connection.providerIs("Oracle") || connection.mariaDb() ? QString("WAIT 5") : QString("NOWAIT");
-    const QString sql = QString("SELECT 1 FROM %1.%2 WHERE 1=1 %3 FOR UPDATE %4")
-                        .arg(connTraits.quote(Owner), connTraits.quote(Table), keyCondition, wait);
-    try
+    struct Outcome
     {
-        toQuery q(conn, sql, toQueryParams());
-        while (!q.eof())
-            q.readValue();
-    }
-    catch (const QString &str)
+        unsigned rows = 0;
+        bool failed = false;
+        QString said;
+    };
+    Outcome outcome;
+    std::promise<void> ended;
+    std::future<void> end = ended.get_future();
+    std::thread worker([&conn, &sql, &outcome, &ended]()
     {
-        // ORA-30006 and ORA-00054; MySQL 3572, MariaDB 1205; PostgreSQL 55P03
-        static const QStringList held { "ORA-30006", "ORA-00054", "3572", "1205", "55P03", "could not obtain lock", "NOWAIT is set",
-                                        "Lock wait timeout" };
-        for (const QString &sign : held)
-            if (str.contains(sign, Qt::CaseInsensitive))
-                throw tr("Another session holds this row: it changed the row and has not committed or rolled back. "
-                         "Nothing was posted, the change is still there. End that transaction, then post again.");
-        // PostgreSQL: a failed statement has ended the transaction's use; the Post goes back to its savepoint
-        if (pg)
-            throw;
-        // a database or table that takes no such lock: the change is posted as before
+        try
+        {
+            toQuery q(conn, sql, toQueryParams());
+            q.eof();
+            outcome.rows = q.rowsProcessed();
+        }
+        catch (const QString &str)
+        {
+            outcome.failed = true;
+            outcome.said = str;
+        }
+        catch (...)
+        {
+            outcome.failed = true;
+            outcome.said = QString("The statement failed");
+        }
+        ended.set_value();
+    });
+    int waited = PostWaitSeconds;
+    bool givenUp = false;
+    if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_POST_WAIT"))
+        waited = qMax(1, qEnvironmentVariableIntValue("TORA_TEST_POST_WAIT"));
+    if (end.wait_for(std::chrono::seconds(waited)) != std::future_status::ready)
+    {
+        givenUp = true;
+        // asked again while it has not ended: a cancel can reach the server before the statement does
+        do
+        {
+            try
+            {
+                conn->cancel();
+            }
+            catch (...)
+            {
+            }
+        }
+        while (end.wait_for(std::chrono::seconds(2)) != std::future_status::ready);
     }
+    worker.join();
+    if (givenUp && outcome.failed)
+        throw tr("Another session holds this row, or a table it refers to: the change waited %1 s for that session and was given up. "
+                 "Nothing was posted, the change is still there. End the other transaction (commit or roll back), then post again.")
+        .arg(waited);
+    if (outcome.failed)
+        throw outcome.said;
+    return outcome.rows;
 }
 
 unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change)
@@ -1211,18 +1246,16 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
     // the new value took the key's condition into the text
     QString sql = UPDATE.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders, sqlCondPlaceHolders);
     Logging->appendPlainText(sql);
-    lockRow(conn, sqlCondPlaceHolders);
     {
-        toQuery q(conn, sql, toQueryParams());
-        q.eof();
+        const unsigned rows = postBounded(conn, sql);
         // one row is meant: more is a key that is none, and none is a row
         // somebody else changed or deleted since it was read. Thrown, so
         // that the post goes back to its savepoint.
-        if (q.rowsProcessed() > 1)
-            throw tr("The row is not told apart by its key: %1 rows would change. Nothing was posted.").arg(q.rowsProcessed());
-        if (q.rowsProcessed() == 0)
+        if (rows > 1)
+            throw tr("The row is not told apart by its key: %1 rows would change. Nothing was posted.").arg(rows);
+        if (rows == 0)
             throw tr("The row was not found as it was read: somebody changed or deleted it. Refresh, and edit it again.");
-        return q.rowsProcessed();
+        return rows;
     }
 }
 
@@ -1361,14 +1394,12 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     Logging->appendPlainText(sql);
 
     {
-        // TODO use event query
-        toQuery q(conn, sql, toQueryParams());
-        q.eof();
+        const unsigned rows = postBounded(conn, sql);
         // thrown, so that the post goes back to its savepoint and the row stays in edit
-        if (q.rowsProcessed() == 0)
+        if (rows == 0)
             throw tr("The database took the new row and stored none: a trigger or a rule of the table left it out. Nothing was "
                      "posted, the row is still in edit. Add it with an INSERT in the SQL Editor to see what the table does with it.");
-        return q.rowsProcessed();
+        return rows;
     }
 }
 
@@ -1398,18 +1429,16 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, toResultMode
 
     QString sql = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders);
     Logging->appendPlainText(sql);
-    lockRow(conn, sqlValuePlaceHolders);
 
     {
-        toQuery q(conn, sql, toQueryParams());
-        q.eof();
+        const unsigned rows = postBounded(conn, sql);
         // one row is meant: more is a key that is none, and none is a row
         // somebody else changed or deleted since it was read. Thrown, so
         // that the post goes back to its savepoint.
-        if (q.rowsProcessed() > 1)
-            throw tr("The row is not told apart by its key: %1 rows would change. Nothing was posted.").arg(q.rowsProcessed());
-        if (q.rowsProcessed() == 0)
+        if (rows > 1)
+            throw tr("The row is not told apart by its key: %1 rows would change. Nothing was posted.").arg(rows);
+        if (rows == 0)
             throw tr("The row was not found as it was read: somebody changed or deleted it. Refresh, and edit it again.");
-        return q.rowsProcessed();
+        return rows;
     }
 }

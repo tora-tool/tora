@@ -3048,6 +3048,8 @@ void toAssistantSession::addIndexSchema(const QString &schema, std::function<voi
                 QStringList kept = indexer.extraSchemas();
                 kept.removeAll(schema);
                 indexer.setExtraSchemas(kept);
+                // and out of the index, which a refresh does for a schema no longer wanted
+                indexer.refresh();
             }
             done(QString("%1 was not added: the database has no such schema, or nothing in it that the connected user may see. "
                          "Names are taken as the database stores them.").arg(schema), false);

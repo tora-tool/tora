@@ -265,7 +265,7 @@ toResultPlanModel::toResultPlanModel(toEventQuery *query, QObject *parent)
 	<< HeaderDesc{"Options", Qt::Alignment()}
 	<< HeaderDesc{"Object name", Qt::Alignment()}
 	<< HeaderDesc{"Mode", Qt::Alignment()}
-	<< HeaderDesc{"Cost", Qt::Alignment()}
+	<< HeaderDesc{"Cost", Qt::AlignRight}
 	<< HeaderDesc{"%CPU", Qt::AlignRight}
 	<< HeaderDesc{"Bytes", Qt::AlignRight}
 	<< HeaderDesc{"Rows",  Qt::AlignRight}

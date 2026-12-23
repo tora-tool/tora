@@ -753,7 +753,8 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                 const qint64 ms = took.elapsed();
                 holder->rollback();
                 heldRow = QString("%1; in under 15 s: %2; other sessions see held: %3")
-                          .arg(QString::fromUtf8(QJsonDocument(refused).toJson(QJsonDocument::Compact)).left(150)).arg(ms < 15000)
+                          .arg(refused.value("error").toString().contains("Another session holds this row")
+                               ? QString("said: Another session holds this row") : refused.value("error").toString().right(200)).arg(ms < 15000)
                           .arg(print(table, "id", "name").contains("held"));
             }
             catch (const QString &said)
