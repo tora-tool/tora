@@ -2662,7 +2662,12 @@ void toWorksheet::slotFirstResult(const QString &sql,
 
     addLog(!hint.isEmpty() ? told : !pending.isEmpty() ? pending : QString(result), sql);
     if (reading)
+    {
         m_fetchLogItem = LastLogItem;
+        // the fetch may have gone on meanwhile (paused, over): its row and the
+        // status line were not there to be told when it did
+        followFetch();
+    }
 
     saveDefaults();
 }

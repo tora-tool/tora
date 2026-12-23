@@ -1477,20 +1477,26 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
                     if (i - 1 != mark)
                         byAddress += CONJUNCTION.arg(connTraits.quote(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString()),
                                                      rowLiteral(conn.ParentConnection, connTraits, change.row[i]));
-                const QString look = QStringLiteral("SELECT %1 FROM %2.%3 WHERE 1=1 %4")
+                // read with the row locked, so that nobody changes the cell
+                // between this look and the change; a lock somebody holds is
+                // met here and told. The step may be given up while it still
+                // runs: what it finds is its own, not this call's.
+                const QString look = QStringLiteral("SELECT %1 FROM %2.%3 WHERE 1=1 %4 FOR UPDATE")
                                      .arg(connTraits.quote(change.columnName), connTraits.quote(Owner), connTraits.quote(Table), byAddress);
-                bool there = false, same = false;
-                postStep([&, look](toConnectionSubLoan &loan) -> unsigned
+                struct Found { bool there = false, same = false; };
+                const auto found = std::make_shared<Found>();
+                postStep([found, look, was](toConnectionSubLoan &loan) -> unsigned
                 {
                     toQuery query(loan, look, toQueryParams());
                     if (!query.eof())
                     {
                         const toQValue now = query.readValue();
-                        there = true;
-                        same = now.isNull() == was.isNull() && now.displayData() == was.displayData();
+                        found->there = true;
+                        found->same = now.isNull() == was.isNull() && now.displayData() == was.displayData();
                     }
                     return 0u;
                 });
+                const bool there = found->there, same = found->same;
                 if (there && same)
                 {
                     const QString again = UPDATE.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders, byAddress);

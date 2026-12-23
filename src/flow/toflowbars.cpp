@@ -178,6 +178,13 @@ void toFlowBars::undressMenus(QMenuBar *bar)
 void toFlowBars::dress(QWidget *root)
 {
     each(root, [](auto *holder) { give(holder, false); });
+    // a bar that asks for smaller pictures than the marks are drawn in would shrink them
+    for (QToolBar *bar : root->findChildren<QToolBar*>())
+        if (!bar->property("flowIconWas").isValid() && bar->iconSize().width() < 20)
+        {
+            bar->setProperty("flowIconWas", bar->iconSize());
+            bar->setIconSize(QSize(20, 20));
+        }
 }
 
 void toFlowBars::restyle(QWidget *root)
@@ -188,4 +195,10 @@ void toFlowBars::restyle(QWidget *root)
 void toFlowBars::undress(QWidget *root)
 {
     each(root, [](auto *holder) { takeBack(holder); });
+    for (QToolBar *bar : root->findChildren<QToolBar*>())
+        if (bar->property("flowIconWas").isValid())
+        {
+            bar->setIconSize(bar->property("flowIconWas").toSize());
+            bar->setProperty("flowIconWas", QVariant());
+        }
 }

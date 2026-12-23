@@ -189,6 +189,7 @@ toPgSecurity::toPgSecurity(toTool &tool, QWidget *parent, toConnection &connecti
     Roles->setAlternatingRowColors(true);
     Roles->setSortingEnabled(true);
     Roles->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    Roles->header()->setStretchLastSection(false);
     connect(Roles, &QTreeWidget::currentItemChanged, this, &toPgSecurity::showRole);
 
     QTabWidget *tabs = new QTabWidget(splitter);

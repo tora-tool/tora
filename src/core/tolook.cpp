@@ -253,7 +253,7 @@ static QString flowControls(bool dark)
         QComboBox, QAbstractSpinBox { color: %4; background-color: %1; selection-background-color: %7; selection-color: %4; }
         QComboBox QAbstractItemView { background-color: %1; color: %4; selection-background-color: %7; selection-color: %4; }
         /* code stands on the page as a grid does, without the style's sunken frame */
-        toToolWidget QsciScintilla, toToolWidget QPlainTextEdit, toToolWidget toSqlTextView { border: none; }
+        toToolWidget QsciScintilla, toToolWidget QPlainTextEdit, toToolWidget Views--toSqlTextView { border: none; }
         /* one height for what stands in a tool's toolbar, the labeled button's */
         toToolWidget QToolBar QComboBox, toToolWidget QToolBar QAbstractSpinBox { min-height: 26px; }
         toToolWidget QToolBar QLineEdit { min-height: 20px; }

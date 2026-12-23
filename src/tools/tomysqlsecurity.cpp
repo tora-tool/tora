@@ -159,6 +159,8 @@ toMySqlSecurity::toMySqlSecurity(toTool &tool, QWidget *parent, toConnection &co
     Accounts->setAlternatingRowColors(true);
     Accounts->setSortingEnabled(true);
     Accounts->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    // the last column as wide as what it holds too: stretched into what room is left, it was cut
+    Accounts->header()->setStretchLastSection(false);
     leftLayout->addWidget(Accounts);
     Note = new QLabel(left);
     Note->setWordWrap(true);

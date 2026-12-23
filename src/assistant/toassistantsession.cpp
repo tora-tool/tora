@@ -2673,6 +2673,14 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
     // a question of TOra's that stands open (not a refusal: that is in the status line and in this answer)
     if (QWidget *open = toQuestion::open())
         result.insert("dialog_open", open->windowTitle().isEmpty() ? QString("a dialog") : open->windowTitle());
+    // a line that a later one repeats whole (the reason, then the reason with what was put back) is told once
+    for (int i = said->size() - 2; i >= 0; --i)
+        for (int later = i + 1; later < said->size(); ++later)
+            if (said->at(later).startsWith(said->at(i)))
+            {
+                said->removeAt(i);
+                break;
+            }
     if (!said->isEmpty())
         result.insert("status_line", said->join(" | "));
     if (!notSet.isEmpty())

@@ -1248,7 +1248,9 @@ void toMain::endTransactions(bool commit)
                 commit ? sheet->commitChanges() : sheet->rollbackChanges();
             else if (toBrowser *browser = qobject_cast<toBrowser*>(tool))
                 commit ? browser->commitChanges() : browser->rollbackChanges();
-            if (tool != front)
+            // said only when it is done: a tab may put it off (rows still read) or be refused, and says so itself
+            m_pending.removeAll(QPointer<toToolWidget>());
+            if (tool && tool != front && !m_pending.contains(tool))
                 Utils::toStatusMessage(tr("Did %1 in %2").arg(verb, tool->windowTitle()), false, false);
         }
         TOCATCH;

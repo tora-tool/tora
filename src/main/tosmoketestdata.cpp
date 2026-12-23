@@ -485,15 +485,48 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             toWorkSpaceSingle::Instance().setCurrentTool(m_browser);
             wait(500);
         }
-        // Rollback goes to the tab in front and says which other tab of the connection still holds work
-        QString toldLeft;
-        if (m_sheet)
+        // Rollback goes to the tab in front and says which other tab of the connection still holds work:
+        // with the SQL Editor in front holding a change of its own, and with the Schema Browser in front
+        QString toldLeft, toldFromSheet = "not tried";
+        if (toWorksheet *sheet = m_sheet)
         {
-            toGlobalEventSingle::Instance().setNeedCommit(m_sheet, true);
+            const auto told = [&]
+            {
+                for (int waited = 0; waited < 5000; waited += 200)
+                {
+                    wait(200);
+                    const QString now = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+                    if (now.contains("Still uncommitted in"))
+                        return now;
+                }
+                return m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+            };
+            toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+            sheet->editor()->setText(QString("insert into %1 (id, name) values (99, 'sheet')").arg(table));
+            sheet->editor()->setCursorPosition(0, 3);
+            QCoreApplication::processEvents();
+            if (trigger(sheet, "Execute current statement"))
+            {
+                for (int waited = 0; waited < 10000 && !sheet->hasTransaction(); waited += 200)
+                    wait(200);
+                toFileMenuSingle::Instance().rollbackAct->trigger();
+                toldFromSheet = told();
+                // and it stays to be read
+                wait(2500);
+                if (!(m_window && m_window->statusBar() && m_window->statusBar()->currentMessage().contains("Still uncommitted in")))
+                    toldFromSheet = QString("replaced within 2.5 s by \"%1\"").arg(m_window->statusBar()->currentMessage().left(100));
+                // whatever was told: the worksheet's change does not stay for the steps behind
+                for (int waited = 0; waited < 5000 && sheet->hasTransaction(); waited += 200)
+                    wait(200);
+                if (sheet->hasTransaction())
+                    sheet->rollbackChanges();
+            }
+            toWorkSpaceSingle::Instance().setCurrentTool(m_browser);
+            wait(500);
+            toGlobalEventSingle::Instance().setNeedCommit(sheet, true);
             toFileMenuSingle::Instance().rollbackAct->trigger();
-            wait(1200);
-            toldLeft = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
-            toGlobalEventSingle::Instance().setNeedCommit(m_sheet, false);
+            toldLeft = told();
+            toGlobalEventSingle::Instance().setNeedCommit(sheet, false);
         }
         else
             data->rollbackPosted();
@@ -966,12 +999,13 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
              changed.value("posted").toBool() && changed.contains("not_committed") && waits && !outside.contains("by the tool")
              && refused.contains("error") && !refused.value("posted").toBool() && clean
              && unknown.value("error").toString().contains("no column") && beyond.contains("error") && !after.contains("by the tool")
-             && elsewhere && (!m_sheet || (toldLeft.contains("Still uncommitted in") && toldLeft.contains(m_sheet->windowTitle())))
+             && elsewhere && (!m_sheet || (toldLeft.contains("Still uncommitted in") && toldLeft.contains(m_sheet->windowTitle())
+                                           && toldFromSheet.contains("Still uncommitted in")))
              && nulled.value("posted").toBool() && heldNull == "1=one,2=<null>"
              // (on Oracle the grid tells its rows apart by ROWID and knows no key columns to name)
              && onOne && (m_oracle || (keyId(byKey) == "1" && keyId(changed) == "2"))
              && crossed.value("error").toString().contains("does not hold") && !after.contains("by its key"),
-             QString("with the SQL Editor in front Rollback is lit: %1 (%2); Rollback with both holding says \"%3\"").arg(elsewhere).arg(hint.left(80), toldLeft.left(120))
+             QString("with the SQL Editor in front Rollback is lit: %1 (%2); Rollback with both holding says \"%3\", from the SQL Editor \"%4\"").arg(elsewhere).arg(hint.left(80), toldLeft.left(120), toldFromSheet.left(120))
              + QString("; NULL: %1; by key: %2 on row 1: %3; crossed: %4")
              .arg("posted " + QString::number(nulled.value("posted").toBool()) + ", the table holds [" + heldNull + "]",
                   QString::fromUtf8(QJsonDocument(byKey).toJson(QJsonDocument::Compact)).left(120)).arg(onOne)

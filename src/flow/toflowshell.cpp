@@ -733,7 +733,7 @@ void toFlowShell::dress()
             // where the platform's style draws the frame of a scroll area itself.
             for (QFrame *pane : space->findChildren<QFrame*>())
                 if (!pane->property("flowFrameWas").isValid() && pane->frameShape() != QFrame::NoFrame
-                        && (pane->inherits("QsciScintilla") || pane->inherits("toSqlTextView") || pane->inherits("QPlainTextEdit")))
+                        && (pane->inherits("QsciScintilla") || pane->inherits("Views::toSqlTextView") || pane->inherits("QPlainTextEdit")))
                 {
                     pane->setProperty("flowFrameWas", int(pane->frameShape()));
                     pane->setFrameShape(QFrame::NoFrame);
