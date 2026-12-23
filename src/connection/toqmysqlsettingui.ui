@@ -77,7 +77,7 @@
    <item row="0" column="0" colspan="2">
     <widget class="QCheckBox" name="BreakConnectionsBool">
      <property name="text">
-      <string>Posibility to break MySQL queries (Can require more connections)</string>
+      <string>Possibility to break MySQL queries (can require more connections)</string>
      </property>
     </widget>
    </item>

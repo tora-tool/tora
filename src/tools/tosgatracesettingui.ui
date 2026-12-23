@@ -35,7 +35,7 @@
    <item row="0" column="0">
     <widget class="QGroupBox" name="ButtonGroup1">
      <property name="title">
-      <string>Rollback Tool</string>
+      <string>SGA Trace</string>
      </property>
      <layout class="QGridLayout">
       <property name="margin">
