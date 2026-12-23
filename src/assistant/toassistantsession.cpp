@@ -2659,7 +2659,7 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
         posted = data->maybeSave();
         data->setQuiet(false);
         if (!posted)
-            data->cancelEdit();
+            data->cancelEdit(said->isEmpty() ? QString() : said->last());
     }
     disconnect(hears);
     emit activity(add ? tr("Added a row in %1").arg(front->windowTitle()) : tr("Changed row %1 in %2").arg(row + 1).arg(front->windowTitle()));

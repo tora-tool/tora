@@ -493,14 +493,15 @@ namespace
 
     // The row of a list whose key says this, among its rows and (in a tree)
     // those under them: a branch that is read when it is opened is read
-    QModelIndex rowSaying(QAbstractItemModel *model, int column, const QString &value, const QModelIndex &parent, int depth)
+    QModelIndex rowSaying(QAbstractItemModel *model, int column, const QString &value, const QModelIndex &parent, int depth,
+                          Qt::CaseSensitivity how)
     {
         for (int row = 0; row < model->rowCount(parent); ++row)
-            if (cell(model, row, column, parent).compare(value, Qt::CaseInsensitive) == 0
-                || (column != 0 && cell(model, row, 0, parent).compare(value, Qt::CaseInsensitive) == 0)
+            if (cell(model, row, column, parent).compare(value, how) == 0
+                || (column != 0 && cell(model, row, 0, parent).compare(value, how) == 0)
                 // a key that repeats is shown with the column after it (see list_controls)
                 || (column + 1 < model->columnCount(parent)
-                    && (cell(model, row, column, parent) + " | " + cell(model, row, column + 1, parent)).compare(value, Qt::CaseInsensitive) == 0))
+                    && (cell(model, row, column, parent) + " | " + cell(model, row, column + 1, parent)).compare(value, how) == 0))
                 return model->index(row, column, parent);
         if (depth < 3)
             for (int row = 0; row < model->rowCount(parent); ++row)
@@ -510,7 +511,7 @@ namespace
                 {
                     if (model->canFetchMore(under))
                         model->fetchMore(under);
-                    const QModelIndex found = rowSaying(model, column, value, under, depth + 1);
+                    const QModelIndex found = rowSaying(model, column, value, under, depth + 1, how);
                     if (found.isValid())
                         return found;
                 }
@@ -749,13 +750,16 @@ QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QStri
         QAbstractItemModel *model = view->model();
         const int column = keyColumn(view);
         const QModelIndex root = view->rootIndex();
-        QModelIndex found = rowSaying(model, column, wanted, root, 0);
+        // written exactly as asked, in all of the list, before a row that differs in capitals
+        QModelIndex found = rowSaying(model, column, wanted, root, 0, Qt::CaseSensitive);
         // a list read as it is scrolled: the rows not read yet
         for (int fetched = 0; !found.isValid() && model->canFetchMore(root) && fetched < 50; ++fetched)
         {
             model->fetchMore(root);
-            found = rowSaying(model, column, wanted, root, 0);
+            found = rowSaying(model, column, wanted, root, 0, Qt::CaseSensitive);
         }
+        if (!found.isValid())
+            found = rowSaying(model, column, wanted, root, 0, Qt::CaseInsensitive);
         if (!found.isValid())
             return QString("the list \"%1\" has no row \"%2\" in its column %3").arg(id, wanted, control.label);
         // the branches above it open, as the user would open them

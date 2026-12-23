@@ -826,7 +826,7 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         delete session.data();
         step("Data tab: a row that another session holds is not posted and is said so, without the window waiting for that session",
              heldRow.contains("Another session holds this row") && heldRow.contains("in under 15 s: 1; other sessions see held: 0")
-             && heldRow.contains("(alive)"), heldRow);
+             && heldRow.contains("(alive)") && heldRow.contains("work left open in the tab: 0"), heldRow);
         step("Assistant, edit_grid_row on a Production connection: what the user types while the question stands is kept, and the yes changes nothing then",
              gate.startsWith("typed meanwhile: the Data tab changed while the user was asked") && gate.contains("kept: 1; other sessions see gated: 0")
              && gate.endsWith("a plain yes posts: 1, waits: 1"), gate);

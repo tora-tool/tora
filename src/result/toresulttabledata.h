@@ -112,7 +112,7 @@ class toResultTableData
         void commitPosted();
         void rollbackPosted();
         /** Put back what is edited and not posted: the changes go, the rows are read again */
-        void cancelEdit();
+        void cancelEdit(const QString &because = QString());
         /** Before the tool, the connection or TOra is closed: post what is
          * edited, then ask about what is posted and not committed - commit,
          * roll back, or stay. False to stay. */

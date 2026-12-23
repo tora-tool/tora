@@ -316,7 +316,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     discardAct = toolbar->addAction(
                      toIcons::icon("canceledit"),
                      tr("Cancel edit: put back what is edited and not posted yet"));
-    connect(discardAct, &QAction::triggered, this, &toResultTableData::cancelEdit);
+    connect(discardAct, &QAction::triggered, this, [this] { cancelEdit(); });
     discardAct->setDisabled(true);
 
     commitAct = toolbar->addAction(
@@ -697,7 +697,7 @@ void toResultTableData::commitPosted()
     TOCATCH
 }
 
-void toResultTableData::cancelEdit()
+void toResultTableData::cancelEdit(const QString &because)
 {
     if (PostRuns)
         return;
@@ -706,7 +706,9 @@ void toResultTableData::cancelEdit()
     // changes alone left the edited values on screen, matching nothing
     Edit->revertChanges();
     reload();
-    Utils::toStatusMessage(tr("What was edited and not posted is put back"), false, false);
+    // the reason stays in the line: it stands nowhere else once the edit is gone
+    const QString put = tr("What was edited and not posted is put back");
+    Utils::toStatusMessage(because.isEmpty() ? put : because.simplified() + QStringLiteral(" ") + put + QStringLiteral("."), false, false);
 }
 
 void toResultTableData::rollbackPosted()
@@ -1020,6 +1022,8 @@ bool toResultTableData::postChanges()
     // In the session of this tab, made with the first post. A savepoint
     // before the rows: if the database refuses one, what was posted before
     // stays and these rows stay edited.
+    // a Post that is refused leaves nothing of its own in a session it opened
+    const bool began = Session.isNull();
     try
     {
         if (Session)
@@ -1129,6 +1133,21 @@ bool toResultTableData::postChanges()
                 Model->keyPosted(row.key(), key.key(), key.value());
         Changes.clear();
         Model->clearStatus();
+    }
+    if (error && began && Session)
+    {
+        // nothing was posted before this: the session goes back, so the tab
+        // holds no transaction and does not read as having uncommitted work
+        try
+        {
+            postStep([](toConnectionSubLoan &loan) { loan->rollback(); return 0u; });
+        }
+        catch (const PostAbandoned &) { throw; }
+        catch (...)
+        {
+            conn->setBroken();
+        }
+        endSession();
     }
     showUncommitted();
     if (error)
