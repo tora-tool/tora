@@ -643,12 +643,29 @@ bool toAssistantSession::proposeSql(const QString &sql, const QString &note)
                     end = ";";
             }
         }
-        if (end == ";" && !had.endsWith('\n') && had.mid(above.last().to).trimmed().isEmpty())
+        // (behind a comment that runs to the end of its line the end would be
+        // part of the comment: there it gets a line of its own)
+        const QString lastLine = had.mid(had.lastIndexOf('\n', had.endsWith('\n') ? -2 : -1) + 1);
+        const bool commentBehind = lastLine.contains("--") || (cut == toScriptSplit::MySql && lastLine.contains('#'));
+        if (end == ";" && !commentBehind && !had.endsWith('\n') && had.mid(above.last().to).trimmed().isEmpty())
             lead = ";\n\n";
         else if (!end.isEmpty())
             lead = (had.endsWith('\n') ? QString() : QString("\n")) + end + "\n\n";
         else
             lead = had.endsWith('\n') ? "\n" : "\n\n";
+        // The proof: read with the new statement below it, the text must give
+        // that statement by itself. (An end written inside a comment on the
+        // last line is one only while nothing follows it.)
+        {
+            QString added = sql.trimmed();
+            if (!added.endsWith(';') && !added.endsWith('/'))
+                added += ";";
+            const QList<toScriptSplit::Statement> with = toScriptSplit::splitUnrun(had + lead + added + "\n", cut, sheet->textModes());
+            const QList<toScriptSplit::Statement> alone = toScriptSplit::splitUnrun(added + "\n", cut, sheet->textModes());
+            if (!with.isEmpty() && alone.size() == 1 && end.isEmpty()
+                    && toScriptSplit::bare(with.last().sql, cut).simplified() != toScriptSplit::bare(alone.first().sql, cut).simplified())
+                lead = (had.endsWith('\n') ? QString() : QString("\n")) + ";\n\n";
+        }
     }
     for (const QString &line : note.split('\n', Qt::SkipEmptyParts))
         lead += "-- " + line.trimmed() + "\n";
@@ -937,7 +954,9 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         if (!error && kind == toAssistantTools::Definition && self)
         {
             toMetadataIndexer &indexer = toMetadataIndexer::of(*self->m_connection);
-            if (indexer.index() && !indexer.busy())
+            // (while a refresh runs this asks for one more behind it: what the
+            // running one read may be older than this statement)
+            if (indexer.index())
                 indexer.refresh();
         }
         Outcome ran;
@@ -1648,7 +1667,9 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         {
             // what was compiled is in the database now: the index is to know, so that the next lookup finds it there
             toMetadataIndexer &indexer = toMetadataIndexer::of(*m_connection);
-            if (indexer.index() && !indexer.busy())
+            // (while a refresh runs this asks for one more behind it: what the
+            // running one read may be older than this statement)
+            if (indexer.index())
                 indexer.refresh();
         }
         emit activity(!result->ran ? tr("Compiling %1 failed.").arg(what)
@@ -2130,8 +2151,10 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
             toConnectionRegistrySing::Instance().changeConnection(*on);
         if (guarded && guarded->isEnabled())
         {
-            guarded->trigger();
+            // (first: an action that opens a dialog returns only when the
+            // dialog closes, long after the answer below is given)
             *ran = true;
+            guarded->trigger();
         }
     });
     QTimer::singleShot(500, this, [done, wasAsked, ran, said, hears, what]()
@@ -2422,11 +2445,22 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
     }
     toResultTableViewEdit *grid = data->findChild<toResultTableViewEdit*>();
     toResultModelEdit *model = grid ? grid->editModel() : nullptr;
-    if (!model)
-        return refuse("the Data tab has read no rows yet: wait for it, then call again");
-    // (after a post the table is read again: for a moment the grid has no columns)
-    if (model->columnCount() <= 1)
-        return refuse("the Data tab is reading its rows again: call again in a moment");
+    // After a post the table is read again: for a moment the grid has no
+    // columns, or not its rows yet. A call that comes right behind another
+    // waits for them a little before it gives up.
+    if (!model || model->columnCount() <= 1 || !model->hasResult())
+    {
+        const int waited = input.value("_waited").toInt();
+        if (waited < 20)
+        {
+            QJsonObject again = input;
+            again.insert("_waited", waited + 1);
+            QTimer::singleShot(150, this, [this, again, done] { editGridRow(again, done); });
+            return;
+        }
+        return refuse(model ? "the Data tab is reading its rows again: call again in a moment"
+                            : "the Data tab has read no rows yet: wait for it, then call again");
+    }
     if (grid->editTriggers() == QAbstractItemView::NoEditTriggers)
         return refuse("this Data tab cannot be edited: its Read Only switch is on, or the table's rows cannot be told apart (no key)");
 
@@ -2494,6 +2528,14 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
             }
             if (same)
                 found << r;
+        }
+        if (found.isEmpty() && grid->running() && input.value("_waited").toInt() < 20)
+        {
+            // the rows are still coming
+            QJsonObject again = input;
+            again.insert("_waited", input.value("_waited").toInt() + 1);
+            QTimer::singleShot(150, this, [this, again, done] { editGridRow(again, done); });
+            return;
         }
         if (found.isEmpty())
             return refuse("no row read so far holds the values of key: read_results shows the rows; the grid reads more as it is scrolled");

@@ -261,6 +261,7 @@ static toSQL SQLTableReferences(
     "   AND a.r_constraint_name = r.constraint_name\n"
     "   AND a.owner = c.owner\n"
     "   AND a.constraint_name = c.constraint_name\n"
+    "   AND c.position = r.position\n"
     " UNION SELECT owner,\n"
     "       name,\n"
     "       NULL,\n"

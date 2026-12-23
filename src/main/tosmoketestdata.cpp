@@ -285,7 +285,8 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         commit();
         const QString stored = print(table, "id", "name");
         step("Data tab: an added row and two rows of the table, selected and deleted together: those two rows go and no other",
-             draft >= 0 && two > draft && four > two && posted && stored == "1=one,3=three",
+             // (where the rows stand is the database's choice: a table has no order)
+             draft >= 0 && two >= 0 && four >= 0 && two != draft && four != draft && two != four && posted && stored == "1=one,3=three",
              QString("the new row at %1, the rows of 2 and 4 at %2 and %3; posted %4; the table holds [%5]; said: %6")
              .arg(draft).arg(two).arg(four).arg(posted).arg(stored, heard.left(120)));
     }

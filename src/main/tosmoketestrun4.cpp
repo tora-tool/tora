@@ -184,6 +184,42 @@ void toSmokeTest::runPart4()
             wait(500);
             after = call("read_results", QJsonObject { { "max_rows", 1 } });
         }
+        // an action that opens a dialog has been carried out, and the answer says so
+        QString aboutId;
+        for (const QJsonValue &each : call("list_actions", QJsonObject { { "words", "about" } }).value("actions").toArray())
+            if (each.toObject().value("text").toString().remove('&').startsWith("About TOra"))
+                aboutId = each.toObject().value("id").toString();
+        // (the dialog's own loop runs inside the call: the answer is taken and
+        // the dialog closed from a timer)
+        m_answersOwn = true;
+        QJsonObject opened;
+        bool aboutAnswered = false, aboutShown = false;
+        if (const toAssistantTool *tool = toAssistantTools::find("trigger_action"); tool && !aboutId.isEmpty())
+        {
+            QTimer closer;
+            connect(&closer, &QTimer::timeout, this, [&]
+            {
+                if (!aboutAnswered)
+                    return;
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (top->isVisible() && top->windowTitle().startsWith("About TOra"))
+                    {
+                        aboutShown = true;
+                        top->close();
+                    }
+            });
+            closer.start(100);
+            tool->run(QJsonObject { { "id", aboutId } }, *session, [&](const QJsonObject &given) { opened = given; aboutAnswered = true; });
+            for (int waited = 0; !(aboutAnswered && aboutShown) && waited < 10000; waited += 100)
+                wait(100);
+            closer.stop();
+        }
+        wait(300);
+        m_answersOwn = false;
+        step("Assistant: trigger_action on an action that opens a dialog answers that it was carried out, with the dialog open",
+             aboutShown && !opened.contains("error"),
+             QString("id \"%1\"; dialog open: %2; answer: %3").arg(aboutId).arg(aboutShown)
+                 .arg(QString::fromUtf8(QJsonDocument(opened).toJson(QJsonDocument::Compact)).left(180)));
         delete session.data();
         chat.close();
         step("Assistant: trigger_action Read All with the keyboard in the chat reads every row, and read_results says so",

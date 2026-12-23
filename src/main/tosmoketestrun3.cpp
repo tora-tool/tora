@@ -1069,6 +1069,39 @@ void toSmokeTest::runPart3()
                 // one without comments still comes
             }
             run("drop table TORA_DDL_COMMENTS purge");
+            // a foreign key of two columns: each column beside the one it refers to, once
+            {
+                run("drop table TORA_REF_CHILD purge");
+                run("drop table TORA_REF_PARENT purge");
+                run("create table TORA_REF_PARENT (A number, B number, constraint TORA_REF_PARENT_PK primary key (A, B))");
+                run("create table TORA_REF_CHILD (X number, Y number, constraint TORA_REF_CHILD_FK foreign key (X, Y) references TORA_REF_PARENT (A, B))");
+                QStringList conditions;
+                try
+                {
+                    toConnectionSubLoan loan(*m_connection);
+                    toQuery refs(loan, toSQL::string("toBrowser:TableReferences", *m_connection),
+                                 toQueryParams() << m_connection->user().toUpper() << QString("TORA_REF_PARENT"));
+                    const int width = refs.columns();
+                    while (!refs.eof())
+                    {
+                        QStringList row;
+                        for (int c = 0; c < width; ++c)
+                            row << (QString)refs.readValue();
+                        if (row.value(2) == "TORA_REF_CHILD_FK")
+                            conditions << row.value(3);
+                    }
+                }
+                catch (const QString &thrown)
+                {
+                    conditions << thrown;
+                }
+                conditions.sort();
+                step("Schema Browser, References: a foreign key of two columns is two rows, each column with the one it refers to",
+                     conditions.size() == 2 && conditions.at(0).contains("(X)") && conditions.at(0).contains("(A)")
+                     && conditions.at(1).contains("(Y)") && conditions.at(1).contains("(B)"), conditions.join(" | ").left(280));
+                run("drop table TORA_REF_CHILD purge");
+                run("drop table TORA_REF_PARENT purge");
+            }
             // a partitioned index, described as the comparison of schemas reads it
             {
                 run("drop table TORA_PART_DESC purge");

@@ -2707,6 +2707,58 @@ void toSmokeTest::runPart5()
                     judge("VACUUM, nothing waiting", answer, true, "-", "-", false);
                     otherSession("drop table if exists " + made);
                 }
+                // two definitions one right after the other: the local index learns of both
+                {
+                    toMetadataIndexer &indexer = toMetadataIndexer::of(*m_connection);
+                    if (tool && indexer.index())
+                    {
+                        const QString a = m_pg ? "tora_ix_quick_a" : "TORA_IX_QUICK_A", b = m_pg ? "tora_ix_quick_b" : "TORA_IX_QUICK_B";
+                        // the second is sent the moment the first has answered: the index still reads for the first
+                        int answers = 0;
+                        QStringList errors;
+                        for (const QString &name : { a, b })
+                        {
+                            const int before = answers;
+                            tool->run(QJsonObject { { "sql", "create table " + name + " (id integer)" }, { "reason", "smoke test" } }, *session,
+                                      [&](const QJsonObject &given) { ++answers; errors << given.value("error").toString(); });
+                            waitUntil([&] { return answers > before; }, 30);
+                        }
+                        waitUntil([&] { return !indexer.busy(); }, 30);
+                        wait(300);
+                        waitUntil([&] { return !indexer.busy(); }, 30);
+                        QStringList found;
+                        for (const QString &name : { a, b })
+                            for (const toMetadataIndex::Object &each : indexer.index()->objects(indexer.ownSchema()))
+                                if (each.name.compare(name, Qt::CaseInsensitive) == 0)
+                                    found << name;
+                        if (found.size() != 2)
+                            wrong << QString("two tables made one after the other, the index holds [%1], answers %2 [%3]").arg(found.join(", ")).arg(answers).arg(errors.join("|").left(120));
+                        for (const QString &name : { a, b })
+                            execute("drop table " + name);
+                    }
+                }
+                // what the assistant writes below a statement that ends in a comment is a statement of its own
+                {
+                    const QString kept = sheet->editor()->text();
+                    const QString from = m_oracle ? " from dual" : "";
+                    QStringList split;
+                    for (const QString &aboveIt : { "select 1 as a" + from + " -- trailing comment", "select 1 as a" + from + " -- done;" })
+                    {
+                        sheet->editor()->setText(aboveIt);
+                        session->proposeSql("select 2 as b" + from, QString());
+                        const toScriptSplit::Dialect cut = m_mysql ? toScriptSplit::MySql : m_pg ? toScriptSplit::Postgres : toScriptSplit::Oracle;
+                        QStringList parts;
+                        for (const toScriptSplit::Statement &each : toScriptSplit::splitUnrun(sheet->editor()->text(), cut, sheet->textModes()))
+                            parts << toScriptSplit::bare(each.sql, cut).simplified().toUpper();
+                        split << parts.join(" || ");
+                    }
+                    sheet->editor()->setText(kept);
+                    const QString one = QString("select 1 as a" + from).toUpper(), two = QString("select 2 as b" + from).toUpper();
+                    if (split.size() != 2 || !split.at(0).startsWith(one) || !split.at(0).endsWith("|| " + two)
+                            || !split.at(1).startsWith(one) || !split.at(1).endsWith("|| " + two)
+                            || split.at(0).count("||") != 1 || split.at(1).count("||") != 1)
+                        wrong << "below a statement ending in a comment: [" + split.join("] [") + "]";
+                }
                 toConfigurationNewSingle::Instance().setOption(ToConfiguration::Database::AutoCommitBool, autoWas);
                 delete session.data();
                 if (sheet->hasTransaction())
