@@ -159,19 +159,15 @@ class toResultStorageItemDelegate: public QStyledItemDelegate
                 QString str = index.model()->data(index, Qt::DisplayRole).toString();
                 QStringList pct = str.split(QRegularExpression("/"));
 
-                if (pct.count() == 3)
+                if (pct.count() == 2)
                 {
-                    int w_used = (int) (pct.at(0).toDouble() * width / 100);
-                    int w_free = (int) (pct.at(1).toDouble() * width / 100);
-                    int w_auto = width - w_used - w_free;
+                    int w_used = qBound(0, (int) (pct.at(0).toDouble() * width / 100), width);
 
-                    // used, free, and the room the files may still grow into: colors that sit in a light and a dark list
+                    // used and free: colors that sit in a light and a dark list
                     painter->fillRect(left, top,
                                       w_used, height, QBrush(QColor("#b24a3f")));
                     painter->fillRect(left + w_used, top,
-                                      w_free, height, QBrush(QColor("#2f8f5b")));
-                    painter->fillRect(left + w_used + w_free, top,
-                                      w_auto, height, QBrush(QColor("#5b7083")));
+                                      width - w_used, height, QBrush(QColor("#2f8f5b")));
                     painter->setPen(Qt::white);
                     painter->drawText(option.rect.adjusted(6, 0, -6, 0), Qt::TextSingleLine | Qt::AlignVCenter, str);
                 }
@@ -209,7 +205,7 @@ toResultStorage::toResultStorage(bool available, QWidget *parent, const char *na
     addColumn(tr("Free (%)"));
     addColumn(tr("Autoextend (%1)").arg(Unit));
     if (available)
-        addColumn(tr("Used/Free/Autoextend"));
+        addColumn(tr("Used/Free"));
     else
         addColumn(tr("Available"));
     addColumn(tr("Coalesced"));
@@ -357,7 +353,9 @@ static toSQL SQLNoShowCoalesced(
     "                MAX ( t.user_bytes - NVL ( p.bytes_used, 0 ) ) max_free,\n"
     "                COUNT ( 1 ) free_extents\n"
     "           FROM sys.dba_temp_files t,\n"
-    "                v$temp_extent_pool p\n"
+    // the pool may hold several rows for a file: one sum each, or the file's size counts as often
+    "                ( SELECT file_id, SUM ( bytes_used ) bytes_used\n"
+    "                    FROM v$temp_extent_pool GROUP BY file_id ) p\n"
     "          WHERE p.file_id ( + ) = t.file_id\n"
     "          GROUP BY t.tablespace_name ) f\n"
     " WHERE d.tablespace_name = s.tablespace_name ( + )\n"
@@ -429,7 +427,8 @@ static toSQL SQLDatafile(
     "       sys.dba_temp_files d\n"
     "       JOIN v$tempfile v\n"
     "       ON      d.file_id = v.file#\n"
-    "       LEFT JOIN v$temp_extent_pool t\n"
+    "       LEFT JOIN (SELECT file_id, SUM(bytes_used) bytes_used\n"
+    "                    FROM v$temp_extent_pool GROUP BY file_id) t\n"
     "       ON      t.file_id = d.file_id",
     "Display information about a datafile in a tablespace. "
     "All columns must be present in the output (Should be 14)",
@@ -514,24 +513,15 @@ void toResultStorage::updateList(void)
                 tablespace->setSortValue(i, *j);
             }
 
-            // To fill Used/Free/Autoextend column
-            // the shares are of the size the tablespace may grow to: it read the
-            // Free (%) column, added after this was written (USERS, 7 MB with
-            // 0.94 free, showed 46.6 / 7.2 / 46.2%)
-            double total = tablespace->text(COL_AUTOEXT).toDouble();
-            double user = tablespace->text(COL_SIZE).toDouble();
+            // The bar is of the size allocated, as Free (%) is. Measured against
+            // the size the files may grow to, a full tablespace with a far limit
+            // read as empty; that limit has its own column.
+            double size = tablespace->text(COL_SIZE).toDouble();
             double free = tablespace->text(COL_FREE_UNIT).toDouble();
-            if (total < user )
-                total = user;
-            user /= total;
-            free /= total;
-            QString t;
-//             t = QString::asprintf("%05.1f / %05.1f / %05.1f%%", (user-free)*100, free*100, (1 - user)*100);
-// spaces seems better than 0-filling...
-            t = QString::asprintf("%#5.1f / %#5.1f / %#5.1f%%", (user - free) * 100, free * 100, (1 - user) * 100);
-            tablespace->setText(COL_USED_FREE_AUTO, t);
-            tablespace->setSortValue(COL_USED_FREE_AUTO, (user - free) * 100);
-            // end of Used/Free/Autoextend column
+            double share = size > 0 ? qBound(0.0, free / size, 1.0) : 0.0;
+            tablespace->setText(COL_USED_FREE_AUTO,
+                                QString::asprintf("%#5.1f / %#5.1f%%", (1 - share) * 100, share * 100));
+            tablespace->setSortValue(COL_USED_FREE_AUTO, (1 - share) * 100);
 
             if (CurrentSpace == tablespace->text(0))
             {

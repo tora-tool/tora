@@ -51,6 +51,23 @@ void toSmokeTest::runPart6()
             step("Storage Manager: the tablespaces are listed", system && grid.rows.size() >= readable.toInt(),
                  QString("%1 rows (tablespaces and their files) for %2 tablespaces%3").arg(grid.rows.size()).arg(readable)
                  .arg(system ? QString() : QString(", SYSTEM not among them")));
+
+            // the bar is of the allocated size: its free share is the Free (%) column's
+            const int bar = grid.columns.indexOf("Used/Free"), pct = grid.columns.indexOf("Free (%)");
+            int bars = 0;
+            QStringList off;
+            for (const QStringList &row : grid.rows)
+            {
+                const QStringList parts = row.value(bar).remove('%').split('/');
+                if (bar < 0 || pct < 0 || parts.size() != 2)
+                    continue;
+                ++bars;
+                const double used = parts.at(0).toDouble(), free = parts.at(1).toDouble();
+                if (qAbs(used + free - 100) > 0.2 || qAbs(free - row.value(pct).toDouble()) > 1.0)
+                    off << QString("%1: bar \"%2\", Free (%) %3").arg(row.value(0).trimmed(), row.value(bar).trimmed(), row.value(pct));
+            }
+            step("Storage Manager: the bar shows used and free of the allocated size", bars > 0 && off.isEmpty(),
+                 QString("%1 bars%2").arg(bars).arg(off.isEmpty() ? QString() : ", off: " + off.join("; ")));
         }
     }
 

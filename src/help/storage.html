@@ -16,7 +16,7 @@ code, pre { font-family: monospace; }
 <h1>Storage Manager</h1>
 <p><b>Database &gt; Administer &gt; Storage Manager</b> shows the tablespaces and data files of the database, how full they are, and what is stored where. It works with Oracle only and needs DBA rights.</p>
 <h2><a name="view"></a>What it shows</h2>
-<p>The tree lists the tablespaces, with their data files under them, and how much space each has and uses. <b>Show extent view</b> adds, below, the objects of the chosen tablespace or file and a map of their extents. <b>Show tablespaces or just datafiles</b> switches between the two lists. <b>Refresh</b> (F5) reads it all again.</p>
+<p>The tree lists the tablespaces, with their data files under them, and how much space each has and uses. The <b>Used/Free</b> bar is of the size allocated now; <b>Autoextend</b> tells how far the files may still grow. <b>Show extent view</b> adds, below, the objects of the chosen tablespace or file and a map of their extents. <b>Show tablespaces or just datafiles</b> switches between the two lists. <b>Refresh</b> (F5) reads it all again.</p>
 <h2><a name="changes"></a>Changing storage</h2>
 <p>These buttons run <code>ALTER TABLESPACE</code> <b>at once, without asking</b>:</p>
 <ul><li><b>Take tablespace online</b>; <b>Set tablespace default to logging</b> or <b>no logging</b>; <b>Allow read write access</b> or <b>Set tablespace to read only</b>; <b>Coalesce tablespace</b>.</li></ul>
