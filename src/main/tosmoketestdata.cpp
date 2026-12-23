@@ -649,6 +649,26 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             runAll({ dropOf(withDefault) });
             shows(table, 2);
         }
+        // PostgreSQL holds "Name" beside name: a column is the one written exactly
+        QString cased = "not tried";
+        if (m_pg)
+        {
+            runAll({ "drop table if exists tora_case_cols" });
+            const QString made = runAll({ "create table tora_case_cols (id integer primary key, name varchar(20), \"Name\" varchar(20))",
+                                          "insert into tora_case_cols values (1, 'lower', 'Mixed')" });
+            if (made.isEmpty() && shows("tora_case_cols", 1))
+            {
+                const QJsonObject exact = call(QJsonObject { { "row", 1 }, { "values", QJsonObject { { "Name", "to Mixed" } } } });
+                commit();
+                waitUntil([&] { return grid->editModel() && grid->editModel()->columnCount() > 1 && grid->editModel()->rowCount() == 1; }, 10);
+                const QJsonObject unclear = call(QJsonObject { { "row", 1 }, { "values", QJsonObject { { "NAME", "which" } } } });
+                cased = otherSession("select name || '/' || \"Name\" from tora_case_cols")
+                        + QString("; posted %1; NAME: %2").arg(exact.value("posted").toBool()).arg(unclear.value("error").toString().left(60));
+            }
+            else
+                cased = "the table could not be made or shown: " + made.simplified().left(120);
+            runAll({ "drop table if exists tora_case_cols" });
+        }
         // Production: the user is asked first. What the user types into the
         // grid while the question stands is theirs: the yes then changes nothing
         QString gate = "not tried";
@@ -717,6 +737,8 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         step("Assistant, edit_grid_row on a Production connection: what the user types while the question stands is kept, and the yes changes nothing then",
              gate.startsWith("typed meanwhile: the Data tab changed while the user was asked") && gate.contains("kept: 1; other sessions see gated: 0")
              && gate.endsWith("a plain yes posts: 1, waits: 1"), gate);
+        step("Assistant, edit_grid_row: of two columns whose names differ by case only, the one written is changed",
+             !m_pg || (cased.startsWith("lower/to Mixed; posted 1; NAME: the Data tab has several columns named")), cased);
         step("Assistant, edit_grid_row: with a change of the user's waiting in the grid it changes nothing, posts nothing and drops nothing",
              userTyped && beside.contains("error") && besideTyped.contains("error") && besideRefused.contains("error") && userKept
              && !userOutside.contains("the user's") && !userOutside.contains("tool"),

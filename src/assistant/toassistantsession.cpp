@@ -2448,12 +2448,31 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
         if (!grid->isColumnHidden(c))
         {
             const QString heading = model->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString().trimmed();
-            columns.insert(heading.toUpper(), c);
+            columns.insert(heading, c);
             headings << heading;
         }
+    // A column as it is written; in another case only where that names one
+    // column (PostgreSQL may hold "Name" beside name)
+    const auto columnOf = [&](const QString &named)
+    {
+        const QString name = named.trimmed();
+        if (columns.contains(name))
+            return columns.value(name);
+        int found = -1;
+        for (auto each = columns.constBegin(); each != columns.constEnd(); ++each)
+            if (each.key().compare(name, Qt::CaseInsensitive) == 0)
+                found = found == -1 ? each.value() : -2;
+        return found;
+    };
+    const auto noColumn = [&](const QString &named)
+    {
+        return columnOf(named) == -2
+               ? QString("the Data tab has several columns named %1 in different cases: write the name exactly as one of %2").arg(named, headings.join(", "))
+               : QString("the Data tab has no column %1; its columns: %2").arg(named, headings.join(", "));
+    };
     for (auto each = values.constBegin(); each != values.constEnd(); ++each)
-        if (!columns.contains(each.key().trimmed().toUpper()))
-            return refuse(QString("the Data tab has no column %1; its columns: %2").arg(each.key(), headings.join(", ")));
+        if (columnOf(each.key()) < 0)
+            return refuse(noColumn(each.key()));
     const bool add = input.value("add").toBool();
     int row = input.value("row").toInt() - 1;
     // The row by what it holds: a number in the grid is only a place, and a
@@ -2462,7 +2481,7 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
     if (!add && !key.isEmpty())
     {
         for (auto each = key.constBegin(); each != key.constEnd(); ++each)
-            if (!columns.contains(each.key().trimmed().toUpper()))
+            if (columnOf(each.key()) < 0)
                 return refuse(QString("key names a column the Data tab does not have, %1; its columns: %2").arg(each.key(), headings.join(", ")));
         QList<int> found;
         for (int r = 0; r < model->rowCount(); ++r)
@@ -2470,7 +2489,7 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
             bool same = true;
             for (auto each = key.constBegin(); same && each != key.constEnd(); ++each)
             {
-                const QVariant held = model->data(model->index(r, columns.value(each.key().trimmed().toUpper())), Qt::EditRole);
+                const QVariant held = model->data(model->index(r, columnOf(each.key())), Qt::EditRole);
                 same = each.value().isNull() ? (held.isNull() || !held.isValid()) : held.toString() == each.value().toVariant().toString();
             }
             if (same)
@@ -2569,15 +2588,15 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
     QJsonObject keyOf;
     if (!add)
         for (const QString &name : model->getPriKeys())
-            if (columns.contains(name.trimmed().toUpper()))
+            if (columnOf(name) >= 0)
             {
-                const QVariant held = model->data(model->index(row, columns.value(name.trimmed().toUpper())), Qt::EditRole);
+                const QVariant held = model->data(model->index(row, columnOf(name)), Qt::EditRole);
                 keyOf.insert(name, held.isValid() && !held.isNull() ? QJsonValue(held.toString()) : QJsonValue());
             }
     QStringList set, notSet;
     for (auto each = values.constBegin(); each != values.constEnd(); ++each)
     {
-        const QModelIndex cell = model->index(row, columns.value(each.key().trimmed().toUpper()));
+        const QModelIndex cell = model->index(row, columnOf(each.key()));
         // no value at all is the grid's NULL; an empty text is an empty text
         const QVariant value = each.value().isNull() ? QVariant() : QVariant(each.value().toVariant().toString());
         ((model->flags(cell) & Qt::ItemIsEditable) && model->setData(cell, value, Qt::EditRole) ? set : notSet) << each.key();

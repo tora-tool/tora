@@ -1069,6 +1069,36 @@ void toSmokeTest::runPart3()
                 // one without comments still comes
             }
             run("drop table TORA_DDL_COMMENTS purge");
+            // a partitioned index, described as the comparison of schemas reads it
+            {
+                run("drop table TORA_PART_DESC purge");
+                run("create table TORA_PART_DESC (ID number, NAME varchar2(20)) partition by range (ID) "
+                    "(partition P_LOW values less than (100), partition P_HIGH values less than (maxvalue))");
+                run("create index TORA_PART_DESC_IX on TORA_PART_DESC (NAME) local");
+                QStringList described;
+                try
+                {
+                    toExtract extract(*m_connection, nullptr);
+                    extract.setHeading(false);
+                    extract.setPrompt(false);
+                    extract.setPartition(true);
+                    QList<QPair<QString, toCache::ObjectRef> > objects;
+                    const QString owner = m_connection->user().toUpper();
+                    objects.append(QPair<QString, toCache::ObjectRef>("INDEX", toCache::ObjectRef(owner, "TORA_PART_DESC_IX", owner)));
+                    for (const QString &line : extract.describe(objects))
+                        described << line;
+                }
+                catch (const QString &thrown)
+                {
+                    described << thrown;
+                }
+                const QString all = described.join(" | ");
+                const bool made = !otherSession("select count(*) from user_indexes where index_name = 'TORA_PART_DESC_IX'").startsWith("0");
+                step("DB Extraction: the description of a partitioned index names its partitions",
+                     !made || (all.contains("P_LOW") && all.contains("P_HIGH")),
+                     made ? all.right(280) : QString("no partitioned index could be made here"));
+                run("drop table TORA_PART_DESC purge");
+            }
             if (ddl.contains("CREATE TABLE") && ddl.contains("COMMENT ON TABLE") && ddl.contains("a table of the smoke test")
                     && ddl.contains("COMMENT ON COLUMN") && ddl.contains("what it is called"))
                 seen << "the DDL of a table with its comments";

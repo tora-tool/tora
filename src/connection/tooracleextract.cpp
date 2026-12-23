@@ -2469,7 +2469,7 @@ void toOracleExtract::describePartitionedIndex(
     if (!ext.getPartition())
         return ;
 
-    toQList result = toQuery::readQuery(ext.connection() , SQLIndexPartition, toQueryParams() << QString::number(ext.getBlockSize()) << owner << name);
+    toQList result = toQuery::readQuery(ext.connection() , SQLIndexPartition, toQueryParams() << QString::number(ext.getBlockSize()) << name << owner);
     QString partitionType = (QString)Utils::toShift(result);
     QString subPartitionType = (QString)Utils::toShift(result);
     QString locality = (QString)Utils::toShift(result);
