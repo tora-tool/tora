@@ -1120,19 +1120,45 @@ void toMain::connectionsAdded()
         if (connection->findChild<toMetadataIndexer*>(QString(), Qt::FindDirectChildrenOnly))
             continue; // seen before
         toMetadataIndexer &indexer = toMetadataIndexer::of(*connection);
-        connect(&indexer, &toMetadataIndexer::progress, this, [this](int done, int total, const QString &what)
+        const QPointer<toConnection> its(connection);
+        // whether this connection is the one of the tab in front
+        const auto inFront = [its]()
+        {
+            try
+            {
+                if (toToolWidget *tool = toWorkSpaceSingle::Instance().currentTool())
+                    return its && &tool->connection() == its.data();
+            }
+            catch (...)
+            {
+            }
+            return true;
+        };
+        connect(&indexer, &toMetadataIndexer::progress, this, [this, its, inFront](int done, int total, const QString &what)
         {
             IndexProgress->setVisible(total > 0);
             IndexProgress->setRange(0, qMax(total, 1));
             IndexProgress->setValue(done);
             IndexProgress->setToolTip(what);
-            // a small schema is read in a few seconds: the text is what is noticed
-            if (total > 0)
+            // a small schema is read in a few seconds: the text is what is
+            // noticed. Under another connection's tab it would read as that one's.
+            if (total > 0 && inFront())
+            {
+                m_indexDoing = what;
+                m_indexDoingOf = its;
                 statusBar()->showMessage(what);
+            }
         });
-        const QPointer<toConnection> its(connection);
         connect(&indexer, &toMetadataIndexer::finished, this, [this, its](const QString &result, bool)
         {
+            // what it was doing is over, whichever tab is in front by now;
+            // another connection's build goes on saying its own
+            if (m_indexDoingOf == its)
+            {
+                if (!m_indexDoing.isEmpty() && statusBar()->currentMessage() == m_indexDoing)
+                    statusBar()->clearMessage();
+                m_indexDoing.clear();
+            }
             // said for the connection in front only: under another's tab it
             // would read as that one's. Stays until something else is said there
             toConnection *front = nullptr;

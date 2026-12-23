@@ -63,6 +63,12 @@ class toResultTableData
         Q_OBJECT;
 
     public:
+        /** A refused Post is said in the status line only, without a window (for a Post the assistant makes) */
+        void setQuiet(bool quiet)
+        {
+            Quiet = quiet;
+        }
+
         /** The table shown, with its owner: what tells one Data tab from another */
         QString shownTable() const
         {
@@ -152,6 +158,7 @@ class toResultTableData
         bool Posting = false;
         // a statement of a Post runs and the window is kept alive meanwhile: nothing else of the tab starts
         bool PostRuns = false;
+        bool Quiet = false;
         // the last Commit was refused, or its answer never came
         bool CommitRefused = false;
         QAction *commitAct, *rollbackAct;

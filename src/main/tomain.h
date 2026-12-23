@@ -350,6 +350,9 @@ class toMain : public toMainWindow
         QProgressBar *IndexProgress;
         // the index result the status bar shows, and whose it is
         QString m_indexSaid;
+        // the step of an index build that the status line shows now
+        QString m_indexDoing;
+        QPointer<toConnection> m_indexDoingOf;
         QPointer<toConnection> m_indexSaidOf;
 
         //! \brief Display current type of text edit selection (normal/block)

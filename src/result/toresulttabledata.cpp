@@ -1034,7 +1034,8 @@ bool toResultTableData::commitChanges()
             {
                 undoFailed = true;
             }
-            Utils::toStatusMessage(str);
+            // an edit the assistant made is answered to it: its user gets the line, not a window to close
+            Utils::toStatusMessage(str, false, !Quiet);
             refused = str;
             error = true;
             break;
@@ -1251,7 +1252,7 @@ unsigned toResultTableData::postBounded(toConnectionSubLoan &conn, const QString
     worker.join();
     if (givenUp && outcome.failed)
         throw tr("Another session holds this row, or a table it refers to: the change waited %1 s for that session and was given up. "
-                 "Nothing was posted, the change is still there. End the other transaction (commit or roll back), then post again.")
+                 "Nothing was posted. End the other transaction (commit or roll back), then post again.")
         .arg(waited);
     if (outcome.failed)
         throw outcome.said;

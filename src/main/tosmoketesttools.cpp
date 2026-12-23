@@ -1080,6 +1080,73 @@ void toSmokeTest::lookTest()
              QString("at first %1 characters, with the rest %2").arg(first.size()).arg(more.size()));
     }
 
+    // ---- Light and Dark: what is on screen keeps its measures when the appearance is switched
+    {
+        toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
+        toToolWidget *opened = nullptr;
+        if (!front)
+        {
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (!opened && tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "SQL Editor")
+                    opened = tool->createWindow();
+            wait(800);
+            front = opened;
+        }
+        const auto shut = qScopeGuard([&] { if (opened) toWorkSpaceSingle::Instance().closeToolWidget(opened); });
+        toSqlText *editor = front ? front->findChild<toSqlText*>() : nullptr;
+        // with text in the editor and a result under it: what a user has on screen
+        if (toWorksheet *sheet = qobject_cast<toWorksheet*>(front); sheet && editor)
+        {
+            editor->setText(QString("select 1 as n, 'text' as t%1\n-- a second line\n").arg(m_oracle ? " from dual" : ""));
+            editor->setCursorPosition(0, 3);
+            editor->setFocus();
+            QCoreApplication::processEvents();
+            if (trigger(sheet, "Execute current statement"))
+                waitForRows(sheet, 20, nullptr);
+            wait(300);
+        }
+        const auto measures = [&]
+        {
+            QStringList all;
+            if (editor)
+                all << QString("editor line %1").arg(editor->SendScintilla(QsciScintilla::SCI_TEXTHEIGHT, 0L));
+            if (editor)
+                all << QString("editor font %1").arg(QFontInfo(editor->font()).pixelSize());
+            if (front)
+                for (QHeaderView *header : m_window->findChildren<QHeaderView*>())
+                    if (header->orientation() == Qt::Horizontal && header->isVisible() && header->parentWidget()
+                            && !header->parentWidget()->objectName().isEmpty())
+                        all << QString("%1 heading %2/%5, font %3, row %4").arg(header->parentWidget()->objectName()).arg(header->sizeHint().height())
+                               .arg(QFontInfo(header->font()).pixelSize())
+                               .arg(qobject_cast<QTableView*>(header->parentWidget())
+                                    ? qobject_cast<QTableView*>(header->parentWidget())->verticalHeader()->defaultSectionSize() : 0).arg(header->height());
+            all.sort();
+            return all.join("; ");
+        };
+        const auto switched = [&](toLook::Appearance to)
+        {
+            toLook::setAppearance(to);
+            toLook::apply();
+            if (toMainWindow *told = toMainWindow::lookup())
+                told->lookChanged();
+            wait(500);
+        };
+        const toLook::Appearance was = toLook::appearance();
+        const QString atFirst = measures();
+        switched(toLook::Appearance::Dark);
+        const QString dark = measures();
+        switched(toLook::Appearance::Light);
+        const QString light = measures();
+        switched(was);
+        const QString back = measures();
+        if (editor)
+            editor->setModified(false);
+        step("Light and Dark: an editor's lines and a grid's headings keep their height when the appearance is switched",
+             editor && !atFirst.isEmpty() && dark == atFirst && light == atFirst && back == atFirst,
+             QString("at first: %1 | dark: %2 | light: %3 | back: %4").arg(atFirst, dark == atFirst ? QString("the same") : dark,
+                     light == atFirst ? QString("the same") : light, back == atFirst ? QString("the same") : back));
+    }
+
     // ---- the SQL Editor of a new profile: the results get the larger part,
     // the schema is chosen in one place, and CSV is separated by commas
     {

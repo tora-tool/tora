@@ -2540,6 +2540,7 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
             // the rows are still coming
             QJsonObject again = input;
             again.insert("_waited", input.value("_waited").toInt() + 1);
+            again.insert("_table", data->shownTable());
             QTimer::singleShot(150, this, [this, again, done] { editGridRow(again, done); });
             return;
         }
@@ -2654,7 +2655,9 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
         data->cancelEdit();
     else if (post)
     {
+        data->setQuiet(true);
         posted = data->maybeSave();
+        data->setQuiet(false);
         if (!posted)
             data->cancelEdit();
     }
@@ -2667,7 +2670,7 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
         result.insert("row_numbers", "may have changed: a posted table can be read again in another order. Name the next row by key, or read_results first.");
     if (asked)
         result.insert("user_was_asked", true);
-    // a refusal of the database is also shown to the user in a window of TOra's
+    // a question of TOra's that stands open (not a refusal: that is in the status line and in this answer)
     if (QWidget *open = toQuestion::open())
         result.insert("dialog_open", open->windowTitle().isEmpty() ? QString("a dialog") : open->windowTitle());
     if (!said->isEmpty())

@@ -70,6 +70,8 @@ toFileMenu::toFileMenu()
 
     closeConnAct = new QAction(toIcons::icon("disconnect"), tr("&Close Connection"), this);
     closeConnAct->setToolTip(tr("Disconnect"));
+    // its text names a connection: the name it is known by does not
+    closeConnAct->setObjectName("file.close_connection");
 
     localIndexAct = new QAction(tr("Local &Index..."), this);
     localIndexAct->setToolTip(tr("The local index of the connection's database: build, rebuild or delete it, choose its schemas"));

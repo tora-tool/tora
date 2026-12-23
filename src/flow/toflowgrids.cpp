@@ -38,6 +38,8 @@ namespace
         grid->setShowGrid(false);
         grid->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);
         repolish(grid);
+        // the heading takes its rule by the grid's mark, and was dressed before the mark was there
+        repolish(grid->horizontalHeader());
     }
 
     void follow(QTableView *grid)
@@ -117,5 +119,6 @@ void toFlowGrids::undress(QWidget *root)
         grid->setProperty("flowGrid", QVariant());
         grid->setProperty("flowFitted", QVariant());
         repolish(grid);
+        repolish(head);
     }
 }
