@@ -1563,6 +1563,9 @@ void toMain::slotActiveToolChaged(toToolWidget *tool)
     // TODO: implement non-blocking version of hasTransaction
     //setNeedCommit(tool, tool ? tool->hasTransaction() : false);
     lastToolWidget = tool;
+    // Commit, Rollback and the note of waiting work are the connection's in
+    // front: told again from what the tools have said, asking no session
+    QTimer::singleShot(0, this, [this] { setNeedCommit(nullptr, false); });
     // the tab of each connection that was in front last: where Go to connection returns to
     try
     {

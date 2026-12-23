@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/toglobalevent.h"
 #include "views/tosqltextview.h"
 #include <QtCore/QAbstractListModel>
 #include <QtCore/QElapsedTimer>
@@ -2211,6 +2212,27 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
             }
             qunsetenv("TORA_TEST_NO_ROWSCN_TABLE");
             warned();
+            // Commit and Rollback are for the connection in front: work that
+            // waits on the first connection does not light them for this one
+            if (second && browser)
+            {
+                toFileMenu &menu = toFileMenuSingle::Instance();
+                // (a tab says what it holds when it comes to the front: the
+                // waiting work is told once it is there)
+                toWorkSpaceSingle::Instance().setCurrentTool(browser);
+                wait(300);
+                toGlobalEventSingle::Instance().setNeedCommit(browser, true);
+                wait(100);
+                const bool own = menu.commitAct->isEnabled() && menu.rollbackAct->isEnabled();
+                toWorkSpaceSingle::Instance().setCurrentTool(second);
+                wait(300);
+                const bool others = menu.commitAct->isEnabled() || menu.rollbackAct->isEnabled();
+                toGlobalEventSingle::Instance().setNeedCommit(browser, false);
+                wait(100);
+                step("Commit and Rollback follow the connection of the tab in front: work waiting on one connection does not light them for another",
+                     own && !others,
+                     QString("lit with the connection's own tab in front: %1; with the other connection's: %2").arg(own).arg(others));
+            }
             if (second)
             {
                 toWorkSpaceSingle::Instance().closeToolWidget(second);
