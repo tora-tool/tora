@@ -11,6 +11,8 @@
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
 #include <QtGui/QMouseEvent>
+#include <QtGui/QKeyEvent>
+#include <QtCore/QScopeGuard>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QAbstractItemDelegate>
@@ -774,6 +776,51 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             heldRow += QString("; work left open in the tab: %1").arg(data->hasUncommitted());
             commit();
             shows(table, 2);
+            ready();
+        }
+        // Both calls stay outstanding through the deadline. A different
+        // window can take input, while this grid refuses a close or repost.
+        {
+            toConnectionSubLoan holder(*m_connection);
+            toQuery lock(holder, QString("select id from %1 where id = 2 for update").arg(table), toQueryParams());
+            while (!lock.eof())
+                lock.readValue();
+            toTestBarrier::arm("post.cancel");
+            toTestBarrier::arm("post.discarded");
+            auto release = qScopeGuard([]
+            {
+                toTestBarrier::open("post.cancel");
+                toTestBarrier::open("post.discarded");
+            });
+            QLineEdit other;
+            QTimer input;
+            bool guarded = false;
+            connect(&input, &QTimer::timeout, &other, [&]
+            {
+                if (!data->isEnabled() && other.text().isEmpty())
+                {
+                    guarded = !data->mayClose() && !data->maybeSave();
+                    QCoreApplication::postEvent(&other, new QKeyEvent(QEvent::KeyPress, Qt::Key_X, Qt::NoModifier, "x"));
+                }
+            });
+            input.start(100);
+            QElapsedTimer elapsed;
+            elapsed.start();
+            const auto answer = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "abandoned" } } } });
+            input.stop();
+            const auto ms = elapsed.elapsed();
+            const bool detached = toTestBarrier::reached("post.cancel") && !toTestBarrier::reached("post.discarded")
+                                  && !data->hasUncommitted() && data->isEnabled();
+            toTestBarrier::open("post.cancel");
+            holder->rollback();
+            const bool discarded = waitUntil([] { return toTestBarrier::reached("post.discarded"); }, 10);
+            toTestBarrier::open("post.discarded");
+            const bool clean = !print(table, "id", "name").contains("abandoned");
+            step("Data tab: input continues through a stuck cancel, and its session is discarded after both calls finish",
+                 guarded && other.text() == "x" && detached && ms < 15000 && discarded && clean
+                 && answer.value("error").toString().contains("isolated for rollback"),
+                 QString("input %1, guarded %2, detached %3 after %4 ms, discarded %5, clean %6: %7")
+                 .arg(other.text()).arg(guarded).arg(detached).arg(ms).arg(discarded).arg(clean).arg(answer.value("error").toString().right(240)));
             ready();
         }
         delete session.data();

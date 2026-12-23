@@ -37,6 +37,7 @@
 
 #include <QtCore/QSharedPointer>
 #include <QAbstractItemView>
+#include <functional>
 
 class QCheckBox;
 class toConnectionSubLoan;
@@ -145,6 +146,7 @@ class toResultTableData
         QString filterName();
 
         bool commitChanges();
+        bool postChanges();
 
         // The session that holds what was posted and is not committed: made
         // with the first post, given back with the commit or rollback. While
@@ -175,7 +177,8 @@ class toResultTableData
         unsigned commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
 
         /** Runs a statement of a Post; one that waits longer than PostWaitSeconds is canceled and thrown */
-        unsigned postBounded(toConnectionSubLoan &conn, const QString &sql);
+        unsigned postStep(std::function<unsigned(toConnectionSubLoan &)> work);
+        unsigned postBounded(const QString &sql);
         static const int PostWaitSeconds = 5;
         unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
         unsigned commitDelete(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);

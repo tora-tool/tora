@@ -58,8 +58,11 @@
 #include <QVBoxLayout>
 #include <QMessageBox>
 #include <QtCore/QSet>
-#include <chrono>
-#include <future>
+#include <exception>
+#include <mutex>
+#include <QEventLoop>
+#include <QPointer>
+#include <QScopeGuard>
 #include <thread>
 #include <QtGui/QCloseEvent>
 
@@ -68,7 +71,6 @@
 
 #include <QTimer>
 #include <QApplication>
-#include <QElapsedTimer>
 #include <QtCore/QCoreApplication>
 #include <QSet>
 #include "tools/toresulttableviewedit.h"
@@ -100,6 +102,8 @@ bool toResultTableData::hasRowKey(const toQueryAbstr::Row &row) const
 
 namespace
 {
+    struct PostAbandoned {};
+
     // Set for as long as a Post runs, whichever way it ends
     struct Flagged
     {
@@ -583,7 +587,7 @@ void toResultTableData::rowLeft(const QModelIndex &current, const QModelIndex &p
     const bool posted = commitChanges();
     if (posted)
         emit changesSaved();
-    else if (previous.row() < Model->rowCount())
+    else if (Model && previous.model() == Model && previous.row() < Model->rowCount())
         Edit->setCurrentIndex(Model->index(previous.row(), qMax(1, previous.column())));
 }
 
@@ -913,6 +917,8 @@ void toResultTableData::changeFilter(bool checked)
 
 bool toResultTableData::maybeSave(void)
 {
+    if (PostRuns)
+        return false;
     if (Edit->editModel() == NULL)
         return true;
     if (!Edit->editModel()->changed())
@@ -932,6 +938,53 @@ bool toResultTableData::commitChanges()
 {
     if (PostRuns)
         return false;
+    QWidget *tool = this;
+    for (auto *w = parentWidget(); w; w = w->parentWidget())
+        if (dynamic_cast<toToolWidget *>(w))
+        {
+            tool = w;
+            break;
+        }
+    const bool enabled = tool->isEnabled();
+    QPointer<QWidget> focus = QApplication::focusWidget();
+    if (enabled)
+        tool->setEnabled(false);
+    QPointer<QWidget> fallback = QApplication::focusWidget();
+    auto restore = qScopeGuard([=]
+    {
+        if (enabled)
+        {
+            tool->setEnabled(true);
+            // Keep keyboard navigation in the grid unless the user moved on.
+            if (focus && tool->isAncestorOf(focus) && focus->isVisible() && QApplication::focusWidget() == fallback)
+                focus->setFocus(Qt::OtherFocusReason);
+        }
+    });
+    const bool earlier = !Session.isNull();
+    try
+    {
+        return postChanges();
+    }
+    catch (const PostAbandoned &)
+    {
+        ProgressBar->setVisible(false);
+        // Keys may refer to rows only the lost transaction could see.
+        if (earlier)
+        {
+            Edit->revertChanges();
+            reload();
+        }
+        showUncommitted();
+        Utils::toStatusMessage(earlier
+            ? tr("The database did not answer. The session was isolated for rollback and closure. Earlier uncommitted posts cannot be saved. The grid is being reloaded.")
+            : tr("The database did not answer. The session was isolated for rollback and closure. Check the table before retrying."),
+            false, !Quiet);
+        return false;
+    }
+}
+
+bool toResultTableData::postChanges()
+{
     // Check to make sure some changes were actually made
     Q_ASSERT_X(Model, qPrintable(__QHERE__), "toResultModelEdit == NULL");
     if (!Model)
@@ -961,12 +1014,9 @@ bool toResultTableData::commitChanges()
     // stays and these rows stay edited.
     try
     {
-        if (!Session)
-            Session = QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(connection()));
-        else
+        if (Session)
             Edit->slotStop();   // the grid may still read in this session; one statement at a time
-        toQuery savepoint(*Session, QString("SAVEPOINT tora_post"), toQueryParams());
-        savepoint.eof();
+        postBounded(QStringLiteral("SAVEPOINT tora_post"));
     }
     catch (const QString &str)
     {
@@ -1027,9 +1077,9 @@ bool toResultTableData::commitChanges()
             {
                 if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_POST_UNDO_FAILS"))
                     throw QString("the undo of the Post was made to fail by the test");
-                toQuery back(conn, QString("ROLLBACK TO SAVEPOINT tora_post"), toQueryParams());
-                back.eof();
+                postBounded(QStringLiteral("ROLLBACK TO SAVEPOINT tora_post"));
             }
+            catch (const PostAbandoned &) { throw; }
             catch (...)
             {
                 undoFailed = true;
@@ -1049,8 +1099,9 @@ bool toResultTableData::commitChanges()
         // transaction, or the session if even that fails
         try
         {
-            conn->rollback();
+            postStep([](toConnectionSubLoan &loan) { loan->rollback(); return 0u; });
         }
+        catch (const PostAbandoned &) { throw; }
         catch (...)
         {
             conn->setBroken();
@@ -1159,104 +1210,169 @@ void toResultTableData::refreshWarn()
     reload();
 }
 
-// A statement of a Post, run beside the window's thread and given up after a
-// few seconds: one that waits for another session's lock (a row it changed,
-// or a table a key of this one refers to) would otherwise hold the window for
-// as long as that session keeps its transaction, for ever when that session
-// is a tab of this TOra.
-unsigned toResultTableData::postBounded(toConnectionSubLoan &conn, const QString &sql)
+namespace
 {
-    struct Outcome
+    // Both the statement and the request to stop it can block in a driver.
+    // Neither may borrow stack storage or touch widgets. Only the last
+    // worker can return an abandoned loan, always as a broken session.
+    struct PostJob
     {
+        std::mutex mutex;
+        QEventLoop *waiter = nullptr; // protected by mutex until detached
+        QSharedPointer<toConnectionSubLoan> loan;
+        int running = 1;
         unsigned rows = 0;
-        bool failed = false;
-        QString said;
-    };
-    Outcome outcome;
-    std::promise<void> ended;
-    std::future<void> end = ended.get_future();
-    std::thread worker([&conn, &sql, &outcome, &ended]()
-    {
-        try
+        std::exception_ptr failure;
+
+        void finish()
         {
-            toQuery q(conn, sql, toQueryParams());
-            q.eof();
-            outcome.rows = q.rowsProcessed();
-        }
-        catch (const QString &str)
-        {
-            outcome.failed = true;
-            outcome.said = str;
-        }
-        catch (...)
-        {
-            outcome.failed = true;
-            outcome.said = QString("The statement failed");
-        }
-        ended.set_value();
-    });
-    int waited = PostWaitSeconds;
-    bool givenUp = false;
-    if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_POST_WAIT"))
-        waited = qMax(1, qEnvironmentVariableIntValue("TORA_TEST_POST_WAIT"));
-    // The window stays alive while the statement runs: it is drawn and its
-    // timers go on, and what the user clicks or types waits until the
-    // statement has ended. Nothing else of this tab starts meanwhile.
-    const bool before = PostRuns;
-    PostRuns = true;
-    bool busy = false;
-    QElapsedTimer since;
-    since.start();
-    const auto over = [&end](int ms) { return end.wait_for(std::chrono::milliseconds(ms)) == std::future_status::ready; };
-    const auto until = [&](qint64 ms)
-    {
-        while (since.elapsed() < ms)
-        {
-            if (over(30))
-                return true;
-            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents | QEventLoop::ExcludeSocketNotifiers, 20);
-            if (!busy && since.elapsed() > 700)
+            QSharedPointer<toConnectionSubLoan> discard;
             {
-                busy = true;
-                QApplication::setOverrideCursor(Qt::WaitCursor);
-                Utils::toStatusMessage(tr("Posting: waiting for the database"), false, false);
+                std::lock_guard lock(mutex);
+                if (--running)
+                    return;
+                if (waiter)
+                    QMetaObject::invokeMethod(waiter, &QEventLoop::quit, Qt::QueuedConnection);
+                else
+                    discard.swap(loan);
+            }
+            if (discard)
+            {
+                (*discard)->setBroken();
+                discard.clear();
+                toTestBarrier::at("post.discarded");
             }
         }
-        return over(0);
-    };
-    if (!until(waited * 1000))
-    {
-        givenUp = true;
-        // asked again while it has not ended: a cancel can reach the server before the statement does
-        bool told = false;
-        do
+
+        void stop()
         {
             try
             {
-                conn->cancel();
+                QSharedPointer<toConnectionSubLoan> current;
+                {
+                    std::lock_guard lock(mutex);
+                    current = loan;
+                }
+                if (current)
+                {
+                    quint64 number;
+                    bool over;
+                    (*current)->statement(number, over);
+                    if (!over && (*current)->beginCancel(number))
+                    {
+                        auto done = qScopeGuard([&] { (*current)->endCancel(); });
+                        toTestBarrier::at("post.cancel");
+                        (*current)->cancel();
+                    }
+                }
+            }
+            catch (...) {} // the deadline also covers a failed cancel
+            finish();
+        }
+    };
+}
+
+// Row navigation, close and Commit need a synchronous yes/no. Dispatch all
+// events while waiting, with just the posting tool disabled. A late cancel
+// cannot hit the savepoint rollback or a later borrower's statement.
+unsigned toResultTableData::postStep(std::function<unsigned(toConnectionSubLoan &)> work)
+{
+    int seconds = PostWaitSeconds;
+    if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_POST_WAIT"))
+        seconds = qBound(1, qEnvironmentVariableIntValue("TORA_TEST_POST_WAIT"), 60);
+
+    const Flagged active(PostRuns);
+    QEventLoop loop;
+    auto job = std::make_shared<PostJob>();
+    job->waiter = &loop;
+    job->loan = Session;
+    bool expired = false;
+    QTimer::singleShot(700, &loop, []
+    {
+        Utils::toStatusMessage(tr("Posting: waiting for the database"), false, false);
+    });
+    QTimer::singleShot(seconds * 1000, Qt::PreciseTimer, &loop, [&]
+    {
+        std::lock_guard lock(job->mutex);
+        if (!job->running)
+            return;
+        expired = true;
+        ++job->running;
+        try
+        {
+            std::thread([job] { job->stop(); }).detach();
+        }
+        catch (const std::system_error &)
+        {
+            --job->running;
+        }
+    });
+    QTimer::singleShot(seconds * 1000 + 2000, Qt::PreciseTimer, &loop, &QEventLoop::quit);
+
+    auto &parent = connection();
+    try
+    {
+        std::thread([job, work = std::move(work), &parent, use = toConnectionUse(parent)]
+        {
+            try
+            {
+                if (!job->loan)
+                {
+                    auto opened = QSharedPointer<toConnectionSubLoan>::create(parent);
+                    std::lock_guard lock(job->mutex);
+                    job->loan = std::move(opened);
+                }
+                bool proceed;
+                {
+                    std::lock_guard lock(job->mutex);
+                    proceed = job->waiter != nullptr;
+                }
+                if (proceed)
+                    job->rows = work(*job->loan);
             }
             catch (...)
             {
+                job->failure = std::current_exception();
             }
-            if (!told && since.elapsed() > (waited + 30) * 1000)
-            {
-                told = true;
-                Utils::toStatusMessage(tr("The database has not answered the request to stop this change yet: still waiting for it"), false, false);
-            }
-        }
-        while (!until(since.elapsed() + 2000));
+            job->finish();
+        }).detach();
     }
-    if (busy)
-        QApplication::restoreOverrideCursor();
-    PostRuns = before;
-    worker.join();
-    if (givenUp && outcome.failed)
-        throw tr("Another session holds this row, or a table it refers to: the change waited %1 s for that session and was given up. "
-                 "Nothing was posted. End the other transaction (commit or roll back), then post again.")
-        .arg(waited);
-    if (outcome.failed)
-        throw outcome.said;
-    return outcome.rows;
+    catch (const std::system_error &)
+    {
+        throw tr("Could not start a worker for the Post.");
+    }
+
+    loop.exec();
+    {
+        std::lock_guard lock(job->mutex);
+        job->waiter = nullptr;
+        if (job->running)
+        {
+            Session.clear();
+            throw PostAbandoned{};
+        }
+        Session = job->loan;
+    }
+    if (expired)
+        throw tr("Another session holds this row, or the database is slow. The change waited %1 s and was canceled. "
+                 "Check for other open transactions before posting again.").arg(seconds);
+    if (job->failure)
+    {
+        try { std::rethrow_exception(job->failure); }
+        catch (const QString &) { throw; }
+        catch (...) { throw tr("The statement failed."); }
+    }
+    return job->rows;
+}
+
+unsigned toResultTableData::postBounded(const QString &sql)
+{
+    return postStep([sql](toConnectionSubLoan &loan) -> unsigned
+    {
+        toQuery query(loan, sql, toQueryParams());
+        query.eof();
+        return query.rowsProcessed();
+    });
 }
 
 unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change)
@@ -1300,7 +1416,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
     QString sql = UPDATE.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders, sqlCondPlaceHolders);
     Logging->appendPlainText(sql);
     {
-        const unsigned rows = postBounded(conn, sql);
+        const unsigned rows = postBounded(sql);
         // one row is meant: more is a key that is none, and none is a row
         // somebody else changed or deleted since it was read. Thrown, so
         // that the post goes back to its savepoint.
@@ -1336,23 +1452,33 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     if ((mysql || postgres) && change.duplicated)
         try
         {
-            toQuery own(conn, QString("SELECT column_name, %1 FROM information_schema.columns WHERE table_schema = %2 AND table_name = %3")
+            const QString sql = QString("SELECT column_name, %1 FROM information_schema.columns WHERE table_schema = %2 AND table_name = %3")
                         .arg(mysql ? "CASE WHEN COALESCE(generation_expression, '') <> '' THEN 'computed' "
                                      "WHEN extra LIKE '%auto_increment%' THEN 'numbered' ELSE '' END"
                                    : "CASE WHEN is_generated = 'ALWAYS' THEN 'computed' "
                                      "WHEN is_identity = 'YES' OR column_default LIKE 'nextval(%' THEN 'numbered' ELSE '' END",
-                             connTraits.quoteVarchar(Owner), connTraits.quoteVarchar(Table)), toQueryParams());
-            while (!own.eof())
+                             connTraits.quoteVarchar(Owner), connTraits.quoteVarchar(Table));
+            auto columns = std::make_shared<QHash<QString, QString>>();
+            postStep([sql, columns](toConnectionSubLoan &loan)
             {
-                const QString name = (QString)own.readValue();
-                const QString kind = (QString)own.readValue();
-                if (kind == "computed")
-                    computed << name;
-                else if (kind == "numbered")
-                    numbered << name;
+                toQuery own(loan, sql, toQueryParams());
+                while (!own.eof())
+                {
+                    const QString name = (QString)own.readValue();
+                    columns->insert(name, (QString)own.readValue());
+                }
+                return 0u;
+            });
+            for (auto it = columns->cbegin(); it != columns->cend(); ++it)
+            {
+                if (it.value() == "computed")
+                    computed << it.key();
+                else if (it.value() == "numbered")
+                    numbered << it.key();
                 known = true;
             }
         }
+        catch (const PostAbandoned &) { throw; }
         catch (...)
         {
             known = false;     // as a row typed by hand: NULLs are left to the defaults
@@ -1447,7 +1573,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     Logging->appendPlainText(sql);
 
     {
-        const unsigned rows = postBounded(conn, sql);
+        const unsigned rows = postBounded(sql);
         // thrown, so that the post goes back to its savepoint and the row stays in edit
         if (rows == 0)
             throw tr("The database took the new row and stored none: a trigger or a rule of the table left it out. Nothing was "
@@ -1484,7 +1610,7 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, toResultMode
     Logging->appendPlainText(sql);
 
     {
-        const unsigned rows = postBounded(conn, sql);
+        const unsigned rows = postBounded(sql);
         // one row is meant: more is a key that is none, and none is a row
         // somebody else changed or deleted since it was read. Thrown, so
         // that the post goes back to its savepoint.

@@ -35,6 +35,13 @@ While rows are posted but not committed, the status bar shows
 **Uncommitted changes**, and closing the table or the Schema Browser asks
 whether to **Commit**, **Rollback** or **Cancel** (keep it open).
 
+While **Post** is waiting, you can work in another tool. After five
+seconds TOra asks the database to stop the statement. If the statement
+or the cancel request is still running two seconds later, TOra sets that
+session aside for rollback and closure. You can no longer commit earlier
+changes in that session. The database may still hold locks until it
+responds. Check the table before you retry.
+
 **Cancel edit** forgets edits not yet posted and reads the rows again.
 
 A view, or a table TOra cannot find a key for, cannot be changed: TOra
