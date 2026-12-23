@@ -10,6 +10,9 @@
 
 #include "main/tosmoketestparts.h"
 
+#include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QTreeView>
+
 void toSmokeTest::runPart6()
 {
     bool &alive = m_alive;
@@ -212,6 +215,21 @@ void toSmokeTest::runPart6()
                                                    || view->model()->index(r, c).data().toString().startsWith("SELECT p.id \"SID\"");
                         if (rows > 0 && (name != "History" || historyHasIt))
                             break;
+                    }
+                    // the plan of a session that runs nothing: said, not an empty page
+                    if (name == "Plan" && m_mysql)
+                    {
+                        QString said;
+                        waitUntil([&] {
+                            QTreeView *tree = tabs->widget(i)->findChild<QTreeView*>();
+                            QPlainTextEdit *text = tabs->widget(i)->findChild<QPlainTextEdit*>();
+                            said = text && text->isVisible() ? text->toPlainText() : QString();
+                            return !said.isEmpty() || (tree && tree->model() && tree->model()->rowCount() > 0);
+                        }, 5);
+                        QTreeView *tree = tabs->widget(i)->findChild<QTreeView*>();
+                        if (said.isEmpty() && !(tree && tree->model() && tree->model()->rowCount() > 0))
+                            problems << "Plan: neither a plan nor a line that says why there is none";
+                        seen << QString("Plan says \"%1\"").arg(said.left(60));
                     }
                     seen << QString("%1 %2").arg(name).arg(rows);
                     if ((name == "Statistics" || name == "Connect Info" || (m_pg && name == "Current Statement")) && rows == 0)

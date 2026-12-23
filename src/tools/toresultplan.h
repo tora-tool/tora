@@ -189,6 +189,10 @@ public:
 signals:
     void planChanged(QTreeView *tree);
 
+protected:
+	// a line in place of the plan; an empty one brings the plan back
+	void say(const QString &text);
+
 	private slots:
 	void queryDone(toEventQuery*);
 	void explainDone(toEventQuery*);

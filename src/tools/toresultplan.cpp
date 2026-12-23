@@ -661,6 +661,7 @@ void toResultPlanConnection::query(const QString &, toQueryParams const& params)
 	const qulonglong id = params.isEmpty() ? 0 : QString(params.first()).toULongLong(&number);
 	if (!number || Explaining)
 		return;
+	say(QString());
 	queryMySqlPlan(QString::fromLatin1("FOR CONNECTION %1").arg(id), QString());
 }
 
@@ -711,6 +712,8 @@ void toResultPlanAbstr::explainDone(toEventQuery*q)
             Utils::toStatusMessage(pg ? tr("The plan PostgreSQL gave could not be read: %1").arg(error)
                                    : tr("The plan MySQL gave could not be read: %1").arg(error));
         emit model->layoutChanged();
+        if (none && qobject_cast<toResultPlanConnection*>(this))
+            say(tr("This session runs no statement now."));
         queryDone(nullptr);
         return;
     }
@@ -767,6 +770,10 @@ void toResultPlanAbstr::queryError(toEventQuery *q, toConnection::exception  con
     emit planChanged(nullptr);
     planTreeView->setModel(nullptr);
     planTreeText->clear();
+    // another session's plan: the server's answer (it runs nothing that has
+    // a plan, the login may not read it) is what the page has to show
+    if (qobject_cast<toResultPlanConnection*>(this))
+        say(str);
 	try
     {
         if (str.contains(QString::fromLatin1("ORA-02404")))
@@ -802,6 +809,14 @@ void toResultPlanAbstr::queryError(toEventQuery *q, toConnection::exception  con
 	// the session goes back to the pool (rolled back there if it holds anything)
 	LockedConnection.clear();
 	Explaining = false;
+}
+
+// A line in place of the plan; nothing puts the plan back
+void toResultPlanAbstr::say(const QString &text)
+{
+    planTreeText->setPlainText(text);
+    if (QStackedLayout *pages = qobject_cast<QStackedLayout*>(layout()))
+        pages->setCurrentIndex(text.isEmpty() ? 0 : 1);
 }
 
 void toResultPlanAbstr::queryXPlan(toQueryParams const& params)
