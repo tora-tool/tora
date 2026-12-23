@@ -63,6 +63,9 @@ public:
      * text editor of its tool when there is one, else the pane itself. */
     static toEditWidget *saveTarget(QWidget *now);
 
+    /** Sets what Close Connection says: the connection it closes */
+    void nameClose();
+
     QAction *newConnAct, *closeConnAct, *localIndexAct;
     QAction *importConnAct, *exportConnAct;
     QAction *commitAct, *rollbackAct, *currentAct, *stopAct, *refreshAct;

@@ -63,6 +63,12 @@ class toResultTableData
         Q_OBJECT;
 
     public:
+        /** The table shown, with its owner: what tells one Data tab from another */
+        QString shownTable() const
+        {
+            return Owner + QLatin1Char('.') + Table;
+        }
+
         toResultTableData(QWidget *parent = 0, const char *name = 0, toWFlags f = {});
 
         /**
@@ -144,6 +150,8 @@ class toResultTableData
         // posting when the cursor leaves a row that was edited, as Toad does
         void rowLeft(const QModelIndex &current, const QModelIndex &previous);
         bool Posting = false;
+        // a statement of a Post runs and the window is kept alive meanwhile: nothing else of the tab starts
+        bool PostRuns = false;
         // the last Commit was refused, or its answer never came
         bool CommitRefused = false;
         QAction *commitAct, *rollbackAct;

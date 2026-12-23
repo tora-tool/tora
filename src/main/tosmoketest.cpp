@@ -2294,6 +2294,17 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
                         break;
                 }
                 const bool mineOpen = browser && browser->isVisible();
+                // File, Close Connection names the connection in front, in whichever menu it shows
+                toFileMenu &files = toFileMenuSingle::Instance();
+                toConnectionRegistrySing::Instance().changeConnection(*other);
+                wait(200);
+                const QString closesOther = files.closeConnAct->text().remove(QChar('&'));
+                toConnectionRegistrySing::Instance().changeConnection(*m_connection);
+                wait(200);
+                const QString closesMine = files.closeConnAct->text().remove(QChar('&'));
+                step("File, Close Connection names the connection it closes, as soon as another connection comes to the front",
+                     closesOther == "Close Connection smoke second" && closesMine == "Close Connection " + m_connection->label(),
+                     QString("with the second in front: \"%1\"; with the first: \"%2\"").arg(closesOther, closesMine.left(20) + "..."));
                 if (its)
                     its->trigger();
                 waitUntil([&] { return rows() == 1; }, 15);

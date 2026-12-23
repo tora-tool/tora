@@ -749,10 +749,18 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                 }
                 QElapsedTimer took;
                 took.start();
+                // the window lives meanwhile: a timer of its own goes on
+                int ticks = 0;
+                QTimer alive;
+                connect(&alive, &QTimer::timeout, &alive, [&ticks] { ++ticks; });
+                alive.start(100);
                 const QJsonObject refused = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "held" } } } });
                 const qint64 ms = took.elapsed();
+                alive.stop();
                 holder->rollback();
-                heldRow = QString("%1; in under 15 s: %2; other sessions see held: %3")
+                heldRow = QString("the window's timers ran %1 times in %2 s (%3); ").arg(ticks).arg(ms / 1000.0, 0, 'f', 1)
+                          .arg(ticks >= ms / 250 ? "alive" : "held");
+                heldRow += QString("%1; in under 15 s: %2; other sessions see held: %3")
                           .arg(refused.value("error").toString().contains("Another session holds this row")
                                ? QString("said: Another session holds this row") : refused.value("error").toString().right(200)).arg(ms < 15000)
                           .arg(print(table, "id", "name").contains("held"));
@@ -770,7 +778,8 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         }
         delete session.data();
         step("Data tab: a row that another session holds is not posted and is said so, without the window waiting for that session",
-             heldRow.contains("Another session holds this row") && heldRow.contains("in under 15 s: 1; other sessions see held: 0"), heldRow);
+             heldRow.contains("Another session holds this row") && heldRow.contains("in under 15 s: 1; other sessions see held: 0")
+             && heldRow.contains("(alive)"), heldRow);
         step("Assistant, edit_grid_row on a Production connection: what the user types while the question stands is kept, and the yes changes nothing then",
              gate.startsWith("typed meanwhile: the Data tab changed while the user was asked") && gate.contains("kept: 1; other sessions see gated: 0")
              && gate.endsWith("a plain yes posts: 1, waits: 1"), gate);

@@ -170,22 +170,31 @@ toFileMenu::~toFileMenu()
     //should be never called due to: toSingletonNoDestroy
 }
 
-void toFileMenu::menuAboutToShow()
+// Close Connection says which one it closes: the connection of the tab in
+// front. The action shows in several menus and on a toolbar, so its text is
+// set whenever that connection changes, not when one of the menus opens.
+void toFileMenu::nameClose()
 {
-    bool hasconnection = !toConnectionRegistrySing::Instance().isEmpty();
-    newConnAct->setEnabled(true);
-    closeConnAct->setEnabled(hasconnection);
-    // which one it closes: the connection of the tab in front
     QString closes;
     try
     {
-        if (hasconnection)
+        if (!toConnectionRegistrySing::Instance().isEmpty())
             closes = toConnectionRegistrySing::Instance().currentConnection().label();
     }
     catch (...)
     {
     }
-    closeConnAct->setText(closes.isEmpty() ? tr("&Close Connection") : tr("&Close Connection %1").arg(closes));
+    const QString text = closes.isEmpty() ? tr("&Close Connection") : tr("&Close Connection %1").arg(closes);
+    if (closeConnAct->text() != text)
+        closeConnAct->setText(text);
+}
+
+void toFileMenu::menuAboutToShow()
+{
+    bool hasconnection = !toConnectionRegistrySing::Instance().isEmpty();
+    newConnAct->setEnabled(true);
+    closeConnAct->setEnabled(hasconnection);
+    nameClose();
     localIndexAct->setEnabled(hasconnection);
     //
     // Leave shared Commit and Rollback actions under toMain::setNeedCommit so

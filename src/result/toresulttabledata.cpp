@@ -67,6 +67,8 @@
 #include "core/toeventquery.h"
 
 #include <QTimer>
+#include <QApplication>
+#include <QElapsedTimer>
 #include <QtCore/QCoreApplication>
 #include <QSet>
 #include "tools/toresulttableviewedit.h"
@@ -427,6 +429,8 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
 
 void toResultTableData::query(const QString &, toQueryParams const& params)
 {
+    if (PostRuns)
+        return;
     if (!maybeSave())
         return;
 
@@ -510,6 +514,8 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
 
 void toResultTableData::reload()
 {
+    if (PostRuns)
+        return;
     // Asked for by the user: read the rows whatever Auto Refresh says.
     Forced = true;
     refresh();
@@ -527,6 +533,8 @@ void toResultTableData::applyReadOnly()
 
 void toResultTableData::clearData()
 {
+    if (PostRuns)
+        return;
     Edit->clearData();
     ProgressBar->setHidden(true);
     Logging->setHidden(true);
@@ -613,6 +621,8 @@ void toResultTableData::showUncommitted()
 // The transaction is over: its session goes back to the others
 void toResultTableData::endSession()
 {
+    if (PostRuns)
+        return;
     // a query of the grid that still reads in the session is ended first
     Edit->slotStop();
     Session.clear();
@@ -621,6 +631,8 @@ void toResultTableData::endSession()
 
 void toResultTableData::commitPosted()
 {
+    if (PostRuns)
+        return;
     CommitRefused = false;
     if (!Session && !(Model && Model->changed()))
         return;
@@ -683,6 +695,8 @@ void toResultTableData::commitPosted()
 
 void toResultTableData::cancelEdit()
 {
+    if (PostRuns)
+        return;
     // the unposted changes go, and the grid shows the rows as they are again
     // (in the tab's session: what was posted stays): clearing the list of
     // changes alone left the edited values on screen, matching nothing
@@ -693,6 +707,8 @@ void toResultTableData::cancelEdit()
 
 void toResultTableData::rollbackPosted()
 {
+    if (PostRuns)
+        return;
     if (!Session)
     {
         // nothing posted: what is in edit is put back
@@ -914,6 +930,8 @@ bool toResultTableData::maybeSave(void)
 
 bool toResultTableData::commitChanges()
 {
+    if (PostRuns)
+        return false;
     // Check to make sure some changes were actually made
     Q_ASSERT_X(Model, qPrintable(__QHERE__), "toResultModelEdit == NULL");
     if (!Model)
@@ -1180,10 +1198,36 @@ unsigned toResultTableData::postBounded(toConnectionSubLoan &conn, const QString
     bool givenUp = false;
     if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_POST_WAIT"))
         waited = qMax(1, qEnvironmentVariableIntValue("TORA_TEST_POST_WAIT"));
-    if (end.wait_for(std::chrono::seconds(waited)) != std::future_status::ready)
+    // The window stays alive while the statement runs: it is drawn and its
+    // timers go on, and what the user clicks or types waits until the
+    // statement has ended. Nothing else of this tab starts meanwhile.
+    const bool before = PostRuns;
+    PostRuns = true;
+    bool busy = false;
+    QElapsedTimer since;
+    since.start();
+    const auto over = [&end](int ms) { return end.wait_for(std::chrono::milliseconds(ms)) == std::future_status::ready; };
+    const auto until = [&](qint64 ms)
+    {
+        while (since.elapsed() < ms)
+        {
+            if (over(30))
+                return true;
+            QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents | QEventLoop::ExcludeSocketNotifiers, 20);
+            if (!busy && since.elapsed() > 700)
+            {
+                busy = true;
+                QApplication::setOverrideCursor(Qt::WaitCursor);
+                Utils::toStatusMessage(tr("Posting: waiting for the database"), false, false);
+            }
+        }
+        return over(0);
+    };
+    if (!until(waited * 1000))
     {
         givenUp = true;
         // asked again while it has not ended: a cancel can reach the server before the statement does
+        bool told = false;
         do
         {
             try
@@ -1193,9 +1237,17 @@ unsigned toResultTableData::postBounded(toConnectionSubLoan &conn, const QString
             catch (...)
             {
             }
+            if (!told && since.elapsed() > (waited + 30) * 1000)
+            {
+                told = true;
+                Utils::toStatusMessage(tr("The database has not answered the request to stop this change yet: still waiting for it"), false, false);
+            }
         }
-        while (end.wait_for(std::chrono::seconds(2)) != std::future_status::ready);
+        while (!until(since.elapsed() + 2000));
     }
+    if (busy)
+        QApplication::restoreOverrideCursor();
+    PostRuns = before;
     worker.join();
     if (givenUp && outcome.failed)
         throw tr("Another session holds this row, or a table it refers to: the change waited %1 s for that session and was given up. "

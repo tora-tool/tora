@@ -819,6 +819,7 @@ void toMain::updateWindowsMenu(void)
 void toMain::updateConnectionsMenu(void)
 {
     connectionsMenu->clear();
+    fileMenu.nameClose();
     connectionsMenu->addAction(fileMenu.newConnAct);
     connectionsMenu->addAction(fileMenu.closeConnAct);
     QAction *endAll = connectionsMenu->addAction(tr("End &All Connections"));
@@ -1430,10 +1431,12 @@ void toMain::connectionSelectionChanged(void)
             (*i)->enableAction(false);
         }
         fileMenu.closeConnAct->setDisabled(true);
+        fileMenu.nameClose();
         return;
     }
 
     fileMenu.closeConnAct->setEnabled(true);
+    fileMenu.nameClose();
 
     toConnection const& conn = toConnectionRegistrySing::Instance().currentConnection();
     for (ToolsRegistrySing::ObjectType::iterator i = ToolsRegistrySing::Instance().begin(); i != ToolsRegistrySing::Instance().end(); ++i)

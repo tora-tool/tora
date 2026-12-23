@@ -2435,6 +2435,10 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
                 data = each;
     if (!data)
         return refuse("no Data tab shows in the tool in front: open the table in the Schema Browser and bring its Data tab to the front");
+    // a call that waited for the rows goes on with the table it began with, or not at all
+    if (input.contains("_table") && input.value("_table").toString() != data->shownTable())
+        return refuse(QString("the Data tab in front changed from %1 to %2 while its rows were waited for: nothing was changed. "
+                              "Call again if %2 is the table you mean.").arg(input.value("_table").toString(), data->shownTable()));
     try
     {
         if (&front->connection() != m_connection)
@@ -2456,6 +2460,7 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
         {
             QJsonObject again = input;
             again.insert("_waited", waited + 1);
+            again.insert("_table", data->shownTable());
             QTimer::singleShot(150, this, [this, again, done] { editGridRow(again, done); });
             return;
         }
