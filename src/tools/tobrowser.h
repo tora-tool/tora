@@ -197,7 +197,8 @@ class toBrowser : public toToolWidget
 
         bool canHandle(const toConnection &conn) override;
 
-        void commitChanges();
+        // false when a commit was refused: the tab has said so itself
+        bool commitChanges();
         void rollbackChanges();
         bool hasTransaction() const override;
 

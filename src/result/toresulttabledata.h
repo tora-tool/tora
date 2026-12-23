@@ -111,6 +111,8 @@ class toResultTableData
          * end the transaction. After a rollback the rows are read again. */
         void commitPosted();
         void rollbackPosted();
+        // the last Commit here was refused, or its answer never came
+        bool commitRefused() const { return CommitRefused; }
         /** Put back what is edited and not posted: the changes go, the rows are read again */
         void cancelEdit(const QString &because = QString());
         /** Before the tool, the connection or TOra is closed: post what is

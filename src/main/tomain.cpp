@@ -1244,13 +1244,20 @@ void toMain::endTransactions(bool commit)
             continue;
         try
         {
+            bool done = true;
             if (toWorksheet *sheet = qobject_cast<toWorksheet*>(tool))
                 commit ? sheet->commitChanges() : sheet->rollbackChanges();
             else if (toBrowser *browser = qobject_cast<toBrowser*>(tool))
-                commit ? browser->commitChanges() : browser->rollbackChanges();
+            {
+                // a refused commit leaves nothing waiting either
+                if (commit)
+                    done = browser->commitChanges();
+                else
+                    browser->rollbackChanges();
+            }
             // said only when it is done: a tab may put it off (rows still read) or be refused, and says so itself
             m_pending.removeAll(QPointer<toToolWidget>());
-            if (tool && tool != front && !m_pending.contains(tool))
+            if (done && tool && tool != front && !m_pending.contains(tool))
                 Utils::toStatusMessage(tr("Did %1 in %2").arg(verb, tool->windowTitle()), false, false);
         }
         TOCATCH;

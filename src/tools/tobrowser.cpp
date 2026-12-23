@@ -2084,10 +2084,15 @@ bool toBrowser::canHandle(const toConnection &conn)
 
 // The Commit and Rollback of the main window, with the browser in front:
 // for the rows posted on its Data tabs.
-void toBrowser::commitChanges()
+bool toBrowser::commitChanges()
 {
+    bool done = true;
     for (toResultTableData *data : findChildren<toResultTableData*>())
+    {
         data->commitPosted();
+        done = done && !data->commitRefused();
+    }
+    return done;
 }
 
 void toBrowser::rollbackChanges()
