@@ -311,6 +311,9 @@ void toResultTableView::query(const QString &sql, toQueryParams const& param)
                 this,
                 &toResultTableView::slotHandleFirst);
         setSortingEnabled(true);
+        // rows stand as they were read: no arrow until a heading is clicked
+        // (Qt puts one on the first column, the row numbers)
+        horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);
         query->start();
     }
     catch (const toConnection::exception &str)
@@ -380,6 +383,9 @@ void toResultTableView::querySub(QSharedPointer<toConnectionSubLoan> con, const 
                 this,
                 &toResultTableView::slotHandleFirst);
         setSortingEnabled(true);
+        // rows stand as they were read: no arrow until a heading is clicked
+        // (Qt puts one on the first column, the row numbers)
+        horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);
         query->start();
     }
     catch (const toConnection::exception &str)

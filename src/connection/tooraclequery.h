@@ -130,10 +130,9 @@ class oracleQuery : public queryImpl
                 desc.Name = QString::fromUtf8( (*it)->_name.c_str() );
                 desc.Datatype = QString::fromUtf8( (*it)->typeName().c_str() );
 
-                if (desc.Datatype == "NUMBER")
-                    desc.AlignRight = true;
-                else
-                    desc.AlignRight = false;
+                // (a number with a precision is named with it: "NUMBER(10,2)")
+                desc.AlignRight = desc.Datatype.startsWith("NUMBER") || desc.Datatype.startsWith("FLOAT")
+                                  || desc.Datatype.startsWith("BINARY_FLOAT") || desc.Datatype.startsWith("BINARY_DOUBLE");
 
                 //datatypearg1 = description[i].char_size;
                 desc.Datatype = QString::asprintf(desc.Datatype.toUtf8().constData(), datatypearg1, datatypearg2);

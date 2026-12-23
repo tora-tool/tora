@@ -796,6 +796,13 @@ void toResultModel::receiveHeaders(toEventQuery*)
             d.align = Qt::AlignRight | Qt::AlignTop; //Qt::AlignVCenter;
         else
             d.align = Qt::AlignLeft | Qt::AlignTop; //Qt::AlignVCenter;
+        // a tool's statement marks a column of counts with a dash before its
+        // heading: it stands on the right, and the dash is not shown
+        if (ReadableColumns && d.name.size() > 1 && d.name.startsWith('-'))
+        {
+            d.name = d.name.mid(1);
+            d.align = Qt::AlignRight | Qt::AlignTop;
+        }
 
         Headers.append(d);
     }
