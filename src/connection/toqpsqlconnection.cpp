@@ -177,24 +177,27 @@ toConnectionSub *toQPSqlConnectionImpl::createConnection(void)
     // carries the provider, or a session of another provider's counter
     // took it and Qt dropped the first one ("Driver not loaded")
     QString dbName = QString::fromLatin1("tora-pg-%1").arg(ID);
-    QSqlDatabase db = openSession(parentConnection(), dbName);
-    return new toQPSqlConnectionSub(parentConnection(), db, dbName);
+    return new toQPSqlConnectionSub(parentConnection(), dbName);
 }
 
-toQPSqlConnectionSub::toQPSqlConnectionSub(toConnection const& parent, QSqlDatabase const& db, QString const& dbname)
-    : toQSqlConnectionSub(parent, db, dbname)
+toQPSqlConnectionSub::toQPSqlConnectionSub(toConnection const& parent, QString const& dbname)
+    : toQSqlConnectionSub(parent, dbname)
 {
-    ConnectionID = sessionId().value(0);
-#ifdef TORA_HAVE_LIBPQ
-    // made now, while nothing runs: PQcancel() may then be called from any thread
-    if (PGconn *conn = handle())
+    Owner.call([this]
     {
-        Cancel = PQgetCancel(conn);
-        // the server's notices to this session, kept for the Output tab
-        // and the assistant (Qt's driver only wrote them to the debug log)
-        PQsetNoticeProcessor(conn, &toQPSqlConnectionSub::noticed, this);
-    }
+        Connection = openSession(ParentConnection, Name);
+        ConnectionID = sessionId().value(0);
+#ifdef TORA_HAVE_LIBPQ
+        // made now, while nothing runs: PQcancel() may then be called from any thread
+        if (PGconn *conn = handle())
+        {
+            Cancel = PQgetCancel(conn);
+            // the server's notices to this session, kept for the Output tab
+            // and the assistant (Qt's driver only wrote them to the debug log)
+            PQsetNoticeProcessor(conn, &toQPSqlConnectionSub::noticed, this);
+        }
 #endif
+    });
 }
 
 #ifdef TORA_HAVE_LIBPQ
@@ -222,14 +225,14 @@ QStringList toQPSqlConnectionSub::takeNotices()
 toQPSqlConnectionSub::~toQPSqlConnectionSub()
 {
 #ifdef TORA_HAVE_LIBPQ
-    if (Cancel)
-        PQfreeCancel(Cancel);
-    // nothing is kept once this session is gone
-    if (PGconn *conn = handle())
-        PQsetNoticeProcessor(conn, [](void *, const char *) {}, nullptr);
+    Owner.call([this]
+    {
+        if (Cancel)
+            PQfreeCancel(Cancel);
+        if (PGconn *conn = handle())
+            PQsetNoticeProcessor(conn, [](void *, const char *) {}, nullptr);
+    });
 #endif
-    LockingPtr<QSqlDatabase> ptr(Connection, Lock);
-    ptr->close();
 }
 
 void toQPSqlConnectionImpl::closeConnection(toConnectionSub *)
@@ -239,6 +242,8 @@ void toQPSqlConnectionImpl::closeConnection(toConnectionSub *)
 
 QString toQPSqlConnectionSub::version()
 {
+    if (!Owner.here())
+        return Owner.call([this] { return version(); });
     // MMmm, the form toSQL compares: 1807 for 18.7, 0906 for 9.6.24
     int number = nativeVersion();
     if (!number)
@@ -253,6 +258,8 @@ QString toQPSqlConnectionSub::version()
 
 toQueryParams toQPSqlConnectionSub::sessionId()
 {
+    if (!Owner.here())
+        return super::sessionId();
     int ver = nativeSessionId();
     if (ver)
         return toQueryParams() << QString::number(ver);
@@ -260,7 +267,7 @@ toQueryParams toQPSqlConnectionSub::sessionId()
         return super::sessionId();
 }
 
-queryImpl* toQPSqlConnectionSub::createQuery(toQueryAbstr *query)
+queryImpl* toQPSqlConnectionSub::driverQuery(toQueryAbstr *query)
 {
     return new psqlQuery(query, this);
 }
@@ -317,6 +324,8 @@ toQPSqlConnectionSub::Status toQPSqlConnectionSub::status()
 
 bool toQPSqlConnectionSub::hasTransaction()
 {
+    if (!Owner.here())
+        return Owner.call([this] { return hasTransaction(); });
     if (Broken)
         return false;
     switch (status())
@@ -720,6 +729,8 @@ bool toQPSqlConnectionSub::gone(const QSqlError &error)
 
 void toQPSqlConnectionSub::keepAlive()
 {
+    if (!Owner.here())
+        return Owner.call([this] { return keepAlive(); });
     // not while a statement runs: "Busy" is thrown, and the session left alone.
     // A SELECT opens no transaction (TOra's BEGIN comes before a change only)
     LockingPtr<QSqlDatabase> ptr(Connection, Lock, true);
@@ -732,6 +743,8 @@ void toQPSqlConnectionSub::keepAlive()
 
 void toQPSqlConnectionSub::commit()
 {
+    if (!Owner.here())
+        return Owner.call([this] { return commit(); });
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     QSqlQuery query(*ptr);
     // as the server has it: an error met while rows were read is not in TOra's count
@@ -768,6 +781,8 @@ void toQPSqlConnectionSub::commit()
 
 void toQPSqlConnectionSub::rollback()
 {
+    if (!Owner.here())
+        return Owner.call([this] { return rollback(); });
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     QSqlQuery query(*ptr);
     const bool was = Broken;

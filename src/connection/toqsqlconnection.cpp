@@ -42,9 +42,8 @@
 #include <QtSql/QSqlQuery>
 #include "core/tosql.h"
 
-toQSqlConnectionSub::toQSqlConnectionSub(toConnection const& parent, QSqlDatabase const& db, QString const& dbname)
-    : Connection(db)
-    , Name(dbname)
+toQSqlConnectionSub::toQSqlConnectionSub(toConnection const& parent, QString const& dbname)
+    : Name(dbname)
     , ParentConnection(parent)
     , HasTransactions(false)
 {
@@ -52,7 +51,15 @@ toQSqlConnectionSub::toQSqlConnectionSub(toConnection const& parent, QSqlDatabas
 
 toQSqlConnectionSub::~toQSqlConnectionSub()
 {
-
+    Owner.call([this]
+    {
+        if (Connection.isValid())
+        {
+            Connection.close();
+            Connection = QSqlDatabase();
+            QSqlDatabase::removeDatabase(Name);
+        }
+    });
 }
 
 void toQSqlConnectionSub::cancel()
@@ -67,6 +74,8 @@ void toQSqlConnectionSub::close()
 
 void toQSqlConnectionSub::commit()
 {
+    if (!Owner.here())
+        return Owner.call([this] { return commit(); });
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     if (!ptr->commit() && HasTransactions)
     {
@@ -77,6 +86,8 @@ void toQSqlConnectionSub::commit()
 
 void toQSqlConnectionSub::rollback()
 {
+    if (!Owner.here())
+        return Owner.call([this] { return rollback(); });
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     if (!ptr->rollback() && HasTransactions)
     {
@@ -87,6 +98,8 @@ void toQSqlConnectionSub::rollback()
 
 QString toQSqlConnectionSub::version()
 {
+    if (!Owner.here())
+        return Owner.call([this] { return version(); });
     QString ret;
     try
     {
@@ -129,6 +142,9 @@ toQueryParams toQSqlConnectionSub::sessionId()
     // session lock held by a running statement.
     if (!ConnectionID.isEmpty())
         return ret << ConnectionID;
+    // Never queue a menu lookup behind a busy driver.
+    if (!Owner.here())
+        return ret;
     try
     {
         LockingPtr<QSqlDatabase> ptr(Connection, Lock, true);
@@ -164,7 +180,103 @@ toQueryParams toQSqlConnectionSub::sessionId()
     return ret;
 }
 
+namespace
+{
+    // The object the borrower sees has no driver handles. The provider
+    // implementation, including any live cursor, belongs to the session.
+    class SessionQuery final : public queryImpl
+    {
+        public:
+            SessionQuery(toQueryAbstr *parent, toQSqlConnectionSub &session, queryImpl *driver)
+                : queryImpl(parent), Session(session), Driver(driver) {}
+
+            ~SessionQuery() override
+            {
+                Session.Owner.call([this] { delete Driver; });
+            }
+
+            void execute() override { run(nullptr); }
+            void execute(const QString &sql) override { run(&sql); }
+            bool eof() override { return End && Next == Row.size(); }
+            unsigned columns() override { return Columns; }
+            bool streams() override { return Streams; }
+
+            toQValue readValue() override
+            {
+                // Cross the thread boundary once per row. Do not fetch a
+                // later row before the borrower has checked its fetch limit.
+                if (Next == Row.size())
+                {
+                    Row.clear();
+                    Next = 0;
+                    Session.Owner.call([this]
+                    {
+                        for (unsigned i = 0; i < Columns && !Driver->eof(); ++i)
+                            Row.append(Driver->readValue());
+                        End = Driver->eof();
+                    });
+                }
+                if (Next == Row.size())
+                    throw toConnection::exception(QStringLiteral("Tried to read past end of query"));
+                return Row.at(Next++);
+            }
+
+            unsigned long rowsProcessed() override
+            {
+                return Session.Owner.call([this] { return Driver->rowsProcessed(); });
+            }
+
+            toQColumnDescriptionList describe() override
+            {
+                return Session.Owner.call([this] { return Driver->describe(); });
+            }
+
+            QString mayHaveWritten() override
+            {
+                return Session.Owner.call([this] { return Driver->mayHaveWritten(); });
+            }
+
+            bool undo(QString &why) override
+            {
+                Next = Row.size();
+                End = true;
+                return Session.Owner.call([&] { return Driver->undo(why); });
+            }
+
+            // A cancel must be able to reach the server while execute blocks.
+            void cancel() override { Session.cancel(); }
+
+        private:
+            void run(const QString *sql)
+            {
+                Session.Owner.call([&]
+                {
+                    if (sql)
+                        Driver->execute(*sql);
+                    else
+                        Driver->execute();
+                    End = Driver->eof();
+                    Columns = Driver->columns();
+                    Streams = Driver->streams();
+                });
+            }
+
+            toQSqlConnectionSub &Session;
+            queryImpl *Driver;
+            QList<toQValue> Row;
+            qsizetype Next = 0;
+            unsigned Columns = 0;
+            bool End = true;
+            bool Streams = false;
+    };
+}
+
 queryImpl* toQSqlConnectionSub::createQuery(toQueryAbstr *query)
+{
+    return new SessionQuery(query, *this, Owner.call([&] { return driverQuery(query); }));
+}
+
+queryImpl* toQSqlConnectionSub::driverQuery(toQueryAbstr *query)
 {
     return new qsqlQuery(query, this);
 }
@@ -184,17 +296,16 @@ toConnectionSub *toQSqlConnectionImpl::createConnection(void)
     // took it and Qt dropped the first one ("Driver not loaded")
     QString dbName = QString::fromLatin1("tora-odbc-%1").arg(ID);
 
-    QSqlDatabase db = QSqlDatabase::addDatabase("QODBC", dbName);
-    db.setDatabaseName(parentConnection().database());
-    db.open(parentConnection().user(), parentConnection().password());
-    if (!db.isOpen())
+    auto ret = std::make_unique<toQSqlConnectionSub>(parentConnection(), dbName);
+    ret->Owner.call([&]
     {
-        QString t = toQSqlConnectionSub::ErrorString(db.lastError());
-        QSqlDatabase::removeDatabase(dbName);
-        throw t;
-    }
-    toQSqlConnectionSub *ret = new toQSqlConnectionSub(parentConnection(), db, dbName);
-    return ret;
+        ret->Connection = QSqlDatabase::addDatabase("QODBC", dbName);
+        ret->Connection.setDatabaseName(parentConnection().database());
+        if (!ret->Connection.open(parentConnection().user(), parentConnection().password()))
+            throw toQSqlConnectionSub::ErrorString(ret->Connection.lastError());
+        ret->sessionId();
+    });
+    return ret.release();
 }
 
 void toQSqlConnectionImpl::closeConnection(toConnectionSub *)

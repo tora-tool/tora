@@ -140,30 +140,22 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
     // carries the provider, or a session of another provider's counter
     // took it and Qt dropped the first one ("Driver not loaded")
     QString dbName = QString::fromLatin1("tora-mysql-%1").arg(ID);
-    QSqlDatabase db = openSession(parentConnection(), dbName);
-
-    // MySQL commits each statement by itself unless told otherwise; TOra's
-    // Commit, Rollback, Data tab and scripts expect changes to wait
-    QSqlQuery manual(db);
-    if (!manual.exec(QString::fromLatin1("SET autocommit = 0")))
+    auto ret = std::make_unique<toQMySqlConnectionSub>(parentConnection(), dbName);
+    ret->Owner.call([&]
     {
-        QString t = toQMySqlConnectionSub::ErrorString(manual.lastError());
-        db.close();
-        QSqlDatabase::removeDatabase(dbName);
-        throw t;
-    }
-
-    // the id that KILL QUERY names to stop a statement of this session
-    QSqlQuery id(db);
-    const QString idText = id.exec(QString::fromLatin1("SELECT connection_id()")) && id.next()
-                           ? id.value(0).toString() : QString();
-    id.finish();
-
-    toQMySqlConnectionSub *ret = new toQMySqlConnectionSub(parentConnection(), db, dbName);
-    ret->ConnectionID = idText;
-    ret->readTextModes();
+        ret->Connection = openSession(parentConnection(), dbName);
+        // Every change waits for Commit or Rollback.
+        QSqlQuery manual(ret->Connection);
+        if (!manual.exec(QString::fromLatin1("SET autocommit = 0")))
+            throw toQMySqlConnectionSub::ErrorString(manual.lastError());
+        QSqlQuery id(ret->Connection);
+        if (id.exec(QString::fromLatin1("SELECT connection_id()")) && id.next())
+            ret->ConnectionID = id.value(0).toString();
+        id.finish();
+        ret->readTextModes();
+    });
     OpenedWith = ret->textModes();
-    return ret;
+    return ret.release();
 }
 
 void toQMySqlConnectionSub::readTextModes()
@@ -226,6 +218,8 @@ bool toQMySqlConnectionSub::gone(const QSqlError &error)
 
 void toQMySqlConnectionSub::keepAlive()
 {
+    if (!Owner.here())
+        return Owner.call([this] { return keepAlive(); });
     // not while a statement runs: "Busy" is thrown, and the session left alone.
     // DO reads no table, so it opens no transaction with autocommit off
     LockingPtr<QSqlDatabase> ptr(Connection, Lock, true);
@@ -236,6 +230,8 @@ void toQMySqlConnectionSub::keepAlive()
 
 void toQMySqlConnectionSub::commit()
 {
+    if (!Owner.here())
+        return Owner.call([this] { return commit(); });
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     QSqlQuery query(*ptr);
     const bool done = query.exec(QString::fromLatin1("COMMIT"));
@@ -255,6 +251,8 @@ void toQMySqlConnectionSub::commit()
 
 void toQMySqlConnectionSub::rollback()
 {
+    if (!Owner.here())
+        return Owner.call([this] { return rollback(); });
     LockingPtr<QSqlDatabase> ptr(Connection, Lock);
     QSqlQuery query(*ptr);
     const bool changed = Changed;
@@ -305,6 +303,8 @@ void toQMySqlConnectionSub::statementFailed(const Noted &before)
 
 bool toQMySqlConnectionSub::hasTransaction()
 {
+    if (!Owner.here())
+        return Owner.call([this] { return hasTransaction(); });
     if (Broken)
         return false;
     if (Unsure && InTransaction != 0)
@@ -336,7 +336,7 @@ void toQMySqlConnectionImpl::closeConnection(toConnectionSub *)
 
 }
 
-queryImpl* toQMySqlConnectionSub::createQuery(toQueryAbstr *query)
+queryImpl* toQMySqlConnectionSub::driverQuery(toQueryAbstr *query)
 {
     return new mysqlQuery(query, this);
 }

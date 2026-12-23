@@ -35,6 +35,7 @@
 #pragma once
 
 #include "core/toconnection.h"
+#include "connection/tosqlsessionthread.h"
 #include "core/toconnectionsub.h"
 
 #include <QtCore/QString>
@@ -140,7 +141,7 @@ class toQSqlConnectionSub: public toConnectionSub
 {
         //friend class oracleQuery;
     public:
-        toQSqlConnectionSub(toConnection const& parent, QSqlDatabase const& db, QString const& dbname);
+        toQSqlConnectionSub(toConnection const& parent, QString const& dbname);
 
         virtual ~toQSqlConnectionSub();
         void cancel() override;
@@ -151,7 +152,7 @@ class toQSqlConnectionSub: public toConnectionSub
         QString version() override;
         toQueryParams sessionId() override;
 
-        queryImpl* createQuery(toQueryAbstr *query) override;
+        queryImpl* createQuery(toQueryAbstr *query) final;
 
         toQAdditionalDescriptions* decribe(toCache::ObjectRef const&) override;
 
@@ -162,10 +163,12 @@ class toQSqlConnectionSub: public toConnectionSub
         /** What a commit says when its session was lost before the answer came. */
         static QString commitUnknown();
 
+        toSqlSessionThread Owner;
         QMutex Lock;
         QSqlDatabase Connection;
         QString ConnectionID;
     protected:
+        virtual queryImpl *driverQuery(toQueryAbstr *query);
         void throwError(const QString &sql);
 
         QString Name;

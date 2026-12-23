@@ -251,7 +251,7 @@ round of testing.
 | # | Concern | Note |
 |---|---|---|
 | C1 | One thread per database session, owned by the session: login, statements, keep-alive, cancel and close all run there | review H1, H4, M1, M2; plan in writing for Ivan before any code |
-| C1a | Qt's MySQL and PostgreSQL drivers ask that a session be used only by the thread that opened it. TOra's pooled sessions are opened by whichever thread borrows first and used by a thread per statement, as they always were; C1 is the fix. See [CONNECTION-OWNERSHIP.md](CONNECTION-OWNERSHIP.md) | reviewer, A5 rounds 2 and 3 |
+| C1a | Done for pooled Qt SQL sessions. Each driver has a dedicated owner thread from open through cleanup. See [CONNECTION-OWNERSHIP.md](CONNECTION-OWNERSHIP.md) | A5 rounds 2 and 3, sqlsessionthread test |
 | C1b | Ending idle sessions of an unreachable server holds Disconnect, and the exit question, for the driver's network timeout; closing the import window waits for its worker | inherited; with C1 |
 | C2 | Run Script and export as operations the window observes, in place of loops on the interface thread with nested event loops. Includes preparing a script once on a worker thread: cancelable, values passed in, the checked list reused, stale results dropped, tested with a barrier (a script that sets sql_mode by an expression costs about 7 s per MB on the interface thread today) | review N3, F9 pass 50 |
 | C3 | One statement classifier per dialect on the existing lexers, used by the providers, the assistant and session pinning (A1 is its first part) | review Step 1 |

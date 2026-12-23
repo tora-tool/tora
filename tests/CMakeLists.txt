@@ -546,6 +546,13 @@ target_link_libraries(oracleclientordertest PRIVATE Qt6::Core)
 set_target_properties(oracleclientordertest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME oracleclientorder COMMAND oracleclientordertest)
 
+add_executable(sqlsessionthreadtest sqlsessionthreadtest.cpp)
+target_include_directories(sqlsessionthreadtest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(sqlsessionthreadtest PRIVATE Qt6::Core Qt6::Sql)
+set_target_properties(sqlsessionthreadtest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME sqlsessionthread COMMAND sqlsessionthreadtest)
+set_tests_properties(sqlsessionthread PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 15)
+
 add_executable(connectionlabeltest connectionlabeltest.cpp)
 target_include_directories(connectionlabeltest PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_BINARY_DIR}/src)
 target_link_libraries(connectionlabeltest PRIVATE Qt6::Core)

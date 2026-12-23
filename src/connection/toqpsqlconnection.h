@@ -43,6 +43,7 @@
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 #include <QtSql/QSqlDatabase>
+#include <atomic>
 
 class toQPSqlConnectionImpl: public toQSqlConnectionImpl
 {
@@ -87,7 +88,7 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         friend class toQPSqlConnectionImpl;
         typedef toQSqlConnectionSub super;
     public:
-        toQPSqlConnectionSub(toConnection const& parent, QSqlDatabase const& db, QString const& dbname);
+        toQPSqlConnectionSub(toConnection const& parent, QString const& dbname);
         ~toQPSqlConnectionSub();
 
         /** Stops the statement running in this session: through libpq's
@@ -118,7 +119,9 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         QString version() override;
         toQueryParams sessionId() override;
 
-        queryImpl* createQuery(toQueryAbstr *query) override;
+    private:
+        queryImpl* driverQuery(toQueryAbstr *query) override;
+    public:
 
         toQAdditionalDescriptions* decribe(toCache::ObjectRef const&) override
         {
@@ -189,7 +192,7 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         bool Savepoint = false;   // TOra's savepoint of the statement before is set
         bool Began = false;       // TOra opened the transaction for the statement running
         bool Guarded = false;     // the statement running is behind TOra's savepoint
-        bool Earlier = false;     // the statement running has work before it in the transaction
+        std::atomic<bool> Earlier{false};     // the statement running has work before it in the transaction
         quint64 Statement = 0;    // counts the statements started
         bool WasFailed = false;   // the transaction had failed when the statement running began
         // PostgreSQL undoes a SET with the transaction, or the part of it,

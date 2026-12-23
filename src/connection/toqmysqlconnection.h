@@ -87,18 +87,10 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
 {
         friend class toQMySqlConnectionImpl;
     public:
-        toQMySqlConnectionSub(toConnection const& parent, QSqlDatabase const& db, QString const& dbname)
-            : toQSqlConnectionSub(parent, db, dbname)
+        toQMySqlConnectionSub(toConnection const& parent, QString const& dbname)
+            : toQSqlConnectionSub(parent, dbname)
         {
         }
-
-        virtual ~toQMySqlConnectionSub()
-        {
-            LockingPtr<QSqlDatabase> ptr(Connection, Lock);
-            ptr->close();
-        }
-
-        /** Implemented abstract method inherited from toConnectionSub */
 
         /** Stops the statement running in this session: KILL QUERY with its
          *  connection id, sent through another session of the connection.
@@ -113,7 +105,9 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
             throw QString("Not implemented yet: toQMySqlConnectionSub::close");
         }
 
-        queryImpl* createQuery(toQueryAbstr *query) override;
+    private:
+        queryImpl* driverQuery(toQueryAbstr *query) override;
+    public:
 
         toQAdditionalDescriptions* decribe(toCache::ObjectRef const&) override
         {
@@ -173,7 +167,7 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
 
     private:
         std::atomic<int> TextModes { 0 };
-        bool Changed = false;  // changes wait to be committed
+        std::atomic<bool> Changed { false };  // changes wait to be committed
         bool Open = false;     // a statement has run since the transaction last ended
         bool Unsure = false;   // a routine or block ran: it may have committed
         bool Locked = false;   // LOCK TABLES ran: UNLOCK TABLES will commit

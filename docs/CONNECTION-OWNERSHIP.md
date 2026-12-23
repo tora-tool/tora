@@ -157,12 +157,9 @@ to the pool; no borrower can take it from there, and the cleanup ends it on
 the interface thread. A session that today is ended by the returning thread
 (broken, failed rollback, altered session state, pool full) still is.
 
-**For each session this change makes every database call on the thread
-that makes it today.** A returned session is rolled back on the thread that
-returns it; a session that would have gone idle is ended on the interface
-thread; a session that would have been discarded is ended where it is
-returned. See "Thread
-affinity of the Qt drivers" below for what that leaves open.
+These threads manage the pool and the lifetime of the session wrapper.
+For Qt SQL sessions, the wrapper dispatches driver work to the session's
+own thread, including rollback and cleanup.
 
 ### A session is always in a set
 
@@ -285,25 +282,20 @@ The steps above read those.
 
 ## Thread affinity of the Qt drivers
 
-Qt documents that a `QSqlDatabase` may be used only from the thread that
-created it. TOra has never met that for MySQL, MariaDB and PostgreSQL: a
-pooled session is opened by whichever thread borrows first and is then used
-by the worker thread of each statement in turn. Those threads live for one
-statement, so for most sessions the creating thread is gone long before the
-session is ended. There is no owning thread to route cleanup to.
+Each pooled Qt SQL session has one persistent thread. That thread opens
+the database, creates and destroys the driver's queries, reads rows,
+manages transactions, runs keep-alive, and closes and removes the database.
+A borrower waits for each call and receives values or an exception. The
+session menu reads a cached ID. A cancel needs to run while the driver is
+busy, so it uses a separate short-lived connection or the independent
+PostgreSQL cancel handle. Oracle continues to use threaded OCI.
 
-The fix is a lasting thread that opens, uses and ends a session (one per
-session, or one serving several in turn): the session-owned executor
-already listed for after the beta, with a checklist row of its own for the
-Qt providers. It changes how
-every statement runs and is not part of A5. A5 therefore keeps every
-database call on the kind of thread that makes it today and adds none; it
-does not make the affinity question better or worse. The Oracle provider is
-not affected (OCI in threaded mode has no such rule).
+The sqlsessionthread test checks the driver thread across borrowers and
+through destruction. The ownership smoke tests trace the lifetime of
+the pool's wrappers separately.
 
-Consequence kept for the beta: ending idle sessions on the interface thread
-can hold Disconnect for the driver's own network timeout when the server is
-unreachable, as today.
+Disconnect may still wait for the driver's network timeout when closing
+an unreachable idle session (C1b).
 
 ## Not in this change
 
