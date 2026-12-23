@@ -215,7 +215,9 @@ QList<toAssistantGui::Found> toAssistantGui::actions(QMainWindow *window, QWidge
             if (const QMenu *menu = qobject_cast<const QMenu*>(owner))
                 if (menu->menuAction() == action)
                     owner = menu->parentWidget();
-            if (owner && owner != tool && !owner->isVisible())
+            // a toolbar of the tool may be kept out of sight while another row
+            // of buttons stands for it: its actions are the tool's all the same
+            if (owner && owner != tool && !owner->isVisible() && !qobject_cast<const QToolBar*>(owner))
                 continue;
             const QAbstractItemView *grid = qobject_cast<const QAbstractItemView*>(owner);
             // a tool may show several grids: each is known by its first column

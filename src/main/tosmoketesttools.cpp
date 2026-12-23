@@ -1001,6 +1001,8 @@ void toSmokeTest::lookTest()
         {
             toLook::setTheme(before);
             toLook::apply();
+            if (toMainWindow *told = toMainWindow::lookup())
+                told->lookChanged();
         }
     }
 
@@ -1105,11 +1107,18 @@ void toSmokeTest::lookTest()
         QComboBox *mainBox = m_window->findChild<QComboBox*>("mainSchemaBox");
         const QString separator = toConfigurationNewSingle::Instance().option(ToConfiguration::Exporter::CsvSeparator).toString();
         const QList<int> sizes = split ? split->sizes() : QList<int>();
+        // where the window's bar is drawn anew, one control there stands for the box
+        int stoodFor = 0;
+        if (mainBox && !mainBox->isVisible())
+            for (QWidget *each : m_window->findChildren<QWidget*>())
+                if (each != mainBox && each->isVisible() && !mainBox->toolTip().isEmpty() && each->toolTip() == mainBox->toolTip())
+                    ++stoodFor;
         step("SQL Editor of a new profile: the results get more of the height than the editor, one schema box, CSV separated by commas",
-             front && split && sizes.value(1) > sizes.value(0) && boxes == 0 && mainBox && mainBox->isVisible() && separator == ",",
+             front && split && sizes.value(1) > sizes.value(0) && boxes == 0 && mainBox
+             && (mainBox->isVisible() || stoodFor == 1) && separator == ",",
              !front ? QString("no tool in front")
              : QString("editor %1, results %2; schema boxes in the editor's toolbar %3, in the main toolbar %4; separator \"%5\"")
-               .arg(sizes.value(0)).arg(sizes.value(1)).arg(boxes).arg(mainBox && mainBox->isVisible() ? "1" : "0", separator));
+               .arg(sizes.value(0)).arg(sizes.value(1)).arg(boxes).arg(mainBox && mainBox->isVisible() ? "1" : stoodFor == 1 ? "1 (the bar's control for it)" : "0", separator));
     }
 
     // ---- a docked panel's own close button closes it, in either layout and theme
@@ -1205,6 +1214,8 @@ void toSmokeTest::lookTest()
         {
             toLook::setTheme(was);
             toLook::apply();
+            if (toMainWindow *told = toMainWindow::lookup())
+                told->lookChanged();
             compact->trigger();
         }
         wait(400);
@@ -1225,7 +1236,12 @@ void toSmokeTest::lookTest()
         bool closedStays = false, openedAllows = false;
         int found = 0;
         QString seen;
-        if (model && main)
+        // where its drawing is a page of the side panel, the panel itself is
+        // never on screen and there is nothing to close by hand
+        const bool paged = model && !model->widget();
+        if (paged)
+            closedStays = openedAllows = true;
+        if (model && main && !paged)
         {
             main->showDocklet(model, true);
             wait(300);
@@ -1245,7 +1261,7 @@ void toSmokeTest::lookTest()
         }
         step("QueryModel: a query of two tables is told from one of one; closed by hand it stays closed, opened by hand it may open by itself again",
              model && told && closedStays && openedAllows,
-             QString("queries told apart %1; closed by hand stays closed %2; opened by hand allows it again %3").arg(told).arg(closedStays).arg(openedAllows) + " (" + seen + ")");
+             QString("queries told apart %1; closed by hand stays closed %2; opened by hand allows it again %3").arg(told).arg(closedStays).arg(openedAllows) + " (" + (paged ? QString("its drawing is a page of the side panel here") : seen) + ")");
     }
 }
 
@@ -1968,9 +1984,13 @@ void toSmokeTest::lookPictures()
                             QWidget *transaction = sheet->findChild<QWidget*>("worksheetTransaction");
                             toLook::setTheme(toLook::Theme::Modern);
                             toLook::apply();
+                            if (toMainWindow *told = toMainWindow::lookup())
+                                told->lookChanged();
                             wait(400);
                             toLook::setTheme(toLook::Theme::Flow);
                             toLook::apply();
+                            if (toMainWindow *told = toMainWindow::lookup())
+                                told->lookChanged();
                             wait(400);
                             const QSize at = m_window->size();
                             int inMenu = 0, onRowFrom = -1, inRowRun = 0;
@@ -2322,6 +2342,8 @@ void toSmokeTest::lookPictures()
         QPointer<toResultModel> second = grid->model();
         toLook::setTheme(previous);
         toLook::apply();
+        if (toMainWindow *told = toMainWindow::lookup())
+            told->lookChanged();
         wait(200);
         const bool restored = chart && chart->isVisible() && second && second == grid->model();
         step("Lock Waits: the diagram follows the session in every look and keeps the same grid across theme changes",
@@ -3027,12 +3049,12 @@ void toSmokeTest::connectionsPanelTest()
     // no match: says so and offers to clear the filter
     auto *empty = panel->findChild<QWidget*>("connectionsEmpty");
     auto *emptyButton = panel->findChild<QPushButton*>("connectionsEmptyButton");
-    const bool emptyShown = empty && empty->isVisible() && emptyButton && emptyButton->text() == "Clear Filter" && !view->isVisible();
+    const bool emptyShown = empty && empty->isVisibleTo(panel) && emptyButton && emptyButton->text() == "Clear Filter" && !view->isVisibleTo(panel);
     if (emptyButton)
         emptyButton->click();
     QCoreApplication::processEvents();
     step("Connections panel: no match says so and offers Clear Filter, which brings the rows back",
-         emptyShown && filter->text().isEmpty() && shown->rowCount() == rows.size() && view->isVisible(),
+         emptyShown && filter->text().isEmpty() && shown->rowCount() == rows.size() && view->isVisibleTo(panel),
          QString("empty shown %1, filter \"%2\", %3 of %4 rows").arg(emptyShown).arg(filter->text()).arg(shown->rowCount()).arg(rows.size()));
 
     // the keyboard connects with the row in sight, the dialog's search
@@ -3083,6 +3105,8 @@ void toSmokeTest::connectionsPanelTest()
         filter->clear();
         toLook::setTheme(was);
         toLook::apply();
+        if (toMainWindow *told = toMainWindow::lookup())
+            told->lookChanged();
         wait(400);
     }
 

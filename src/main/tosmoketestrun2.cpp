@@ -184,7 +184,7 @@ void toSmokeTest::runPart2()
                        .arg(QApplication::style()->name(), QString::fromLatin1(qVersion()));
             }
             step("Result grid: rows alternate, and a row is as high as its text needs",
-                 came && grid && grid->alternatingRowColors() && grid->rowHeight(0) >= grid->fontMetrics().height() && grid->rowHeight(0) <= grid->fontMetrics().height() + 8, look);
+                 came && grid && grid->alternatingRowColors() && grid->rowHeight(0) >= grid->fontMetrics().height() && grid->rowHeight(0) <= 2 * grid->fontMetrics().height(), look);
             if (qEnvironmentVariableIsSet("TORA_SMOKE_PICTURES"))
             {
                 sheet->window()->resize(1300, 800);

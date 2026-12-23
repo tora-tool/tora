@@ -253,7 +253,11 @@ void toSmokeTest::runPart4()
         if (lock && lock->isChecked())
             lock->setChecked(false);
         wait(300);
+        // the tool's own line, or the one that stands for it where its toolbar is drawn anew
         QLabel *says = sheet->findChild<QLabel*>("worksheetKeepsSession");
+        if (says && !says->isVisible())
+            if (QLabel *stands = sheet->findChild<QLabel*>("flowSheetKeeps"))
+                says = stands;
         const bool saidBefore = says && says->isVisible();
         const auto run = [&](const QString &sql)
         {
