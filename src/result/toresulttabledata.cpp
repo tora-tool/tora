@@ -947,14 +947,22 @@ bool toResultTableData::commitChanges()
         }
     const bool enabled = tool->isEnabled();
     QPointer<QWidget> focus = QApplication::focusWidget();
+    // why the tool is grey is said where the mouse is: the status line is far away
+    const QString tip = tool->toolTip();
     if (enabled)
+    {
         tool->setEnabled(false);
+        tool->setCursor(Qt::BusyCursor);
+        tool->setToolTip(tr("Posting: waiting for the database"));
+    }
     QPointer<QWidget> fallback = QApplication::focusWidget();
     auto restore = qScopeGuard([=]
     {
         if (enabled)
         {
             tool->setEnabled(true);
+            tool->unsetCursor();
+            tool->setToolTip(tip);
             // Keep keyboard navigation in the grid unless the user moved on.
             if (focus && tool->isAncestorOf(focus) && focus->isVisible() && QApplication::focusWidget() == fallback)
                 focus->setFocus(Qt::OtherFocusReason);
