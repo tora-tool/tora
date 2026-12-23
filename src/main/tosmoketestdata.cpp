@@ -734,7 +734,42 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                    .arg(plain.value("posted").toBool()).arg(plainWaits);
             ready();
         }
+        // a row another session holds: said within seconds, the window not held for as long as that session waits
+        QString heldRow = "not tried";
+        {
+            shows(table, 2);
+            ready();
+            try
+            {
+                toConnectionSubLoan holder(*m_connection);
+                {
+                    toQuery lock(holder, QString("select id from %1 where id = 2 for update").arg(table), toQueryParams());
+                    while (!lock.eof())
+                        lock.readValue();
+                }
+                QElapsedTimer took;
+                took.start();
+                const QJsonObject refused = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "held" } } } });
+                const qint64 ms = took.elapsed();
+                holder->rollback();
+                heldRow = QString("%1; in under 15 s: %2; other sessions see held: %3")
+                          .arg(QString::fromUtf8(QJsonDocument(refused).toJson(QJsonDocument::Compact)).left(150)).arg(ms < 15000)
+                          .arg(print(table, "id", "name").contains("held"));
+            }
+            catch (const QString &said)
+            {
+                heldRow = "error: " + said;
+            }
+            if (grid->editModel())
+                grid->revertChanges();
+            heldRow += QString("; work left open in the tab: %1").arg(data->hasUncommitted());
+            commit();
+            shows(table, 2);
+            ready();
+        }
         delete session.data();
+        step("Data tab: a row that another session holds is not posted and is said so, without the window waiting for that session",
+             heldRow.contains("Another session holds this row") && heldRow.contains("in under 15 s: 1; other sessions see held: 0"), heldRow);
         step("Assistant, edit_grid_row on a Production connection: what the user types while the question stands is kept, and the yes changes nothing then",
              gate.startsWith("typed meanwhile: the Data tab changed while the user was asked") && gate.contains("kept: 1; other sessions see gated: 0")
              && gate.endsWith("a plain yes posts: 1, waits: 1"), gate);
@@ -757,6 +792,20 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                           && passed.contains("5=<null>/<null>") && passed.contains("7=dflt/3")), passed);
         step("Data tab: a duplicated row holds the NULLs of its source, and a computed column is left to the database",
              m_oracle || (copied.startsWith("posted: 1; ") && copied.contains("8=<null>/<null>") && copied.endsWith("twice of 8: 16")), copied);
+        if (m_oracle)
+        {
+            // a date with month and day 0, as a program can store one: the row is read, the value says what it is
+            runAll({ "begin execute immediate 'drop table tora_zero_date'; exception when others then null; end;" });
+            const QString dated = runAll({ "create table tora_zero_date (id number primary key, d date)",
+                                           "declare d date; begin dbms_stats.convert_raw_value(hextoraw('00000000000000'), d); "
+                                           "insert into tora_zero_date values (1, d); insert into tora_zero_date values (2, date '2026-01-02'); end;" });
+            const QString odd = otherSession("select d from tora_zero_date where id = 1");
+            const QString sound = otherSession("select d from tora_zero_date where id = 2");
+            runAll({ "drop table tora_zero_date" });
+            step("Oracle: a stored date that is no date is shown as invalid, and the rows are read",
+                 dated.isEmpty() && odd.startsWith("{invalid date") && sound.startsWith("2026"),
+                 QString("made: [%1]; the odd one: %2; a sound one: %3").arg(dated.simplified().left(80), odd.left(60), sound.left(30)));
+        }
         if (m_oracle)
         {
             // the Extents map reads the table's whole tablespace: left, it gives the read up

@@ -806,6 +806,8 @@ toSession::toSession(QWidget *main, toConnection &connection)
         toolbar->addSeparator();
 
         Select = new toResultSchema(toolbar);
+        // whose sessions to list: not the schema the tool works in, which the window's schema box shows
+        Select->setProperty("notTheToolsSchema", true);
         Select->additionalItem(tr("Only active users"));
         Select->additionalItem(tr("All"));
         Select->additionalItem(tr("No background"));

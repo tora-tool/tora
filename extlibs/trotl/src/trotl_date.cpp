@@ -98,7 +98,22 @@ tstring BindParDate::get_string(unsigned int row) const
 		                                  (ub4 *)&str_len,
 		                                  str_buf
 		                                 ));
-		oci_check_error(__TROTL_HERE__, _env._errh, res);
+		if (res != OCI_SUCCESS && res != OCI_SUCCESS_WITH_INFO)
+		{
+			// a date the client cannot write (month or day 0: stored by a
+			// program, never by SQL): its fields as they are, and the rest
+			// of the rows stay readable
+			const OCIDate &d = ((OCIDate*)valuep)[row];
+			char raw[80];
+			snprintf(raw, sizeof(raw), "{invalid date: %d-%02d-%02d %02d:%02d:%02d}",
+			         (int)d.OCIDateYYYY, (int)d.OCIDateMM, (int)d.OCIDateDD,
+			         (int)d.OCIDateTime.OCITimeHH, (int)d.OCIDateTime.OCITimeMI, (int)d.OCIDateTime.OCITimeSS);
+			// the error stays in the handle otherwise, for whoever asks next
+			sb4 code = 0;
+			text told[512];
+			OCIErrorGet(_env._errh, 1, NULL, &code, told, sizeof(told), OCI_HTYPE_ERROR);
+			return raw;
+		}
 
 		str_buf[ std::min<size_t>(str_len + 1, sizeof(str_buf)) ] = '\0';
 

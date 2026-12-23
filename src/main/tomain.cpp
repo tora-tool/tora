@@ -1609,7 +1609,7 @@ void toMain::bindSchema(toToolWidget *tool)
     m_boundSchema = nullptr;
     if (tool)
         for (toResultSchema *each : tool->findChildren<toResultSchema*>())
-            if (!m_boundSchema)
+            if (!m_boundSchema && !each->property("notTheToolsSchema").toBool())
                 m_boundSchema = each;
     const auto copy = [this]()
     {
