@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toexportvalue.h"
 #include "core/tolistviewformattertabdel.h"
 #include "core/tolistviewformatterfactory.h"
 #include "core/tolistviewformatteridentifier.h"
@@ -106,7 +107,7 @@ bool toListViewFormatterTabDel::write(toExportSettings &settings, const QAbstrac
             if (!settings.rowsHeader && i == 0)
                 continue;
             mi = model->index(row, i);
-            QString text = model->data(mi, mi.column() == 0 ? Qt::DisplayRole : Qt::EditRole).toString();
+            QString text = toExportValue::of(model, mi, settings.notWritten).toString();
             line += indent;
             line += QString::fromLatin1("%1\t").arg(text);
         }

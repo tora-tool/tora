@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toexportvalue.h"
 #include "core/tolistviewformatterhtml.h"
 #include "core/tolistviewformatterfactory.h"
 #include "core/tolistviewformatteridentifier.h"
@@ -124,7 +125,7 @@ bool toListViewFormatterHTML::write(toExportSettings &settings, const QAbstractI
             endLine(output);
 
             mi = model->index(row, i);
-            QString text = TO_ESCAPE(QString(model->data(mi, mi.column() == 0 ? Qt::DisplayRole : Qt::EditRole).toString()));
+            QString text = TO_ESCAPE(QString(toExportValue::of(model, mi, settings.notWritten).toString()));
 
             output += "\t\t" + text;
             endLine(output);

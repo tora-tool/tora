@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toexportvalue.h"
 #include "core/tolistviewformattercsv.h"
 #include "core/tolistviewformatterfactory.h"
 #include "core/tolistviewformatteridentifier.h"
@@ -124,7 +125,7 @@ bool toListViewFormatterCSV::write(toExportSettings &settings, const QAbstractIt
                 continue;
 
             mi = model->index(row, i);
-            QString text = model->data(mi, mi.column() == 0 ? Qt::DisplayRole : Qt::EditRole).toString();
+            QString text = toExportValue::of(model, mi, settings.notWritten).toString();
             line += indent;
 
             line += delimiter + QuoteString(text, delimiter) + delimiter + separator;

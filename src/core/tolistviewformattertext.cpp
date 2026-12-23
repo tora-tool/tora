@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toexportvalue.h"
 #include "core/tolistviewformattertext.h"
 #include "core/tolistviewformatterfactory.h"
 #include "core/tolistviewformatteridentifier.h"
@@ -94,7 +95,7 @@ bool toListViewFormatterText::write(toExportSettings &settings, const QAbstractI
             if (!settings.rowsHeader && column == 0)
                 continue;
 
-            QVariant data = model->data(model->index(row, column), column == 0 ? Qt::DisplayRole : Qt::EditRole);
+            QVariant data = toExportValue::of(model, model->index(row, column), settings.notWritten);
             QString v;
             if (data.isNull())
                 v = "{null}";
@@ -153,7 +154,7 @@ bool toListViewFormatterText::write(toExportSettings &settings, const QAbstractI
                 continue;
             if (!settings.rowsHeader && column == 0)
                 continue;
-            QVariant data = model->data(model->index(row, column), column == 0 ? Qt::DisplayRole : Qt::EditRole);
+            QVariant data = toExportValue::of(model, model->index(row, column), settings.notWritten);
             QString value;
             if (data.isNull())
                 value = "{null}";

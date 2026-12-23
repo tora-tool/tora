@@ -1767,6 +1767,28 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
              && early.startsWith("0/none/0/") && early.contains("ended after"),
              QString("whole / the text / the value with the words / said. Read well: %1; first piece fails: %2; a later one: %3; ends early: %4; read again: %5; set up: %6")
              .arg(good, atFirst, atLater, early, again, updated.left(80)));
+        // the text formats write the CLOB's text, not the words the grid shows for it
+        QStringList texts;
+        bool described = false;
+        for (const int format : { int(toListViewFormatterIdentifier::CSV), int(toListViewFormatterIdentifier::TAB_DELIMITED),
+                                  int(toListViewFormatterIdentifier::HTML), int(toListViewFormatterIdentifier::TEXT) })
+        {
+            settings = toExportSettings(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, format, false, true, ",", "\"");
+            bool whole = true;
+            QString why;
+            const QString text = grid->exportAsText(settings, &whole, &why);
+            described = described || text.contains("Datatype:");
+            texts << QString("%1/%2").arg(whole).arg(text.count('x') >= 100000 ? QString("all") : QString("%1 x").arg(text.count('x')));
+        }
+        settings = toExportSettings(toExportSettings::RowsDisplayed, toExportSettings::ColumnsAll, toListViewFormatterIdentifier::CSV, false, true, ",", "\"");
+        toTestBarrier::failNext("oracle.lobread.first");
+        bool csvWhole = true;
+        QString csvWhy;
+        const QString csvFailed = grid->exportAsText(settings, &csvWhole, &csvWhy);
+        step("Export as CSV, tab-delimited, HTML and text: a CLOB is written as its text, and one that cannot be read ends the export",
+             !described && texts == QStringList({ "1/all", "1/all", "1/all", "1/all" }) && !csvWhole && csvFailed.isEmpty(),
+             QString("the grid's description written: %1; whole/text per format: %2; a CLOB that fails: whole %3, %4 characters, said: %5")
+             .arg(described).arg(texts.join(" ")).arg(csvWhole).arg(csvFailed.size()).arg(csvWhy.simplified().left(100)));
     }
 
     // leave the Data tab before its table goes
