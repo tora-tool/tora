@@ -151,6 +151,9 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
     private:
         // calls that are in the log and not answered yet, by tool, in their order
         QHash<QString, QList<int>> m_logged;
+        /** Where the user was typing in the Assistant panel when a tool was called */
+        QPointer<QWidget> m_typedIn;
+        void keepTyping();
 
     public:
 

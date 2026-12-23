@@ -3083,10 +3083,28 @@ void toAssistantSession::toolCalled(const QString &name, const QJsonObject &inpu
         log.setFolder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/assistant-history");
     m_logged[name] << log.begin(m_connection->description(false), name, input);
     emit activity(tr("Tool: %1 ...").arg(name));
+    // The user may be typing to the agent while its tools change tabs: the
+    // keyboard stays where they type, or their letters land in an editor.
+    m_typedIn = nullptr;
+    for (QWidget *at = QApplication::focusWidget(); at; at = at->parentWidget())
+        if (at->inherits("toAssistantDock"))
+            m_typedIn = QApplication::focusWidget();
+}
+
+void toAssistantSession::keepTyping()
+{
+    // not over a question: that is the user's to answer
+    if (!m_typedIn || !m_typedIn->isVisible() || QApplication::focusWidget() == m_typedIn
+            || QApplication::activeModalWidget() || toQuestion::open())
+        return;
+    m_typedIn->setFocus(Qt::OtherFocusReason);
 }
 
 void toAssistantSession::toolAnswered(const QString &name, const QJsonObject &result, bool failed)
 {
+    // now, and once what the tool set going has settled (a tab that comes to the front takes the keyboard late)
+    keepTyping();
+    QTimer::singleShot(250, this, &toAssistantSession::keepTyping);
     if (!m_logged.value(name).isEmpty())
         toAssistantLog::instance().end(m_logged[name].takeFirst(), result, failed);
     if (name != "write_editor" || failed)

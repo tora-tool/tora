@@ -345,6 +345,9 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
 
     sumAct = toolbar->addAction(QString::fromUtf8("\xce\xa3"));
     sumAct->setToolTip(tr("Calculate the selected cells: count, sum, average, smallest, largest"));
+    // a letter, not a picture: named, so that a look can set it as large as the pictures beside it
+    if (QWidget *button = toolbar->widgetForAction(sumAct))
+        button->setObjectName("dataSum");
     connect(sumAct, &QAction::triggered, Edit, &toResultTableView::calculateSelected);
 
     toolbar->addSeparator();

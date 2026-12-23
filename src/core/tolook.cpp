@@ -257,6 +257,8 @@ static QString flowControls(bool dark)
         /* one height for what stands in a tool's toolbar, the labeled button's */
         toToolWidget QToolBar QComboBox, toToolWidget QToolBar QAbstractSpinBox { min-height: 26px; }
         toToolWidget QToolBar QLineEdit { min-height: 20px; }
+        QToolBar QToolButton#dataSum { font-size: 17px; }
+        toResultTableData QToolBar { padding: 1px 4px; }
         toToolWidget QToolBar QComboBox QLineEdit, toToolWidget QToolBar QAbstractSpinBox QLineEdit { min-height: 0; }
         QToolBar#worksheetToolbar QToolButton#worksheetFocus:checked { background: %7; color: %6; border-color: %6; }
         QWidget#worksheetPlanFlow QLabel { color: %4; font-weight: 600; }
@@ -276,7 +278,7 @@ static QString flowControls(bool dark)
         QDialogButtonBox QPushButton:default:enabled:focus, QPushButton#importCheck:enabled:focus { border-color: %4; }
         QPushButton:pressed:enabled, QDialogButtonBox QPushButton:default:enabled:pressed,
         QPushButton#importCheck:enabled:pressed { background: %7; color: %4; }
-        QToolBar QToolButton[flowLabel="true"] { padding: 4px 8px; border-color: %3; }
+        QToolBar QToolButton[flowLabel="true"] { padding: 2px 8px; border-color: %3; }
         QToolBar#debuggerToolbar QToolButton[flowLabel="true"]:enabled { border-color: %9; }
         QToolBar QToolButton:enabled:focus, QToolBar#debuggerToolbar QToolButton:enabled:focus { border-color: %6; }
         QToolBar QToolButton:disabled { color: %5; }
