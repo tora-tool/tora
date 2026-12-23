@@ -60,6 +60,7 @@
 #include <QtCore/QTimer>
 #include <QtCore/QElapsedTimer>
 #include <QtGui/QAction>
+#include <QtCore/QEvent>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QMenuBar>
@@ -3104,7 +3105,29 @@ void toAssistantSession::toolAnswered(const QString &name, const QJsonObject &re
 {
     // now, and once what the tool set going has settled (a tab that comes to the front takes the keyboard late)
     keepTyping();
-    QTimer::singleShot(250, this, &toAssistantSession::keepTyping);
+    {
+        // a click meanwhile is the user choosing another place to type
+        class Clicked : public QObject
+        {
+            public:
+                using QObject::QObject;
+                bool Was = false;
+                bool eventFilter(QObject *, QEvent *event) override
+                {
+                    if (event->type() == QEvent::MouseButtonPress && event->spontaneous())
+                        Was = true;
+                    return false;
+                }
+        };
+        Clicked *clicked = new Clicked(this);
+        qApp->installEventFilter(clicked);
+        QTimer::singleShot(250, clicked, [this, clicked]()
+        {
+            if (!clicked->Was)
+                keepTyping();
+            clicked->deleteLater();
+        });
+    }
     if (!m_logged.value(name).isEmpty())
         toAssistantLog::instance().end(m_logged[name].takeFirst(), result, failed);
     if (name != "write_editor" || failed)
