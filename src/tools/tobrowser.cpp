@@ -628,6 +628,7 @@ static toSQL SQLListTablesMysql("toBrowser:ListTables",
                                 "SELECT TABLE_NAME AS `Table Name`\n"
                                 "    FROM information_schema.tables\n"
                                 "    WHERE table_schema = :f1\n"
+                                "      AND table_type <> 'VIEW'\n"
                                 "    ORDER BY TABLE_NAME",
                                 "",
                                 "0500",
@@ -681,6 +682,14 @@ static toSQL SQLListViewPgSQL("toBrowser:ListView",
                               "List the available views in a schema",
                               "0701",
                               "QPSQL");
+static toSQL SQLListViewMySQL("toBrowser:ListView",
+                              "SELECT TABLE_NAME AS `View Name`\n"
+                              "    FROM information_schema.views\n"
+                              "    WHERE table_schema = :f1\n"
+                              "    ORDER BY TABLE_NAME",
+                              "",
+                              "0500",
+                              "QMYSQL");
 static toSQL SQLListView("toBrowser:ListView",
                          "SELECT View_Name FROM SYS.ALL_VIEWS WHERE OWNER = :f1<char[101]>\n"
                          "   AND UPPER(VIEW_NAME) LIKE :f2<char[101]>\n"
@@ -1485,7 +1494,7 @@ void toBrowser::changeConnection(void)
         // enable/disable main tabs depending on DB
         m_mainTab->clear();
         addTab(tableSplitter, tr("T&ables"), true);
-        addTab(viewSplitter, tr("&Views"), !connection().providerIs("QMYSQL"));
+        addTab(viewSplitter, tr("&Views"), true);
         addTab(indexSplitter, tr("Inde&xes"), true);
         addTab(sequenceSplitter, tr("Se&quences"), connection().providerIs("Oracle") || connection().providerIs("QPSQL"));
         addTab(synonymSplitter, tr("S&ynonyms"), connection().providerIs("Oracle"));

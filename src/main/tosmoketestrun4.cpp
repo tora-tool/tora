@@ -618,6 +618,48 @@ void toSmokeTest::runPart4()
              text.simplified().left(160));
     }
 
+    // MySQL and MariaDB: a view is on the Views page with the statement that makes it, and not among the tables
+    if (alive && m_mysql && m_connection)
+    {
+        m_doing = "Schema Browser: views on MySQL";
+        const QString view = "tora_smoke_view";
+        QStringList tables, views;
+        QString text, pages;
+        try
+        {
+            toConnectionSubLoan other(*m_connection);
+            const QString schema = m_connection->database();
+            toQuery(other, "drop view if exists " + view, toQueryParams()).eof();
+            toQuery(other, "create view " + view + " as select 1 as one", toQueryParams()).eof();
+            toQuery listed(other, toSQL::string("toBrowser:ListTables", *m_connection), toQueryParams() << schema);
+            while (!listed.eof())
+            {
+                tables << listed.readValue().displayData();
+                for (int c = 1; c < listed.columns(); ++c)
+                    listed.readValue();
+            }
+            toQuery seen(other, toSQL::string("toBrowser:ListView", *m_connection), toQueryParams() << schema);
+            while (!seen.eof())
+                views << seen.readValue().displayData();
+            toQuery query(other, toSQL::string("toBrowser:ViewSQL", *m_connection), toQueryParams() << schema << view);
+            text = query.readValue().displayData();
+            toQuery(other, "drop view " + view, toQueryParams()).eof();
+        }
+        catch (const QString &problem)
+        {
+            text = problem;
+        }
+        if (m_browser)
+            if (QTabWidget *main = m_browser->findChild<QTabWidget*>())
+                for (int i = 0; i < main->count(); ++i)
+                    if (main->isTabEnabled(i))
+                        pages += main->tabText(i).remove('&') + " ";
+        step("Schema Browser: a view is on the Views page with the statement that makes it, and not among the tables (MySQL)",
+             !tables.contains(view) && !tables.isEmpty() && views.contains(view)
+             && text.startsWith("CREATE OR REPLACE VIEW `") && text.contains("`" + view + "` AS\n") && pages.contains("Views"),
+             QString("tables %1, views [%2], pages [%3], statement: %4").arg(tables.size()).arg(views.join(","), pages.simplified(), text.simplified().left(120)));
+    }
+
     // Help, Report a Bug: the entry is there, and what it fills in is known
     // (the Oracle client's version from the client TOra loaded). The
     // browser is not opened here

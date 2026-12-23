@@ -64,6 +64,15 @@ static toSQL SQLViewSQLPgSQL84("toBrowser:ViewSQL",
                                "",
                                "0804",
                                "QPSQL");
+// The statement that makes the view, to run as it is
+static toSQL SQLViewSQLMySQL("toBrowser:ViewSQL",
+                             "SELECT CONCAT('CREATE OR REPLACE VIEW `', REPLACE(table_schema, '`', '``'), '`.`',\n"
+                             "              REPLACE(table_name, '`', '``'), '` AS\n', view_definition)\n"
+                             "  FROM information_schema.views\n"
+                             " WHERE table_schema = :f1 AND table_name = :f2",
+                             "",
+                             "0500",
+                             "QMYSQL");
 static toSQL SQLViewSQL("toBrowser:ViewSQL",
                         "SELECT Text SQL\n"
                         "  FROM SYS.ALL_Views\n"
@@ -127,7 +136,7 @@ void toBrowserViewWidget::changeConnection()
 
     addTab(columnsWidget, "&Columns");
 
-    if (c.providerIs("Oracle") || c.providerIs("SapDB") || c.providerIs("QPSQL"))
+    if (c.providerIs("Oracle") || c.providerIs("SapDB") || c.providerIs("QPSQL") || c.providerIs("QMYSQL"))
     {
         addTab(resultViewSql->view(), "SQL");
     }

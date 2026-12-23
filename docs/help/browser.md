@@ -73,8 +73,9 @@ object list filter** (**Ctrl+Shift+H**) shows everything again.
 
 With PostgreSQL, **Information** shows the table's owner, kind,
 tablespace, estimated rows, sizes, its numbers of indexes and triggers,
-and when it was last analyzed and vacuumed; the **SQL** tab of a view
-shows the whole `CREATE OR REPLACE VIEW` statement. MySQL, MariaDB and
+and when it was last analyzed and vacuumed. With PostgreSQL, MySQL and
+MariaDB the **SQL** tab of a view shows the whole
+`CREATE OR REPLACE VIEW` statement. MySQL, MariaDB and
 PostgreSQL have fewer tabs for each kind of object than Oracle.
 
 ## Code {#code}
