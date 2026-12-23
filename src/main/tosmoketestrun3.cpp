@@ -1078,7 +1078,7 @@ void toSmokeTest::runPart3()
                 // one without comments still comes
             }
             run("drop table TORA_DDL_COMMENTS purge");
-            // a foreign key of two columns: each column beside the one it refers to, once
+            // a foreign key of two columns: one row, the columns in the key's order
             {
                 run("drop table TORA_REF_CHILD purge");
                 run("drop table TORA_REF_PARENT purge");
@@ -1105,9 +1105,9 @@ void toSmokeTest::runPart3()
                     conditions << thrown;
                 }
                 conditions.sort();
-                step("Schema Browser, References: a foreign key of two columns is two rows, each column with the one it refers to",
-                     conditions.size() == 2 && conditions.at(0).contains("(X)") && conditions.at(0).contains("(A)")
-                     && conditions.at(1).contains("(Y)") && conditions.at(1).contains("(B)"), conditions.join(" | ").left(280));
+                step("Schema Browser, References: a foreign key of two columns is one row that names both, in the key's order",
+                     conditions.size() == 1 && conditions.at(0).contains("(X, Y)") && conditions.at(0).contains("(A, B)"),
+                     conditions.join(" | ").left(280));
                 run("drop table TORA_REF_CHILD purge");
                 run("drop table TORA_REF_PARENT purge");
             }
