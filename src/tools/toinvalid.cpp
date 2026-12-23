@@ -125,7 +125,7 @@ toInvalid::toInvalid(QWidget *main, toConnection &connection)
     QAction *refreshAct =
         toolbar->addAction(
             toIcons::icon("refresh"),
-            tr("Refresh list"),
+            tr("Refresh"),
             this,
             &toInvalid::refresh);
     refreshAct->setShortcut(QKeySequence::Refresh);

@@ -14,4 +14,4 @@ works with Oracle only and needs DBA rights.
 | **Backup Progress** | Backups running now, and how far they are. |
 | **Corrupted Blocks** | Corrupt blocks found by backups; the tab's title says how many. |
 
-**Update** (F5) reads them again.
+**Refresh** (F5) reads them again.

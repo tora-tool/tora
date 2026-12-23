@@ -1532,10 +1532,10 @@ void toSmokeTest::shot()
     // TORA_TEST_SHOT_TOOL=name: the tool of that menu name is opened
     if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_TOOL"))
         for (toTool *tool : ToolsRegistrySing::Instance())
-            if (tool->menuItem() && QLatin1String(tool->menuItem()) == qEnvironmentVariable("TORA_TEST_SHOT_TOOL") && tool->getAction())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == qEnvironmentVariable("TORA_TEST_SHOT_TOOL"))
             {
-                tool->getAction()->trigger();
-                wait(4000);
+                tool->createWindow();
+                wait(6000);
                 break;
             }
     // TORA_TEST_SHOT_TAB=text: the tab of that name of what the Schema Browser shows of an object

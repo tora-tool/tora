@@ -143,7 +143,7 @@ toUnitTest::toUnitTest(QWidget * parent, toConnection &connection)
 
     QAction *refreshAct =
         toolbar->addAction(toIcons::icon("refresh"),
-                           tr("Refresh list"),
+                           tr("Refresh"),
                            this, &toUnitTest::slotRefreshCodeList);
     refreshAct->setShortcut(QKeySequence::Refresh);
 

@@ -823,7 +823,7 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
     layout()->addWidget(toolbar);
 
     UpdateAct = new QAction(toIcons::icon("refresh"),
-                            tr("Update"), this);
+                            tr("Refresh"), this);
     connect(UpdateAct, &QAction::triggered, this, &toStorage::refresh);
     UpdateAct->setShortcut(QKeySequence::Refresh);
     toolbar->addAction(UpdateAct);

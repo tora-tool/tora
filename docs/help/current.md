@@ -1,7 +1,7 @@
 # Current Session
 
 **Database > Monitor > Current Session** shows your own session. It works
-with Oracle only; **Update** reads everything again.
+with Oracle only; **Refresh** reads everything again.
 
 <!-- index: current session; privileges, my; database version; parameters -->
 

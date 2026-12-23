@@ -282,7 +282,7 @@ toBackup::toBackup(toTool* tool, QWidget *main, toConnection &connection)
     layout()->addWidget(toolbar);
 
     updateAct = new QAction(toIcons::icon("refresh"),
-                            tr("Update"), this);
+                            tr("Refresh"), this);
     updateAct->setShortcut(QKeySequence::Refresh);
     connect(updateAct, &QAction::triggered, this, &toBackup::refresh);
     toolbar->addAction(updateAct);

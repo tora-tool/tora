@@ -40,7 +40,7 @@
 #include "core/toglobalconfiguration.h"
 
 #include <QtGui/QPainter>
-#include <QItemDelegate>
+#include <QStyledItemDelegate>
 #include <QHeaderView>
 
 
@@ -138,7 +138,8 @@ class toResultStorageItem : public toResultViewItem
         QHash<int, QVariant> m_sortValues;
 };
 
-class toResultStorageItemDelegate: public QItemDelegate
+// a styled delegate: the look's row height reaches this list
+class toResultStorageItemDelegate: public QStyledItemDelegate
 {
     public:
         toResultStorageItemDelegate()
@@ -172,16 +173,16 @@ class toResultStorageItemDelegate: public QItemDelegate
                     painter->fillRect(left + w_used + w_free, top,
                                       w_auto, height, QBrush(QColor("#5b7083")));
                     painter->setPen(Qt::white);
-                    painter->drawText(option.rect, Qt::TextSingleLine, str);
+                    painter->drawText(option.rect.adjusted(6, 0, -6, 0), Qt::TextSingleLine | Qt::AlignVCenter, str);
                 }
                 else
                 {
-                    QItemDelegate::paint(painter, option, index);
+                    QStyledItemDelegate::paint(painter, option, index);
                 }
             }
             else
             {
-                QItemDelegate::paint(painter, option, index);
+                QStyledItemDelegate::paint(painter, option, index);
             }
         }
 };

@@ -344,6 +344,8 @@ QString toLook::styleSheet()
                  dark ? QStringLiteral("#82f2da") : QStringLiteral("#005d55"),
                  dark ? QStringLiteral("#ffbd59") : QStringLiteral("#945000"),
                  dark ? QStringLiteral(":/icons-flow/overflow-dark.svg") : QStringLiteral(":/icons-flow/overflow-light.svg"))
+               // a row of a list is as high as a row of a grid (toFlowGrids gives a cell's text the same room)
+               + QStringLiteral("QTreeView::item { height: %1px; }\n").arg(QFontMetrics(QApplication::font()).height() + 14)
                + flowControls(dark);
     }
     if (choice == Theme::System || !modernStyle().isEmpty())

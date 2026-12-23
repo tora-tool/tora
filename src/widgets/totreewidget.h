@@ -48,6 +48,8 @@
 class QPainter;
 class QColorGroup;
 
+#include <QtCore/QHash>
+
 class toTreeWidgetItem;
 
 
@@ -62,6 +64,8 @@ class toTreeWidget : public QTreeWidget
         enum WidthMode { Manual, Maximum };
 
     private:
+        // the alignment of each column's cells and heading
+        QHash<int, int> ColumnAlign;
         // for compatibility, use old qlistview enum.
         ResizeMode columnResize;
 
@@ -172,6 +176,11 @@ class toTreeWidget : public QTreeWidget
          * the right, for Qt::AlignRight the ellipsis will be to the left.
          */
         virtual void setColumnAlignment(int column, int align);
+        /** What setColumnAlignment gave for the column, 0 when nothing */
+        int columnAlignment(int column) const
+        {
+            return ColumnAlign.value(column, 0);
+        }
 
 
         /**
@@ -450,6 +459,9 @@ class toTreeWidgetItem : public QTreeWidgetItem
          * first in the parent's list of children.
          *
          */
+        /** As QTreeWidgetItem, with the alignment its list gives the column where the item has none of its own */
+        QVariant data(int column, int role) const override;
+
         toTreeWidgetItem(QTreeWidget *parent);
 
 

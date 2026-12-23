@@ -106,7 +106,7 @@ toTemporary::toTemporary(QWidget *main, toConnection &connection)
 
     refreshAct =
         toolbar->addAction(toIcons::icon("refresh"),
-                           tr("Refresh list"),
+                           tr("Refresh"),
                            this,
                            &toTemporary::refresh);
 

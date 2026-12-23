@@ -225,7 +225,23 @@ void toTreeWidget::takeItem(toTreeWidgetItem *it)
 
 void toTreeWidget::setColumnAlignment(int column, int align)
 {
-    ;                           // stub
+    // centered in the row's height unless the caller says where
+    if (!(align & Qt::AlignVertical_Mask))
+        align |= Qt::AlignVCenter;
+    ColumnAlign.insert(column, align);
+    if (headerItem())
+        headerItem()->setTextAlignment(column, Qt::Alignment(align));
+    viewport()->update();
+}
+
+QVariant toTreeWidgetItem::data(int column, int role) const
+{
+    const QVariant own = QTreeWidgetItem::data(column, role);
+    if (role == Qt::TextAlignmentRole && !own.isValid())
+        if (const toTreeWidget *list = qobject_cast<const toTreeWidget*>(treeWidget()))
+            if (const int align = list->columnAlignment(column))
+                return align;
+    return own;
 }
 
 

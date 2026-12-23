@@ -10,7 +10,7 @@ works with Oracle only and needs DBA rights.
 The tree lists the tablespaces, with their data files under them, and how
 much space each has and uses. **Show extent view** adds, below, the objects
 of the chosen tablespace or file and a map of their extents. **Show
-tablespaces or just datafiles** switches between the two lists. **Update**
+tablespaces or just datafiles** switches between the two lists. **Refresh**
 (F5) reads it all again.
 
 ## Changing storage {#changes}

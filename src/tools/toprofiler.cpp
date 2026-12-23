@@ -399,7 +399,7 @@ toProfiler::toProfiler(QWidget *parent, toConnection &connection)
     layout()->addWidget(toolbar);
 
     toolbar->addAction(toIcons::icon("refresh"),
-                       tr("Refresh list"),
+                       tr("Refresh"),
                        this,
                        &toProfiler::refresh);
 
