@@ -57,6 +57,7 @@
 #include <QAction>
 #include <QVBoxLayout>
 #include <QMessageBox>
+#include <QtCore/QSet>
 #include <QtGui/QCloseEvent>
 
 #include "result/toresultdatasingle.h"
@@ -930,6 +931,8 @@ bool toResultTableData::commitChanges()
     bool undoFailed = false;
     QString refused;
     unsigned updated = 0, added = 0, deleted = 0;
+    // a row with two cells changed is one row updated, by two statements
+    QSet<int> updatedRows;
 
 
     // In the session of this tab, made with the first post. A savepoint
@@ -983,7 +986,11 @@ bool toResultTableData::commitChanges()
                     added += commitAdd(conn, change);
                     break;
                 case toResultModelEdit::Update:
-                    updated += commitUpdate(conn, change);
+                    if (commitUpdate(conn, change) > 0 && !updatedRows.contains(change.row[0].getRowDesc().key))
+                    {
+                        updatedRows << change.row[0].getRowDesc().key;
+                        ++updated;
+                    }
                     for (int key = 1; key <= Model->getPriKeys().size(); ++key)
                         if (Model->headerData(key, Qt::Horizontal, Qt::DisplayRole).toString() == change.columnName)
                             rekeyed[change.row[0].getRowDesc().key][key] = change.newValue;

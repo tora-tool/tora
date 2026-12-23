@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include <QtCore/QPointer>
+#include <QtCore/QSaveFile>
 #include "parsing/toscriptsplit.h"
 #include "core/toquestion.h"
 #include "core/toglobalevent.h"
@@ -2962,7 +2963,9 @@ QString toAssistantSession::screenshot(const QString &what, const QString &path,
     if (picture.isNull())
         return "the picture could not be taken";
     QDir().mkpath(QFileInfo(target).absolutePath());
-    if (!picture.save(target, "PNG"))
+    // whole or not at all: who reads the file at once never gets half of it
+    QSaveFile file(target);
+    if (!file.open(QIODevice::WriteOnly) || !picture.save(&file, "PNG") || !file.commit())
         return "the picture could not be written to " + target;
     saved = target;
     width = picture.width();
@@ -3028,14 +3031,27 @@ void toAssistantSession::addIndexSchema(const QString &schema, std::function<voi
         done("TOra has not yet found out which database this is; try again in a moment", false);
         return;
     }
-    if (schema != indexer.ownSchema())
+    const bool added = schema != indexer.ownSchema() && !indexer.extraSchemas().contains(schema);
+    if (added)
         indexer.setExtraSchemas(indexer.extraSchemas() << schema);
     // a refresh reads the schemas that are new to the list
-    refreshIndex(false, [done, schema, this](const QString &result, bool ok)
+    refreshIndex(false, [done, schema, added, this](const QString &result, bool ok)
     {
-        const toMetadataIndex *index = toMetadataIndexer::of(*m_connection).index();
+        toMetadataIndexer &indexer = toMetadataIndexer::of(*m_connection);
+        const toMetadataIndex *index = indexer.index();
         if (ok && index && index->covers(schema) && index->objects(schema, QStringList(), QString(), 1).isEmpty())
-            done(result + " " + QString("Nothing of %1 is in it: the schema has no objects, or none the connected user may see.").arg(schema), true);
+        {
+            // a name the database does not have would stay in the list for
+            // good and be read at every refresh: it is taken out again
+            if (added)
+            {
+                QStringList kept = indexer.extraSchemas();
+                kept.removeAll(schema);
+                indexer.setExtraSchemas(kept);
+            }
+            done(QString("%1 was not added: the database has no such schema, or nothing in it that the connected user may see. "
+                         "Names are taken as the database stores them.").arg(schema), false);
+        }
         else
             done(result, ok);
     });

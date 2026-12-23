@@ -875,7 +875,16 @@ void toSmokeTest::runPart3()
             index->setNote("built", QString());
         const QJsonObject again = call("refresh_index", QJsonObject());
         const QJsonObject status = call("index_status", QJsonObject());
+        // a schema the database lacks is refused and does not stay in the list
+        const QString nowhere = m_oracle ? "TORA_NO_SUCH_SCHEMA" : "tora_no_such_schema";
+        const QStringList listBefore = toMetadataIndexer::of(*m_connection).extraSchemas();
+        const QJsonObject unknown = call("add_schema_to_index", QJsonObject { { "schema", nowhere } });
+        const QStringList listAfter = toMetadataIndexer::of(*m_connection).extraSchemas();
         delete session.data();
+        step("Assistant: add_schema_to_index refuses a schema the database does not have, and keeps it out of the list",
+             unknown.contains("error") && listAfter == listBefore,
+             QString("answer: %1; list before: %2, after: %3").arg(QString::fromUtf8(QJsonDocument(unknown).toJson(QJsonDocument::Compact)).left(160))
+             .arg(listBefore.size()).arg(listAfter.size()));
         step("Assistant: index_status says when the index was built after a refresh that found no such date",
              !again.contains("error") && !status.value("built").toString().isEmpty(),
              QString("refresh: %1; status: %2").arg(QString::fromUtf8(QJsonDocument(again).toJson(QJsonDocument::Compact)).left(150),
