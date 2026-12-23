@@ -234,6 +234,8 @@ static QString flowControls(bool dark)
         QHeaderView::section:horizontal { border-right: 1px solid %10; }
         QHeaderView::section:horizontal:last, QHeaderView::section:horizontal:only-one { border-right: none; }
         QTableCornerButton::section { background: %2; border: none; border-bottom: 1px solid %3; }
+        /* the chosen row is marked by its color: no second box around the cell with the keyboard */
+        QTreeView, QListView, QTableView { outline: 0; }
         /* the chosen row shows the same with and without the keyboard in the list */
         QTreeView::item:selected, QListView::item:selected { background: %7; color: %4; }
         QTreeView:focus, QListView:focus, QTableView:focus { border-color: %6; }
@@ -251,7 +253,7 @@ static QString flowControls(bool dark)
         QComboBox, QAbstractSpinBox { color: %4; background-color: %1; selection-background-color: %7; selection-color: %4; }
         QComboBox QAbstractItemView { background-color: %1; color: %4; selection-background-color: %7; selection-color: %4; }
         /* code stands on the page as a grid does, without the style's sunken frame */
-        toToolWidget QsciScintilla { border: none; }
+        toToolWidget QsciScintilla, toToolWidget QPlainTextEdit, toToolWidget toSqlTextView { border: none; }
         /* one height for what stands in a tool's toolbar, the labeled button's */
         toToolWidget QToolBar QComboBox, toToolWidget QToolBar QAbstractSpinBox { min-height: 26px; }
         toToolWidget QToolBar QLineEdit { min-height: 20px; }
