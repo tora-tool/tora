@@ -4330,6 +4330,23 @@ toAssistantTools::Kind toAssistantTools::classify(const QString &sql, toAssistan
         return Several;
     if (first == "SELECT" || first == "WITH")
         return Query;
+    // EXPLAIN ANALYZE runs what it explains: with a statement that writes it
+    // is that statement (the read-only transaction of run_query would refuse
+    // it at the server; it is told here, as for the statement itself)
+    if (first == "EXPLAIN" && words.contains("ANALYZE")
+            && (dialect == toAssistantContext::Postgres || dialect == toAssistantContext::MySql))
+    {
+        static const QStringList begins { "SELECT", "WITH", "TABLE", "VALUES", "INSERT", "UPDATE", "DELETE", "MERGE", "REPLACE",
+                                          "CREATE", "EXECUTE", "DECLARE" };
+        for (qsizetype at = 1; at < words.size(); ++at)
+            if (begins.contains(words.at(at)))
+            {
+                if (at > words.indexOf("ANALYZE") && words.at(at) != "SELECT" && words.at(at) != "WITH"
+                        && words.at(at) != "TABLE" && words.at(at) != "VALUES")
+                    return Change;
+                break;
+            }
+    }
     if (dialect == toAssistantContext::Postgres)
     {
         if (first == "SHOW" || first == "EXPLAIN" || first == "TABLE" || first == "VALUES")
