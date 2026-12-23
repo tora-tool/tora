@@ -1253,16 +1253,31 @@ void toMain::endTransactions(bool commit)
         }
         TOCATCH;
     }
-    // the buttons stay lit for the others: say why. Nothing is said of the
-    // tab in front: its own message tells how its commit or rollback went.
-    m_pending.removeAll(QPointer<toToolWidget>());
-    QStringList still;
-    for (const QPointer<toToolWidget> &tool : std::as_const(m_pending))
-        if (tool && tool != front && left.contains(tool->windowTitle()))
-            still << tool->windowTitle();
-    if (!still.isEmpty() && front && !m_pending.contains(front))
-        Utils::toStatusMessage(tr("Still uncommitted in: %1. %2 again ends it there.").arg(still.join(", "), commit ? tr("Commit") : tr("Rollback")),
-                               false, false);
+    // The buttons stay lit for the others: say why. Nothing is said of the tab
+    // in front: its own message tells how its commit or rollback went. That
+    // may come a moment later (a worksheet ends its transaction on a thread),
+    // so this waits until the tab in front holds nothing, and gives up quietly.
+    if (left.isEmpty() || !front)
+        return;
+    QTimer *watch = new QTimer(this);
+    watch->setInterval(300);
+    connect(watch, &QTimer::timeout, this, [this, front, left, commit, watch, tries = 0]() mutable
+    {
+        m_pending.removeAll(QPointer<toToolWidget>());
+        if (front && m_pending.contains(front) && ++tries < 20)
+            return;
+        watch->deleteLater();
+        if (!front || m_pending.contains(front))
+            return;
+        QStringList still;
+        for (const QPointer<toToolWidget> &tool : std::as_const(m_pending))
+            if (tool && left.contains(tool->windowTitle()))
+                still << tool->windowTitle();
+        if (!still.isEmpty())
+            Utils::toStatusMessage(tr("Still uncommitted in: %1. %2 again ends it there.").arg(still.join(", "), commit ? tr("Commit") : tr("Rollback")),
+                                   false, false);
+    });
+    watch->start();
 }
 
 void toMain::setNeedCommit(toToolWidget *tool, bool needCommit)

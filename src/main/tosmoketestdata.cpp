@@ -491,7 +491,7 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         {
             toGlobalEventSingle::Instance().setNeedCommit(m_sheet, true);
             toFileMenuSingle::Instance().rollbackAct->trigger();
-            wait(600);
+            wait(1200);
             toldLeft = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
             toGlobalEventSingle::Instance().setNeedCommit(m_sheet, false);
         }
@@ -499,6 +499,29 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             data->rollbackPosted();
         wait(600);
         const QString after = print(table, "id", "name");
+        // the columns are as wide after a change of appearance as before it
+        const auto widthsOf = [&]
+        {
+            QStringList all;
+            // not the last: it takes what room is left
+            for (int i = 0; i + 1 < grid->horizontalHeader()->count(); ++i)
+                all << QString::number(grid->horizontalHeader()->sectionSize(i));
+            return all.join(",");
+        };
+        wait(1500);
+        const QString widthsBefore = widthsOf();
+        const toLook::Appearance appearanceWas = toLook::appearance();
+        for (toLook::Appearance to : { appearanceWas == toLook::Appearance::Dark ? toLook::Appearance::Light : toLook::Appearance::Dark, appearanceWas })
+        {
+            toLook::setAppearance(to);
+            toLook::apply();
+            if (toMainWindow *main = toMainWindow::lookup())
+                main->lookChanged();
+            wait(1500);
+        }
+        const QString widthsAfter = widthsOf();
+        step("Data tab: its columns are as wide after the appearance was changed and changed back", widthsBefore == widthsAfter,
+             QString("before %1, after %2").arg(widthsBefore, widthsAfter));
         // null goes to the database as NULL, not as an empty text: committed, to be seen from outside
         ready();
         const QJsonObject nulled = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", QJsonValue() } } } });
@@ -787,6 +810,40 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                 grid->revertChanges();
             heldRow += QString("; work left open in the tab: %1").arg(data->hasUncommitted());
             commit();
+            // The held row again, after the tab has posted another row beside it:
+            // it is still said to be held, not to have been changed by somebody.
+            shows(table, 2);
+            ready();
+            QString besideHeld = "not tried";
+            try
+            {
+                toConnectionSubLoan holder(*m_connection);
+                {
+                    toQuery lock(holder, QString("update %1 set name = 'theirs' where id = 2").arg(table), toQueryParams());
+                    lock.eof();
+                }
+                const QJsonObject first = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "held" } } } });
+                ready();
+                const QJsonObject other = call(QJsonObject { { "key", QJsonObject { { "ID", "1" } } }, { "values", QJsonObject { { "NAME", "beside" } } } });
+                wait(1500);
+                ready();
+                const QJsonObject second = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "held" } } } });
+                holder->rollback();
+                besideHeld = QString("first: %1; the row beside it posted: %2; again: %3")
+                             .arg(first.value("error").toString().contains("Another session holds this row") ? QString("held") : first.value("error").toString().right(120))
+                             .arg(other.value("posted").toBool())
+                             .arg(second.value("error").toString().contains("Another session holds this row") ? QString("held") : second.value("error").toString().right(160));
+            }
+            catch (const QString &said)
+            {
+                besideHeld = "error: " + said;
+            }
+            if (grid->editModel())
+                grid->revertChanges();
+            data->rollbackPosted();
+            wait(600);
+            step("Data tab: a held row is still said to be held after the tab posted the row beside it",
+                 besideHeld == "first: held; the row beside it posted: 1; again: held", besideHeld);
             shows(table, 2);
             ready();
         }

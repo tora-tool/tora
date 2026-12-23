@@ -310,12 +310,15 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
                   toIcons::icon("saverecord"),
                   tr("Post: write the edited rows to the table. They are yours alone until you commit"));
     saveAct->setIconText(tr("Post"));
+    saveAct->setProperty("barLabel", true);
     connect(saveAct, &QAction::triggered, this, &toResultTableData::save);
     saveAct->setDisabled(true);
 
     discardAct = toolbar->addAction(
                      toIcons::icon("canceledit"),
                      tr("Cancel edit: put back what is edited and not posted yet"));
+    discardAct->setIconText(tr("Cancel edit"));
+    discardAct->setProperty("barLabel", true);
     connect(discardAct, &QAction::triggered, this, [this] { cancelEdit(); });
     discardAct->setDisabled(true);
 
@@ -323,6 +326,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
                     toIcons::icon("commit"),
                     tr("Commit the rows posted here"));
     commitAct->setIconText(tr("Commit"));
+    commitAct->setProperty("barLabel", true);
     connect(commitAct, &QAction::triggered, this, &toResultTableData::commitPosted);
     commitAct->setDisabled(true);
 
@@ -330,6 +334,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
                       toIcons::icon("rollback"),
                       tr("Roll back the rows posted here and read the table again"));
     rollbackAct->setIconText(tr("Rollback"));
+    rollbackAct->setProperty("barLabel", true);
     connect(rollbackAct, &QAction::triggered, this, &toResultTableData::rollbackPosted);
     rollbackAct->setDisabled(true);
 
@@ -344,7 +349,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
 
     toolbar->addSeparator();
 
-    // The switches, two over two as in Toad. They are kept for the next table and the next start.
+    // The switches, in one row. They are kept for the next table and the next start.
     QWidget *switches = new QWidget(toolbar);
     QGridLayout *grid = new QGridLayout(switches);
     grid->setContentsMargins(6, 0, 0, 0);
@@ -368,9 +373,9 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
                               "Switched off, a row is found by its ROWID alone. A table that has no ORA_ROWSCN is read without it anyway."));
     grid->addWidget(sortByKey, 0, 0);
     grid->addWidget(sortDescending, 0, 1);
-    grid->addWidget(readOnly, 1, 0);
-    grid->addWidget(autoRefresh, 1, 1);
-    grid->addWidget(changeMark, 0, 2);
+    grid->addWidget(readOnly, 0, 2);
+    grid->addWidget(autoRefresh, 0, 3);
+    grid->addWidget(changeMark, 0, 4);
     toolbar->addWidget(switches);
 
     {
@@ -1457,7 +1462,45 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
         if (rows > 1)
             throw tr("The row is not told apart by its key: %1 rows would change. Nothing was posted.").arg(rows);
         if (rows == 0)
+        {
+            // Oracle's mark of the last change is one for a block, and it does
+            // not hold still while the block has changes of this session that
+            // are not committed: a row nobody touched is then not found by it.
+            // So the cell itself is looked at. As it was read, the row is
+            // changed by its address alone; a lock on it is then met and told.
+            const int mark = Model->getPriKeys().indexOf(QStringLiteral("ORA_ROWSCN"));
+            const toQValue was = change.row.value(change.column);
+            if (mark >= 0 && !was.isComplexType() && !was.isBinary())
+            {
+                QString byAddress;
+                for (int i = 1; i < Model->getPriKeys().size() + 1; i++)
+                    if (i - 1 != mark)
+                        byAddress += CONJUNCTION.arg(connTraits.quote(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString()),
+                                                     rowLiteral(conn.ParentConnection, connTraits, change.row[i]));
+                const QString look = QStringLiteral("SELECT %1 FROM %2.%3 WHERE 1=1 %4")
+                                     .arg(connTraits.quote(change.columnName), connTraits.quote(Owner), connTraits.quote(Table), byAddress);
+                bool there = false, same = false;
+                postStep([&, look](toConnectionSubLoan &loan) -> unsigned
+                {
+                    toQuery query(loan, look, toQueryParams());
+                    if (!query.eof())
+                    {
+                        const toQValue now = query.readValue();
+                        there = true;
+                        same = now.isNull() == was.isNull() && now.displayData() == was.displayData();
+                    }
+                    return 0u;
+                });
+                if (there && same)
+                {
+                    const QString again = UPDATE.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders, byAddress);
+                    Logging->appendPlainText(again);
+                    if (postBounded(again) == 1)
+                        return 1;
+                }
+            }
             throw tr("The row was not found as it was read: somebody changed or deleted it. Refresh, and edit it again.");
+        }
         return rows;
     }
 }
