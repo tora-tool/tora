@@ -152,9 +152,12 @@ toMySqlServer::toMySqlServer(toTool &tool, QWidget *parent, toConnection &connec
     statusView->setSortingEnabled(true);
     statusView->sortByColumn(0, Qt::AscendingOrder);
     statusView->verticalHeader()->hide();
-    // the names get the room: the two numbers are as wide as they are
+    // each column as wide as what it holds, up to a limit: one very long
+    // value (a key in text) would push the numbers out of the window
     statusView->horizontalHeader()->setStretchLastSection(false);
-    statusView->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    statusView->horizontalHeader()->setMaximumSectionSize(420);
+    statusView->setTextElideMode(Qt::ElideRight);
+    statusView->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     statusView->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     statusView->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     statusView->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -415,6 +418,8 @@ void toMySqlServer::showStatus()
         QStandardItem *perSecond = new QStandardItem(rate(it.key()));
         bool numeric = false;
         it.value().toDouble(&numeric);
+        if (it.value().size() > 40)
+            shown->setToolTip(it.value());
         if (numeric)
         {
             shown->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);

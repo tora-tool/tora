@@ -1134,7 +1134,13 @@ void toMain::connectionsAdded()
             }
             return true;
         };
-        connect(&indexer, &toMetadataIndexer::progress, this, [this, its, inFront](int done, int total, const QString &what)
+        // the index never takes the place of what a statement said: its bar goes on showing
+        const auto lineFree = [this]()
+        {
+            const QString now = statusBar()->currentMessage();
+            return now.isEmpty() || now == m_indexDoing || now == m_indexSaid;
+        };
+        connect(&indexer, &toMetadataIndexer::progress, this, [this, its, inFront, lineFree](int done, int total, const QString &what)
         {
             IndexProgress->setVisible(total > 0);
             IndexProgress->setRange(0, qMax(total, 1));
@@ -1142,15 +1148,16 @@ void toMain::connectionsAdded()
             IndexProgress->setToolTip(what);
             // a small schema is read in a few seconds: the text is what is
             // noticed. Under another connection's tab it would read as that one's.
-            if (total > 0 && inFront())
+            if (total > 0 && inFront() && lineFree())
             {
                 m_indexDoing = what;
                 m_indexDoingOf = its;
                 statusBar()->showMessage(what);
             }
         });
-        connect(&indexer, &toMetadataIndexer::finished, this, [this, its](const QString &result, bool)
+        connect(&indexer, &toMetadataIndexer::finished, this, [this, its, lineFree](const QString &result, bool)
         {
+            const bool mayTell = lineFree();
             // what it was doing is over, whichever tab is in front by now;
             // another connection's build goes on saying its own
             if (m_indexDoingOf == its)
@@ -1170,7 +1177,7 @@ void toMain::connectionsAdded()
             catch (...)
             {
             }
-            if (front && its && front != its.data())
+            if ((front && its && front != its.data()) || !mayTell)
                 return;
             m_indexSaid = result;
             m_indexSaidOf = its;

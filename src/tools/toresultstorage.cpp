@@ -220,7 +220,7 @@ toResultStorage::toResultStorage(bool available, QWidget *parent, const char *na
     setColumnAlignment(COL_SIZE, Qt::AlignRight);
     setColumnAlignment(COL_FREE_UNIT, Qt::AlignRight);
     setColumnAlignment(COL_FREE_PERCENT, Qt::AlignRight);
-    setColumnAlignment(COL_AUTOEXT, Qt::AlignCenter);
+    setColumnAlignment(COL_AUTOEXT, Qt::AlignRight);
     setColumnAlignment(COL_USED_FREE_AUTO, Qt::AlignCenter);
     setColumnAlignment(COL_COALESCED, Qt::AlignRight);
     setColumnAlignment(COL_MAX_FREE, Qt::AlignRight);

@@ -234,6 +234,8 @@ static QString flowControls(bool dark)
         QHeaderView::section:horizontal { border-right: 1px solid %10; }
         QHeaderView::section:horizontal:last, QHeaderView::section:horizontal:only-one { border-right: none; }
         QTableCornerButton::section { background: %2; border: none; border-bottom: 1px solid %3; }
+        /* the chosen row shows the same with and without the keyboard in the list */
+        QTreeView::item:selected, QListView::item:selected { background: %7; color: %4; }
         QTreeView:focus, QListView:focus, QTableView:focus { border-color: %6; }
         QTreeView:disabled, QListView:disabled, QTableView:disabled { color: %5; }
         QTableView QLineEdit, QTreeView QLineEdit { padding: 0; border: 1px solid %6; }

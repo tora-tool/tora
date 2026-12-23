@@ -8,6 +8,7 @@
 
 // The smoke test, part: tools. See tosmoketest.cpp.
 
+#include "main/topreferences.h"
 #include "main/tosmoketestparts.h"
 #include "dotgraph.h"
 #include "core/tolook.h"
@@ -1575,6 +1576,17 @@ void toSmokeTest::shot()
         sheet->editor()->setCursorPosition(0, 0);
         wait(1500);
         picture("shot-switched");
+    }
+    // TORA_TEST_SHOT_PREFS=1: the Preferences window as it opens
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_PREFS"))
+    {
+        toPreferences preferences(m_window);
+        preferences.show();
+        wait(1500);
+        const QString folder = QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"));
+        if (!folder.isEmpty())
+            preferences.grab().save(folder + "/shot-prefs.png");
+        preferences.close();
     }
     // TORA_TEST_SHELL_TOOLS=1 (with TORA_TEST_THEME=flow): what the assistant reaches of the window outside the tools
     if (qEnvironmentVariableIsSet("TORA_TEST_SHELL_TOOLS"))

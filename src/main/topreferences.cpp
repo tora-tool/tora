@@ -151,7 +151,7 @@ toPreferences::toPreferences(QWidget* parent, const char* name, bool modal, toWF
         item = new QListWidgetItem(tr("Tools"), TabSelection);
         addWidget(item, new toToolSetting(Parent));
 
-        TabSelection->setCurrentItem(0);
+        TabSelection->setCurrentRow(0);
 
         for (ToolsRegistrySing::ObjectType::iterator i = ToolsRegistrySing::Instance().begin();
                 i != ToolsRegistrySing::Instance().end();
