@@ -1137,6 +1137,40 @@ void toResultTableData::refreshWarn()
     reload();
 }
 
+// The row is locked before it is changed, without waiting for long: a row
+// another session changed and has not committed would otherwise hold the
+// UPDATE, and the window with it, until that session ends its transaction.
+void toResultTableData::lockRow(toConnectionSubLoan &conn, const QString &keyCondition)
+{
+    const toConnection &connection = conn.ParentConnection;
+    toConnectionTraits const& connTraits = connection.getTraits();
+    const bool pg = connection.providerIs("QPSQL");
+    // Oracle and MariaDB wait a few seconds; MySQL and PostgreSQL can only wait for ever or not at all
+    const QString wait = connection.providerIs("Oracle") || connection.mariaDb() ? QString("WAIT 5") : QString("NOWAIT");
+    const QString sql = QString("SELECT 1 FROM %1.%2 WHERE 1=1 %3 FOR UPDATE %4")
+                        .arg(connTraits.quote(Owner), connTraits.quote(Table), keyCondition, wait);
+    try
+    {
+        toQuery q(conn, sql, toQueryParams());
+        while (!q.eof())
+            q.readValue();
+    }
+    catch (const QString &str)
+    {
+        // ORA-30006 and ORA-00054; MySQL 3572, MariaDB 1205; PostgreSQL 55P03
+        static const QStringList held { "ORA-30006", "ORA-00054", "3572", "1205", "55P03", "could not obtain lock", "NOWAIT is set",
+                                        "Lock wait timeout" };
+        for (const QString &sign : held)
+            if (str.contains(sign, Qt::CaseInsensitive))
+                throw tr("Another session holds this row: it changed the row and has not committed or rolled back. "
+                         "Nothing was posted, the change is still there. End that transaction, then post again.");
+        // PostgreSQL: a failed statement has ended the transaction's use; the Post goes back to its savepoint
+        if (pg)
+            throw;
+        // a database or table that takes no such lock: the change is posted as before
+    }
+}
+
 unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change)
 {
     static const QString UPDATE = QString("UPDATE %1.%2 SET %3 WHERE 1=1 %4");
@@ -1177,6 +1211,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
     // the new value took the key's condition into the text
     QString sql = UPDATE.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders, sqlCondPlaceHolders);
     Logging->appendPlainText(sql);
+    lockRow(conn, sqlCondPlaceHolders);
     {
         toQuery q(conn, sql, toQueryParams());
         q.eof();
@@ -1363,6 +1398,7 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, toResultMode
 
     QString sql = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders);
     Logging->appendPlainText(sql);
+    lockRow(conn, sqlValuePlaceHolders);
 
     {
         toQuery q(conn, sql, toQueryParams());

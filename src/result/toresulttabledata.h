@@ -158,6 +158,8 @@ class toResultTableData
         bool hasRowKey(const toQueryAbstr::Row &row) const;
 
         unsigned commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
+
+        void lockRow(toConnectionSubLoan &conn, const QString &keyCondition);
         unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
         unsigned commitDelete(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
 
