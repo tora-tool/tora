@@ -9,6 +9,7 @@
 
 #include <QtGui/QFontMetrics>
 #include <QtWidgets/QHeaderView>
+#include <QtGui/QGuiApplication>
 #include <QtWidgets/QStyle>
 #include <QtWidgets/QTableView>
 
@@ -31,6 +32,17 @@ namespace
         grid->setProperty("flowLinesWas", grid->showGrid());
         grid->setProperty("flowHeadWas", int(grid->horizontalHeader()->defaultAlignment()));
         grid->setProperty("flowGrid", true);
+        // a width the user drags is kept until other rows come
+        if (!grid->horizontalHeader()->property("flowWatched").toBool())
+        {
+            QHeaderView *head = grid->horizontalHeader();
+            head->setProperty("flowWatched", true);
+            QObject::connect(head, &QHeaderView::sectionResized, head, [head]
+            {
+                if (QGuiApplication::mouseButtons() & Qt::LeftButton)
+                    head->setProperty("widthsChosen", true);
+            });
+        }
         const int high = QFontMetrics(grid->font()).height() + Around;
         rows->setMaximumSectionSize(high);
         rows->setDefaultSectionSize(high);
@@ -49,18 +61,34 @@ namespace
         QHeaderView *head = grid->horizontalHeader();
         // rows newly read: the columns as wide as what they hold, with the room around it
         const QString now = QStringLiteral("%1/%2/%3").arg(quintptr(grid->model())).arg(grid->model()->rowCount()).arg(grid->model()->columnCount());
-        if (grid->property("flowFitted").toString() != now && grid->model()->rowCount() > 0)
+        int last = -1;
+        for (int v = head->count() - 1; v >= 0 && last < 0; --v)
+            if (!head->isSectionHidden(head->logicalIndex(v)))
+                last = head->logicalIndex(v);
+        // The grid sizes its columns too, when its rows come: a fit made before
+        // that was lost, and the same grid came out differently from one time to
+        // the next. Widths that are neither this fit's nor dragged are fitted again.
+        const auto widths = [&]
+        {
+            int sum = 0;
+            for (int i = 0; i < head->count(); ++i)
+                if (i != last && !head->isSectionHidden(i))
+                    sum += head->sectionSize(i);
+            return sum;
+        };
+        const bool fresh = grid->property("flowFitted").toString() != now;
+        if (fresh)
+            head->setProperty("widthsChosen", QVariant());
+        if (grid->model()->rowCount() > 0
+                && (fresh || (!head->property("widthsChosen").toBool() && head->property("flowWidths").toInt() != widths())))
         {
             grid->setProperty("flowFitted", now);
             for (int i = 0; i < head->count(); ++i)
                 if (!head->isSectionHidden(i) && head->sectionResizeMode(i) == QHeaderView::Interactive)
                     head->resizeSection(i, qMin(420, qMax(head->sectionSizeHint(i), static_cast<QAbstractItemView*>(grid)->sizeHintForColumn(i)) + Around));
+            head->setProperty("flowWidths", widths());
         }
         // the last column that shows takes the room that is left, so the lines run to the edge
-        int last = -1;
-        for (int v = head->count() - 1; v >= 0 && last < 0; --v)
-            if (!head->isSectionHidden(head->logicalIndex(v)))
-                last = head->logicalIndex(v);
         // not a column of numbers: stretched, they stand at the far edge, away from the rest of their row
         if (last >= 0 && head->sectionResizeMode(last) != QHeaderView::Stretch && grid->model()->rowCount() > 0
                 && (grid->model()->index(0, last).data(Qt::TextAlignmentRole).toInt() & Qt::AlignRight))

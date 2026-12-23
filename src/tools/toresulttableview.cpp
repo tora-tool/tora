@@ -1266,11 +1266,14 @@ void toResultTableView::slotMenuCallback(QAction *action)
     }
     if (action == sizeContentsAct)
     {
+        horizontalHeader()->setProperty("widthsChosen", QVariant());
         resizeColumnsToContents();
         return;
     }
     if (action == sizeHeadersAct)
     {
+        // the user's choice of widths, as a dragged one: to be left alone
+        horizontalHeader()->setProperty("widthsChosen", true);
         // as wide as its heading, with some room
         for (int column = 0; column < model()->columnCount(); ++column)
             setColumnWidth(column, fontMetrics().horizontalAdvance(model()->headerData(column, Qt::Horizontal).toString()) + 24);
