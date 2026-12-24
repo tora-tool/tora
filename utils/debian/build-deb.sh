@@ -78,6 +78,9 @@ SUMS
     )
     build=(--build-arg BASE=docker.io/library/debian:$release)
     if [[ $release == trixie ]]; then suffix=+deb13; else suffix=+sid; fi
+    # sid changes from day to day and keeps a library's name across a change
+    # of its classes: build against today's sid, not a cached image of it
+    [[ $release == sid ]] && build+=(--pull=always --no-cache)
     profiles= ;;
   *) usage ;;
 esac
