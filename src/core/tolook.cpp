@@ -10,6 +10,7 @@
 
 #include <QtCore/QSettings>
 #include <QtGui/QPalette>
+#include <QtGui/QStyleHints>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QStyleFactory>
@@ -381,13 +382,22 @@ void toLook::apply()
     if (!qApp)
         return;
     // TOra's own Light or Dark; the system's choice gives back the palette
-    // that was there. First, so that the sheet is made from the right colors.
+    // that was there, taken before the platform is told of a scheme.
     static bool ours = false;
     static QPalette before;
+    if (appearance() != Appearance::System && !ours)
+        before = QApplication::palette();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    // first: the platform draws its own controls (macOS above all) in its own scheme:
+    // TOra's palette alone left them light with light text
+    const Qt::ColorScheme scheme = appearance() == Appearance::Dark ? Qt::ColorScheme::Dark
+                                   : appearance() == Appearance::Light ? Qt::ColorScheme::Light
+                                   : Qt::ColorScheme::Unknown;
+    QGuiApplication::styleHints()->setColorScheme(scheme);
+#endif
+    // the palette first, so that the sheet is made from the right colors
     if (appearance() != Appearance::System)
     {
-        if (!ours)
-            before = QApplication::palette();
         ours = true;
         const QPalette wanted = ownPalette(appearance() == Appearance::Dark);
         if (QApplication::palette() != wanted)
