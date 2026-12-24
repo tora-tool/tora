@@ -1405,6 +1405,37 @@ void toSmokeTest::lookTest()
              drawn && emptied && redrawn && closedGone, model && said && (sheet || redrawn) ? seen : QString("not found: model %1, its text %2, a SQL Editor %3, the rail %4").arg(model != nullptr).arg(said != nullptr).arg(sheet != nullptr).arg(rail != nullptr));
     }
 
+    // ---- PL/SQL Editor: its list of messages gives the width to the message, not to the line number
+    if (m_oracle)
+    {
+        QPointer<toToolWidget> front = toWorkSpaceSingle::Instance().currentTool();
+        QPointer<toToolWidget> code;
+        for (toTool *each : ToolsRegistrySing::Instance())
+            if (!code && each->menuItem() && QString::fromLatin1(each->menuItem()) == "PL/SQL Editor" && each->canHandle(*m_connection))
+                code = each->createWindow();
+        QTreeWidget *messages = nullptr;
+        if (code)
+        {
+            toWorkSpaceSingle::Instance().setCurrentTool(code);
+            waitUntil([&]
+            {
+                for (QTreeWidget *list : code->findChildren<QTreeWidget*>())
+                    if (list->headerItem() && list->headerItem()->text(0) == tr("Message") && list->isVisible() && list->viewport()->width() > 100)
+                        messages = list;
+                return messages != nullptr;
+            }, 10);
+        }
+        const int message = messages ? messages->columnWidth(0) : 0, line = messages ? messages->columnWidth(1) : 0;
+        const int room = messages ? messages->viewport()->width() : 0;
+        if (code)
+            toWorkSpaceSingle::Instance().closeToolWidget(code);
+        if (front)
+            toWorkSpaceSingle::Instance().setCurrentTool(front);
+        step("PL/SQL Editor: the list of messages gives its width to the message, the line number takes what it needs",
+             messages && message > line && message + line >= room - 2,
+             messages ? QString("message %1, line %2, room %3").arg(message).arg(line).arg(room) : QString("the list of messages was not found"));
+    }
+
     // ---- Light after Dark, chosen in Preferences: an open window and the empty result pane follow
     {
         const toLook::Appearance was = toLook::appearance();

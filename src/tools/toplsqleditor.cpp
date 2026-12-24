@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include <QtWidgets/QHeaderView>
 #include <QtCore/QRegularExpression>
 #include "assistant/toassistanttools.h"
 #include "tools/toplsqleditor.h"
@@ -427,6 +428,10 @@ toPLSQLWidget::toPLSQLWidget(QWidget * parent)
     m_result->setAllColumnsShowFocus(true);
 
     m_result->setHeaderLabels(QStringList() << tr("Message") << tr("Line"));
+    // the message takes the width, the line number what it needs
+    m_result->header()->setStretchLastSection(false);
+    m_result->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_result->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     // a message of the compiler, with the object it is about, to the assistant's chat
     QAction *ask = new QAction(tr("Ask the &assistant to fix this"), m_result);
     ask->setToolTip(tr("Put this message, the line and the object into the field of the assistant's chat"));
@@ -605,7 +610,9 @@ void toPLSQLWidget::applyResult(const QString & type,
     {
         QStringList l(i.value());
         l.append(QString().setNum(i.key()));
-        item->addChild(new QTreeWidgetItem(item, l));
+        QTreeWidgetItem *child = new QTreeWidgetItem(item, l);
+        child->setToolTip(0, i.value());
+        item->addChild(child);
         ++i;
         count++;
     }
@@ -613,7 +620,6 @@ void toPLSQLWidget::applyResult(const QString & type,
     setCount(type, count);
 
     m_result->expandItem(item);
-    m_result->resizeColumnToContents(0);
 } // applyResult
 
 /* Called whenever user selects an error, warning or static observation in results list.
