@@ -32,6 +32,8 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include <QtWidgets/QAbstractItemView>
+#include <QtWidgets/QStyle>
 #include "widgets/toresultcombo.h"
 #include "widgets/toresultschema.h"
 #include "core/utils.h"
@@ -256,4 +258,17 @@ void toResultCombo::slotChangeSelected(void)
 {
     Selected = currentText();
     SelectedFound = !Additional.contains(Selected);
+}
+
+void toResultCombo::setNarrow(int letters)
+{
+    setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    setMinimumContentsLength(letters);
+}
+
+void toResultCombo::showPopup()
+{
+    if (sizeAdjustPolicy() == QComboBox::AdjustToMinimumContentsLengthWithIcon && view())
+        view()->setMinimumWidth(view()->sizeHintForColumn(0) + 2 * style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+    QComboBox::showPopup();
 }

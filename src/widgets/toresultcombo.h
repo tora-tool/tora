@@ -102,6 +102,13 @@ class toResultCombo : public QComboBox, public toResult
 
         void setSelectionPolicy(selectionPolicy pol);
 
+        /** In a toolbar a list of names takes the room of this many letters,
+         * whatever it holds; opened, it is as wide as its longest name.
+         */
+        void setNarrow(int letters);
+
+        void showPopup() override;
+
     signals:
         /** Done reading the query.
          */

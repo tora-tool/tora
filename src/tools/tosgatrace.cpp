@@ -142,6 +142,7 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
 
     Schema = new toResultSchema(toolbar);
     Schema->additionalItem(tr("Any"));
+    Schema->setNarrow(10);
     Schema->setSelected(connection.user().toUpper());
     Schema->refresh();
     toolbar->addWidget(Schema);
