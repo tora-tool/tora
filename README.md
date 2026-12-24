@@ -9,6 +9,12 @@ source.
 
 ![TOra's Flow workspace in Dark: a query, its rows and its join graph](docs/images/flow-dark.png)
 
+**The new Flow workspace is the default**: a new installation opens in it,
+in Dark. To change it, open **Preferences → Global Settings → Theme and
+style**: choose **Flow**, **Modern** or **System** (TOra's classic look) in
+the first box, and **Light**, **Dark** or **System** in the second. An
+upgrade from an earlier TOra keeps the look you had.
+
 ## What's new in 4.0
 
 - **The Flow workspace.** A new arrangement of the window: your
