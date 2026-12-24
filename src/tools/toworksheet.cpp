@@ -4242,6 +4242,11 @@ toWorksheetSetting::toWorksheetSetting(toTool *tool, QWidget* parent, const char
 {
 
     setupUi(this);
+    // the keys as this system writes them
+    for (int i = 0; i < KeyboardSchemeInt->count(); ++i)
+        KeyboardSchemeInt->setItemText(i, KeyboardSchemeInt->itemText(i)
+                                       .replace(QStringLiteral("Ctrl+E"), QKeySequence(Qt::CTRL | Qt::Key_E).toString(QKeySequence::NativeText))
+                                       .replace(QStringLiteral("Ctrl+Return"), QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText)));
     connect(FileChoose, &QPushButton::clicked, this, &toWorksheetSetting::slotChooseFile);
     toSettingTab::loadSettings(this);
 }

@@ -47,27 +47,27 @@
       <item row="0" column="0">
        <widget class="QCheckBox" name="DispTablespacesBool">
         <property name="text">
-         <string>&amp;Display coalesced column</string>
+         <string>Show &amp;tablespaces, each with its data files (off: the data files alone)</string>
         </property>
        </widget>
       </item>
       <item row="1" column="0">
        <widget class="QCheckBox" name="DispCoalescedBool">
         <property name="toolTip">
-         <string>Display object and extent list on startup.</string>
+         <string>The Coalesced column of the list: the share of free extents that are merged.</string>
         </property>
         <property name="text">
-         <string>Display object &amp;extents</string>
+         <string>Show the &amp;Coalesced column</string>
         </property>
        </widget>
       </item>
       <item row="2" column="0">
        <widget class="QCheckBox" name="DispExtentsBool">
         <property name="toolTip">
-         <string>Display tablespaces or just datafiles.</string>
+         <string>The list of objects and their extents below the tablespaces, from the start.</string>
         </property>
         <property name="text">
-         <string>Display tablespaces or just datafiles.</string>
+         <string>Show the objects and &amp;extents of the chosen tablespace</string>
         </property>
        </widget>
       </item>

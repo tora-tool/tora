@@ -221,6 +221,9 @@ static QString flowControls(bool dark)
         QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left;
                            left: 7px; padding: 0 5px; color: %4; }
         QGroupBox::title:disabled { color: %5; }
+        QDialog QGroupBox[wholePage="bare"] { border: none; margin-top: 0; padding: 0; background: transparent; }
+        QDialog QGroupBox[wholePage="named"] { border: none; padding: 6px 0 0 0; background: transparent; }
+        QDialog QGroupBox[wholePage="named"]::title { left: 0; padding: 0; }
         QTableView, QTreeView, QListView {
             background-color: %1; alternate-background-color: %2; color: %4;
             border: 1px solid %3; selection-background-color: %7; selection-color: %4;

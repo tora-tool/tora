@@ -387,6 +387,7 @@ toTemplateSetting::toTemplateSetting(toTool *tool, QWidget *parent, const char *
         j.next();
         new toTreeWidgetItem(FileList, j.key(), j.value().toString());
     }
+    FileList->resizeColumnToContents(0);
     toSettingTab::loadSettings(this);
 }
 

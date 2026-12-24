@@ -50,6 +50,8 @@
 #include <QVBoxLayout>
 #include <QListWidget>
 #include <QScrollArea>
+#include <QGroupBox>
+#include <QStyle>
 
 #include "main/tosyntaxsetup.h"
 #include "widgets/tohelp.h"
@@ -63,6 +65,35 @@ void toPreferences::addWidget(QListWidgetItem *item, QWidget *widget)
     scroll->setWidgetResizable(true);
     scroll->setWidget(widget);
     Parent->layout()->addWidget(scroll);
+    // Every page starts at the same place: the same room around it, and a
+    // frame around all of a page, repeating its name, taken away.
+    if (QLayout *whole = widget->layout())
+    {
+        whole->setContentsMargins(12, 10, 12, 10);
+        QGroupBox *only = nullptr;
+        int others = 0;
+        for (int i = 0; i < whole->count(); ++i)
+            if (QWidget *part = whole->itemAt(i)->widget())
+            {
+                if (QGroupBox *box = qobject_cast<QGroupBox*>(part); box && !only)
+                    only = box;
+                else
+                    ++others;
+            }
+        if (only && !others)
+        {
+            const bool named = only->title().remove('&').compare(item->text().trimmed(), Qt::CaseInsensitive) != 0;
+            if (!named)
+                only->setTitle(QString());
+            only->setFlat(true);
+            only->setProperty("wholePage", named ? "named" : "bare");
+            // a style sheet reads the property when it dresses the box, which may have been done
+            only->style()->unpolish(only);
+            only->style()->polish(only);
+            if (only->layout())
+                only->layout()->setContentsMargins(0, named ? 6 : 0, 0, 0);
+        }
+    }
     Tabs[item] = widget;
     Scrolls[item] = scroll;
     if (!Shown)
