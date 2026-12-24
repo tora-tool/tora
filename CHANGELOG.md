@@ -110,7 +110,7 @@ Behavior TOra had before 4.0, corrected in 4.0:
 
 Fixes marked *(long-standing)* correct behavior older than 4.0.
 
-## Not released yet
+## 4.0.0-alpha.14 (2026-12-24)
 
 ### New
 
@@ -223,6 +223,16 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   switched off, Claude Code's PowerShell tool is off too; and many smaller
   corrections to what its tools read and answer.
 - macOS: Return on a row of the Connections panel connects.
+
+### Known limitations
+
+- Current Session, Statistics: the Delta column can show a wrong figure at
+  first, and Refresh may not change the list.
+- Right after a quick change of connection the Schema box in the top row
+  can show the schema of the connection before, for a few seconds.
+- A saved connection's settings other than its password (the assistant's
+  connection type, the debugger's own callback address) stay under the old
+  address when its host is changed.
 
 ## 4.0.0-alpha.13 (2026-12-19)
 

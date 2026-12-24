@@ -6,9 +6,9 @@
 # later (Instant Client or a full client): it is not part of the package.
 
 %global tora_version 4.0.0
-%global tora_suffix  alpha.13
-# the pre-release in Release, as 0.alpha13, so that it sorts before 4.0.0-1
-%global tora_prerelease alpha13
+%global tora_suffix  alpha.14
+# the pre-release in Release, as 0.alpha14, so that it sorts before 4.0.0-1
+%global tora_prerelease alpha14
 %{!?oracle_home: %global oracle_home %{getenv:ORACLE_HOME}}
 
 # the Oracle client's libraries are the user's: not something a Fedora
@@ -92,6 +92,12 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
+* Thu Dec 24 2026 Mark Williams - 4.0.0-0.alpha14
+- The Flow workspace: connections and their objects as one tree, tools as tabs; a new profile starts with it
+- Test tab for one procedure or function; Views page for MySQL and MariaDB
+- Connections can be named, and Save changes the saved connection that was picked
+- A row another session holds no longer freezes the window while Post waits
+
 * Sat Dec 19 2026 Mark Williams - 4.0.0-0.alpha13
 - A statement ends at ; or a line holding only /, as in psql and the mysql client
 - PostgreSQL results are read to their end in the background; exports read the kept rows
