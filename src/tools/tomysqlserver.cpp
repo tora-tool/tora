@@ -418,6 +418,11 @@ void toMySqlServer::showStatus()
         QStandardItem *perSecond = new QStandardItem(rate(it.key()));
         bool numeric = false;
         it.value().toDouble(&numeric);
+        // whole numbers as the other pages write them
+        bool whole = false;
+        const qlonglong count = it.value().toLongLong(&whole);
+        if (whole)
+            shown->setText(QLocale().toString(count));
         if (it.value().size() > 40)
             shown->setToolTip(it.value());
         if (numeric)

@@ -170,6 +170,14 @@ toMain::toMain()
             this, &toMain::addCustomMenu);
     connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_setCoordinates,
             this, &toMain::setCoordinates);
+    // the place of the cursor is an editor's: gone when the keyboard is in a grid or a list
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now)
+    {
+        if (!now || now->window() != this || !RowLabel || !ColumnLabel || now->inherits("QsciScintilla"))
+            return;
+        RowLabel->clear();
+        ColumnLabel->clear();
+    });
     // A connection that was made outside the connection dialog (a saved one
     // opened from the Connections panel) becomes one of the open ones
     connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_addConnection, this, [this](toConnection *made, bool tool)

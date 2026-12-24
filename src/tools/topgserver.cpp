@@ -557,6 +557,11 @@ void toPgServer::showStatus()
         QStandardItem *perSecond = new QStandardItem(it.key().startsWith("sessions.") ? QString() : rate(it.key()));
         bool numeric = false;
         it.value().toDouble(&numeric);
+        // whole numbers as the other pages write them
+        bool whole = false;
+        const qlonglong count = it.value().toLongLong(&whole);
+        if (whole)
+            shown->setText(QLocale().toString(count));
         if (numeric)
         {
             shown->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
