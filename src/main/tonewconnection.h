@@ -90,6 +90,12 @@ class toNewConnection : public QDialog
         bool PasswordPending = false;
         // "Remember passwords" as it was when the dialog opened
         bool Remembered = false;
+        // The saved connection that was picked from the list and put in the
+        // form: Save with another address asks whether that one is meant
+        toConnectionOptions Picked;
+        bool HasPicked = false;
+        void saveForm(bool asNew);
+        QPushButton *saveAsNewButton = nullptr;
 
         // what the Import and Export buttons do, their windows over that one
         void importOver(QWidget *over);
@@ -146,4 +152,6 @@ class toNewConnection : public QDialog
         void searchEdit_textEdited(const QString & text);
         void testConnectionButton_clicked();
         void saveConnectionButton_clicked();
+        // the form saved beside the connection it was picked from
+        void saveAsNew();
 };

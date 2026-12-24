@@ -70,6 +70,7 @@
 #include "main/toconnectionimport.h"
 
 #include <QtWidgets/QPushButton>
+#include <QtWidgets/QBoxLayout>
 
 #include <QtWidgets/QHBoxLayout>
 #include "main/toconnectionexport.h"
@@ -306,6 +307,19 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
 
     connect(saveConnectionButton, &QAbstractButton::clicked,
             this, &toNewConnection::saveConnectionButton_clicked);
+    // Save changes the saved connection that was picked, whatever was changed;
+    // this one keeps it and adds what is in the form beside it
+    saveAsNewButton = new QPushButton(tr("Save as New"), saveConnectionButton->parentWidget());
+    saveAsNewButton->setObjectName("saveAsNewButton");
+    saveAsNewButton->setToolTip(tr("Keep the saved connection you picked as it is, and save what is in the form as another one"));
+    saveConnectionButton->setToolTip(tr("Save the connection. A saved connection you picked from the list is changed to what is in the form"));
+    for (QBoxLayout *row : findChildren<QBoxLayout*>())
+        if (const int at = row->indexOf(saveConnectionButton); at >= 0)
+        {
+            row->insertWidget(at + 1, saveAsNewButton);
+            break;
+        }
+    connect(saveAsNewButton, &QAbstractButton::clicked, this, &toNewConnection::saveAsNew);
 
     // must make sure this gets called manually.
     changeProvider(Provider->currentIndex());
@@ -607,6 +621,8 @@ void toNewConnection::loadPrevious(const QModelIndex & current)
     QString RealProviderName = Provider->itemData(idx, Qt::UserRole).toString();
     toConnectionProvider &prov = toConnectionProviderRegistrySing::Instance().get(RealProviderName);
 
+    Picked = opt;
+    HasPicked = true;
     Provider->setCurrentIndex(Provider->findText(opt.provider));
     Host->lineEdit()->setText(opt.host);
     Database->lineEdit()->setText(opt.database);
@@ -932,8 +948,71 @@ void toNewConnection::testConnectionButton_clicked()
 
 void toNewConnection::saveConnectionButton_clicked()
 {
+    saveForm(false);
+}
+
+void toNewConnection::saveAsNew()
+{
+    saveForm(true);
+}
+
+void toNewConnection::saveForm(bool asNew)
+{
+    // A saved connection that was picked is changed to what the form holds,
+    // its address as much as its name; with a new address the old row would
+    // else stay beside the new one.
+    const bool known = HasPicked && findHistory(Picked.provider, Picked.username, Picked.host, Picked.database, Picked.schema, Picked.port) >= 0;
+    const bool moved = known && (Picked.provider != Provider->currentText() || Picked.username != Username->text()
+                                 || Picked.host != Host->currentText() || Picked.database != Database->currentText()
+                                 || Picked.schema != Schema->text() || Picked.port != Port->value());
+    const bool taken = findHistory(Provider->currentText(), Username->text(), Host->currentText(), Database->currentText(),
+                                   Schema->text(), Port->value()) >= 0;
+    if (moved && !taken && !asNew)
+    {
+        const toConnectionOptions old = Picked;
+        for (int row = 0; row < connectionModel()->rowCount(QModelIndex()); ++row)
+        {
+            const toConnectionOptions each = connectionModel()->availableConnection(
+                                                 connectionModel()->data(connectionModel()->index(row, 0), Qt::DisplayRole).toInt());
+            if (each.provider == old.provider && each.username == old.username && each.host == old.host
+                    && each.database == old.database && each.schema == old.schema && each.port == old.port)
+            {
+                connectionModel()->removeRow(row, QModelIndex());
+                break;
+            }
+        }
+        // its password goes with it: the one in the form is written by
+        // Save; one that is not in the form is moved
+        const QString oldKey = toSavedPasswords::key(old.provider, old.username, old.host, old.port, old.database);
+        const QString newKey = passwordKey();
+        if (oldKey != newKey)
+        {
+            if (!Remembered || Password->text().isEmpty())
+                toPasswordStore::instance().read(oldKey, [oldKey, newKey](const toPasswordStore::Outcome &read)
+                {
+                    if (read.ok && !read.missing && !read.password.isEmpty())
+                        toPasswordStore::instance().write(newKey, read.password, [oldKey](const toPasswordStore::Outcome &written)
+                        {
+                            if (written.ok)
+                                toPasswordStore::instance().remove(oldKey, {});
+                        });
+                });
+            else
+                forgetPassword(old);
+        }
+        Utils::toStatusMessage(tr("The saved connection was changed to %1@%2").arg(Username->text(), Host->currentText()), false, false);
+    }
     writeSettings(true);
     saveShownPassword();
+    // what is in the form is now the saved connection that further changes are made to
+    HasPicked = false;
+    const int at = findHistory(Provider->currentText(), Username->text(), Host->currentText(), Database->currentText(),
+                               Schema->text(), Port->value());
+    if (at >= 0)
+    {
+        Picked = connectionModel()->availableConnection(at);
+        HasPicked = true;
+    }
 }
 
 toConnection* toNewConnection::makeConnection(bool savePrefs, bool test)

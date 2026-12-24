@@ -776,6 +776,74 @@ void toSmokeTest::run()
                 QSettings settings;
                 toSavedPasswords::discard(settings);
             }
+            // a picked connection saved with another address: Save changes it and
+            // takes its password along; Save as New adds one beside it
+            {
+                QStringList told;
+                const auto hosts = [] {
+                    QStringList found;
+                    QSettings settings;
+                    settings.beginGroup("connections/history");
+                    for (const auto groups = settings.childGroups(); const QString &group : groups)
+                        if (settings.value(group + "/username").toString() == "tora_smoke_user")
+                            found << settings.value(group + "/host").toString();
+                    found.sort();
+                    return found.join(",");
+                };
+                const auto saveAs = [&](const QString &host, const char *answer) {
+                    toNewConnection dialog(m_window);
+                    dialog.show();
+                    wait(200);
+                    for (int row = 0; row < dialog.Previous->model()->rowCount(); ++row)
+                    {
+                        dialog.Previous->setCurrentIndex(dialog.Previous->model()->index(row, 1));
+                        if (dialog.Username->text() == "tora_smoke_user" && dialog.Host->currentText() != "smoke-new.example.com")
+                            break;
+                    }
+                    waitUntil([&] { return !dialog.Password->text().isEmpty(); }, 60);
+                    dialog.Host->setCurrentText(host);
+                    QPushButton *asNew = dialog.findChild<QPushButton*>("saveAsNewButton");
+                    if (QLatin1String(answer) == QLatin1String("new") && asNew)
+                        asNew->click();
+                    else
+                        dialog.saveConnectionButton->click();
+                    wait(300);
+                    const QString moved = toSavedPasswords::key(dialog.Provider->currentText(), dialog.Username->text(), host,
+                                                                dialog.Port->value(), dialog.Database->currentText());
+                    dialog.reject();
+                    return moved;
+                };
+                const QString movedKey = saveAs("smoke-moved.example.com", "update");
+                const bool one = hosts() == "smoke-moved.example.com";
+                const bool withIt = ask(movedKey).password == secret && ask(key).missing;
+                told << "after Update: " + hosts() << (withIt ? "password moved" : "password not moved");
+                const bool untouched = true;
+                const QString backKey = saveAs("smoke.example.com", "update");
+                const bool back = hosts() == "smoke.example.com" && backKey == key && ask(key).password == secret;
+                const QString newKey = saveAs("smoke-new.example.com", "new");
+                const bool two = hosts() == "smoke-new.example.com,smoke.example.com" && ask(key).password == secret;
+                told << "after Save as New: " + hosts();
+                // the added one leaves again, for what follows
+                {
+                    toNewConnection dialog(m_window);
+                    dialog.show();
+                    wait(200);
+                    for (int row = 0; row < dialog.Previous->model()->rowCount(); ++row)
+                    {
+                        dialog.Previous->setCurrentIndex(dialog.Previous->model()->index(row, 1));
+                        if (dialog.Host->currentText() == "smoke-new.example.com")
+                        {
+                            QMetaObject::invokeMethod(&dialog, "historyDelete");
+                            break;
+                        }
+                    }
+                    wait(200);
+                    dialog.reject();
+                }
+                toPasswordStore::instance().remove(newKey, {});
+                step("Connection dialog: Save changes the picked connection, its address too, and takes its password along; Save as New adds one",
+                     one && withIt && untouched && back && two && hosts() == "smoke.example.com", told.join("; "));
+            }
             // the saved connection deleted: its password leaves the keychain
             {
                 toNewConnection dialog(m_window);

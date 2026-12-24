@@ -66,9 +66,13 @@ certificate where PostgreSQL's client looks for it
 <!-- index: saved connections; passwords, saving; import connections -->
 
 Every connection you open is added to the top of **Previous connections**;
-**Save** adds the current details without connecting. An entry with the
-same provider, user, host, port, database and schema is replaced rather
-than added twice.
+**Save** saves the current details without connecting. When you picked an
+entry from the list and changed it, **Save** changes that entry, whether you
+changed its name, its color or its address (host, port, database, user or
+schema); its saved password goes with it. **Save as New** keeps the entry
+you picked as it is and adds the changed details as another one. Details
+typed without picking an entry are added; an entry with the same provider,
+user, host, port, database and schema is replaced rather than added twice.
 
 - Click an entry to fill in the fields; double-click it to connect.
 - Type in **Search** to find entries; it matches any column. The Down arrow
