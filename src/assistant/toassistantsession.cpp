@@ -2323,13 +2323,35 @@ void toAssistantSession::whenPressSettled(bool closesTab, std::function<void()> 
     look->start(50);
 }
 
+namespace
+{
+    // Preferences, while open, is what the controls are: its pages, the values
+    // on the page shown, its buttons
+    QWidget *openPreferences()
+    {
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (top->isVisible() && top->inherits("toPreferences"))
+                return top;
+        return nullptr;
+    }
+}
+
 QList<toAssistantContext::Control> toAssistantSession::controls(int maxRows)
 {
+    if (QWidget *preferences = openPreferences())
+        return toAssistantGui::controls(preferences, maxRows, nullptr, true);
     return toAssistantGui::controls(toWorkSpaceSingle::Instance().currentTool(), maxRows, mainWindow());
 }
 
 QString toAssistantSession::setControl(const QString &id, const QString &value)
 {
+    if (QWidget *preferences = openPreferences())
+    {
+        const QString problem = toAssistantGui::setControl(preferences, id, value, nullptr, true);
+        if (problem.isEmpty())
+            emit activity(tr("Preferences: chose \"%1\" in %2.").arg(value, id));
+        return problem;
+    }
     // a dialog waits for an answer: what is behind it is not to be changed
     if (QWidget *dialog = toQuestion::open())
         return QString("not done: the dialog \"%1\" is open and waits for an answer; read_dialog shows it").arg(dialog->windowTitle());

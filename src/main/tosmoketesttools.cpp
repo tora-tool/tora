@@ -1409,6 +1409,48 @@ void toSmokeTest::lookTest()
              drawn && emptied && redrawn && closedGone, model && said && (sheet || redrawn) ? seen : QString("not found: model %1, its text %2, a SQL Editor %3, the rail %4").arg(model != nullptr).arg(said != nullptr).arg(sheet != nullptr).arg(rail != nullptr));
     }
 
+    // ---- the assistant in Preferences: it opens a page for the user, reads it, never widens its own reach
+    {
+        QStringList seen;
+        toMainWindow *main = toMainWindow::lookup();
+        auto find = [](const QList<toAssistantContext::Control> &all, const std::function<bool(const toAssistantContext::Control&)> &wanted) {
+            for (const toAssistantContext::Control &each : all)
+                if (wanted(each))
+                    return each;
+            return toAssistantContext::Control();
+        };
+        // light or dark is a control of the window in every look
+        const QList<toAssistantContext::Control> window = toAssistantGui::controls(toWorkSpaceSingle::Instance().currentTool(), 5, main);
+        const bool appearance = !find(window, [](const toAssistantContext::Control &c) { return c.id == "shell.appearance"; }).id.isEmpty();
+        seen << QString("shell.appearance %1").arg(appearance ? "listed" : "missing");
+
+        toPreferences *preferences = new toPreferences(main);
+        preferences->setAttribute(Qt::WA_DeleteOnClose);
+        QPointer<toPreferences> held(preferences);
+        preferences->show();
+        wait(500);
+        QList<toAssistantContext::Control> all = toAssistantGui::controls(preferences, 50, nullptr, true);
+        const toAssistantContext::Control pages = find(all, [](const toAssistantContext::Control &c) { return c.kind == "list" && c.options.join("|").contains("Editor Settings"); });
+        const toAssistantContext::Control cancel = find(all, [](const toAssistantContext::Control &c) { return c.kind == "button" && c.label == "Cancel"; });
+        seen << QString("pages %1, Cancel %2").arg(pages.id.isEmpty() ? "missing" : pages.id, cancel.id.isEmpty() ? "missing" : cancel.id);
+        QString chose = pages.id.isEmpty() ? QString("no list of pages") : toAssistantGui::setControl(preferences, pages.id, "Global Settings", nullptr, true);
+        wait(300);
+        all = toAssistantGui::controls(preferences, 50, nullptr, true);
+        QCheckBox *web = preferences->findChild<QCheckBox*>("AssistantWebBool");
+        const bool webWas = web && web->isChecked();
+        const QString refused = toAssistantGui::setControl(preferences, "AssistantWebBool", webWas ? "off" : "on", nullptr, true);
+        const bool kept = web && web->isChecked() == webWas && refused.startsWith("not done");
+        seen << QString("chose page: %1; own permission: %2").arg(chose.isEmpty() ? "done" : chose, refused);
+        const QString pressed = cancel.id.isEmpty() ? QString("no Cancel") : toAssistantGui::setControl(preferences, cancel.id, "press", nullptr, true);
+        for (int i = 0; i < 20 && held && held->isVisible(); ++i)
+            wait(100);
+        const bool closed = !held || !held->isVisible();
+        if (held)
+            held->close();
+        step("Assistant in Preferences: it lists the pages and buttons, opens a page, is refused its own permissions, presses Cancel; light or dark is there in every look",
+             appearance && !pages.id.isEmpty() && chose.isEmpty() && kept && pressed.isEmpty() && closed, seen.join("; "));
+    }
+
     // ---- PL/SQL Editor: its list of messages gives the width to the message, not to the line number
     if (m_oracle)
     {

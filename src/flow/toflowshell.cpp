@@ -195,6 +195,31 @@ toFlowShell::toFlowShell(const Parts &parts, QObject *parent)
     : QObject(parent)
     , P(parts)
 {
+    // what the assistant may choose in every look: light or dark
+    toShellPart *look = new toShellPart("shell.appearance", tr("Light or dark for all of TOra; say what it was, so that it can be put back"), toShellPart::Choice, this);
+    look->options = [](int) { return QStringList { "System", "Light", "Dark" }; };
+    look->current = []()
+    {
+        const toLook::Appearance now = toLook::appearance();
+        return QString(now == toLook::Appearance::Dark ? "Dark" : now == toLook::Appearance::Light ? "Light" : "System");
+    };
+    look->choose = [](const QString &wanted)
+    {
+        toLook::Appearance choice;
+        if (wanted.compare("dark", Qt::CaseInsensitive) == 0)
+            choice = toLook::Appearance::Dark;
+        else if (wanted.compare("light", Qt::CaseInsensitive) == 0)
+            choice = toLook::Appearance::Light;
+        else if (wanted.compare("system", Qt::CaseInsensitive) == 0)
+            choice = toLook::Appearance::System;
+        else
+            return QString("it is System, Light or Dark");
+        toLook::setAppearance(choice);
+        toLook::apply();
+        if (toMainWindow *main = toMainWindow::lookup())
+            main->lookChanged();
+        return QString();
+    };
 }
 
 QToolButton *toFlowShell::barButton(QWidget *parent, const QString &icon, const QString &text, QAction *action)
@@ -536,31 +561,6 @@ void toFlowShell::build()
                     return QString();
                 }
             return QString("the column has no page \"%1\"").arg(wanted);
-        };
-        toShellPart *look = new toShellPart("shell.appearance", tr("Light or dark for all of TOra; say what it was, so that it can be put back"), toShellPart::Choice, this);
-        look->shown = here;
-        look->options = [](int) { return QStringList { "System", "Light", "Dark" }; };
-        look->current = []()
-        {
-            const toLook::Appearance now = toLook::appearance();
-            return QString(now == toLook::Appearance::Dark ? "Dark" : now == toLook::Appearance::Light ? "Light" : "System");
-        };
-        look->choose = [](const QString &wanted)
-        {
-            toLook::Appearance choice;
-            if (wanted.compare("dark", Qt::CaseInsensitive) == 0)
-                choice = toLook::Appearance::Dark;
-            else if (wanted.compare("light", Qt::CaseInsensitive) == 0)
-                choice = toLook::Appearance::Light;
-            else if (wanted.compare("system", Qt::CaseInsensitive) == 0)
-                choice = toLook::Appearance::System;
-            else
-                return QString("it is System, Light or Dark");
-            toLook::setAppearance(choice);
-            toLook::apply();
-            if (toMainWindow *main = toMainWindow::lookup())
-                main->lookChanged();
-            return QString();
         };
         toShellPart *left = new toShellPart("shell.panel.left", tr("The column at the left shows"), toShellPart::Toggle, this);
         left->shown = here;

@@ -53,9 +53,9 @@ namespace toAssistantGui
      * first maxRows rows. */
     /** With `window`, the parts of the window outside the tools come first
      * (toShellPart: the side column's pages, its tree, the switches). */
-    QList<toAssistantContext::Control> controls(QWidget *tool, int maxRows, const QObject *window = nullptr);
+    QList<toAssistantContext::Control> controls(QWidget *tool, int maxRows, const QObject *window = nullptr, bool buttons = false);
     /** Choose in one of them as the user would. @return why not, or empty */
-    QString setControl(QWidget *tool, const QString &id, const QString &value, const QObject *window = nullptr);
+    QString setControl(QWidget *tool, const QString &id, const QString &value, const QObject *window = nullptr, bool buttons = false);
     /** Write that grid to a file. @param format "csv" or "excel" @param notes what was
      * changed to fit a sheet @return why not, or empty */
     /** `partial` is told when the grid does not hold the whole result: the

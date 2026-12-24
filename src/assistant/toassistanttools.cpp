@@ -1456,7 +1456,7 @@ QList<toAssistantTool> makeTools()
                             "(run_query, compile_object, export_results ...): it gives you the result back, which an action does not. "
                             "NEXT: read_results or read_editor to see what it did; if a dialog opened, read_dialog." },
         { "list_controls", "WHEN: you need to see something in a tool that is not on the page it shows - another kind of object in the Schema "
-                           "Browser, an object of its list, another tab. NEXT: set_control, then read_results or screenshot." },
+                           "Browser, an object of its list, another tab; or the user asks you to open Preferences for them. NEXT: set_control, then read_results or screenshot." },
         { "set_control", "WHEN: list_controls named the drop-down, tab, row, text box or check box that shows what you need. "
                          "NEXT: read_results, screenshot or list_controls to see what it shows now." },
         { "debugger_state", "WHEN: code is debugged - after each trigger_action that runs, steps or halts it, and when the user asks what the "
@@ -1996,7 +1996,10 @@ QList<toAssistantTool> makeTools()
         "and what is chosen now. A list gives its first rows by the column it is known by. Before them, those of the window itself "
         "(ids that begin with shell.): the page of the column at the left, light or dark, the two side columns, and the tree of "
         "connections with each row by its path (connection \u203a kind \u203a object). Choosing a row of that tree selects it and opens "
-        "what is under it; list_actions then has the menu of that row.",
+        "what is under it; list_actions then has the menu of that row. shell.appearance (light or dark) is there in every look. "
+        "While Preferences is open (trigger_action edit.preferences) the controls are those of that window instead: its list of "
+        "pages, the settings of the page shown, and its buttons (OK, Apply, Cancel). Open a page for the user and read its settings; "
+        "change a setting only when the user asked for that change.",
         inputSchema({ { "max_rows", "integer", "How many rows of each list, 20 if left out, at most 200." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
@@ -2022,7 +2025,9 @@ QList<toAssistantTool> makeTools()
 
     add("set_control",
         "Choose in a control of the tool in front as the user would: an entry of a drop-down, a tab, the text of a text box, on or off for a check box, or a row of a list (by what its "
-        "column says, also a row not shown by list_controls). It changes what TOra shows, nothing in the database.",
+        "column says, also a row not shown by list_controls), a number for a number box, \"on\" for an option button. "
+        "In Preferences also its pages and settings, and \"press\" for its buttons: change a setting only when the user asked for "
+        "that change; the settings that widen what you may do are the user's alone and refused. It changes what TOra shows, nothing in the database.",
         inputSchema({ { "id!", "string", "The control, from list_controls." },
                       { "value!0", "string", "The entry, tab or row to choose, as list_controls gives it; for a text box its text, empty to clear it." } }),
         true, {},

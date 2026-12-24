@@ -25,6 +25,11 @@
 #include <QtWidgets/QComboBox>
 #include <QtWidgets/QAbstractSpinBox>
 #include <QtWidgets/QCheckBox>
+#include <QtWidgets/QLabel>
+#include <QtWidgets/QDoubleSpinBox>
+#include <QtWidgets/QPushButton>
+#include <QtWidgets/QRadioButton>
+#include <QtWidgets/QSpinBox>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QHeaderView>
 #include <QtWidgets/QTabWidget>
@@ -559,7 +564,8 @@ namespace
         QWidget *widget = nullptr;
     };
 
-    QList<ControlFound> findControls(QWidget *tool, int maxRows)
+    // buttons: a dialog's own buttons (OK, Apply, Cancel) are controls too
+    QList<ControlFound> findControls(QWidget *tool, int maxRows, bool buttons = false)
     {
         QList<ControlFound> found;
         if (!tool)
@@ -682,8 +688,36 @@ namespace
                 each.described.options = QStringList { "on", "off" };
                 each.described.current = check->isChecked() ? "on" : "off";
             }
+            else if (QRadioButton *radio = qobject_cast<QRadioButton*>(widget))
+            {
+                each.described.kind = "option button";
+                each.described.label = plain(radio->text().isEmpty() ? radio->toolTip() : radio->text());
+                each.described.options = QStringList { "on" };
+                each.described.current = radio->isChecked() ? "on" : "off";
+            }
+            else if (QAbstractSpinBox *number = qobject_cast<QAbstractSpinBox*>(widget))
+            {
+                if (number->isReadOnly())
+                    continue;
+                each.described.kind = "number box";
+                each.described.label = plain(number->toolTip());
+                each.described.current = number->text();
+            }
+            else if (QPushButton *button = buttons ? qobject_cast<QPushButton*>(widget) : nullptr)
+            {
+                if (button->text().isEmpty())
+                    continue;
+                each.described.kind = "button";
+                each.described.label = plain(button->text());
+                each.described.options = QStringList { "press" };
+            }
             else
                 continue;
+            // a box without words of its own: the label that names it
+            if (each.described.label.isEmpty() && !qobject_cast<QAbstractItemView*>(widget))
+                for (QLabel *label : tool->findChildren<QLabel*>())
+                    if (label->buddy() == widget && !label->text().isEmpty())
+                        each.described.label = plain(label->text());
             // a list is known by its grid (its first column), not by the
             // column that keys it, which follows the rows it shows
             QAbstractItemView *list = qobject_cast<QAbstractItemView*>(widget);
@@ -697,7 +731,7 @@ namespace
     }
 }
 
-QList<toAssistantContext::Control> toAssistantGui::controls(QWidget *tool, int maxRows, const QObject *window)
+QList<toAssistantContext::Control> toAssistantGui::controls(QWidget *tool, int maxRows, const QObject *window, bool buttons)
 {
     QList<toAssistantContext::Control> result;
     for (const toShellPart *part : toShellPart::of(window))
@@ -725,12 +759,12 @@ QList<toAssistantContext::Control> toAssistantGui::controls(QWidget *tool, int m
         each.enabled = bool(part->choose);
         result << each;
     }
-    for (const ControlFound &each : findControls(tool, maxRows))
+    for (const ControlFound &each : findControls(tool, maxRows, buttons))
         result << each.described;
     return result;
 }
 
-QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QString &value, const QObject *window)
+QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QString &value, const QObject *window, bool buttons)
 {
     for (const toShellPart *part : toShellPart::of(window))
         if (part->id == id && part->kind != toShellPart::Panel)
@@ -739,7 +773,7 @@ QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QStri
         return "no tool is open in TOra";
     QWidget *widget = nullptr;
     toAssistantContext::Control control;
-    for (const ControlFound &each : findControls(tool, 50))
+    for (const ControlFound &each : findControls(tool, 50, buttons))
         if (each.described.id == id)
         {
             widget = each.widget;
@@ -749,6 +783,10 @@ QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QStri
         return QString("there is no control \"%1\" in the tool in front now; they change with the tool and what it shows: call list_controls").arg(id);
     if (!control.enabled)
         return QString("\"%1\" is disabled now").arg(id);
+    // what the assistant may do is the user's to widen, never the assistant's
+    static const QStringList ownPermissions { "AssistantWebBool", "AssistantShellBool", "AssistantProviderBool" };
+    if (ownPermissions.contains(widget->objectName()))
+        return QString("not done: \"%1\" widens what the assistant may do; only the user sets it").arg(id);
     const QString wanted = value.trimmed();
 
     if (QComboBox *box = qobject_cast<QComboBox*>(widget))
@@ -822,6 +860,45 @@ QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QStri
             return QString("\"%1\" is a check box: on or off").arg(id);
         if (check->isChecked() != on)
             check->click();
+        return QString();
+    }
+    if (QRadioButton *radio = qobject_cast<QRadioButton*>(widget))
+    {
+        if (wanted.compare("on", Qt::CaseInsensitive) != 0)
+            return QString("\"%1\" is one of several options: it is chosen with \"on\", the others go off by themselves").arg(id);
+        if (!radio->isChecked())
+            radio->click();
+        return QString();
+    }
+    if (QAbstractSpinBox *number = qobject_cast<QAbstractSpinBox*>(widget))
+    {
+        // as typed: the box says whether it takes it
+        bool ok = false;
+        if (QSpinBox *whole = qobject_cast<QSpinBox*>(number))
+        {
+            const int given = wanted.toInt(&ok);
+            if (!ok || given < whole->minimum() || given > whole->maximum())
+                return QString("\"%1\" takes a whole number from %2 to %3").arg(id).arg(whole->minimum()).arg(whole->maximum());
+            whole->setValue(given);
+        }
+        else if (QDoubleSpinBox *real = qobject_cast<QDoubleSpinBox*>(number))
+        {
+            const double given = wanted.toDouble(&ok);
+            if (!ok || given < real->minimum() || given > real->maximum())
+                return QString("\"%1\" takes a number from %2 to %3").arg(id).arg(real->minimum()).arg(real->maximum());
+            real->setValue(given);
+        }
+        else
+            return QString("\"%1\" cannot be set").arg(id);
+        emit number->editingFinished();
+        return QString();
+    }
+    if (QPushButton *button = qobject_cast<QPushButton*>(widget))
+    {
+        if (wanted.compare("press", Qt::CaseInsensitive) != 0)
+            return QString("\"%1\" is a button: \"press\"").arg(id);
+        // after this call has answered: OK and Cancel end the dialog's own loop
+        QMetaObject::invokeMethod(button, &QAbstractButton::click, Qt::QueuedConnection);
         return QString();
     }
     return QString("\"%1\" cannot be set").arg(id);
