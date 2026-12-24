@@ -434,11 +434,19 @@ void toTableModelPriv::clearAll()
 void toTableModelPriv::beginInsertRows(const QModelIndex &parent, int first, int last)
 {
     super::beginInsertRows(parent, first, last);
+    Inserting = true;
 }
 
 void toTableModelPriv::endInsertRows()
 {
     super::endInsertRows();
+    Inserting = false;
+    // the views know of the rows only now: one that measures them on the signal sees them
+    if (FirstWaits)
+    {
+        FirstWaits = false;
+        emit firstResultReceived();
+    }
 }
 
 void toTableModelPriv::appendRow(toQueryAbstr::Row const& r)
@@ -448,7 +456,12 @@ void toTableModelPriv::appendRow(toQueryAbstr::Row const& r)
     Rows << r;
 
     if (oldRowCount == 0)
-        emit firstResultReceived();
+    {
+        if (Inserting)
+            FirstWaits = true;
+        else
+            emit firstResultReceived();
+    }
 }
 
 void toTableModelPriv::appendRows(toQueryAbstr::RowList const& r)

@@ -40,6 +40,7 @@
 #include "core/toglobalevent.h"
 #include "core/toicons.h"
 #include "tools/toresulttableview.h"
+#include "core/tocolumnfit.h"
 #include <QtWidgets/QStyledItemDelegate>
 #include <QMouseEvent>
 
@@ -831,9 +832,8 @@ int toResultTableView::sizeHintForRow(int row) const
    is called. Column width is also adjusted when calculating width of column headers! */
 int toResultTableView::sizeHintForColumn(int col) const
 {
-    // TODO: This should probably be moved to configuration file
     // a grid of few columns may say that its text is to show whole
-    const int MAX_WIDTH(property("wideColumns").toBool() ? 520 : 200);
+    const int MAX_WIDTH(FitWidth > 0 ? FitWidth : property("wideColumns").toBool() ? 520 : 200);
 
     int s = QTableView::sizeHintForColumn(col);
 
@@ -842,6 +842,18 @@ int toResultTableView::sizeHintForColumn(int col) const
 
     return s;
 } // sizeHintForColumn
+
+void toResultTableView::resizeColumnsToContents()
+{
+    const int floor = property("wideColumns").toBool() ? 520 : 200;
+    QList<int> wanted;
+    for (int column = 0; model() && column < model()->columnCount(); ++column)
+        if (!isColumnHidden(column))
+            wanted << std::max(QTableView::sizeHintForColumn(column), horizontalHeader()->sectionSizeHint(column));
+    FitWidth = toColumnCut(wanted, viewport()->width(), floor, std::max(floor, 800));
+    QTableView::resizeColumnsToContents();
+    FitWidth = 0;
+}
 
 void toResultTableView::paintEvent(QPaintEvent *event)
 {
@@ -1906,7 +1918,7 @@ bool toResultTableView::handleSearching(QString const& search, QString const& re
 void toResultTableView::slotResizeColumnsToContents()
 {
     if (!ColumnsResized)
-        QTableView::resizeColumnsToContents();
+        resizeColumnsToContents();
 }
 
 

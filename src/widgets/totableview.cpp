@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "widgets/totableview.h"
+#include "core/tocolumnfit.h"
 #include "core/toquery.h"
 #include "core/tocontextmenu.h"
 #include "core/tolistviewformatter.h"
@@ -115,9 +116,7 @@ int toTableView::sizeHintForRow(int row) const
    is called. Column width is also adjusted when calculating width of column headers! */
 int toTableView::sizeHintForColumn(int col) const
 {
-    int s = super::sizeHintForColumn(col);
-    if (s > 200) s = 200; // TODO: This should probably be moved to configuration file
-    return s;
+    return std::min(super::sizeHintForColumn(col), FitWidth > 0 ? FitWidth : 200);
 }
 
 // After data model is set we need to connect to it's signal dataChanged. This signal
@@ -178,6 +177,13 @@ void toTableView::applyColumnRules()
 {
     // Assuming this will called only once from Model::firstResultReceived
     int VisibleColumns(0);
+    // the widths measured, not read back from the heading: a list not laid out
+    // yet kept its headings' widths
+    QList<int> wanted;
+    for (int col = 1; col < model()->columnCount(); col++)
+        if (!model()->headerData(col, Qt::Horizontal, Qt::UserRole).value<toQueryAbstr::HeaderDesc>().hidden)
+            wanted << std::max(super::sizeHintForColumn(col), horizontalHeader()->sectionSizeHint(col));
+    FitWidth = toColumnCut(wanted, viewport()->width(), 200, 800);
 
     // loop through columns and hide anything starting with a ' '
     for (int col = 1; col < model()->columnCount(); col++)
@@ -195,13 +201,12 @@ void toTableView::applyColumnRules()
             // inspired from https://centaurialpha.github.io/resize-qheaderview-to-contents-and-interactive
             // But, horizontal column resize triggers vertical resize, which triggers horizontal resize ...
             // so perform this only one, when 1st chunk of data is received
-            horizontalHeader()->setSectionResizeMode(col, QHeaderView::ResizeToContents);
-            int width = horizontalHeader()->sectionSize(col);
             horizontalHeader()->setSectionResizeMode(col, QHeaderView::Interactive);
-            horizontalHeader()->resizeSection(col, width);
+            horizontalHeader()->resizeSection(col, std::max(horizontalHeader()->sectionSizeHint(col), sizeHintForColumn(col)));
 
         }
     }
 
+    FitWidth = 0;
     //super::resizeColumnsToContents();
 }

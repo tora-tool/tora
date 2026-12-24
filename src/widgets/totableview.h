@@ -73,6 +73,8 @@ public slots:
     void setModel(QAbstractItemModel *model) override;
 
 protected:
+    // the width applyColumnRules cuts the widest columns to while it runs (0: the fixed one)
+    int FitWidth = 0;
     /* Unless contextMenuPolicy is set to: Qt::CustomContextMenu, which is usual when toBaseEditor is used, this is called to populate menu
      *  calls to static toContextMenuHandler::traverse(this, popup);
      *  to traverse QWidget hierarchy and populate context menu from parent QWidgets

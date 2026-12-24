@@ -434,6 +434,16 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         int sizeHintForColumn(int col) const override;
 
         /**
+         * Fits the columns to what is in them: each takes its whole width while
+         * the grid has room; where it has not, only the widest are cut, to a
+         * common width that lets the rest fit, never under the old fixed one.
+         */
+        void resizeColumnsToContents();
+
+        // the common width resizeColumnsToContents cuts to while it runs (0: the fixed one)
+        mutable int FitWidth = 0;
+
+        /**
          * overrides parent to overlay working working message until model
          * is ready
          */

@@ -223,6 +223,8 @@ class toTableModelPriv : public QAbstractTableModel
 
         toQueryAbstr::RowList Rows;
         toQueryAbstr::HeaderList Headers;
+        // rows announced and not yet ended; the first row's signal waits for the end
+        bool Inserting = false, FirstWaits = false;
 
         // Following two variables hold information on how was data last sorted by sort() function.
         // This is used by sort() function in order not to waste CPU on resorting.
