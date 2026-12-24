@@ -372,9 +372,12 @@ QString toLook::styleSheet()
                + QStringLiteral("QTreeView::item { height: %1px; padding-right: 12px; }\n").arg(QFontMetrics(QApplication::font()).height() + 14)
                + flowControls(dark);
     }
+    // TOra's own Light or Dark: the grid's lines from that palette (macOS drew them white on dark)
+    const QString lines = appearance() != Appearance::System ? QStringLiteral("QTableView { gridline-color: palette(mid); }\n")
+                                                             : QString();
     if (choice == Theme::System || !modernStyle().isEmpty())
-        return QString();
-    return modernStyleSheet();
+        return lines;
+    return modernStyleSheet() + lines;
 }
 
 void toLook::apply()
