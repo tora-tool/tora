@@ -72,7 +72,7 @@ namespace
         {
             const bool flow = toLook::theme() == toLook::Theme::Flow;
             const bool dark = QApplication::palette().color(QPalette::Window).lightness() < 128;
-            if (flow == m_flow && (!flow || m_dark == dark))
+            if (flow == m_flow && dark == m_dark)
                 return;
             m_flow = flow;
             m_dark = dark;
@@ -85,6 +85,14 @@ namespace
                 banner = cover;
                 banner.setColor(QPalette::Window, QColor(dark ? "#182b40" : "#e6f0f8"));
                 banner.setColor(QPalette::WindowText, QColor(dark ? "#ffbd59" : "#945000"));
+            }
+            else if (dark)
+            {
+                // the other looks in Dark: upstream's white cover and yellow banner stood out of the dark grid
+                cover = QApplication::palette();
+                cover.setColor(QPalette::Window, cover.color(QPalette::Base));
+                banner = QApplication::palette();
+                banner.setColor(QPalette::Window, banner.color(QPalette::AlternateBase));
             }
             m_cover->setPalette(cover);
             m_banner->setPalette(banner);
