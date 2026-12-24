@@ -11,6 +11,7 @@
 #include "main/topreferences.h"
 #include "main/tosmoketestparts.h"
 #include "core/toshellpart.h"
+#include <QtWidgets/QVBoxLayout>
 #include "dotgraph.h"
 #include "core/tolook.h"
 #include "docklets/toviewconnections.h"
@@ -1350,6 +1351,7 @@ void toSmokeTest::lookTest()
         for (toShellPart *part : m_window->findChildren<toShellPart*>())
             if (part->id == QLatin1String("shell.rail"))
                 rail = part;
+        QPointer<toToolWidget> front = toWorkSpaceSingle::Instance().currentTool();
         QPointer<toWorksheet> sheet;
         for (toTool *tool : ToolsRegistrySing::Instance())
             if (!sheet && tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
@@ -1362,6 +1364,8 @@ void toSmokeTest::lookTest()
         {
             const QString railWas = paged ? rail->current() : QString();
             const bool shownWas = !paged && model->isVisible();
+            // showing the panel takes room from the others: the layout is put back after
+            const QByteArray layoutWas = main->saveState();
             if (paged)
                 rail->choose("Query Model");
             else
@@ -1386,15 +1390,75 @@ void toSmokeTest::lookTest()
             sheet->editor()->setModified(false);
             toWorkSpaceSingle::Instance().closeToolWidget(sheet);
             closedGone = waitUntil([&] { return !sheet && gone(); }, 15);
+            if (front)
+                toWorkSpaceSingle::Instance().setCurrentTool(front);
             seen = QString("drawn %1; tables after the editor was emptied %2; drawn again %3; tables after it was closed %4")
                    .arg(drawn).arg(afterEmptied).arg(redrawn).arg(tables());
             if (paged)
                 rail->choose(railWas);
             else if (!shownWas)
                 main->showDocklet(model, false);
+            main->restoreState(layoutWas);
+            wait(300);
         }
         step("QueryModel: a query's drawing goes when the statement in front is gone (the editor emptied, the SQL Editor closed)",
              drawn && emptied && redrawn && closedGone, model && said && (sheet || redrawn) ? seen : QString("not found: model %1, its text %2, a SQL Editor %3, the rail %4").arg(model != nullptr).arg(said != nullptr).arg(sheet != nullptr).arg(rail != nullptr));
+    }
+
+    // ---- Light after Dark, chosen in Preferences: an open window and the empty result pane follow
+    {
+        const toLook::Appearance was = toLook::appearance();
+        const auto choose = [](toLook::Appearance wanted)
+        {
+            toGlobalSetting page(nullptr);
+            if (QComboBox *box = page.findChild<QComboBox*>("Appearance"))
+                box->setCurrentIndex(box->findData(int(wanted)));
+            page.saveSetting();
+        };
+        const auto light = [](QWidget *widget, QPalette::ColorRole role) { return widget->palette().color(role).lightness() >= 128; };
+        // a SQL Editor of its own: its result pane, empty, is covered until a query runs
+        QPointer<toToolWidget> front = toWorkSpaceSingle::Instance().currentTool();
+        QPointer<toToolWidget> sheet;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (!sheet && tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+                sheet = tool->createWindow();
+        wait(500);
+        choose(toLook::Appearance::Dark);
+        wait(300);
+        QDialog open(m_window);
+        open.setWindowTitle("TOra smoke test");
+        QLineEdit *field = new QLineEdit(&open);
+        (new QVBoxLayout(&open))->addWidget(field);
+        open.show();
+        wait(300);
+        const QList<toWorkingWidget*> covers = sheet ? sheet->findChildren<toWorkingWidget*>() : QList<toWorkingWidget*>();
+        const bool darkFirst = !light(&open, QPalette::Window) && !light(field, QPalette::Base);
+        choose(toLook::Appearance::Light);
+        int lightCovers = 0;
+        const bool followed = waitUntil([&]
+        {
+            lightCovers = 0;
+            for (toWorkingWidget *cover : covers)
+                if (light(cover, QPalette::Window))
+                    ++lightCovers;
+            return light(&open, QPalette::Window) && light(field, QPalette::Base) && lightCovers == covers.size();
+        }, 5);
+        const QString seen = QString("dark first %1; the window %2, its field %3; empty result panes light %4 of %5")
+                             .arg(darkFirst).arg(open.palette().color(QPalette::Window).name(), field->palette().color(QPalette::Base).name())
+                             .arg(lightCovers).arg(covers.size())
+                             + QString(" (field: own palette %1, the application's base %2, for its class %3, style %4, sheet %5 characters)")
+                               .arg(field->testAttribute(Qt::WA_SetPalette)).arg(QApplication::palette().color(QPalette::Base).name(),
+                                    QApplication::palette(field).color(QPalette::Base).name(), field->style()->name())
+                               .arg(qApp->styleSheet().size());
+        open.close();
+        choose(was);
+        wait(300);
+        if (sheet)
+            toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+        if (front)
+            toWorkSpaceSingle::Instance().setCurrentTool(front);
+        step("Light after Dark in Preferences: an open window and the empty result panes turn light",
+             darkFirst && followed && !covers.isEmpty(), seen);
     }
 }
 
@@ -1883,6 +1947,7 @@ void toSmokeTest::lookPictures()
         const int previous = theme ? theme->currentIndex() : -1;
         const int flow = theme ? theme->findData(int(toLook::Theme::Flow)) : -1;
         bool controls = false, chart = false, restored = false;
+        QString missing;
         if (bar && tabs && first && previous >= 0 && flow >= 0)
         {
             theme->setCurrentIndex(flow);
@@ -1894,9 +1959,19 @@ void toSmokeTest::lookPictures()
             auto *run = sheet->findChild<QToolButton*>("flowSheet_run");
             auto *script = sheet->findChild<QToolButton*>("flowSheet_script");
             auto *explain = sheet->findChild<QToolButton*>("flowSheet_explain");
-            controls = run && script && explain && run->isVisible() && script->isVisible() && explain->isVisible()
-                       && run->x() < script->x() && script->x() < explain->x() && !bar->isVisible()
+            // Explain may stand under More where the row has no room for it (Oracle's row has Debug too)
+            const bool explainHere = explain && (explain->isVisible() || explain->property("flowDropped").toBool());
+            controls = run && script && explain && run->isVisible() && script->isVisible() && explainHere
+                       && run->x() < script->x() && (!explain->isVisible() || script->x() < explain->x()) && !bar->isVisible()
                        && !run->toolTip().isEmpty() && bar->actions() == original;
+            missing = QString("run %1 script %2 explain %3, shown %4%5%6 (Explain under More %11), in order %7, own toolbar hidden %8, tooltip %9, same actions %10")
+                      .arg(run != nullptr).arg(script != nullptr).arg(explain != nullptr)
+                      .arg(run && run->isVisible()).arg(script && script->isVisible()).arg(explain && explain->isVisible())
+                      .arg(run && script && explain && run->x() < script->x() && script->x() < explain->x())
+                      .arg(!bar->isVisible()).arg(run && !run->toolTip().isEmpty()).arg(bar->actions() == original)
+                      .arg(explain && explain->property("flowDropped").toBool())
+                      + QString(", the SQL Editor %1 wide in a window %2 wide, panels shown: %3").arg(sheet->width()).arg(m_window->width())
+                        .arg([&] { QStringList shown; for (QDockWidget *dock : m_window->findChildren<QDockWidget*>()) if (dock->isVisible()) shown << dock->objectName() + "=" + QString::number(dock->width()); return shown.join(" "); }());
             QWidget *flowPage = sheet->findChild<QWidget*>("worksheetFlow");
             if (flowPage && tabs->indexOf(flowPage) == tabs->indexOf(grid) + 1 && tabs->currentWidget() == grid)
             {
@@ -2478,7 +2553,7 @@ void toSmokeTest::lookPictures()
              controls && chart && restored,
              QString("controls %1, chart %2, restored %3 (tabs %5 of %6, in front \"%7\", the toolbar's actions as before %8), original rows %4")
              .arg(controls).arg(chart).arg(restored).arg(rows).arg(tabs ? tabs->count() : -1).arg(count)
-             .arg(tabs ? tabs->tabText(tabs->currentIndex()) : QString()).arg(bar && bar->actions() == original));
+             .arg(tabs ? tabs->tabText(tabs->currentIndex()) : QString()).arg(bar && bar->actions() == original) + (controls ? QString() : "; controls: " + missing));
     }
     // The lock graph reads only the current grid. Exercise both sets of
     // result columns without blocking a database session in the test.

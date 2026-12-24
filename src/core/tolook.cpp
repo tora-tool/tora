@@ -399,20 +399,28 @@ void toLook::apply()
     QGuiApplication::styleHints()->setColorScheme(scheme);
 #endif
     // the palette first, so that the sheet is made from the right colors
+    bool repainted = false;
     if (appearance() != Appearance::System)
     {
         ours = true;
         const QPalette wanted = ownPalette(appearance() == Appearance::Dark);
         if (QApplication::palette() != wanted)
+        {
             QApplication::setPalette(wanted);
+            repainted = true;
+        }
     }
     else if (ours)
     {
         ours = false;
         QApplication::setPalette(before);
+        repainted = true;
     }
+    // Under a style sheet Qt passes a new palette on to windows only, not to
+    // the widgets in them: setting the sheet again, if only the same text,
+    // gives every widget its colors anew
     const QString sheet = styleSheet();
-    if (qApp->styleSheet() != sheet)
+    if (qApp->styleSheet() != sheet || (repainted && !sheet.isEmpty()))
         qApp->setStyleSheet(sheet);
     // a label takes the link color when its text is read: read again
     static bool linksOurs = false;
