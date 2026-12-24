@@ -64,12 +64,10 @@ static toSQL SQLViewSQLPgSQL84("toBrowser:ViewSQL",
                                "",
                                "0804",
                                "QPSQL");
-// The statement that makes the view, to run as it is
+// MySQL writes the statement itself: only so are the definer, the security
+// and the check option of the view those it has
 static toSQL SQLViewSQLMySQL("toBrowser:ViewSQL",
-                             "SELECT CONCAT('CREATE OR REPLACE VIEW `', REPLACE(table_schema, '`', '``'), '`.`',\n"
-                             "              REPLACE(table_name, '`', '``'), '` AS\n', view_definition)\n"
-                             "  FROM information_schema.views\n"
-                             " WHERE table_schema = :f1 AND table_name = :f2",
+                             "SHOW CREATE VIEW :f1<backquote>.:f2<backquote>",
                              "",
                              "0500",
                              "QMYSQL");
@@ -103,6 +101,7 @@ toBrowserViewWidget::toBrowserViewWidget(QWidget * parent)
     resultViewSql = new toResultSql(this);
     resultViewSql->setObjectName("resultViewSql");
     resultViewSql->view()->setObjectName("resultViewSqlText"); // the tab is known by this name
+    resultViewSql->view()->setSqlColumnHeading("Create");
     resultViewSql->setSQL(SQLViewSQL);
 
     triggersView = new toResultTableView(this);
