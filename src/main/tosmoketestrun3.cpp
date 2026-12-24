@@ -676,7 +676,8 @@ void toSmokeTest::runPart3()
             for (int waited = 0; !codeAnswered && waited < 10000; waited += 100)
                 wait(100);
             step("Assistant on a Test connection: code made by a statement is asked of the user first, and a no is a no",
-                 m_seen.contains("create code") && code.askedUser && code.declined && !code.ran,
+                 // macOS message boxes have no title: the text names it there
+                 (m_seen.contains("create code") || m_seen.contains("wants to create")) && code.askedUser && code.declined && !code.ran,
                  QString("dialog \"%1\"; asked %2, declined %3, ran %4%5").arg(m_seen).arg(code.askedUser).arg(code.declined).arg(code.ran)
                  .arg(codeAnswered ? QString() : QString("; no answer came")));
         }
