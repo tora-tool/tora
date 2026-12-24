@@ -36,6 +36,7 @@
 #include "core/toicons.h"
 #include "core/tolook.h"
 #include <QApplication>
+#include <QSet>
 #include "core/tologger.h"
 
 #include <QPushButton>
@@ -57,10 +58,42 @@ namespace
               m_original(cover->palette()), m_originalBanner(banner->palette())
         {
             cover->installEventFilter(this);
+            // its own palette keeps the application's change from reaching
+            // it: one watcher of the application tells every cover
+            static QObject *const watcher = []()
+            {
+                struct Watcher : QObject
+                {
+                    bool eventFilter(QObject *watched, QEvent *event) override
+                    {
+                        if (watched == qApp && event->type() == QEvent::ApplicationPaletteChange)
+                            for (WorkingLook *look : std::as_const(all()))
+                                QMetaObject::invokeMethod(look, &WorkingLook::apply, Qt::QueuedConnection);
+                        return false;
+                    }
+                };
+                Watcher *one = new Watcher;
+                one->setParent(qApp);
+                qApp->installEventFilter(one);
+                return one;
+            }();
+            Q_UNUSED(watcher);
+            all().insert(this);
             apply();
         }
 
     private:
+        ~WorkingLook() override
+        {
+            all().remove(this);
+        }
+
+        static QSet<WorkingLook*> &all()
+        {
+            static QSet<WorkingLook*> looks;
+            return looks;
+        }
+
         bool eventFilter(QObject *, QEvent *event) override
         {
             if (event->type() == QEvent::StyleChange || event->type() == QEvent::PaletteChange)
