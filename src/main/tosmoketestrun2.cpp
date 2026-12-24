@@ -8,6 +8,7 @@
 
 // The smoke test: the steps of run(), part 2. See tosmoketest.cpp.
 
+#include <algorithm>
 #include <QElapsedTimer>
 #include "main/tosmoketestparts.h"
 #include "tools/toresultview.h"
@@ -184,7 +185,9 @@ void toSmokeTest::runPart2()
                        .arg(QApplication::style()->name(), QString::fromLatin1(qVersion()));
             }
             step("Result grid: rows alternate, and a row is as high as its text needs",
-                 came && grid && grid->alternatingRowColors() && grid->rowHeight(0) >= grid->fontMetrics().height() && grid->rowHeight(0) <= 2 * grid->fontMetrics().height(), look);
+                 came && grid && grid->alternatingRowColors() && grid->rowHeight(0) >= grid->fontMetrics().height()
+                 // a look may pad rows by a fixed amount: small fonts (no fonts off screen) then fall under twice the text
+                 && grid->rowHeight(0) <= std::max(2 * grid->fontMetrics().height(), grid->fontMetrics().height() + 16), look);
             if (qEnvironmentVariableIsSet("TORA_SMOKE_PICTURES"))
             {
                 sheet->window()->resize(1300, 800);
