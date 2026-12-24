@@ -225,7 +225,7 @@ static QString flowControls(bool dark)
         QDialog QGroupBox[wholePage="named"] { border: none; padding: 6px 0 0 0; background: transparent; }
         QDialog QGroupBox[wholePage="named"]::title { left: 0; padding: 0; }
         QTableView, QTreeView, QListView {
-            background-color: %1; alternate-background-color: %2; color: %4;
+            background-color: %1; alternate-background-color: @stripe@; color: %4;
             border: 1px solid %3; selection-background-color: %7; selection-color: %4;
         }
         QTableView { gridline-color: %3; }
@@ -293,7 +293,8 @@ static QString flowControls(bool dark)
         QProgressBar { background: %1; color: %4; border: 1px solid %3; border-radius: 4px; text-align: center; }
         QProgressBar::chunk { background-color: %7; border-right: 2px solid %6; }
     )QSS").arg(paper, panel, border, ink, soft, accent, selected, accentText, amber)
-     .arg(dark ? QStringLiteral("#34506e") : QStringLiteral("#b9c6d4"));
+     .arg(dark ? QStringLiteral("#34506e") : QStringLiteral("#b9c6d4"))
+           .replace(QStringLiteral("@stripe@"), dark ? QStringLiteral("#11243a") : panel);
 }
 
 QString toLook::styleSheet()

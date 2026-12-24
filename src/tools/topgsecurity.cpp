@@ -95,7 +95,7 @@ const Target Targets[] =
 // on the databases (shared). Built-in schemas are left out.
 const char *const PrivilegesSql =
     "SELECT x.kind AS \"Kind\", x.object AS \"Object\", x.privilege AS \"Privilege\",\n"
-    "       CASE WHEN x.grantable THEN 'yes' ELSE '' END AS \"Grant option\",\n"
+    "       CASE WHEN x.grantable THEN 'Yes' ELSE '' END AS \"Grant option\",\n"
     "       pg_get_userbyid(x.grantor) AS \"Granted by\"\n"
     "  FROM (SELECT 'Database' AS kind, quote_ident(d.datname) AS object, a.privilege_type AS privilege,\n"
     "               a.is_grantable AS grantable, a.grantor, a.grantee\n"
