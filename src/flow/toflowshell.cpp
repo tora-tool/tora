@@ -757,6 +757,20 @@ void toFlowShell::dress()
             NewTab->setToolTip(tr("New SQL Editor tab"));
             NewTab->setFixedSize(30, 30);
             NewTab->setIconSize(QSize(17, 17));
+            // a title that grows moves the tabs at once: the "+" goes with them
+            class Follow : public QObject
+            {
+                public:
+                    Follow(toFlowShell *shell, QObject *parent) : QObject(parent), Shell(shell) {}
+                    bool eventFilter(QObject *, QEvent *event) override
+                    {
+                        if (event->type() == QEvent::Paint || event->type() == QEvent::Resize)
+                            Shell->placeNewTab();
+                        return false;
+                    }
+                    toFlowShell *Shell;
+            };
+            Tabs->installEventFilter(new Follow(this, NewTab));
             connect(NewTab, &QToolButton::clicked, this, [this]()
             {
                 if (Schema)
@@ -800,19 +814,48 @@ void toFlowShell::dress()
             Tabs->setTabButton(i, QTabBar::RightSide, close);
             close->setProperty("flowTone", QString());
         }
-        if (close->property("flowTone").toString() != wanted + Tone)
+        // (the workspace puts a tool's own picture back when a title changes)
+        if (close->property("flowTone").toString() != wanted + Tone
+                || close->property("flowTabIcon").toLongLong() != Tabs->tabIcon(i).cacheKey())
         {
             close->setProperty("flowTone", wanted + Tone);
             close->setIcon(QIcon(toFlowIcons::pixmap("x", front ? t.soft : t.faint, 13)));
             Tabs->setTabIcon(i, QIcon(toFlowIcons::pixmap("file", front ? t.mint : t.soft, 17)));
+            close->setProperty("flowTabIcon", Tabs->tabIcon(i).cacheKey());
         }
     }
-    if (NewTab)
+    placeNewTab();
+}
+
+// The "+" stands behind the last tab; with more tabs than the row holds it
+// stands at the row's end, before the arrows.
+void toFlowShell::placeNewTab()
+{
+    if (!NewTab || !Tabs)
+        return;
+    int after = Tabs->count() ? Tabs->tabRect(Tabs->count() - 1).right() + 8 : 8;
+    int arrows = 0;
+    for (QToolButton *arrow : Tabs->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly))
+        if (arrow != NewTab && arrow->isVisible() && arrow->objectName() != QLatin1String("flowTabClose"))
+            arrows += arrow->width();
+    const bool crowded = arrows > 0 || after + NewTab->width() > Tabs->width();
+    if (crowded)
+        after = Tabs->width() - arrows - NewTab->width() - 2;
+    const QPoint place(after, (Tabs->height() - NewTab->height()) / 2);
+    if (NewTab->pos() != place)
     {
-        const int after = Tabs->count() ? Tabs->tabRect(Tabs->count() - 1).right() + 8 : 8;
-        NewTab->move(after, (Tabs->height() - NewTab->height()) / 2);
-        NewTab->setVisible(after + NewTab->width() <= Tabs->width());
+        NewTab->move(place);
+        NewTab->raise();
     }
+    // over tabs it needs a ground of its own
+    if (NewTab->property("flowCrowded").toBool() != crowded)
+    {
+        NewTab->setProperty("flowCrowded", crowded);
+        NewTab->setAutoFillBackground(crowded);
+        NewTab->setBackgroundRole(QPalette::Window);
+    }
+    if (NewTab->isVisibleTo(Tabs) != (after >= 0))
+        NewTab->setVisible(after >= 0);
 }
 
 void toFlowShell::undress()

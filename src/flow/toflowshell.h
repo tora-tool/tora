@@ -63,6 +63,10 @@ class toFlowShell : public QObject
         /** What has no signal of its own: the schema of the tab in front, auto commit */
         void refresh();
 
+    public:
+        // puts the "+" of the tab row where it belongs
+        void placeNewTab();
+
     private:
         void enter();
         void leave();

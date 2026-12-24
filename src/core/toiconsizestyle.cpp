@@ -211,6 +211,40 @@ namespace
                 return QProxyStyle::sizeFromContents(type, option, size, widget);
             }
 
+            // The marks of a message window, drawn here in the workspace
+            // look: a system's own may be dark on its dark ground.
+            QIcon standardIcon(StandardPixmap which, const QStyleOption *option, const QWidget *widget) const override
+            {
+                if (m_theme != toLook::Theme::Flow
+                        || (which != SP_MessageBoxQuestion && which != SP_MessageBoxInformation
+                            && which != SP_MessageBoxWarning && which != SP_MessageBoxCritical))
+                    return QProxyStyle::standardIcon(which, option, widget);
+                const QColor ground = which == SP_MessageBoxWarning ? QColor(0xd9, 0x8a, 0x00)
+                                      : which == SP_MessageBoxCritical ? QColor(0xd6, 0x45, 0x45) : QColor(0x2f, 0x8f, 0x9d);
+                const QString letter = which == SP_MessageBoxQuestion ? QStringLiteral("?")
+                                       : which == SP_MessageBoxInformation ? QStringLiteral("i") : QStringLiteral("!");
+                QIcon icon;
+                for (int side : { 32, 48, 64, 96, 128 })
+                {
+                    QPixmap picture(side, side);
+                    picture.fill(Qt::transparent);
+                    QPainter painter(&picture);
+                    painter.setRenderHint(QPainter::Antialiasing);
+                    painter.setPen(Qt::NoPen);
+                    painter.setBrush(ground);
+                    painter.drawEllipse(QRectF(side * 0.06, side * 0.06, side * 0.88, side * 0.88));
+                    QFont font = painter.font();
+                    font.setBold(true);
+                    font.setPixelSize(int(side * 0.6));
+                    painter.setFont(font);
+                    painter.setPen(Qt::white);
+                    painter.drawText(QRect(0, 0, side, side), Qt::AlignCenter, letter);
+                    painter.end();
+                    icon.addPixmap(picture);
+                }
+                return icon;
+            }
+
             int styleHint(StyleHint hint, const QStyleOption *option, const QWidget *widget, QStyleHintReturn *data) const override
             {
                 if (hint == SH_TabBar_ElideMode)
