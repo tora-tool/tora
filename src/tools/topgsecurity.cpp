@@ -154,12 +154,15 @@ toPgSecurity::toPgSecurity(toTool &tool, QWidget *parent, toConnection &connecti
     toolbar->addSeparator();
     NewRoleAct = toolbar->addAction(toIcons::icon("adduser"), tr("New user or role..."), this, &toPgSecurity::newRole);
     NewRoleAct->setIconText(tr("New role"));
+    NewRoleAct->setProperty("barLabel", true);
     // the words on the button when the toolbar shows text: the icons are
     // borrowed, and their own labels would mislead
     const auto roleAction = [this, toolbar](const char *icon, const QString &text, const QString &words, auto slot)
     {
         QAction *action = toolbar->addAction(toIcons::icon(icon), text, this, slot);
         action->setIconText(words);
+        // no picture says lock, expire or drop for itself
+        action->setProperty("barLabel", true);
         RoleActions << action;
         return action;
     };

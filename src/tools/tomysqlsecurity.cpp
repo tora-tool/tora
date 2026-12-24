@@ -128,12 +128,15 @@ toMySqlSecurity::toMySqlSecurity(toTool &tool, QWidget *parent, toConnection &co
     toolbar->addSeparator();
     NewUserAct = toolbar->addAction(toIcons::icon("adduser"), tr("New user..."), this, &toMySqlSecurity::newUser);
     NewUserAct->setIconText(tr("New user"));
+    NewUserAct->setProperty("barLabel", true);
     // the words on the button when the toolbar shows text: the icons are
     // borrowed, and their own labels ("Timing on") would mislead
     const auto accountAction = [this, toolbar](const char *icon, const QString &text, const QString &words, auto slot)
     {
         QAction *action = toolbar->addAction(toIcons::icon(icon), text, this, slot);
         action->setIconText(words);
+        // no picture says lock, expire or drop for itself
+        action->setProperty("barLabel", true);
         AccountActions << action;
         return action;
     };
