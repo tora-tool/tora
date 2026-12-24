@@ -9,6 +9,7 @@
 #pragma once
 
 #include "debugger/todebugengine.h"
+#include "core/toqvalue.h"
 
 #include <QtCore/QSet>
 #include <QtCore/QElapsedTimer>
@@ -161,12 +162,15 @@ private:
     QList<Read> readValues(int frame, const toDebugUnit &unit, int unitNamespace, const QStringList &expressions);
     toDebugValue value(const Held &given, const Read &read);
     /** Elements of a collection, from GET_INDEXES; *result is its answer */
+    /** Rows of SQLIndexes, by a block where the server fails it as a query */
+    QStringList indexRows(const toQueryParams &params);
     int countOf(const Held &held, int *result);
 
     toConnection &m_connection;
     std::shared_ptr<Target> m_target;
     QPointer<QThread> m_thread;
     std::unique_ptr<toConnectionSubLoan> m_controller;
+    bool m_valuesOneByOne = false;   // the server fails DBMS_DEBUG called from a query
     QString m_attachedTo;
 
     toDebugCall m_call;

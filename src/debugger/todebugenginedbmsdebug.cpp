@@ -20,6 +20,7 @@
 #include "debugger/todebugdbms.h"
 #include "debugger/todebuglog.h"
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDeadlineTimer>
 #include <QtCore/QMutex>
 #include <QtCore/QThread>
@@ -257,6 +258,32 @@ static toSQL SQLValues("toDebugDbms:Values",
                        "  FROM TABLE(tora_values(:names<char[4000]>, :frame<int>, :namespace<int>, :owner<char[200]>, :unit<char[200]>))",
                        "Debugger, DBMS_DEBUG: values of variables, a row each, must have the same binds");
 
+// The same for one name as a block: some 19c releases end GET_VALUE called
+// from a query with ORA-00600 [15216]
+static toSQL SQLValueBlock("toDebugDbms:ValueBlock",
+                           "DECLARE\n"
+                           "  program SYS.DBMS_DEBUG.PROGRAM_INFO;\n"
+                           "  value VARCHAR2(32767);\n"
+                           "  ret BINARY_INTEGER;\n"
+                           "  name VARCHAR2(4000) := :name<char[4000],in>;\n"
+                           "  frame BINARY_INTEGER := :frame<int,in>;\n"
+                           "BEGIN\n"
+                           "  program.namespace := :namespace<int,in>;\n"
+                           "  program.owner := :owner<char[200],in>;\n"
+                           "  program.name := :unit<char[200],in>;\n"
+                           "  program.dblink := NULL;\n"
+                           "  program.entrypointname := NULL;\n"
+                           "  IF program.name IS NULL THEN\n"
+                           "    ret := SYS.DBMS_DEBUG.GET_VALUE(name, frame, value, NULL);\n"
+                           "  ELSE\n"
+                           "    ret := SYS.DBMS_DEBUG.GET_VALUE(name, program, value, NULL);\n"
+                           "  END IF;\n"
+                           "  :ret<int,out> := ret;\n"
+                           "  :length<int,out> := NVL(LENGTH(value), 0);\n"
+                           "  :value<char[4000],out> := SUBSTRB(value, 1, 3900);\n"
+                           "END;",
+                           "Debugger, DBMS_DEBUG: value of one variable, must have the same binds");
+
 // First row: result and count; then the indexes
 static toSQL SQLIndexes("toDebugDbms:Indexes",
                         "WITH FUNCTION tora_indexes(name VARCHAR2, frame NUMBER, namespace NUMBER, owner VARCHAR2, unit VARCHAR2,\n"
@@ -293,6 +320,42 @@ static toSQL SQLIndexes("toDebugDbms:Indexes",
                         "  FROM TABLE(tora_indexes(:name<char[4000]>, :frame<int>, :namespace<int>, :owner<char[200]>, :unit<char[200]>,\n"
                         "                          :most<int>))",
                         "Debugger, DBMS_DEBUG: the indexes of a collection, must have the same binds");
+
+// The same as a block, the rows joined by CHR(30), for servers that fail
+// DBMS_DEBUG called from a query (see SQLValueBlock)
+static toSQL SQLIndexesBlock("toDebugDbms:IndexesBlock",
+                             "DECLARE\n"
+                             "  program SYS.DBMS_DEBUG.PROGRAM_INFO;\n"
+                             "  entries SYS.DBMS_DEBUG.INDEX_TABLE;\n"
+                             "  ret BINARY_INTEGER;\n"
+                             "  i BINARY_INTEGER;\n"
+                             "  n PLS_INTEGER := 0;\n"
+                             "  name VARCHAR2(4000) := :name<char[4000],in>;\n"
+                             "  frame BINARY_INTEGER := :frame<int,in>;\n"
+                             "  result VARCHAR2(32767);\n"
+                             "BEGIN\n"
+                             "  program.namespace := :namespace<int,in>;\n"
+                             "  program.owner := :owner<char[200],in>;\n"
+                             "  program.name := :unit<char[200],in>;\n"
+                             "  program.dblink := NULL;\n"
+                             "  program.entrypointname := NULL;\n"
+                             "  IF program.name IS NULL THEN\n"
+                             "    ret := SYS.DBMS_DEBUG.GET_INDEXES(name, frame, program, entries);\n"
+                             "  ELSE\n"
+                             "    ret := SYS.DBMS_DEBUG.GET_INDEXES(name, NULL, program, entries);\n"
+                             "  END IF;\n"
+                             "  result := ret || CHR(31) || entries.COUNT;\n"
+                             "  IF ret = SYS.DBMS_DEBUG.success THEN\n"
+                             "    i := entries.FIRST;\n"
+                             "    WHILE i IS NOT NULL AND n < :most<int,in> AND LENGTH(result) < 31000 LOOP\n"
+                             "      result := result || CHR(30) || entries(i);\n"
+                             "      n := n + 1;\n"
+                             "      i := entries.NEXT(i);\n"
+                             "    END LOOP;\n"
+                             "  END IF;\n"
+                             "  :rows<char[32000],out> := result;\n"
+                             "END;",
+                             "Debugger, DBMS_DEBUG: the indexes of a collection, must have the same binds");
 
 static toSQL SQLSetValue("toDebugDbms:SetValue",
                          "DECLARE\n"
@@ -1585,6 +1648,17 @@ toDebugEngineDbmsDebug::Held toDebugEngineDbmsDebug::held(const std::shared_ptr<
     return held;
 }
 
+namespace
+{
+    // the smoke test takes the block path on a server that does not need it
+    bool blocksForced()
+    {
+        static const bool forced = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test"))
+                                   && qEnvironmentVariableIsSet("TORA_TEST_DEBUG_VALUES_BY_BLOCK");
+        return forced;
+    }
+}
+
 QList<toDebugEngineDbmsDebug::Read> toDebugEngineDbmsDebug::readValues(int frame, const toDebugUnit &unit, int unitNamespace, const QStringList &expressions)
 {
     QList<Read> result;
@@ -1598,9 +1672,33 @@ QList<toDebugEngineDbmsDebug::Read> toDebugEngineDbmsDebug::readValues(int frame
             length += expressions.at(next).size() + 1;
             batch.append(expressions.at(next++));
         }
-        const QStringList answers = rows(*m_controller, SQLValues,
-                                         toQueryParams() << toQValue(batch.join(Field)) << toQValue(frame) << toQValue(unitNamespace)
-                                                         << toQValue(unit.owner) << toQValue(unit.name));
+        QStringList answers;
+        if (blocksForced())
+            m_valuesOneByOne = true;
+        if (!m_valuesOneByOne)
+            try
+            {
+                answers = rows(*m_controller, SQLValues,
+                               toQueryParams() << toQValue(batch.join(Field)) << toQValue(frame) << toQValue(unitNamespace)
+                                               << toQValue(unit.owner) << toQValue(unit.name));
+            }
+            catch (const QString &error)
+            {
+                if (!error.contains(QLatin1String("ORA-00600")))
+                    throw;
+                TODEBUGLOG(Controller, QStringLiteral("values: %1; read one by one from now on").arg(error.left(80)));
+                m_valuesOneByOne = true;
+            }
+        if (m_valuesOneByOne)
+            for (const QString &name : batch)
+            {
+                toQuery query(*m_controller, SQLValueBlock,
+                              toQueryParams() << toQValue(name) << toQValue(frame) << toQValue(unitNamespace)
+                                              << toQValue(unit.owner) << toQValue(unit.name));
+                const QString ret = text(query.readValue());
+                const QString length = text(query.readValue());
+                answers.append(ret + Field + length + Field + text(query.readValue()));
+            }
         for (int i = 0; i < batch.size(); ++i)
         {
             Read read;
@@ -1621,9 +1719,29 @@ QList<toDebugEngineDbmsDebug::Read> toDebugEngineDbmsDebug::readValues(int frame
     return result;
 }
 
+QStringList toDebugEngineDbmsDebug::indexRows(const toQueryParams &params)
+{
+    if (blocksForced())
+        m_valuesOneByOne = true;
+    if (!m_valuesOneByOne)
+        try
+        {
+            return rows(*m_controller, SQLIndexes, params);
+        }
+        catch (const QString &error)
+        {
+            if (!error.contains(QLatin1String("ORA-00600")))
+                throw;
+            TODEBUGLOG(Controller, QStringLiteral("indexes: %1; read by blocks from now on").arg(error.left(80)));
+            m_valuesOneByOne = true;
+        }
+    toQuery query(*m_controller, SQLIndexesBlock, params);
+    return text(query.readValue()).split(QChar(30));
+}
+
 int toDebugEngineDbmsDebug::countOf(const Held &held, int *result)
 {
-    const QStringList answer = rows(*m_controller, SQLIndexes,
+    const QStringList answer = indexRows(
                                     toQueryParams() << toQValue(held.expression) << toQValue(held.frame) << toQValue(held.unitNamespace)
                                                     << toQValue(held.unit.owner) << toQValue(held.unit.name) << toQValue(0));
     const QString head = answer.value(0);
@@ -1823,8 +1941,7 @@ void toDebugEngineDbmsDebug::requestChildren(qint64 variable)
         }
         case Held::Collection:
         {
-            const QStringList answer = rows(*m_controller, SQLIndexes,
-                                            toQueryParams() << toQValue(parent.expression) << toQValue(parent.frame) << toQValue(parent.unitNamespace)
+            const QStringList answer = indexRows(toQueryParams() << toQValue(parent.expression) << toQValue(parent.frame) << toQValue(parent.unitNamespace)
                                                             << toQValue(parent.unit.owner) << toQValue(parent.unit.name) << toQValue(MostElements));
             const QString head = answer.value(0);
             const int result = head.section(Field, 0, 0).toInt();
