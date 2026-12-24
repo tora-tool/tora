@@ -319,9 +319,27 @@ toViewConnections::toViewConnections(QWidget *parent,
     TableView->verticalHeader()->setVisible(false);
     TableView->hideColumn(0);
     TableView->hideColumn(5);
-    TableView->hideColumn(6);
-    // which kind of database a row is, after the columns it is found by
-    TableView->horizontalHeader()->moveSection(1, 4);
+    // the name given to a connection first, then what it reaches and how,
+    // the kind of database last
+    {
+        QHeaderView *header = TableView->horizontalHeader();
+        int place = 0;
+        for (int column : { 6, 3, 4, 2, 1 })
+            header->moveSection(header->visualIndex(column), place++);
+    }
+    // the name column only while some connection has a name
+    const auto named = [this]()
+    {
+        bool any = false;
+        for (int row = 0; row < Model->rowCount() && !any; ++row)
+            any = !Model->index(row, 6).data().toString().trimmed().isEmpty();
+        TableView->setColumnHidden(6, !any);
+    };
+    connect(Model, &QAbstractItemModel::modelReset, this, named);
+    connect(Model, &QAbstractItemModel::rowsInserted, this, named);
+    connect(Model, &QAbstractItemModel::rowsRemoved, this, named);
+    connect(Model, &QAbstractItemModel::dataChanged, this, named);
+    named();
     TableView->setSelectionBehavior(QAbstractItemView::SelectRows);
     TableView->setSelectionMode(QAbstractItemView::ContiguousSelection);
     TableView->setAlternatingRowColors(true);

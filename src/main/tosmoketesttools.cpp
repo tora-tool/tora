@@ -1283,8 +1283,15 @@ void toSmokeTest::lookTest()
         bool ported = !hosts.isEmpty();
         for (const QString &host : std::as_const(hosts))
             ported = ported && (host.isEmpty() || host.contains(QRegularExpression(":\\d+$")));
-        step("Connections panel: the host with its port, and the kind of database in a column",
-             list && headings == QStringList({ "Host", "Database", "Username", "Provider" }) && ported,
+        // the name given to a connection first, while some connection has one
+        bool named = false;
+        if (list && list->model())
+            for (int row = 0; row < list->model()->rowCount(); ++row)
+                named = named || !list->model()->index(row, 6).data().toString().trimmed().isEmpty();
+        const QStringList order = named ? QStringList({ "Name", "Database", "Username", "Host", "Provider" })
+                                        : QStringList({ "Database", "Username", "Host", "Provider" });
+        step("Connections panel: the name first while there is one, then database, user, the host with its port, the kind of database",
+             list && headings == order && ported,
              QString("columns %1; hosts %2").arg(headings.join(", "), hosts.join(", ")));
         if (compact)
         {
@@ -1544,6 +1551,8 @@ void toSmokeTest::lookTest()
             return light(&open, QPalette::Window) && light(field, QPalette::Base) && lightCovers == covers.size() && barLightness() >= 128;
         }, 5);
         const int barLight = barLightness();
+        if (const QString pictures = qEnvironmentVariable("TORA_TEST_PICTURES"); !pictures.isEmpty() && m_window)
+            m_window->grab().save(pictures + "/light-after-dark.png");
         const QString seen = QString("dark first %1; the window %2, its field %3; empty result panes light %4 of %5")
                              .arg(darkFirst).arg(open.palette().color(QPalette::Window).name(), field->palette().color(QPalette::Base).name())
                              .arg(lightCovers).arg(covers.size())
