@@ -1523,6 +1523,16 @@ void toSmokeTest::lookTest()
         wait(300);
         const QList<toWorkingWidget*> covers = sheet ? sheet->findChildren<toWorkingWidget*>() : QList<toWorkingWidget*>();
         const bool darkFirst = !light(&open, QPalette::Window) && !light(field, QPalette::Base);
+        // the menu bar as drawn: KDE's Breeze paints it in the desktop's header colors unless told otherwise
+        QMainWindow *main = qobject_cast<QMainWindow*>(m_window);
+        const auto barLightness = [main]()
+        {
+            if (!main || !main->menuBar())
+                return -1;
+            const QImage drawn = main->menuBar()->grab().toImage();
+            return drawn.isNull() ? -1 : QColor(drawn.pixel(drawn.width() - 4, drawn.height() / 2)).lightness();
+        };
+        const int barDark = barLightness();
         choose(toLook::Appearance::Light);
         int lightCovers = 0;
         const bool followed = waitUntil([&]
@@ -1531,11 +1541,13 @@ void toSmokeTest::lookTest()
             for (toWorkingWidget *cover : covers)
                 if (light(cover, QPalette::Window))
                     ++lightCovers;
-            return light(&open, QPalette::Window) && light(field, QPalette::Base) && lightCovers == covers.size();
+            return light(&open, QPalette::Window) && light(field, QPalette::Base) && lightCovers == covers.size() && barLightness() >= 128;
         }, 5);
+        const int barLight = barLightness();
         const QString seen = QString("dark first %1; the window %2, its field %3; empty result panes light %4 of %5")
                              .arg(darkFirst).arg(open.palette().color(QPalette::Window).name(), field->palette().color(QPalette::Base).name())
                              .arg(lightCovers).arg(covers.size())
+                             + QString("; menu bar lightness in Dark %1, in Light %2").arg(barDark).arg(barLight)
                              + QString(" (field: own palette %1, the application's base %2, for its class %3, style %4, sheet %5 characters)")
                                .arg(field->testAttribute(Qt::WA_SetPalette)).arg(QApplication::palette().color(QPalette::Base).name(),
                                     QApplication::palette(field).color(QPalette::Base).name(), field->style()->name())
@@ -1547,8 +1559,8 @@ void toSmokeTest::lookTest()
             toWorkSpaceSingle::Instance().closeToolWidget(sheet);
         if (front)
             toWorkSpaceSingle::Instance().setCurrentTool(front);
-        step("Light after Dark in Preferences: an open window and the empty result panes turn light",
-             darkFirst && followed && !covers.isEmpty(), seen);
+        step("Light after Dark in Preferences: an open window, the empty result panes and the menu bar turn light",
+             darkFirst && followed && !covers.isEmpty() && barDark >= 0 && barDark < 128, seen);
     }
 }
 

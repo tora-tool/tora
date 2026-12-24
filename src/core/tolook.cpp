@@ -8,7 +8,11 @@
 #include "core/tolook.h"
 #include "core/tolooktokens.h"
 
+#include <QtCore/QDir>
+#include <QtCore/QFile>
 #include <QtCore/QSettings>
+#include <QtCore/QStandardPaths>
+#include <QtCore/QTextStream>
 #include <QtGui/QPalette>
 #include <QtGui/QStyleHints>
 #include <QtWidgets/QApplication>
@@ -397,6 +401,31 @@ void toLook::apply()
                                    : appearance() == Appearance::Light ? Qt::ColorScheme::Light
                                    : Qt::ColorScheme::Unknown;
     QGuiApplication::styleHints()->setColorScheme(scheme);
+#endif
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    // KDE's Breeze paints the menu bar and the toolbars at the top of a
+    // window in the header colors of the desktop's scheme, whatever the
+    // palette. An application may name a scheme of its own: under TOra's
+    // light or dark, one without header colors, so they take the palette.
+    if (appearance() != Appearance::System)
+    {
+        const QPalette colors = ownPalette(appearance() == Appearance::Dark);
+        const QString folder = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        const QString path = folder + (appearance() == Appearance::Dark ? "/tora-dark.colors" : "/tora-light.colors");
+        QDir().mkpath(folder);
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+        {
+            const auto rgb = [](const QColor &c) { return QStringLiteral("%1,%2,%3").arg(c.red()).arg(c.green()).arg(c.blue()); };
+            QTextStream out(&file);
+            out << "[General]\nName=TOra\n\n[Colors:Window]\n"
+                << "BackgroundNormal=" << rgb(colors.color(QPalette::Window)) << "\n"
+                << "ForegroundNormal=" << rgb(colors.color(QPalette::WindowText)) << "\n";
+        }
+        qApp->setProperty("KDE_COLOR_SCHEME_PATH", path);
+    }
+    else
+        qApp->setProperty("KDE_COLOR_SCHEME_PATH", QVariant());
 #endif
     // the palette first, so that the sheet is made from the right colors
     bool repainted = false;

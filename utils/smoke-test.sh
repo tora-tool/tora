@@ -31,5 +31,10 @@ fi
 tora=${1:-build/bin/tora}
 profile=$(mktemp -d)
 trap 'rm -rf "$profile"' EXIT
+# A KDE desktop's colors (its kdeglobals) for a run with QT_QPA_PLATFORMTHEME=kde
+if [ -n "${TORA_TEST_KDEGLOBALS:-}" ]; then
+    mkdir -p "$profile/config"
+    cp "$TORA_TEST_KDEGLOBALS" "$profile/config/kdeglobals"
+fi
 XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" QT_QPA_PLATFORM=offscreen \
     timeout "${TORA_SMOKE_TIMEOUT:-900}" "$tora" --smoke-test $mode 2> "$profile/errors.txt"
