@@ -7,8 +7,19 @@ source.
 
 **Testers wanted:** see [Help test TOra 4.0](https://github.com/tora-tool/tora/issues/172).
 
+![TOra's Flow workspace in Dark: a query, its rows and its join graph](docs/images/flow-dark.png)
+
 ## What's new in 4.0
 
+- **The Flow workspace.** A new arrangement of the window: your
+  connections with their objects as one tree at the left, the tools as
+  tabs, the assistant at the right, in Light or Dark. A right-click on an
+  object in the tree describes it, gives its DDL, counts its rows, opens,
+  compiles, tests or debugs code, and changes tables. A new profile starts
+  with it; the classic look stays one choice away (Preferences, Global
+  Settings, Theme).
+- **Test a routine.** The Test tab runs one procedure or function with
+  its parameters in a grid, with or without the debugger.
 - **Qt 6.** Rebuilt on Qt 6 and C++20, with sharp icons at any size and
   light and dark editor schemes.
 - **New PL/SQL parser and formatter.** SQL and PL/SQL are parsed by an
@@ -385,13 +396,20 @@ connect it to Oracle.
 
 ## Screenshots
 
-The SQL editor:
+The Flow workspace in Dark, with a query, its rows and the join graph of
+the query at the left:
 
-![The SQL editor with a query and its results](src/help/images/sql-editor.png)
+![The Flow workspace in Dark with a query and its results](docs/images/flow-dark.png)
 
-The schema browser with the assistant dock:
+The Flow workspace in Light, with the Schema Browser showing a table's
+rows:
 
-![The schema browser with the assistant dock open](src/help/images/assistant-dock.png)
+![The Flow workspace in Light with the Schema Browser](docs/images/flow-light-browser.png)
+
+The classic look (Preferences, Global Settings, Theme: System), as TOra
+looked before 4.0; a profile from an earlier release keeps the look it had:
+
+![The classic look with a query and its results](docs/images/classic.png)
 
 ## Credits and history
 

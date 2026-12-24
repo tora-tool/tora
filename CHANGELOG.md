@@ -175,54 +175,17 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 ### Fixed
 
 - Data tab: a row that another session holds no longer freezes the window
-  while Post waits; the wait can be given up. An untouched cell editor
-  writes nothing (on PostgreSQL and MySQL it turned a NULL into an empty
-  text); a copied row keeps its NULLs; a row is not said to be changed
-  when only Oracle's change mark moved; a refused first Post leaves no
-  session open.
-- A commit that failed, or whose Post failed, is no longer reported as
-  done.
+  while Post waits, and the wait can be given up. Posting no longer turns
+  a NULL into an empty text on PostgreSQL and MySQL.
+- A commit that failed, or whose Post failed, is no longer reported as done.
 - Oracle: a stored date that is no date no longer makes its table
-  unreadable; characters outside the Basic Multilingual Plane are read and
-  stored whole; a statement that meets a closed session says so; a login
-  that may not read the dictionary views is told so in a line.
-- PostgreSQL, MySQL, MariaDB: a statement with a bind variable runs on a
-  session set to another schema (with Qt 6.8 or older PostgreSQL refused it
-  with "syntax error at or near SET").
-- PostgreSQL: a date of 'infinity' or of a year BC is shown as the server
-  sent it; INSERT, UPDATE or DELETE with RETURNING reports its rows; a
-  statement paused at the result limit says so in the status line and in
-  Messages; a statement with more bind variables than values is refused.
-- Schema Browser: a long package no longer freezes the window while its
-  source is shown, nor does the Extents tab; References shows a foreign
-  key of several columns as one row; the object chosen stays chosen
-  through a filter and a Refresh; a partitioned index is described by its
-  own names.
-- Copying from a long text with the Native highlighter no longer holds
-  TOra for seconds, and that highlighter styles a long text in
-  milliseconds (issue #173).
-- Exports as CSV, tab-delimited, HTML and text write an Oracle LOB's value.
-- Result grid: Read All and Count Rows work on MySQL and MariaDB.
-- SQL Editor: Debug is lit only for a block or a CALL that can be debugged;
-  a new unsaved editor is "Untitled 2" and so on; Messages selects its
-  newest row only and gives a statement back as it was written.
-- PL/SQL Debugger: stack, variables and watches are cleared when a run
-  ends; halts on entry are listed; Resume has a key.
-- Storage Manager and Current Session: two lists gave wrong figures; a
-  temporary file is counted once.
-- Server Tuning and Security Manager: no rate from counters of unknown
-  age, no ratio over 100 percent.
-- Preferences: the pages of the databases are named "MySQL and MariaDB"
-  and "PostgreSQL"; a page taller than the screen scrolls; the styles of
-  the editor are saved.
-- Messages that count rows say "1 row".
-- Assistant: letters typed in its panel stay there while its tools change
-  tabs; an action that did nothing is not reported as done; DDL is not
-  sent while the tab's session has uncommitted work; EXPLAIN ANALYZE of a
-  statement that writes is not taken for a query; with shell commands
-  switched off, Claude Code's PowerShell tool is off too; and many smaller
-  corrections to what its tools read and answer.
-- macOS: Return on a row of the Connections panel connects.
+  unreadable.
+- PostgreSQL, MySQL, MariaDB with Qt 6.8 or older: a statement with a bind
+  variable runs on a session set to another schema.
+- Copying from a long package body no longer holds TOra for seconds
+  (issue #173), and a long package no longer freezes the Schema Browser.
+- Many smaller fixes across the Schema Browser, exports, the debugger,
+  Storage Manager, Server Tuning, Preferences and the assistant's tools.
 
 ### Known limitations
 
