@@ -10,6 +10,7 @@
 
 #include "main/topreferences.h"
 #include "main/tosmoketestparts.h"
+#include "core/toshellpart.h"
 #include "dotgraph.h"
 #include "core/tolook.h"
 #include "docklets/toviewconnections.h"
@@ -1332,6 +1333,68 @@ void toSmokeTest::lookTest()
         step("QueryModel: a query of two tables is told from one of one; closed by hand it stays closed, opened by hand it may open by itself again",
              model && told && closedStays && openedAllows,
              QString("queries told apart %1; closed by hand stays closed %2; opened by hand allows it again %3").arg(told).arg(closedStays).arg(openedAllows) + " (" + (paged ? QString("its drawing is a page of the side panel here") : seen) + ")");
+    }
+
+    // ---- QueryModel: what it draws is the statement in front, and nothing once that is gone
+    {
+        toQueryModel *model = nullptr;
+        for (const auto all = toDocklet::docklets(); toDocklet *let : all)
+            if (toQueryModel *found = qobject_cast<toQueryModel*>(let))
+                model = found;
+        toShellPart *said = nullptr;
+        if (model)
+            for (toShellPart *part : model->findChildren<toShellPart*>())
+                if (part->id == QLatin1String("query_model"))
+                    said = part;
+        toShellPart *rail = nullptr;
+        for (toShellPart *part : m_window->findChildren<toShellPart*>())
+            if (part->id == QLatin1String("shell.rail"))
+                rail = part;
+        QPointer<toWorksheet> sheet;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (!sheet && tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+                sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+        toMainWindow *main = toMainWindow::lookup();
+        const bool paged = model && !model->widget();
+        bool drawn = false, emptied = false, redrawn = false, closedGone = false;
+        QString seen;
+        if (model && said && sheet && main && (!paged || rail))
+        {
+            const QString railWas = paged ? rail->current() : QString();
+            const bool shownWas = !paged && model->isVisible();
+            if (paged)
+                rail->choose("Query Model");
+            else
+                main->showDocklet(model, true);
+            toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+            const auto tables = [&] { return said->read().value("tables").toArray().size(); };
+            const auto query = [&]
+            {
+                sheet->editor()->setText("select * from emp e join dept d on e.deptno = d.deptno");
+                sheet->editor()->setCursorPosition(0, 5);
+                sheet->editor()->setFocus();
+                return waitUntil([&] { return tables() == 2; }, 15);
+            };
+            const auto gone = [&] { return tables() == 0 && said->read().value("statement").toString().isEmpty(); };
+            // the editor emptied
+            drawn = query();
+            sheet->editor()->setText(QString());
+            emptied = waitUntil(gone, 15);
+            const int afterEmptied = tables();
+            // the SQL Editor closed: no statement is in front
+            redrawn = query();
+            sheet->editor()->setModified(false);
+            toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+            closedGone = waitUntil([&] { return !sheet && gone(); }, 15);
+            seen = QString("drawn %1; tables after the editor was emptied %2; drawn again %3; tables after it was closed %4")
+                   .arg(drawn).arg(afterEmptied).arg(redrawn).arg(tables());
+            if (paged)
+                rail->choose(railWas);
+            else if (!shownWas)
+                main->showDocklet(model, false);
+        }
+        step("QueryModel: a query's drawing goes when the statement in front is gone (the editor emptied, the SQL Editor closed)",
+             drawn && emptied && redrawn && closedGone, model && said && (sheet || redrawn) ? seen : QString("not found: model %1, its text %2, a SQL Editor %3, the rail %4").arg(model != nullptr).arg(said != nullptr).arg(sheet != nullptr).arg(rail != nullptr));
     }
 }
 

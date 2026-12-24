@@ -209,8 +209,12 @@ void toQueryModel::timerEvent(QTimerEvent *e)
     if (m_currentEditor == NULL)
         if (toWorksheet *sheet = qobject_cast<toWorksheet*>(toWorkSpaceSingle::Instance().currentTool()))
             m_currentEditor = sheet->editor();
+    // no SQL Editor in front: what it drew belongs to no statement on screen
     if ( m_currentEditor == NULL)
+    {
+        forget();
         return;
+    }
 
     if (toWorksheetText *t = dynamic_cast<toWorksheetText*>(m_currentEditor))
     {
@@ -235,6 +239,12 @@ void toQueryModel::timerEvent(QTimerEvent *e)
     if ( newText == m_lastText)
         return;
 
+    if (newText.isEmpty())
+    {
+        forget();
+        return;
+    }
+
     if (closed)
     {
         if (!joins(newText))
@@ -246,9 +256,6 @@ void toQueryModel::timerEvent(QTimerEvent *e)
     }
 
     m_lastText = newText;
-
-    if (newText.isEmpty())
-        return;
 
     try
     {
@@ -276,6 +283,16 @@ void toQueryModel::timerEvent(QTimerEvent *e)
     {
 
     }
+}
+
+void toQueryModel::forget()
+{
+    if (m_lastText.isEmpty() && m_shape.tables.isEmpty())
+        return;
+    m_lastText.clear();
+    m_widget->initEmpty();
+    m_shape = toQueryShape();
+    emit shapeChanged(m_shape);
 }
 
 void toQueryModel::setStandIn(QWidget *shown)

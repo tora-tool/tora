@@ -81,6 +81,8 @@ class toQueryModel : public toDocklet
         /** A widget that shows what this panel finds in the drawing's place:
          * while it is on screen the panel goes on following the editor. */
         void setStandIn(QWidget *shown);
+        // drops the drawing and what it was read from
+        void forget();
 
     signals:
         /** The query at the cursor is another one: its tables and joins */
