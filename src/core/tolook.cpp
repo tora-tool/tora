@@ -83,7 +83,7 @@ void toLook::settle(bool inUse)
 {
     QSettings settings;
     if (!settings.contains(ThemeKey))
-        settings.setValue(ThemeKey, inUse ? "system" : "modern");
+        settings.setValue(ThemeKey, inUse ? "system" : "flow");   // a new profile: the workspace, dark until chosen otherwise
     if (!settings.contains(Tools))
         settings.setValue(Tools, inUse ? "all" : "compact");
     if (!settings.contains(QueryModel))

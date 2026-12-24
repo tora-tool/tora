@@ -910,18 +910,19 @@ void toSmokeTest::lookTest()
         const QString shown = panels();
         // TORA_TEST_THEME: the look the whole run is under, not the new profile's
         const bool forced = !qEnvironmentVariableIsEmpty("TORA_TEST_THEME");
+        // a new profile is the Flow workspace, dark
         const bool themed = forced ? qApp->styleSheet() == toLook::styleSheet()
-                          : toLook::modern() && (toLook::modernStyle().isEmpty() ? !qApp->styleSheet().isEmpty()
-                            : qApp->style()->name().compare(toLook::modernStyle(), Qt::CaseInsensitive) == 0
-                              || (qobject_cast<QProxyStyle*>(qApp->style()) && qobject_cast<QProxyStyle*>(qApp->style())->baseStyle()->name().compare(toLook::modernStyle(), Qt::CaseInsensitive) == 0));
-        step("A new profile: the tools used most and a Tools button in the first row, the connections and the assistant beside the work area, the Modern theme",
+                          : toLook::theme() == toLook::Theme::Flow && toLook::appearance() == toLook::Appearance::Dark
+                            && (QApplication::palette().color(QPalette::Window).lightness() < 128) && qApp->styleSheet() == toLook::styleSheet();
+        step("A new profile: the tools used most and a Tools button in the first row, the connections and the assistant beside the work area, the Flow theme in Dark",
              all && toolButtons() >= 4 && toolButtons() <= 6 && inMenu == offered.size() && tools->y() == connections->y()
              && shown == startPanels && treeShows == workspace && themed
-             && tools->iconSize().width() == (forced ? toIconSizeStyle::toolbarIconExtent() : 20) && toLook::compactTools(),
+             && tools->iconSize().width() == toIconSizeStyle::toolbarIconExtent() && toLook::compactTools(),
              QString("%1 tool buttons and a menu of %2 of the %3 tools; tools toolbar at y %4, connections toolbar at y %5; panels shown: %6; "
                      "theme %7, style sheet of %8 characters, toolbar icons %9 px")
              .arg(toolButtons()).arg(inMenu).arg(offered.size()).arg(tools->y()).arg(connections->y()).arg(shown,
-                     forced ? qEnvironmentVariable("TORA_TEST_THEME") + " (set by the test)" : toLook::modern() ? "Modern" : "System")
+                     forced ? qEnvironmentVariable("TORA_TEST_THEME") + " (set by the test)"
+                     : toLook::theme() == toLook::Theme::Flow ? QString((QApplication::palette().color(QPalette::Window).lightness() < 128) ? "Flow, dark" : "Flow, light") : toLook::modern() ? "Modern" : "System")
              .arg(qApp->styleSheet().size()).arg(tools->iconSize().width()));
     }
 

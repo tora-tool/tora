@@ -272,8 +272,8 @@ int main(int argc, char **argv)
 
     try
     {
-        // A new profile has the Modern theme and the compact layout; one
-        // that has been in use keeps its look until its user says otherwise
+        // A new profile has the Flow workspace in Dark and the compact layout;
+        // one that has been in use keeps its look until its user says otherwise
         toLook::settle(!toConfigurationNewSingle::Instance().option(ToConfiguration::Main::MainWindowState).toByteArray().isEmpty());
         // TORA_TEST_THEME=modern|system|flow: the whole smoke test under that
         // look. The suites run under each one; their results must not differ.
@@ -283,10 +283,11 @@ int main(int argc, char **argv)
             toLook::setTheme(theme == QLatin1String("flow") ? toLook::Theme::Flow
                              : theme == QLatin1String("modern") ? toLook::Theme::Modern : toLook::Theme::System);
         }
-        // TORA_TEST_APPEARANCE=system|light|dark, with the smoke test alone
-        if (QCoreApplication::arguments().contains("--smoke-test"))
+        // TORA_TEST_APPEARANCE=system|light|dark, with the smoke test alone;
+        // not set, the run has what a new profile has
+        if (QCoreApplication::arguments().contains("--smoke-test") && qEnvironmentVariableIsSet("TORA_TEST_APPEARANCE"))
         {
-            const QString wanted = qEnvironmentVariable("TORA_TEST_APPEARANCE", "system");
+            const QString wanted = qEnvironmentVariable("TORA_TEST_APPEARANCE");
             toLook::setAppearance(wanted == QLatin1String("dark") ? toLook::Appearance::Dark
                                   : wanted == QLatin1String("light") ? toLook::Appearance::Light : toLook::Appearance::System);
         }

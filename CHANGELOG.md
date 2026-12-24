@@ -122,9 +122,10 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   columns; a right-click on an object describes it, counts its rows, gives
   its DDL, opens, compiles, tests or debugs code, and renames, copies,
   comments, truncates or drops a table or changes its columns, constraints,
-  indexes and triggers. The window works down to 1024 pixels wide. Modern
-  and System remain, and a profile keeps the look it has: Flow is chosen in
-  Preferences.
+  indexes and triggers. The window works down to 1024 pixels wide. A new
+  profile starts with Flow in Dark. A profile from an earlier release keeps
+  the look it has: choose Flow, and Light or Dark, in Preferences. Modern
+  and System remain.
 - **Test tab**: run one procedure or function with its parameters in a
   grid, with or without the debugger; **Test** stands beside **Debug** in
   the Schema Browser, the PL/SQL Editor and the connections tree.
