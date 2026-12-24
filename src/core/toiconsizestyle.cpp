@@ -22,6 +22,7 @@
 
 #include <QAction>
 #include <QActionEvent>
+#include <QCommonStyle>
 #include <QPainter>
 #include <QStyleOption>
 #include <QTabBar>
@@ -312,7 +313,7 @@ namespace
                                          (text.blue() * 7 + back.blue() * 3) / 10);
                     quiet.palette.setColor(QPalette::WindowText, between);
                     quiet.palette.setColor(QPalette::ButtonText, between);
-                    QProxyStyle::drawControl(element, &quiet, painter, widget);
+                    tabLabel(&quiet, painter, widget);
                     return;
                 }
                 if (element == CE_TabBarTabLabel && tab && (tab->state & State_Selected)
@@ -322,10 +323,29 @@ namespace
                     // TOra's underline leaves the label on the normal window background.
                     QStyleOptionTab flat(*tab);
                     flat.state &= ~State_Active;
-                    QProxyStyle::drawControl(element, &flat, painter, widget);
+                    tabLabel(&flat, painter, widget);
+                    return;
+                }
+                if (element == CE_TabBarTabLabel && tab)
+                {
+                    tabLabel(tab, painter, widget);
                     return;
                 }
                 QProxyStyle::drawControl(element, option, painter, widget);
+            }
+
+            // macOS's style lays a label out for its own rounded tabs, in less
+            // room than TOra's flat ones give, and cut the title at both ends:
+            // there the label is laid out over the whole tab
+            void tabLabel(const QStyleOptionTab *tab, QPainter *painter, const QWidget *widget) const
+            {
+                if (baseStyle()->name() != QLatin1String("macos") || m_theme == toLook::Theme::Flow)
+                {
+                    QProxyStyle::drawControl(CE_TabBarTabLabel, tab, painter, widget);
+                    return;
+                }
+                static QCommonStyle *const plain = []() { auto *style = new QCommonStyle; style->setParent(qApp); return style; }();
+                plain->drawControl(CE_TabBarTabLabel, tab, painter, widget);
             }
 
             void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter, const QWidget *widget) const override
@@ -379,7 +399,10 @@ namespace
                 if (element == PE_IndicatorTabClose && (option->state & State_Selected)
                         && baseStyle()->name() == QLatin1String("macos"))
                 {
-                    const auto *bar = widget ? qobject_cast<const QTabBar*>(widget->parentWidget()) : nullptr;
+                    // the close button's bar: under a style sheet Qt passes the bar itself
+                    const QTabBar *bar = widget ? qobject_cast<const QTabBar*>(widget) : nullptr;
+                    if (!bar && widget)
+                        bar = qobject_cast<const QTabBar*>(widget->parentWidget());
                     if (bar && !bar->documentMode()
                             && bar->palette().color(QPalette::Window).lightness() > 127)
                     {
