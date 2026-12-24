@@ -258,7 +258,7 @@ lib\libpq.dll</string>
          <string>GraphViz Path</string>
         </property>
         <property name="buddy">
-         <cstring>MysqlHomeDirectory</cstring>
+         <cstring>GraphvizHomeDirectory</cstring>
         </property>
        </widget>
       </item>

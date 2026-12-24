@@ -26,6 +26,8 @@
 #include <QtWidgets/QAbstractSpinBox>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QLabel>
+#include <QtWidgets/QGridLayout>
+#include <QtWidgets/QFormLayout>
 #include <QtWidgets/QDoubleSpinBox>
 #include <QtWidgets/QPushButton>
 #include <QtWidgets/QRadioButton>
@@ -564,6 +566,37 @@ namespace
         QWidget *widget = nullptr;
     };
 
+    // The label that names a box in a form: the one whose buddy it is, else
+    // the one just before it in its row
+    QString formLabel(QWidget *tool, QWidget *widget)
+    {
+        for (QLabel *label : tool->findChildren<QLabel*>())
+            if (label->buddy() == widget && !label->text().isEmpty())
+                return plain(label->text());
+        QWidget *parent = widget->parentWidget();
+        if (!parent || !parent->layout())
+            return QString();
+        if (QFormLayout *form = qobject_cast<QFormLayout*>(parent->layout()))
+            if (QLabel *label = qobject_cast<QLabel*>(form->labelForField(widget)))
+                return plain(label->text());
+        if (QGridLayout *grid = qobject_cast<QGridLayout*>(parent->layout()))
+        {
+            const int at = grid->indexOf(widget);
+            if (at < 0)
+                return QString();
+            int row, column, rows, columns;
+            grid->getItemPosition(at, &row, &column, &rows, &columns);
+            for (int left = column - 1; left >= 0; --left)
+                if (QLayoutItem *item = grid->itemAtPosition(row, left))
+                {
+                    if (QLabel *label = qobject_cast<QLabel*>(item->widget()); label && !label->text().isEmpty())
+                        return plain(label->text());
+                    break;
+                }
+        }
+        return QString();
+    }
+
     // buttons: a dialog's own buttons (OK, Apply, Cancel) are controls too
     QList<ControlFound> findControls(QWidget *tool, int maxRows, bool buttons = false)
     {
@@ -713,11 +746,12 @@ namespace
             }
             else
                 continue;
-            // a box without words of its own: the label that names it
-            if (each.described.label.isEmpty() && !qobject_cast<QAbstractItemView*>(widget))
-                for (QLabel *label : tool->findChildren<QLabel*>())
-                    if (label->buddy() == widget && !label->text().isEmpty())
-                        each.described.label = plain(label->text());
+            // a box with a label before it is known by that label, as the
+            // user reads it, not by its hint
+            if (each.described.kind != "check box" && each.described.kind != "option button" && each.described.kind != "button"
+                && !qobject_cast<QAbstractItemView*>(widget))
+                if (const QString named = formLabel(tool, widget); !named.isEmpty())
+                    each.described.label = named;
             // a list is known by its grid (its first column), not by the
             // column that keys it, which follows the rows it shows
             QAbstractItemView *list = qobject_cast<QAbstractItemView*>(widget);

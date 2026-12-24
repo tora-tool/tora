@@ -1436,6 +1436,19 @@ void toSmokeTest::lookTest()
         QString chose = pages.id.isEmpty() ? QString("no list of pages") : toAssistantGui::setControl(preferences, pages.id, "Global Settings", nullptr, true);
         wait(300);
         all = toAssistantGui::controls(preferences, 50, nullptr, true);
+        // each box by the label the user reads before it
+        QStringList wrong;
+        for (const auto &[id, label] : { std::pair<QString, QString> { "MysqlHomeDirectory", "MySQL Path" }, { "GraphvizHomeDirectory", "GraphViz Path" },
+                                         { "TnsAdminDirectory", "TNS_ADMIN" }, { "OracleHomeDirectory", "ORACLE_HOME" } })
+        {
+            const toAssistantContext::Control box = find(all, [id](const toAssistantContext::Control &c) { return c.id == id; });
+            if (box.label != label)
+                wrong << QString("%1 \"%2\"").arg(id, box.label);
+        }
+        const toAssistantContext::Control ram = find(all, [](const toAssistantContext::Control &c) { return c.id == "RamThresholdInt"; });
+        if (ram.id.isEmpty() || ram.label.isEmpty())
+            wrong << QString("RamThresholdInt \"%1\"").arg(ram.label);
+        seen << (wrong.isEmpty() ? QString("labels right") : "labels wrong: " + wrong.join(", "));
         QCheckBox *web = preferences->findChild<QCheckBox*>("AssistantWebBool");
         const bool webWas = web && web->isChecked();
         const QString refused = toAssistantGui::setControl(preferences, "AssistantWebBool", webWas ? "off" : "on", nullptr, true);
@@ -1447,8 +1460,8 @@ void toSmokeTest::lookTest()
         const bool closed = !held || !held->isVisible();
         if (held)
             held->close();
-        step("Assistant in Preferences: it lists the pages and buttons, opens a page, is refused its own permissions, presses Cancel; light or dark is there in every look",
-             appearance && !pages.id.isEmpty() && chose.isEmpty() && kept && pressed.isEmpty() && closed, seen.join("; "));
+        step("Assistant in Preferences: it lists the pages and buttons, opens a page, reads each box by its label, is refused its own permissions, presses Cancel; light or dark is there in every look",
+             appearance && !pages.id.isEmpty() && chose.isEmpty() && wrong.isEmpty() && kept && pressed.isEmpty() && closed, seen.join("; "));
     }
 
     // ---- PL/SQL Editor: its list of messages gives the width to the message, not to the line number
