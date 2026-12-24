@@ -946,7 +946,7 @@ void toSmokeTest::lookTest()
              .arg(classicButtons).arg(offered.size()).arg(second).arg(classicPanels).arg(toolButtons()).arg(tools->y() == connections->y()).arg(panels()));
     }
 
-    // ---- the theme: System takes the style sheet away, Modern puts it back
+    // ---- the theme: System takes Modern's style sheet away, Modern puts it back
     {
         // these steps switch the look themselves, from Modern; a look set
         // from outside is put back at their end, for the steps after them
@@ -959,8 +959,11 @@ void toSmokeTest::lookTest()
         const QString system = qApp->styleSheet();
         toLook::setModern(true);
         toLook::apply();
+        // System has no sheet of its own; in TOra's own Light or Dark the grid lines' rule only
+        const bool systemPlain = system.isEmpty()
+                                 || (toLook::appearance() != toLook::Appearance::System && !system.contains("QToolBar") && system.contains("gridline-color"));
         step("Theme: System is the system's look, Modern is TOra's",
-             system.isEmpty() && qApp->styleSheet() == modern && modern == toLook::styleSheet(),
+             systemPlain && system != modern && qApp->styleSheet() == modern && modern == toLook::styleSheet(),
              QString("style sheet: Modern %1 characters, System %2").arg(modern.size()).arg(system.size()));
 
         // the choice in Preferences, Global Settings: open to the user, and kept
@@ -989,7 +992,8 @@ void toSmokeTest::lookTest()
                 }
                 theme->setCurrentIndex(1);
                 page.saveSetting();
-                toSystem = toLook::theme() == toLook::Theme::System && qApp->styleSheet().isEmpty();
+                toSystem = toLook::theme() == toLook::Theme::System && qApp->styleSheet() == toLook::styleSheet()
+                           && qApp->styleSheet() != modern && (qApp->styleSheet().isEmpty() || toLook::appearance() != toLook::Appearance::System);
                 theme->setCurrentIndex(0);
                 page.saveSetting();
                 toModern = toLook::modern() && qApp->styleSheet() == modern;
