@@ -761,6 +761,15 @@ void toFlowConnectionTree::activated(QTreeWidgetItem *item)
     }
 }
 
+bool toFlowConnectionTree::connectChosen()
+{
+    QTreeWidgetItem *item = Tree ? Tree->currentItem() : nullptr;
+    if (!item || item->data(0, What).toInt() != SavedConnection)
+        return false;
+    activated(item);
+    return true;
+}
+
 toConnection *toFlowConnectionTree::takeChosen()
 {
     QTreeWidgetItem *item = Tree ? Tree->currentItem() : nullptr;
@@ -1220,6 +1229,8 @@ void toFlowConnectionTree::fillMenu(QMenu &menu, QTreeWidgetItem *item)
     }
     else if (what == SavedConnection)
         menu.addAction(tr("&Connect"), this, [this, item]() { activated(item); });
+        // connecting opens the connection's editor: the entry is here under the name it has on an open row
+        menu.addAction(tr("Open SQL &Editor"), this, [this, item]() { activated(item); })->setObjectName("flowTreeEditor");
     if (connection && what != SavedConnection)
     {
         if (!menu.isEmpty())

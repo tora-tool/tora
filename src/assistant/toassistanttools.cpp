@@ -2891,7 +2891,7 @@ QList<toAssistantTool> makeTools()
     add("run_query",
         "Run one query (SELECT, or WITH ... SELECT) and get its rows. It runs in a read-only transaction: it cannot change anything, "
         "and a statement that is not a query, or locks rows with FOR UPDATE, is refused. It is canceled if it runs too long. "
-        "Returns the column names and the rows as arrays of text; null is an empty text. "
+        "Returns the column names and the rows as arrays of text; a NULL is null, as in read_results. "
         "No bind variables: write the values into the statement. "
         "It runs in a session of your own, not the user's: rows the user has changed, added or deleted and not committed "
         "are not seen here, and the result says so (uncommitted_not_seen) when their tab holds such work. Then never "
@@ -2942,7 +2942,7 @@ QList<toAssistantTool> makeTools()
                     for (const QString &value : row)
                     {
                         cut = cut || value.size() > Widest;
-                        values << value.left(Widest);
+                        values << (value.isNull() ? QJsonValue(QJsonValue::Null) : QJsonValue(value.left(Widest)));
                     }
                     array << values;
                 }

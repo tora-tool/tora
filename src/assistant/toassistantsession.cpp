@@ -1160,9 +1160,9 @@ toAssistantContext::Situation toAssistantSession::situation() const
     const bool mysql = dialect() == MySql;
     const bool pg = dialect() == Postgres;
     now.user = mysql || pg ? m_connection->user() : m_connection->user().toUpper();
-    // PostgreSQL's version is kept as MMmm (1807): shown as 18.7
+    // PostgreSQL's and Oracle's version is kept as MMmm (1807, 2300): shown as 18.7, 23.0
     QString version = m_connection->version();
-    if (pg && version.size() == 4)
+    if ((pg || !mysql) && version.size() == 4 && version != QLatin1String("0000"))
         version = QString("%1.%2").arg(version.left(2).toInt()).arg(version.mid(2).toInt());
     now.database = QString("%1 %2").arg(m_connection->mariaDb() ? "MariaDB" : databaseKind(), version).trimmed();
     // the schema the user's worksheet runs its statements in: its own
@@ -3090,6 +3090,35 @@ void toAssistantSession::toolCalled(const QString &name, const QJsonObject &inpu
     for (QWidget *at = QApplication::focusWidget(); at; at = at->parentWidget())
         if (at->inherits("toAssistantDock"))
             m_typedIn = QApplication::focusWidget();
+    ++m_toolsAtWork;
+    m_clickedSince = false;
+    if (!m_guarding)
+    {
+        m_guarding = true;
+        // a click is the user choosing another place to type
+        class Clicked : public QObject
+        {
+            public:
+                Clicked(bool *was, QObject *parent) : QObject(parent), Was(was) {}
+                bool *Was;
+                bool eventFilter(QObject *, QEvent *event) override
+                {
+                    if (event->type() == QEvent::MouseButtonPress && event->spontaneous())
+                        *Was = true;
+                    return false;
+                }
+        };
+        qApp->installEventFilter(new Clicked(&m_clickedSince, this));
+        // Given back at once, not after the tool: a letter typed in between
+        // would be written into the editor that took the keyboard.
+        connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now)
+        {
+            if (!now || now == m_typedIn || m_clickedSince)
+                return;
+            if (m_toolsAtWork > 0 || QDateTime::currentMSecsSinceEpoch() < m_guardUntil)
+                keepTyping();
+        });
+    }
 }
 
 void toAssistantSession::keepTyping()
@@ -3103,31 +3132,11 @@ void toAssistantSession::keepTyping()
 
 void toAssistantSession::toolAnswered(const QString &name, const QJsonObject &result, bool failed)
 {
-    // now, and once what the tool set going has settled (a tab that comes to the front takes the keyboard late)
-    keepTyping();
-    {
-        // a click meanwhile is the user choosing another place to type
-        class Clicked : public QObject
-        {
-            public:
-                using QObject::QObject;
-                bool Was = false;
-                bool eventFilter(QObject *, QEvent *event) override
-                {
-                    if (event->type() == QEvent::MouseButtonPress && event->spontaneous())
-                        Was = true;
-                    return false;
-                }
-        };
-        Clicked *clicked = new Clicked(this);
-        qApp->installEventFilter(clicked);
-        QTimer::singleShot(250, clicked, [this, clicked]()
-        {
-            if (!clicked->Was)
-                keepTyping();
-            clicked->deleteLater();
-        });
-    }
+    // now, and for a moment more: a tab that comes to the front takes the keyboard late
+    m_toolsAtWork = qMax(0, m_toolsAtWork - 1);
+    m_guardUntil = QDateTime::currentMSecsSinceEpoch() + 400;
+    if (!m_clickedSince)
+        keepTyping();
     if (!m_logged.value(name).isEmpty())
         toAssistantLog::instance().end(m_logged[name].takeFirst(), result, failed);
     if (name != "write_editor" || failed)

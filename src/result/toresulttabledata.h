@@ -130,6 +130,7 @@ class toResultTableData
 
     protected:
         virtual void closeEvent(QCloseEvent *);
+        void showEvent(QShowEvent *) override;
 
     protected slots:
         void navigate(QAction *);

@@ -292,6 +292,10 @@ static QString flowControls(bool dark)
         QTabBar::tab:disabled { color: %5; }
         QProgressBar { background: %1; color: %4; border: 1px solid %3; border-radius: 4px; text-align: center; }
         QProgressBar::chunk { background-color: %7; border-right: 2px solid %6; }
+        QSlider::groove:horizontal { height: 4px; background: %3; border-radius: 2px; }
+        QSlider::groove:vertical { width: 4px; background: %3; border-radius: 2px; }
+        QSlider::handle:horizontal { width: 12px; margin: -5px 0; background: %6; border-radius: 6px; }
+        QSlider::handle:vertical { height: 12px; margin: 0 -5px; background: %6; border-radius: 6px; }
     )QSS").arg(paper, panel, border, ink, soft, accent, selected, accentText, amber)
      .arg(dark ? QStringLiteral("#34506e") : QStringLiteral("#b9c6d4"))
            .replace(QStringLiteral("@stripe@"), dark ? QStringLiteral("#11243a") : panel);

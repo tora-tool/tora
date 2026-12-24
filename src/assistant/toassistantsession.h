@@ -154,6 +154,12 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         /** Where the user was typing in the Assistant panel when a tool was called */
         QPointer<QWidget> m_typedIn;
         void keepTyping();
+        // while a tool works and a moment after: the keyboard is given back the
+        // instant something takes it, unless the user clicked elsewhere
+        int m_toolsAtWork = 0;
+        qint64 m_guardUntil = 0;
+        bool m_clickedSince = false;
+        bool m_guarding = false;
 
     public:
 

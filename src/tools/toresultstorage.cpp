@@ -163,11 +163,14 @@ class toResultStorageItemDelegate: public QStyledItemDelegate
                 {
                     int w_used = qBound(0, (int) (pct.at(0).toDouble() * width / 100), width);
 
-                    // used and free: colors that sit in a light and a dark list
-                    painter->fillRect(left, top,
-                                      w_used, height, QBrush(QColor("#b24a3f")));
+                    // Used in a quiet color that turns to amber and to red as the
+                    // room runs out, free in grey: told apart by more than red
+                    // against green, and sitting in a light and a dark list
+                    const double used = pct.at(0).toDouble();
+                    painter->fillRect(left, top, w_used, height,
+                                      QBrush(QColor(used >= 95 ? "#b24a3f" : used >= 85 ? "#b07a1e" : "#3f6f9c")));
                     painter->fillRect(left + w_used, top,
-                                      width - w_used, height, QBrush(QColor("#2f8f5b")));
+                                      width - w_used, height, QBrush(QColor("#77828f")));
                     painter->setPen(Qt::white);
                     painter->drawText(option.rect.adjusted(6, 0, -6, 0), Qt::TextSingleLine | Qt::AlignVCenter, str);
                 }

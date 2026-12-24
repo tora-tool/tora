@@ -41,6 +41,10 @@ class toFlowConnectionTree : public QWidget
         void restyle();
         /** The open connection of the row chosen, made the one in front; nullptr if the row has none */
         toConnection *takeChosen();
+
+        // The chosen row is a saved connection that is not open: it is connected,
+        // as a double click does (which opens its editor). False when it is not such a row.
+        bool connectChosen();
         /** An SQL Editor on that connection: the one it has, or with @a another (or none there) a new one */
         void editorOn(toConnection *connection, bool another);
 

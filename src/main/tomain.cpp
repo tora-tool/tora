@@ -170,10 +170,18 @@ toMain::toMain()
             this, &toMain::addCustomMenu);
     connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_setCoordinates,
             this, &toMain::setCoordinates);
-    // the place of the cursor is an editor's: gone when the keyboard is in a grid or a list
-    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *, QWidget *now)
+    // the place of the cursor is an editor's: gone when the keyboard is in a
+    // grid or a list, or nowhere because the editor's page was left
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget *old, QWidget *now)
     {
-        if (!now || now->window() != this || !RowLabel || !ColumnLabel || now->inherits("QsciScintilla"))
+        if (!RowLabel || !ColumnLabel)
+            return;
+        if (!now)
+        {
+            if (!old || old->window() != this || old->isVisible())
+                return;   // another program has the keyboard: the editor is still there
+        }
+        else if (now->window() != this || now->inherits("QsciScintilla"))
             return;
         RowLabel->clear();
         ColumnLabel->clear();

@@ -174,6 +174,8 @@ void toResultTableData::watchRowKeys(toResultTableData *tab)
     });
 }
 
+static void fitBar(QWidget *tab);
+
 toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags f)
     : QWidget(parent, f)
     , Model(NULL)
@@ -484,6 +486,7 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
 
     toConnection &conn = connection();
     changeMark->setVisible(conn.providerIs("Oracle"));
+    fitBar(this);
     QList<QString> priKeys = conn.getTraits().primaryKeys(conn, toCache::ObjectRef(Owner, Table, Owner));
     SQL = "SELECT ";
     for (const QString &c : std::as_const(priKeys))
@@ -641,6 +644,30 @@ void toResultTableData::endSession()
     showUncommitted();
 }
 
+// The bar measures its controls when it is laid out; what changed while
+// the tab was not shown (a switch only Oracle has, the words of a look) is
+// measured again, or controls stay behind the overflow mark with room free.
+static void fitBar(QWidget *tab)
+{
+    QTimer::singleShot(0, tab, [tab]
+    {
+        for (QToolBar *bar : tab->findChildren<QToolBar*>(QString(), Qt::FindDirectChildrenOnly))
+            if (bar->layout())
+            {
+                for (QWidget *held : bar->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
+                    held->updateGeometry();
+                bar->layout()->invalidate();
+                bar->layout()->activate();
+            }
+    });
+}
+
+void toResultTableData::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    fitBar(this);
+}
+
 void toResultTableData::commitPosted()
 {
     if (PostRuns)
@@ -659,7 +686,12 @@ void toResultTableData::commitPosted()
                 posted = commitChanges();
             }
             if (!posted)
-                return;   // an edit the database refuses: nothing is committed around it
+            {
+                // an edit the database refuses: nothing is committed around it,
+                // and nobody may say that it was
+                CommitRefused = true;
+                return;
+            }
             emit changesSaved();
         }
         if (!Session)

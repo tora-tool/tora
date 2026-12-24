@@ -751,7 +751,8 @@ void toFlowShell::dress()
                 Tabs = bar;
         if (Tabs)
         {
-            NewTab = new QToolButton(Tabs);
+            // beside the row, not in it: where the row is full it takes room of its own
+            NewTab = new QToolButton(Tabs->parentWidget());
             NewTab->setObjectName("flowNewTab");
             NewTab->setAutoRaise(true);
             NewTab->setToolTip(tr("New SQL Editor tab"));
@@ -770,9 +771,15 @@ void toFlowShell::dress()
                     }
                     toFlowShell *Shell;
             };
-            Tabs->installEventFilter(new Follow(this, NewTab));
+            Follow *follow = new Follow(this, NewTab);
+            Tabs->installEventFilter(follow);
+            Tabs->parentWidget()->installEventFilter(follow);
             connect(NewTab, &QToolButton::clicked, this, [this]()
             {
+                // a saved connection chosen in the tree is the one meant: never an
+                // editor on the connection that happens to be in front
+                if (Schema && Schema->connectChosen())
+                    return;
                 if (Schema)
                     Schema->takeChosen();
                 for (toTool *tool : ToolsRegistrySing::Instance())
@@ -827,35 +834,37 @@ void toFlowShell::dress()
     placeNewTab();
 }
 
-// The "+" stands behind the last tab; with more tabs than the row holds it
-// stands at the row's end, before the arrows.
+// The "+" stands behind the last tab. With more tabs than the row holds the
+// row gives up its end to it, so that it covers no tab's close mark.
 void toFlowShell::placeNewTab()
 {
-    if (!NewTab || !Tabs)
+    if (!NewTab || !Tabs || !Tabs->parentWidget())
         return;
-    int after = Tabs->count() ? Tabs->tabRect(Tabs->count() - 1).right() + 8 : 8;
+    const int whole = Tabs->parentWidget()->width(), room = 34;
     int arrows = 0;
     for (QToolButton *arrow : Tabs->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly))
-        if (arrow != NewTab && arrow->isVisible() && arrow->objectName() != QLatin1String("flowTabClose"))
+        if (arrow->isVisible() && arrow->objectName() != QLatin1String("flowTabClose"))
             arrows += arrow->width();
-    const bool crowded = arrows > 0 || after + NewTab->width() > Tabs->width();
-    if (crowded)
-        after = Tabs->width() - arrows - NewTab->width() - 2;
-    const QPoint place(after, (Tabs->height() - NewTab->height()) / 2);
-    if (NewTab->pos() != place)
-    {
-        NewTab->move(place);
-        NewTab->raise();
-    }
-    // over tabs it needs a ground of its own
+    int after = Tabs->count() ? Tabs->tabRect(Tabs->count() - 1).right() + 8 : 8;
+    const bool crowded = arrows > 0 || after + room > whole;
+    const int widest = crowded ? qMax(0, whole - room) : QWIDGETSIZE_MAX;
+    if (Tabs->maximumWidth() != widest)
+        Tabs->setMaximumWidth(widest);
     if (NewTab->property("flowCrowded").toBool() != crowded)
     {
         NewTab->setProperty("flowCrowded", crowded);
-        NewTab->setAutoFillBackground(crowded);
-        NewTab->setBackgroundRole(QPalette::Window);
+        NewTab->style()->unpolish(NewTab);
+        NewTab->style()->polish(NewTab);
     }
-    if (NewTab->isVisibleTo(Tabs) != (after >= 0))
-        NewTab->setVisible(after >= 0);
+    const QSize size = crowded ? QSize(room, Tabs->height()) : QSize(30, 30);
+    if (NewTab->size() != size)
+        NewTab->setFixedSize(size);
+    const QPoint place = Tabs->pos() + QPoint(crowded ? whole - room : after, (Tabs->height() - size.height()) / 2);
+    if (NewTab->pos() != place)
+        NewTab->move(place);
+    NewTab->raise();
+    if (NewTab->isHidden() == Tabs->isVisible())
+        NewTab->setVisible(Tabs->isVisible());
 }
 
 void toFlowShell::undress()
@@ -911,6 +920,8 @@ void toFlowShell::undress()
         Tabs->setMinimumHeight(0);
     }
     delete NewTab;
+    if (Tabs)
+        Tabs->setMaximumWidth(QWIDGETSIZE_MAX);
     Tabs = nullptr;
 }
 
@@ -1225,7 +1236,13 @@ void toFlowShell::restyle()
             .arg(c(t.sub), c(t.line), c(t.soft), c(t.ink), c(t.paper), c(t.mark), c(t.hover)));
         Tabs->setMinimumHeight(45);
         if (NewTab)
+        {
             NewTab->setIcon(QIcon(toFlowIcons::pixmap("plus", t.soft, 17)));
+            NewTab->setStyleSheet(QStringLiteral(
+                "QToolButton#flowNewTab { background: transparent; border: none; border-radius: 4px; }"
+                "QToolButton#flowNewTab[flowCrowded=\"true\"] { background: %1; border-radius: 0; border-bottom: 1px solid %2; }"
+                "QToolButton#flowNewTab:hover { background: %3; }").arg(c(t.sub), c(t.line), c(t.hover)));
+        }
     }
 
     P.window->statusBar()->setStyleSheet(QStringLiteral(

@@ -237,8 +237,12 @@ void toSmokeTest::runPart4()
         wait(300);
         const QJsonArray cells = call("read_results", QJsonObject { { "max_rows", 1 } }).value("rows").toArray().at(0).toArray();
         const QString given = QString::fromUtf8(QJsonDocument(cells).toJson(QJsonDocument::Compact));
-        step("Assistant: read_results gives a NULL as null and an empty text as \"\"",
-             given == (m_oracle ? "[null,\"x\"]" : "[null,\"\",\"x\"]"), given);
+        const QJsonArray asked = call("run_query", QJsonObject { { "sql", m_oracle ? "select null as a, 'x' as c from dual"
+                                                                                   : "select null as a, '' as b, 'x' as c" } })
+                                 .value("rows").toArray().at(0).toArray();
+        const QString queried = QString::fromUtf8(QJsonDocument(asked).toJson(QJsonDocument::Compact));
+        step("Assistant: read_results and run_query give a NULL as null and an empty text as \"\"",
+             given == (m_oracle ? "[null,\"x\"]" : "[null,\"\",\"x\"]") && queried == given, given + " / " + queried);
         delete session.data();
         sheet->editor()->setModified(false);
     }
@@ -640,7 +644,7 @@ void toSmokeTest::runPart4()
             toConnectionSubLoan other(*m_connection);
             const QString schema = m_connection->database();
             toQuery(other, "drop view if exists " + view, toQueryParams()).eof();
-            toQuery(other, "create view " + view + " as select 1 as one", toQueryParams()).eof();
+            toQuery(other, "create sql security invoker view " + view + " as select 1 as one", toQueryParams()).eof();
             toQuery listed(other, toSQL::string("toBrowser:ListTables", *m_connection), toQueryParams() << schema);
             while (!listed.eof())
             {
@@ -652,6 +656,7 @@ void toSmokeTest::runPart4()
             while (!seen.eof())
                 views << seen.readValue().displayData();
             toQuery query(other, toSQL::string("toBrowser:ViewSQL", *m_connection), toQueryParams() << schema << view);
+            query.readValue();   // the view's name; the statement follows it
             text = query.readValue().displayData();
             toQuery(other, "drop view " + view, toQueryParams()).eof();
         }
@@ -666,7 +671,8 @@ void toSmokeTest::runPart4()
                         pages += main->tabText(i).remove('&') + " ";
         step("Schema Browser: a view is on the Views page with the statement that makes it, and not among the tables (MySQL)",
              !tables.contains(view) && !tables.isEmpty() && views.contains(view)
-             && text.startsWith("CREATE OR REPLACE VIEW `") && text.contains("`" + view + "` AS\n") && pages.contains("Views"),
+             && text.startsWith("CREATE ") && text.contains("`" + view + "` AS ") && text.contains("SQL SECURITY INVOKER")
+             && text.contains("DEFINER=") && pages.contains("Views"),
              QString("tables %1, views [%2], pages [%3], statement: %4").arg(tables.size()).arg(views.join(","), pages.simplified(), text.simplified().left(120)));
     }
 
