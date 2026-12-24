@@ -114,72 +114,114 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ### New
 
+- **The Flow workspace** (Preferences, Global Settings, Theme: Flow; Light
+  or Dark beside it). A new arrangement of the window: the connections with
+  the objects of each under them as one tree at the left, the tools as tabs
+  with a "+" for a new SQL Editor, the Assistant at the right, outline
+  pictures on every toolbar and menu. A table in the tree opens to its
+  columns; a right-click on an object describes it, counts its rows, gives
+  its DDL, opens, compiles, tests or debugs code, and renames, copies,
+  comments, truncates or drops a table or changes its columns, constraints,
+  indexes and triggers. The window works down to 1024 pixels wide. Modern
+  and System remain, and a profile keeps the look it has: Flow is chosen in
+  Preferences.
+- **Test tab**: run one procedure or function with its parameters in a
+  grid, with or without the debugger; **Test** stands beside **Debug** in
+  the Schema Browser, the PL/SQL Editor and the connections tree.
+- **Chart** page in the SQL Editor: the rows of a result as a chart,
+  compared with another query's.
+- Sessions: the sessions that block and wait are drawn above the lock list.
+- A connection can be given a **name** of your own in the connection
+  dialog. It is shown in place of the user and database; saved passwords
+  and settings stay under the address. Exported connection files carry it.
+- Connection dialog: **Save** changes the saved connection you picked from
+  the list, its address too, and its saved password goes with it; **Save as
+  New** adds the changed details beside it. Before, a changed host was
+  saved as a second connection.
 - Data tab: a double click on a long value (a CLOB, text of several lines)
-  opens it in the Memo editor. There, Return is now a new line, and closing
-  with a change asks before it is dropped; before, Return and Esc threw the
-  change away.
-- Assistant: `edit_grid_row` types into a row of the Data tab and posts it,
-  as you would; committing stays yours. On a Test connection TOra asks
-  before the assistant creates code with a statement.
+  opens it in the Memo editor. There, Return is a new line, and closing
+  with a change asks before it is dropped.
+- Schema Browser on MySQL and MariaDB: a **Views** page with the statement
+  of each view as the server writes it; views are no longer listed among
+  the tables.
+- Windows: the assistant's terminal is inside the panel, as on Linux.
+  Needs Windows 10 version 1809 or later.
+- Assistant: `edit_grid_row` types into a row of the Data tab and posts it;
+  committing stays yours. The assistant reads and uses the window outside
+  the tools, the PL/SQL Editor and the PL/SQL Debugger; a message typed
+  while it works is queued; the model is chosen under the input. On a Test
+  connection TOra asks before the assistant creates code with a statement.
+- PL/SQL Debugger and SQL Editor: a **Log** tab; the Logging panel docks
+  under the tools.
 
-- A connection can be given a name of your own in the connection dialog
-  (optional). It is shown in the Connections list, on tabs, in the toolbar's
-  connection box and in the Session menu in place of the user and
-  database; saved passwords and settings stay under the address. Exported
-  connection files carry it.
+### Changed
 
-- Windows: the assistant's terminal is inside the panel, as on Linux. Before,
-  TOra opened Windows Terminal in a window of its own. Needs Windows 10
-  version 1809 or later; on an older Windows it is as before.
+- Commit and Rollback of the main window follow the connection of the tab
+  in front, and say which other tab still holds uncommitted work.
+- The assistant's connection type (Development, Test, Production) belongs
+  to the login on one server; before, two servers with the same user and
+  database name shared it.
+- Run Script: the question at an error has the buttons Stop and Continue.
+- Lists and grids: numbers stand at the right, a heading on the side of
+  its figures, columns as wide as what they hold.
+- Storage Manager: the bar is of the allocated size, in blue, amber from 85
+  percent used and red from 95.
+- The DDL header and window titles write Oracle's version as 23.0.
+- `read_results` and `run_query` give a NULL as null, an empty text as "".
+- Removed: statements and checks for Oracle before 19c, and code that was
+  never built.
 
 ### Fixed
 
+- Data tab: a row that another session holds no longer freezes the window
+  while Post waits; the wait can be given up. An untouched cell editor
+  writes nothing (on PostgreSQL and MySQL it turned a NULL into an empty
+  text); a copied row keeps its NULLs; a row is not said to be changed
+  when only Oracle's change mark moved; a refused first Post leaves no
+  session open.
+- A commit that failed, or whose Post failed, is no longer reported as
+  done.
+- Oracle: a stored date that is no date no longer makes its table
+  unreadable; characters outside the Basic Multilingual Plane are read and
+  stored whole; a statement that meets a closed session says so; a login
+  that may not read the dictionary views is told so in a line.
 - PostgreSQL, MySQL, MariaDB: a statement with a bind variable runs on a
-  session set to another schema. Before, with a Qt of 6.8 or older (the
-  Windows files, Ubuntu 24.04, Debian 13), PostgreSQL refused it with
-  "syntax error at or near SET" or "RESET": the statement that sets or
-  restores the schema was sent with the binds of the statement it ran for.
-- SQL Editor: Debug is lit only when the selected text or the statement at
-  the cursor is a block or a CALL that can be debugged, and is judged anew
-  when text is put in; its tooltip says why it is greyed.
-- PL/SQL Debugger: when a run ends, the stack, the variables and the values
-  of the watches of its last halt are cleared.
-- SQL Editor: a new unsaved editor is titled "Untitled 2", "Untitled 3" and
-  so on, so that two of them can be told apart.
-- SQL Editor: Messages has one row selected, the newest; before, every row
-  stayed selected.
-- The line under a result and the messages about rows received, kept, copied or exported say "1 row", not "1 rows".
-- Preferences: the pages of the databases are named "MySQL and MariaDB" and
-  "PostgreSQL", not by their drivers, and the size of the assistant's chat
-  text reads as a difference from the program's ("+0 pt").
-- Assistant: run_script says what a block did as the SQL Editor does, and
-  gives each statement back with its line ends, so that a "--" comment no
-  longer seems to swallow the rest; write_editor may replace the text with
-  nothing; find_dependencies names each object a package uses once, with the
-  parts that use it, and not the package itself; index_status names when the
-  index was built; read_results says whether the grid has read every row;
-  the formatter is found by the word "format"; the Run current saved SQL menu
-  is not for the assistant, as its entries were not; import_add_file gives
-  the number of the sheet's last row beside the count of rows with values.
-- Assistant: import_begin names the sheets of each of the first 20
-  workbooks in a folder; files of text before them took their places, and
-  a workbook past them now says why it names none.
-- Copying from a long text with the Native highlighter (a package body in
-  the Schema Browser) no longer holds TOra for seconds: the copy with
-  colors restyled the whole text every time, now only what was not styled
-  yet (issue #173).
-- PostgreSQL: a statement paused at the result limit says "INSERT paused ·
-  Awaiting your choice" (or the statement's kind) in the status line and in
-  Messages, and no row count until its end is known; before, Messages said
-  "0 rows inserted" while it waited. When it ends the same Messages row says
-  what happened: the rows inserted, canceled with the changes undone, or
-  stopped with the result incomplete.
-- PostgreSQL: an INSERT, UPDATE or DELETE with RETURNING reports the rows it
-  changed; before, it said 0.
-- The choices of a paused result sit below its message and stack when the
-  grid is narrow; before, they could be cut off, and the first time the
-  line showed it could lie below the grid. Sizes under 1 MiB are given in
-  KiB.
+  session set to another schema (with Qt 6.8 or older PostgreSQL refused it
+  with "syntax error at or near SET").
+- PostgreSQL: a date of 'infinity' or of a year BC is shown as the server
+  sent it; INSERT, UPDATE or DELETE with RETURNING reports its rows; a
+  statement paused at the result limit says so in the status line and in
+  Messages; a statement with more bind variables than values is refused.
+- Schema Browser: a long package no longer freezes the window while its
+  source is shown, nor does the Extents tab; References shows a foreign
+  key of several columns as one row; the object chosen stays chosen
+  through a filter and a Refresh; a partitioned index is described by its
+  own names.
+- Copying from a long text with the Native highlighter no longer holds
+  TOra for seconds, and that highlighter styles a long text in
+  milliseconds (issue #173).
+- Exports as CSV, tab-delimited, HTML and text write an Oracle LOB's value.
+- Result grid: Read All and Count Rows work on MySQL and MariaDB.
+- SQL Editor: Debug is lit only for a block or a CALL that can be debugged;
+  a new unsaved editor is "Untitled 2" and so on; Messages selects its
+  newest row only and gives a statement back as it was written.
+- PL/SQL Debugger: stack, variables and watches are cleared when a run
+  ends; halts on entry are listed; Resume has a key.
+- Storage Manager and Current Session: two lists gave wrong figures; a
+  temporary file is counted once.
+- Server Tuning and Security Manager: no rate from counters of unknown
+  age, no ratio over 100 percent.
+- Preferences: the pages of the databases are named "MySQL and MariaDB"
+  and "PostgreSQL"; a page taller than the screen scrolls; the styles of
+  the editor are saved.
+- Messages that count rows say "1 row".
+- Assistant: letters typed in its panel stay there while its tools change
+  tabs; an action that did nothing is not reported as done; DDL is not
+  sent while the tab's session has uncommitted work; EXPLAIN ANALYZE of a
+  statement that writes is not taken for a query; with shell commands
+  switched off, Claude Code's PowerShell tool is off too; and many smaller
+  corrections to what its tools read and answer.
+- macOS: Return on a row of the Connections panel connects.
 
 ## 4.0.0-alpha.13 (2026-12-19)
 
