@@ -2172,7 +2172,7 @@ QList<toAssistantTool> makeTools()
 
     add("read_results",
         "The rows that show in the grid of results of the tool in front: the names of the columns and the rows the grid has loaded, as text. "
-        "It reads what is on the user's screen and runs nothing. more_rows_exist: there are rows beyond those given here; "
+        "It reads what is on the user's screen and runs nothing. A NULL of the database is given as null, an empty text as \"\". more_rows_exist: there are rows beyond those given here; "
         "grid_has_read_every_row: false while the grid has rows of the database still to read (Read All reads them, in the background).",
         inputSchema({ { "max_rows", "integer", "How many rows to return at most: 100 if left out, 1000 at most." },
                       { "grid", "string", "Which grid, where a tool shows several: by its first column, as other_grids names them. The largest if left out." } }),
@@ -2191,7 +2191,7 @@ QList<toAssistantTool> makeTools()
         {
             QJsonArray values;
             for (const QString &value : row)
-                values << value.left(Widest);
+                values << (value.isNull() ? QJsonValue(QJsonValue::Null) : QJsonValue(value.left(Widest)));
             rows << values;
         }
         QJsonObject result { { "columns", QJsonArray::fromStringList(grid.columns) }, { "rows", rows }, { "row_count", rows.size() },

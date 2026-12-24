@@ -150,7 +150,7 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
 
     toolbar->addSeparator();
 
-    QLabel * labRef = new QLabel(tr("Refresh") + " ", toolbar);
+    QLabel * labRef = new QLabel(tr("Refresh every") + " ", toolbar);
     toolbar->addWidget(labRef);
     Refresh = new toRefreshCombo(toolbar);
 	connect(Refresh->timer(), &QTimer::timeout, this, &toSGATrace::refresh);

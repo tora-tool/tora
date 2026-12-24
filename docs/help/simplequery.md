@@ -24,8 +24,8 @@ next start).
 <!-- index: ER diagram; entity relationship; foreign keys diagram -->
 
 **Database > Report > ER Schema** draws the tables of the connection's
-schema as a diagram, with an arrow for each foreign key. Press **Start
-reversing** to draw it. It needs Graphviz, set under
+schema as a diagram, with an arrow for each foreign key. Press **Draw the
+schema** to draw it. It needs Graphviz, set under
 **Preferences > Global Settings**, **GraphViz Path**.
 
 The diagram covers the schema you logged in to; choosing another schema is

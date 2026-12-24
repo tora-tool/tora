@@ -603,9 +603,9 @@ QString toConnection::description(bool version) const
         if (!Version.isEmpty())
         {
             ret += QString::fromLatin1(" [");
-            // PostgreSQL's is kept as toSQL compares it, "1807": shown as 18.7
+            // PostgreSQL's and Oracle's are kept as toSQL compares them, "1807", "2300": shown as 18.7, 23.0
             static const QRegularExpression four("^\\d{4}$");
-            if (providerIs("QPSQL") && four.match(Version).hasMatch() && Version != QLatin1String("0000"))
+            if ((providerIs("QPSQL") || providerIs("Oracle")) && four.match(Version).hasMatch() && Version != QLatin1String("0000"))
                 ret += QString::number(Version.left(2).toInt()) + QLatin1Char('.') + QString::number(Version.mid(2).toInt());
             else
                 ret += Version;

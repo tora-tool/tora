@@ -554,7 +554,7 @@ void toWorksheet::setup(bool autoLoad)
 
     workToolbar->addSeparator();
     workToolbar->addAction(statisticAct);
-    workToolbar->addWidget(new QLabel(tr("Refresh") + " ",
+    workToolbar->addWidget(new QLabel(tr("Refresh every") + " ",
                                       workToolbar));
     Refresh = new toRefreshCombo(workToolbar);
     workToolbar->addWidget(Refresh);

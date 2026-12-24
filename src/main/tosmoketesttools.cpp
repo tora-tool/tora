@@ -407,7 +407,7 @@ void toSmokeTest::oldToolsTest(toBrowser *browser)
         if (window)
         {
             wait(500);
-            pressed = trigger(window, "Start reversing");
+            pressed = trigger(window, "Draw the schema");
             QGraphicsView *drawing = window->findChild<QGraphicsView*>();
             const auto items = [&] { return drawing && drawing->scene() ? int(drawing->scene()->items().size()) : -1; };
             waitUntil([&] { return items() >= 5; }, 30);
@@ -818,7 +818,7 @@ void toSmokeTest::auditTools()
         };
         walk(window, QString(), 0);
         // tools that show nothing before their one button is pressed
-        for (const QString &press : { QString("Start reversing"), QString("Generate report") })
+        for (const QString &press : { QString("Draw the schema"), QString("Generate report") })
             if (alive && (name == "ER Schema" || name == "AWR Report") && trigger(window, press))
             {
                 wait(15000);

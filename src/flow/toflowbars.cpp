@@ -37,7 +37,7 @@ namespace
             { "new", "plus" }, { "plus", "plus" }, { "todebug", "bug" }, { "compile", "layers" },
             { "chart", "chart" }, { "sql", "code" }, { "sqlid", "code" }, { "tosqledit", "code" },
             { "toworksheet", "code" }, { "kill", "kill" }, { "close", "x" }, { "filter", "filter" },
-            { "nofilter", "nofilter" }, { "describe", "eye" }, { "clock", "clock" }, { "noclock", "clock" },
+            { "nofilter", "nofilter" }, { "describe", "eye" }, { "clock", "clock" }, { "noclock", "clockoff" },
             { "search", "search" }, { "scansource", "search" }, { "explainplan", "plan" }, { "importdata", "import" },
             { "duplicaterecord", "copy" }, { "saverecord", "tick" }, { "up", "up" }, { "down", "down" },
             { "next", "next" }, { "previous", "previous" }, { "forward", "last" }, { "rewind", "first" },

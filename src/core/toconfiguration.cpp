@@ -184,6 +184,18 @@ void toConfiguration::saveAll()
         	defaultValue = QVariant(defaultValue.toDate().toString(Qt::ISODate));
         }
 
+        // A type of TOra's own is written by its context, value by value:
+        // QSettings cannot store it as it is
+        if (!currValue.isNull() && currValue.typeId() >= QMetaType::User)
+        {
+            settings().beginGroup(ctx->name());
+            settings().beginGroup(m_enumToOptionMap.value(optionKey));
+            ctx->saveUserType(settings(), currValue, optionKey);
+            settings().endGroup();
+            settings().endGroup();
+            continue;
+        }
+
         // Store new value
         if (!currValue.isNull() && currValue.canConvert(defaultValue.metaType()) && currValue.convert(defaultValue.metaType()) && currValue != defaultValue)
         {
@@ -197,15 +209,6 @@ void toConfiguration::saveAll()
         {
             settings().beginGroup(ctx->name());
             settings().remove(key);
-            settings().endGroup();
-            continue;
-        }
-        else if ( !currValue.isNull() && currValue.typeId() >= QMetaType::User)
-        {
-            settings().beginGroup(ctx->name());
-            settings().beginGroup(m_enumToOptionMap.value(optionKey));
-            ctx->saveUserType(settings(), currValue, optionKey);
-            settings().endGroup();
             settings().endGroup();
             continue;
         }

@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "widgets/toworkspace.h"
 #include "tools/toawr.h"
 #include "core/toicons.h"
 #include "core/tologger.h"
@@ -230,7 +231,9 @@ class toAWRTool : public toTool
             std::map<toConnection *, QWidget *>::iterator i = Windows.find(&connection);
             if (i != Windows.end())
             {
-                (*i).second->raise();
+                // its tab comes to the front
+                if (toToolWidget *open = dynamic_cast<toToolWidget*>((*i).second))
+                    toWorkSpaceSingle::Instance().setCurrentTool(open);
                 (*i).second->setFocus();
                 return NULL;
             }

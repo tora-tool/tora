@@ -272,7 +272,7 @@ static toSQL SQLCorruptedBlockCount("toBackup:CorruptedBackupCount",
 		"Display current RMAN progress",
 		"0800");
 
-QString toBackup::CurruptedBlockLabel("Corrupted Blocks(%1)");
+QString toBackup::CurruptedBlockLabel("Corrupted Blocks%1");
 
 toBackup::toBackup(toTool* tool, QWidget *main, toConnection &connection)
     : toToolWidget(*tool, "backup.html", main, connection, "toBackup")
@@ -383,7 +383,7 @@ void toBackup::slotCorruptedBlocksCount()
 		if (!resultset.empty())
 		{
 			QString count = resultset.front();
-			Tabs->setTabText(Tabs->indexOf(CorruptedBlocks), CurruptedBlockLabel.arg(count));
+			Tabs->setTabText(Tabs->indexOf(CorruptedBlocks), CurruptedBlockLabel.arg(QStringLiteral(" (%1)").arg(count)));
 		}
 	}
 	TOCATCH

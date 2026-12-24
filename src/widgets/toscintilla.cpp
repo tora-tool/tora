@@ -98,6 +98,9 @@ toScintilla::toScintilla(QWidget *parent, const char *name)
 
     setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    // as wide as its longest line, not a fixed 2,000 pixels: no bar under a text that fits
+    SendScintilla(SCI_SETSCROLLWIDTH, 1);
+    SendScintilla(SCI_SETSCROLLWIDTHTRACKING, 1);
 
     QPalette const& palete = QApplication::palette();
 

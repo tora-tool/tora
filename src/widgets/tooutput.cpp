@@ -89,7 +89,7 @@ toOutputWidget::toOutputWidget(QWidget *parent)
 
     Toolbar->addSeparator();
 
-    Toolbar->addWidget(new QLabel(tr("Refresh") + " ", Toolbar));
+    Toolbar->addWidget(new QLabel(tr("Refresh every") + " ", Toolbar));
 
     Refresh = new toRefreshCombo(Toolbar, toConfigurationNewSingle::Instance().option(Global::OutputPollingInterval).toString());
     Toolbar->addWidget(Refresh);

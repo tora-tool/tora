@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include <QToolBar>
+#include "widgets/toworkspace.h"
 #include "core/toicons.h"
 
 #include "tools/toer.h"
@@ -103,7 +104,9 @@ class toERSchemaTool : public toTool
             std::map<toConnection *, QWidget *>::iterator i = Windows.find(&connection);
             if (i != Windows.end())
             {
-                (*i).second->raise();
+                // its tab comes to the front
+                if (toToolWidget *open = dynamic_cast<toToolWidget*>((*i).second))
+                    toWorkSpaceSingle::Instance().setCurrentTool(open);
                 (*i).second->setFocus();
                 return NULL;
             }
@@ -140,7 +143,7 @@ toERSchema::toERSchema(/*toTool *tool,*/ QWidget *parent, toConnection &_connect
 
     toolbar->addWidget(new QLabel(tr("The tables of the login's schema and their foreign keys:") + " ", toolbar));
     toolbar->addAction(toIcons::icon("execute"),
-                       tr("Start reversing"),
+                       tr("Draw the schema"),
                        this,
                        &toERSchema::slotExecute);
     toolbar->addWidget(new Utils::toSpacer());

@@ -55,7 +55,7 @@ static toSQL SQLListTemporaryObjects("toTemporary:ListTemporaryObjects",
                                       "       u.TABLESPACE \"Tablespace\",\n"
                                       "       u.segtype \"Type\",\n"
                                       "       substr ( a.sql_text,1,150 ) \"SQL\",\n"
-                                      "       round ( u.blocks * p.value / :siz<int>,2 )||:sizstr<char[50]> \"Size\",\n"
+                                      "       round ( u.blocks * p.value / :siz<int>,2 )||' '||:sizstr<char[50]> \"Size\",\n"
                                       "       s.sql_address || ':' || s.sql_hash_value \" address\",\n"
                                       "       s.sql_id \" SQL_ID\",\n"
                                       "       s.sql_child_number \" SQL_CHILD_NUMBER\"\n"

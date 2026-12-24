@@ -220,7 +220,6 @@ void toSmokeTest::runPart4()
              aboutShown && !opened.contains("error"),
              QString("id \"%1\"; dialog open: %2; answer: %3").arg(aboutId).arg(aboutShown)
                  .arg(QString::fromUtf8(QJsonDocument(opened).toJson(QJsonDocument::Compact)).left(180)));
-        delete session.data();
         chat.close();
         step("Assistant: trigger_action Read All with the keyboard in the chat reads every row, and read_results says so",
              !id.isEmpty() && !triggered.contains("error") && !before.value("grid_has_read_every_row").toBool()
@@ -230,6 +229,17 @@ void toSmokeTest::runPart4()
                  .arg(id, QString::fromUtf8(QJsonDocument(triggered).toJson(QJsonDocument::Compact)).left(150))
                  .arg(before.value("rows_loaded_in_the_grid").toInt()).arg(before.value("grid_has_read_every_row").toBool())
                  .arg(after.value("rows_loaded_in_the_grid").toInt()).arg(after.value("grid_has_read_every_row").toBool()));
+        // a NULL is not an empty text (on Oracle an empty text is a NULL)
+        sheet->editor()->setText(m_oracle ? "select null as a, 'x' as c from dual" : "select null as a, '' as b, 'x' as c");
+        sheet->editor()->setCursorPosition(0, 5);
+        trigger(sheet, "Execute current statement");
+        waitForRows(sheet, 30, nullptr);
+        wait(300);
+        const QJsonArray cells = call("read_results", QJsonObject { { "max_rows", 1 } }).value("rows").toArray().at(0).toArray();
+        const QString given = QString::fromUtf8(QJsonDocument(cells).toJson(QJsonDocument::Compact));
+        step("Assistant: read_results gives a NULL as null and an empty text as \"\"",
+             given == (m_oracle ? "[null,\"x\"]" : "[null,\"\",\"x\"]"), given);
+        delete session.data();
         sheet->editor()->setModified(false);
     }
 

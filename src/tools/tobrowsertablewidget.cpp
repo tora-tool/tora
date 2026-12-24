@@ -711,6 +711,8 @@ void toBrowserTableWidget::changeConnection()
             schemaView->blockSignals(true);
             if (pos)
                 setTabEnabled(pos, false);
+            if (pos)
+                setTabToolTip(pos, tr("The diagram is drawn with Graphviz, which was not found.\nInstall it, or set its folder in Preferences, Global Settings, GraphViz Path."));
         }
     }
 }
