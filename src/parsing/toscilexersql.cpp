@@ -87,3 +87,17 @@ toSciLexerSQL::toSciLexerSQL(QObject *parent)
     QsciLexerSQL::setFoldComments(true);
     QsciLexerSQL::setFoldCompact(false);
 }
+
+const char *toSciLexerSQL::keywords(int set) const
+{
+    const char *words = QsciLexerSQL::keywords(set);
+    if (set != 1 || !words)
+        return words;
+    if (m_words.isEmpty())
+        m_words = QByteArray(words) +
+                  " index comment generated always identity sequence trigger view materialized"
+                  " tablespace if exists replace rename truncate merge using returning"
+                  " limit offset explain partition unique nulls minvalue maxvalue"
+                  " increment nocycle temporary unlogged inherits";
+    return m_words.constData();
+}

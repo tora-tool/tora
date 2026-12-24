@@ -80,7 +80,7 @@ namespace
             toAssistantGui::Found each;
             each.action = action;
             each.described.id = action->objectName();
-            each.described.path = path;
+            each.described.path = inApplicationMenu(action) ? QStringLiteral("TOra") : path;
             each.described.text = plain(action->text());
             each.described.tooltip = plain(action->toolTip()) == each.described.text ? QString() : plain(action->toolTip());
             each.described.shortcut = action->shortcut().toString(QKeySequence::PortableText);
@@ -88,6 +88,32 @@ namespace
             each.described.checkable = action->isCheckable();
             each.described.checked = action->isChecked();
             found << each;
+        }
+
+        // macOS moves Preferences, About and Quit to the application's own
+        // menu: the user finds them there, whatever menu TOra put them in
+        static bool inApplicationMenu(const QAction *action)
+        {
+#ifdef Q_OS_MACOS
+            switch (action->menuRole())
+            {
+                case QAction::NoRole:
+                    return false;
+                case QAction::TextHeuristicRole:
+                {
+                    const QString text = plain(action->text()).toLower();
+                    for (const char *word : {"preferences", "config", "options", "setup", "settings", "about", "quit", "exit"})
+                        if (text.startsWith(QLatin1String(word)))
+                            return true;
+                    return false;
+                }
+                default:
+                    return true;
+            }
+#else
+            Q_UNUSED(action);
+            return false;
+#endif
         }
 
         void menu(QMenu *menu, const QString &prefix, const QString &path, int depth = 0)

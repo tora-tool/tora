@@ -36,8 +36,17 @@
 #include <Qsci/qscilexer.h>
 #include <Qsci/qscilexersql.h>
 
+#include <QtCore/QByteArray>
+
 class toSciLexerSQL : public QsciLexerSQL
 {
 public:
 	toSciLexerSQL(QObject *parent = 0);
+
+	// QScintilla's list is SQL 99: the words of everyday DDL that came
+	// later (INDEX, COMMENT, GENERATED...) are added to it
+	const char *keywords(int set) const override;
+
+private:
+	mutable QByteArray m_words;
 };
