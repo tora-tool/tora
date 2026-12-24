@@ -429,8 +429,10 @@ void toSmokeTest::run()
 #ifdef Q_OS_LINUX
         // A file saved when the disk takes no more (here: a limit on the
         // size of a file, for the moment of the write): the file stays as
-        // it was and the user is told
-        {
+        // it was and the user is told. Off screen only: the limit holds for
+        // the whole process, and on a desktop the display thread's shared
+        // buffers made meanwhile fail too and end the connection to it.
+        if (QGuiApplication::platformName() == QLatin1String("offscreen")) {
             m_doing = "save to a full disk";
             m_seen.clear();
             QTemporaryDir folder;
