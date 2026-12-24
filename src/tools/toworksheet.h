@@ -484,6 +484,10 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         // it came to is not known when its first rows show, so the row and
         // the status line follow it to its end.
         toTreeWidgetItem *m_fetchLogItem = nullptr;
+        // says again that a statement waits for a choice, once another message has left the line
+        QTimer *m_waitsSaid = nullptr;
+        // what this tab last told of its statement in the status line
+        QString m_fetchSaid;
         QString m_fetchSql;
         QString fetchWords() const;
         void followFetch(void);

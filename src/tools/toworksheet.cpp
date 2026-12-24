@@ -51,6 +51,8 @@
 #include "core/tolook.h"
 #include <QtCore/QScopedValueRollback>
 #include <QtCore/QEvent>
+#include <QtWidgets/QMainWindow>
+#include <QtWidgets/QStatusBar>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QHBoxLayout>
 #include <QtWidgets/QStyle>
@@ -2740,6 +2742,36 @@ void toWorksheet::followFetch()
         // a statement that waits for the user's choice says so until then
         const bool waits = fetch.state == toEventQuery::Fetch::Paused || fetch.state == toEventQuery::Fetch::Skipping;
         Utils::toStatusMessage(text, waits, false);
+        m_fetchSaid = text;
+        // Another message may take the line and leave it empty when its time
+        // is up: the wait is told again then, while this tab is in front.
+        if (waits && !m_waitsSaid)
+        {
+            m_waitsSaid = new QTimer(this);
+            m_waitsSaid->setInterval(1500);
+            connect(m_waitsSaid, &QTimer::timeout, this, [this]()
+            {
+                toResultModel *now = Result ? Result->model() : nullptr;
+                const toEventQuery::Fetch state = now ? now->fetchInfo().state : toEventQuery::Fetch::None;
+                if (state != toEventQuery::Fetch::Paused && state != toEventQuery::Fetch::Skipping)
+                {
+                    m_waitsSaid->stop();
+                    return;
+                }
+                QMainWindow *window = qobject_cast<QMainWindow*>(this->window());
+                // (or still holds what this tab said before the wait began)
+                const QString line = window ? window->statusBar()->currentMessage() : QString();
+                const QString words = fetchWords();
+                if (window && toWorkSpaceSingle::Instance().currentTool() == this && line != words
+                        && (line.isEmpty() || line == m_fetchSaid))
+                {
+                    Utils::toStatusMessage(words, true, false);
+                    m_fetchSaid = words;
+                }
+            });
+        }
+        if (waits)
+            m_waitsSaid->start();
     }
     if (over)
         m_fetchLogItem = nullptr;

@@ -360,6 +360,8 @@ void toSmokeTest::runPart5()
             // say so: what it changed is not known before its end.
             const auto waitsSaid = [&](const QString &what, const QString &sql, const QString &words)
             {
+                // (the line follows the pause by a turn of the event loop, and comes back when another message left it)
+                waitUntil([&] { return statusLine().startsWith(words + " paused · Awaiting your choice"); }, 4);
                 const QString status = statusLine();
                 const QStringList log = messages(sql);
                 if (!status.startsWith(words + " paused · Awaiting your choice"))
