@@ -7,7 +7,7 @@ user needs and a general-purpose client covers thinly or not
 at all (the first table), then parity with the commercial Oracle tools (the
 second).
 
-Status as of 2026-12-17: version 4.0.0-alpha.12. This file is updated in
+Status as of 2026-12-24: version 4.0.0-alpha.14. This file is updated in
 the same commit as any change it describes.
 What has to be done before the beta is in [BETA-CHECKLIST.md](BETA-CHECKLIST.md).
 
@@ -109,6 +109,7 @@ Status: tested, on all three platforms, from the installed packages.
 
 | Area | TOra today | Status |
 |---|---|---|
+| Workspace and looks | Three looks, chosen in Preferences, Global Settings, Theme and style: the Flow workspace (the default for a new installation since alpha.14: a connections tree with the schema's objects and a menu on each, panels stacked at the left, Light or Dark), Modern (the classic layout, restyled) and System (TOra's classic look). Light, Dark or the system's choice in every look. An upgrade keeps the look it had. The classic Connections panel has no menu on a connection yet, and a change of look shows fully only after a restart | Flow tested for every release; Modern and System run the same smoke suites. On macOS, Dark under Modern and System left some controls white in alpha.14: fixed since, not released yet. A screen-by-screen pass of the classic look is under way |
 | Saved passwords | In the system's keychain (Credential Manager, Keychain, KWallet or GNOME Keyring), moved there from the settings file at the first start; export and import of connections with an optional primary password; a policy file to switch saving off | works |
 | Packages | Windows installers per machine and per user and a Windows zip (not signed yet), a signed and notarized Mac app, Linux packages for Ubuntu 24.04 and 26.04, Debian 13 and sid, Fedora 44 and 45 | every release is installed from its package on each platform and smoke-tested from there before it is published |
 | Updates | Help, Check for Updates, and a daily check at start, against the project's releases | works |
