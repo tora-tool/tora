@@ -120,6 +120,12 @@ namespace
             void polish(QWidget *widget) override
             {
                 QProxyStyle::polish(widget);
+                // Breeze dresses the menu bar and the toolbars in the header colors of
+                // the desktop's scheme: under TOra's own Light or Dark they take TOra's
+                // (dark text on the dark bar made the menu bar unreadable)
+                if (toLook::appearance() != toLook::Appearance::System && (qobject_cast<QMenuBar*>(widget) || qobject_cast<QToolBar*>(widget))
+                        && baseStyle()->name().compare(QLatin1String("breeze"), Qt::CaseInsensitive) == 0)
+                    widget->setPalette(QPalette());
                 if (m_theme == toLook::Theme::Flow)
                     if (auto *button = qobject_cast<QToolButton *>(widget))
                         labelAction(button);
