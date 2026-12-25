@@ -42,13 +42,52 @@ namespace
      *  a classic icon the original bitmap, for a modern one a second SVG on
      *  a 16 pixel grid. Every other size is drawn from the main SVG.
      */
+    float luma(const QColor &color)
+    {
+        return 0.299f * color.redF() + 0.587f * color.greenF() + 0.114f * color.blueF();
+    }
+
+    /** The drawing for a dark window: colors too dark to be seen there (black
+     *  and navy lines, pure blue) are made lighter, keeping hue and
+     *  saturation; the darker a color was, the lighter it becomes. */
+    QImage lifted(const QImage &source)
+    {
+        const float Dark = 0.4f;
+        QImage image = source.convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < image.height(); ++y)
+        {
+            QRgb *line = reinterpret_cast<QRgb*>(image.scanLine(y));
+            for (int x = 0; x < image.width(); ++x)
+            {
+                if (qAlpha(line[x]) == 0)
+                    continue;
+                QColor color = QColor::fromRgba(line[x]);
+                const float was = luma(color);
+                if (was >= Dark)
+                    continue;
+                const float wanted = 0.75f - was * (0.75f - Dark) / Dark;
+                const float hue = qMax(0.0f, color.hslHueF()), saturation = color.hslSaturationF(), alpha = color.alphaF();
+                float low = color.lightnessF(), high = 1.0f;
+                for (int i = 0; i < 8; ++i)
+                {
+                    const float middle = (low + high) / 2;
+                    color.setHslF(hue, saturation, middle, alpha);
+                    (luma(color) < wanted ? low : high) = middle;
+                }
+                line[x] = color.rgba();
+            }
+        }
+        return image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    }
+
     class toIconEngine : public QIconEngine
     {
         public:
-            explicit toIconEngine(const QString &name)
+            explicit toIconEngine(const QString &name, bool classic = false)
                 : m_name(name)
+                , m_classic(classic)
             {
-                if (modernSet())
+                if (modernSet() && !classic)
                 {
                     QFile file(QString::fromLatin1(":/icons-modern/%1.svg").arg(name));
                     if (file.open(QIODevice::ReadOnly))
@@ -106,8 +145,9 @@ namespace
 
                 // The icons are square
                 const int extent = qRound(qMin(size.width(), size.height()) * scale);
-                const QString key = QString::fromLatin1("toIcons/%1/%2/%3/%4")
-                                    .arg(m_name).arg(extent).arg(int(mode)).arg(color.name(QColor::HexArgb));
+                const QString key = QString::fromLatin1("toIcons/%1%5/%2/%3/%4")
+                                    .arg(m_name).arg(extent).arg(int(mode)).arg(color.name(QColor::HexArgb))
+                                    .arg(m_classic ? QLatin1String("/classic") : QLatin1String(""));
                 QPixmap pixmap;
                 if (QPixmapCache::find(key, &pixmap))
                 {
@@ -138,13 +178,18 @@ namespace
                     }
                 }
 
+                // on a dark window the drawings' fixed dark colors would vanish
+                if (palette.color(QPalette::Window).lightnessF() < 0.5)
+                    image = lifted(image);
+
                 if (mode == QIcon::Disabled)
                 {
                     // Also fade the fixed colors
                     QImage faded(image.size(), QImage::Format_ARGB32_Premultiplied);
                     faded.fill(Qt::transparent);
                     QPainter painter(&faded);
-                    painter.setOpacity(0.5);
+                    // half strength is lost on a dark window
+                    painter.setOpacity(palette.color(QPalette::Window).lightnessF() < 0.5 ? 0.65 : 0.5);
                     painter.drawImage(0, 0, image);
                     painter.end();
                     image = faded;
@@ -181,6 +226,7 @@ namespace
             static constexpr int BitmapExtent = 16;
 
             QString m_name;
+            bool m_classic = false;
             QByteArray m_svg;
             QByteArray m_smallSvg;  // the drawing for 16 pixels, empty if there is none
             QImage m_bitmap;  // null if the icon has no bitmap
@@ -208,6 +254,11 @@ QIcon toIcons::icon(const QString &name)
     icons.insert(name, icon);
     names().insert(icon.cacheKey(), name);
     return icon;
+}
+
+QIcon toIcons::classic(const QString &name)
+{
+    return QIcon(new toIconEngine(name, true));
 }
 
 QString toIcons::name(const QIcon &icon)

@@ -289,6 +289,10 @@ int main(int argc, char **argv)
             toLook::setTheme(theme == QLatin1String("flow") ? toLook::Theme::Flow
                              : theme == QLatin1String("modern") ? toLook::Theme::Modern : toLook::Theme::System);
         }
+        // TORA_TEST_ICONS=classic|modern: the icon set, with the smoke test alone
+        if (QCoreApplication::arguments().contains("--smoke-test") && qEnvironmentVariableIsSet("TORA_TEST_ICONS"))
+            toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::IconSetInt,
+                                                           qEnvironmentVariable("TORA_TEST_ICONS") == QLatin1String("modern") ? 1 : 0);
         // TORA_TEST_APPEARANCE=system|light|dark, with the smoke test alone;
         // not set, the run has what a new profile has
         if (QCoreApplication::arguments().contains("--smoke-test") && qEnvironmentVariableIsSet("TORA_TEST_APPEARANCE"))

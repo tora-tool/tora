@@ -26,6 +26,8 @@ namespace toIcons
 {
     /** The icon of the given name, a null icon if there is none */
     TORA_EXPORT QIcon icon(const QString &name);
+    /** The icon of that name from the classic set, whatever set is in use */
+    TORA_EXPORT QIcon classic(const QString &name);
 
     /** The name an icon was asked for by; empty if it is not one of these */
     TORA_EXPORT QString name(const QIcon &icon);
