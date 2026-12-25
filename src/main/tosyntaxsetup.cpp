@@ -368,7 +368,10 @@ void toSyntaxSetup::saveSetting(void)
 {
     toSettingTab::saveSettings(this);
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::ConfTextFont, Utils::toFontToString(TextExampleChoose->font()));
-    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::ConfCodeFont, Utils::toFontToString(CodeExampleChoose->font()));
+    // the sample may still carry the window's own font (on macOS a name that begins with a dot and is
+    // no font to save): only a font that was chosen is written
+    if (!CodeExampleChoose->font().family().startsWith(QLatin1Char('.')))
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::ConfCodeFont, Utils::toFontToString(CodeExampleChoose->font()));
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::ListTextFont, Utils::toFontToString(ResultExampleChoose->font()));
 
     // for ShortcutModel see ShortcutModel::saveValues
