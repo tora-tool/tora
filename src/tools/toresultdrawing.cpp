@@ -221,6 +221,7 @@ toResultDrawing::toResultDrawing(QWidget *parent, const char *name, toWFlags f)
     connect(slider, &QAbstractSlider::valueChanged, this, &toResultDrawing::setDistance);
 
     m_dotGraphView = new DotGraphView(NULL, this);
+    m_dotGraphView->setEmptyText(tr("The table chosen and the tables\nits foreign keys lead to"));
     m_dotGraphView ->initEmpty();
     m_dotGraphView->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
     m_dotGraphView->prepareSelectSinlgeElement();
@@ -252,6 +253,8 @@ void toResultDrawing::query(const QString &, toQueryParams const& params)
     ga["splines"] = "polyline"; // line polyline curved ortho spline
     // the colors of the window it is drawn in, light or dark
     const QPalette colors = palette();
+    m_drawn = true;
+    m_drawnOn = colors.color(QPalette::Window);
     const QString ground = colors.color(QPalette::Base).name();
     const QString card = colors.color(QPalette::AlternateBase).name();
     const QString ink = colors.color(QPalette::Text).name();
@@ -342,7 +345,47 @@ void toResultDrawing::query(const QString &, toQueryParams const& params)
 /** Clear result widget */
 void toResultDrawing::clearData()
 {
+    m_drawn = false;
     m_dotGraphView->initEmpty();
+}
+
+void toResultDrawing::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange && m_drawn && palette().color(QPalette::Window) != m_drawnOn)
+    {
+        m_drawnOn = palette().color(QPalette::Window);      // once for a change, however many events tell of it
+        if (isVisible())
+            QMetaObject::invokeMethod(this, &toResultDrawing::redraw, Qt::QueuedConnection);
+        else
+            m_stale = true;     // a hidden drawing asks the database only when it is looked at again
+    }
+}
+
+void toResultDrawing::redraw()
+{
+    m_stale = false;
+    if (!m_drawn)
+        return;
+    try     // called from the event loop: a query that fails must not leave it
+    {
+        refresh();
+    }
+    catch (const QString &text)
+    {
+        Utils::toStatusMessage(text, false, false);
+    }
+    catch (...)
+    {
+        Utils::toStatusMessage(tr("The diagram could not be drawn again."), false, false);
+    }
+}
+
+void toResultDrawing::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    if (m_stale)
+        QMetaObject::invokeMethod(this, &toResultDrawing::redraw, Qt::QueuedConnection);
 }
 
 void toResultDrawing::setDistance(int d)

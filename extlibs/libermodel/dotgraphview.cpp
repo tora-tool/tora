@@ -323,7 +323,8 @@ bool DotGraphView::initEmpty()
 
   QGraphicsScene* newCanvas = new QGraphicsScene();
   // TOra: an empty view says what will show in it, in a quiet color that suits a dark window too
-  QGraphicsSimpleTextItem* item = newCanvas->addSimpleText(QCoreApplication::translate("DotGraphView", "The tables of the query at the cursor,\nand how it joins them"));
+  QGraphicsSimpleTextItem* item = newCanvas->addSimpleText(!m_emptyText.isEmpty() ? m_emptyText
+      : QCoreApplication::translate("DotGraphView", "The tables of the query at the cursor,\nand how it joins them"));
   item->setBrush(palette().color(QPalette::Disabled, QPalette::WindowText));
 //   kDebug() << "Created canvas " << newCanvas;
   

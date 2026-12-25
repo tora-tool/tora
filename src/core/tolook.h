@@ -30,6 +30,9 @@ namespace toLook
     enum class Theme { Modern, System, Flow };
     Theme theme();
     void setTheme(Theme choice);
+    // chosen for the next start; theme() stays what this run was built with
+    void chooseTheme(Theme choice);
+    Theme savedTheme();
 
     bool modern();
     void setModern(bool on);

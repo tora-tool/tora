@@ -288,7 +288,7 @@ void toLineChart::paintLegend(QPainter *p, QRect &rect)
             p->setBrush(flow.paper());
         }
         else
-            p->setBrush(Qt::white);
+            p->setBrush(palette().color(QPalette::Base));     // white in Light, as it was; the window's own in Dark
         p->drawRect(lx, ly, lwidth, lheight);
         p->restore();
         rect.setRight(lx - 2);
@@ -477,7 +477,7 @@ void toLineChart::paintAxis(QPainter *p, QRect &rect)
         p->setBrush(flow.paper());
     }
     else
-        p->setBrush(Qt::white);
+        p->setBrush(palette().color(QPalette::Base));
     Chart = QRect(rect.left() + 2, rect.top() + 2, rect.width() - 3, rect.height() - 3);
     p->drawRect(2, 2, rect.width() - 3, rect.height() - 3);
     p->restore();

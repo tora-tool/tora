@@ -35,6 +35,7 @@
 #ifndef TORESULTDRAWING_H
 #define TORESULTDRAWING_H
 
+#include <QtGui/QColor>
 #include "core/toresult.h"
 #include "core/utils.h"
 
@@ -63,6 +64,18 @@ class toResultDrawing : public QWidget, public toResult
 
         /** Clear result widget */
         virtual void clearData();
+
+    protected:
+        /** Light or dark changed: the drawing holds the colors it was made with */
+        void changeEvent(QEvent *event) override;
+        void showEvent(QShowEvent *event) override;
+        void redraw();
+
+    private:
+        bool m_drawn = false;
+        bool m_stale = false;   // drawn on another ground while hidden
+        QColor m_drawnOn;       // the window's color when the drawing was made
+    public:
 
         DotGraphView *m_dotGraphView;
 

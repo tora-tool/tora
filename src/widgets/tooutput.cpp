@@ -52,6 +52,7 @@
 #include "widgets/torefreshcombo.h"
 
 #include "widgets/toscintilla.h"
+#include "core/toeditortheme.h"
 
 
 toOutputWidget::toOutputWidget(QWidget *parent)
@@ -98,6 +99,9 @@ toOutputWidget::toOutputWidget(QWidget *parent)
     Toolbar->addWidget(new Utils::toSpacer());
 
     Output = new toScintilla(this);
+    // what a program prints is laid out in columns: the code font, as Script Output has it
+    Output->setFont(toEditorTheme::fixedFont());
+    Output->setObjectName("outputText");
     Output->setReadOnly(true);
     layout()->addWidget(Output);
 

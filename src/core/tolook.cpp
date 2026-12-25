@@ -145,6 +145,14 @@ bool toLook::paletteTokens()
     return FromPalette;
 }
 
+namespace
+{
+    // the theme this run draws with: a choice made in Preferences is for the next start, since the
+    // window is built for one theme
+    bool Running = false;
+    toLook::Theme RunningTheme = toLook::Theme::Modern;
+}
+
 void toLook::settle(bool inUse)
 {
     QSettings settings;
@@ -154,9 +162,10 @@ void toLook::settle(bool inUse)
         settings.setValue(Tools, inUse ? "all" : "compact");
     if (!settings.contains(QueryModel))
         settings.setValue(QueryModel, !inUse);
+    Running = false;        // read again: the profile's theme is written down only now
 }
 
-toLook::Theme toLook::theme()
+toLook::Theme toLook::savedTheme()
 {
     const QString saved = QSettings().value(ThemeKey, "modern").toString();
     if (saved == QLatin1String("flow"))
@@ -164,9 +173,26 @@ toLook::Theme toLook::theme()
     return saved == QLatin1String("modern") ? Theme::Modern : Theme::System;
 }
 
-void toLook::setTheme(Theme choice)
+toLook::Theme toLook::theme()
+{
+    if (!Running)
+    {
+        RunningTheme = savedTheme();
+        Running = true;
+    }
+    return RunningTheme;
+}
+
+void toLook::chooseTheme(Theme choice)
 {
     QSettings().setValue(ThemeKey, choice == Theme::Flow ? "flow" : choice == Theme::Modern ? "modern" : "system");
+}
+
+void toLook::setTheme(Theme choice)
+{
+    chooseTheme(choice);
+    RunningTheme = choice;
+    Running = true;
 }
 
 bool toLook::modern()

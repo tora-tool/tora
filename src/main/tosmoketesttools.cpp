@@ -46,6 +46,18 @@
 #include "widgets/toterminal.h"
 #include "assistant/toassistantlaunch.h"
 
+// A theme chosen in Preferences is for the next start. The steps that look at several themes in one run
+// take it at once, as a start would.
+static void takeSavedTheme()
+{
+    if (toLook::savedTheme() == toLook::theme())
+        return;
+    toLook::setTheme(toLook::savedTheme());
+    toLook::apply();
+    if (toMainWindow *window = toMainWindow::lookup())
+        window->lookChanged();
+}
+
 void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QString &folder)
 {
     m_doing = "pictures for the help";
@@ -1626,6 +1638,7 @@ void toSmokeTest::lookTest()
         // the choice in Preferences, Global Settings: open to the user, and kept
         QString chosen;
         bool usable = false, toSystem = false, toModern = false, flowKept = false;
+        bool waits = false;
         const bool compactBefore = toLook::compactTools();
         const bool queryBefore = toLook::queryModelOpens();
         {
@@ -1638,7 +1651,10 @@ void toSmokeTest::lookTest()
                 if (flow >= 0)
                 {
                     theme->setCurrentIndex(flow);
+                    const toLook::Theme running = toLook::theme();
                     page.saveSetting();
+                    waits = toLook::theme() == running && running != toLook::Theme::Flow && toLook::savedTheme() == toLook::Theme::Flow;
+                    takeSavedTheme();
                     toGlobalSetting reopened(nullptr);
                     QComboBox *saved = reopened.findChild<QComboBox*>("Theme");
                     flowKept = saved && saved->currentIndex() == flow && toLook::theme() == toLook::Theme::Flow
@@ -1648,15 +1664,17 @@ void toSmokeTest::lookTest()
                                && toLook::compactTools() == compactBefore && toLook::queryModelOpens() == queryBefore;
                 }
                 theme->setCurrentIndex(1);
-                page.saveSetting();
+                page.saveSetting(); takeSavedTheme();
                 toSystem = toLook::theme() == toLook::Theme::System && qApp->styleSheet() == toLook::styleSheet()
                            && qApp->styleSheet() != modern && (qApp->styleSheet().isEmpty() || toLook::appearance() != toLook::Appearance::System);
                 theme->setCurrentIndex(0);
-                page.saveSetting();
+                page.saveSetting(); takeSavedTheme();
                 toModern = toLook::modern() && qApp->styleSheet() == modern;
                 chosen = theme->currentText();
             }
         }
+        step("Preferences, Global Settings: a theme chosen is saved for the next start, and the window keeps the one it was built with",
+             waits, QString("the run's theme kept and Flow saved: %1").arg(waits));
         step("Preferences, Global Settings: Flow reopens as selected and preserves the layout",
              flowKept, QString("Flow kept: %1").arg(flowKept));
         step("Preferences, Global Settings: the Theme list can be changed, and the choice is the theme",
@@ -2110,6 +2128,72 @@ void toSmokeTest::lookTest()
              found && shown && read.open && read.gate && read.text.contains("user's to answer"),
              QString("the question in front %1, shown %2; the assistant: open %3, the user's %4, text \"%5\"")
              .arg(found ? "is TOra's" : "is another").arg(shown).arg(read.open).arg(read.gate).arg(read.text));
+    }
+
+    // ---- charts outside Flow: the plot and the legend stand on the window's own ground, so in Dark
+    //      their light text is not on white
+    if (toLook::theme() != toLook::Theme::Flow)
+    {
+        toLineChart chart;
+        chart.setTitle("Sample");
+        chart.setLabels({ QString("First"), QString("Second") });
+        std::list<double> values { 1.0, 2.0 };
+        chart.addValues(values, "a");
+        std::list<double> more { 2.0, 1.0 };
+        chart.addValues(more, "b");
+        chart.resize(420, 260);
+        chart.show();
+        wait(200);
+        const QImage picture = chart.grab().toImage();
+        const QColor text = chart.palette().color(QPalette::WindowText);
+        // the legend's ground, a few pixels inside its top right corner
+        const QColor legend = picture.pixelColor(picture.width() - 8, 6);
+        const bool darkText = text.lightness() < 128;
+        step("Charts in the Classic and Modern looks: the legend's ground is the opposite of its text, light or dark",
+             darkText ? legend.lightness() > 160 : legend.lightness() < 110,
+             QString("text lightness %1, legend ground lightness %2").arg(text.lightness()).arg(legend.lightness()));
+        chart.close();
+    }
+
+    // ---- Preferences, Sessions: the two optional arguments of a kill procedure are open only when they can be used
+    {
+        toPreferences preferences(m_window);
+        preferences.show();
+        QLineEdit *instance = nullptr, *immediate = nullptr;
+        for (int row = 0; row < preferences.TabSelection->count() && !instance; ++row)
+        {
+            preferences.TabSelection->setCurrentItem(preferences.TabSelection->item(row));
+            preferences.selectTab(preferences.TabSelection->item(row));
+            instance = preferences.findChild<QLineEdit *>("KillProcInstance");
+            immediate = preferences.findChild<QLineEdit *>("KillProcImmediate");
+        }
+        QRadioButton *alter = preferences.findChild<QRadioButton *>("radioButtonAlter");
+        QRadioButton *procedure = preferences.findChild<QRadioButton *>("radioButtonKillProc");
+        QCheckBox *withInstance = preferences.findChild<QCheckBox *>("KillProcInstanceBool");
+        QCheckBox *withImmediate = preferences.findChild<QCheckBox *>("KillProcImmediateBool");
+        if (!instance || !immediate || !alter || !procedure || !withInstance || !withImmediate)
+            step("Preferences, Sessions: the optional arguments of a kill procedure are open only when they can be used", true,
+                 "not tested: the page is not offered here");
+        else
+        {
+            const bool was = procedure->isChecked(), hadInstance = withInstance->isChecked(), hadImmediate = withImmediate->isChecked();
+            alter->setChecked(true);
+            withInstance->setChecked(true);
+            withImmediate->setChecked(true);
+            const bool shut = !instance->isEnabled() && !immediate->isEnabled();
+            procedure->setChecked(true);
+            const bool open = instance->isEnabled() && immediate->isEnabled();
+            withInstance->setChecked(false);
+            const bool one = !instance->isEnabled() && immediate->isEnabled();
+            withInstance->setChecked(hadInstance);
+            withImmediate->setChecked(hadImmediate);
+            (was ? procedure : alter)->setChecked(true);
+            step("Preferences, Sessions: the optional arguments of a kill procedure are open only when they can be used",
+                 shut && open && one,
+                 QString("with ALTER SYSTEM chosen both shut %1; with the procedure and both boxes ticked both open %2; one box off, its field shut %3")
+                 .arg(shut).arg(open).arg(one));
+        }
+        preferences.reject();
     }
 
     // ---- the assistant in Preferences: it opens a page for the user, reads it, never widens its own reach
@@ -2781,7 +2865,7 @@ void toSmokeTest::lookPictures()
         if (bar && tabs && first && previous >= 0 && flow >= 0)
         {
             theme->setCurrentIndex(flow);
-            page.saveSetting();
+            page.saveSetting(); takeSavedTheme();
             wait(300);
             picture("main-window-flow");
             // the workspace's own row stands in for the tool's toolbar: Run,
@@ -3354,7 +3438,7 @@ void toSmokeTest::lookPictures()
                 }
             }
             theme->setCurrentIndex(previous);
-            page.saveSetting();
+            page.saveSetting(); takeSavedTheme();
             wait(300);
             // (the Chart page is there in every look and may stay in front until a statement runs)
             restored = tabs->count() == count && bar->actions() == original;
@@ -3450,7 +3534,7 @@ void toSmokeTest::lookPictures()
             if (themes)
             {
                 themes->setCurrentIndex(themes->findData(int(choice)));
-                page.saveSetting();
+                page.saveSetting(); takeSavedTheme();
             }
             wait(150);
         };

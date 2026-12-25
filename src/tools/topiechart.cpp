@@ -272,7 +272,7 @@ void toPieChart::paintChart(QPainter *p, QRect rect)
             p->setBrush(flow.paper());
         }
         else
-            p->setBrush(Qt::white);
+            p->setBrush(palette().color(QPalette::Base));
         p->drawRect(lx, ly, lwidth, lheight);
         p->restore();
         lx += 12;

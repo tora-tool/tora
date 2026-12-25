@@ -155,9 +155,9 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
     Theme->setObjectName("Theme");
     Theme->setProperty(toSettingTab::OwnSetting, true);   // kept by toLook, not an option
     Theme->addItem(tr("Modern"), int(toLook::Theme::Modern));
-    Theme->addItem(tr("System"), int(toLook::Theme::System));
+    Theme->addItem(tr("Classic"), int(toLook::Theme::System));
     Theme->addItem(tr("Flow"), int(toLook::Theme::Flow));
-    Theme->setCurrentIndex(Theme->findData(int(toLook::theme())));
+    Theme->setCurrentIndex(Theme->findData(int(toLook::savedTheme())));
     Appearance = new QComboBox(this);
     Appearance->setObjectName("Appearance");
     Appearance->setProperty(toSettingTab::OwnSetting, true);
@@ -167,8 +167,9 @@ toGlobalSetting::toGlobalSetting(QWidget *parent, const char *name, toWFlags fl)
     Appearance->setCurrentIndex(Appearance->findData(int(toLook::appearance())));
     Appearance->setToolTip(tr("Light or dark for all of TOra: as the system has it, or TOra's own Light or Dark."));
     Theme->setToolTip(tr("Modern: flat toolbars with room around their buttons, thin lines between the panels, "
-                         "light or dark as the system is.\nSystem: the look of the style chosen beside it.\n"
-                         "Flow: navy or pale blue panels with teal controls and an amber tab marker."));
+                         "light or dark as the system is.\nClassic: the look of the style chosen beside it.\n"
+                         "Flow: navy or pale blue panels with teal controls and an amber tab marker.\n"
+                         "A change of theme shows when TOra is started again."));
     if (QGridLayout *grid = qobject_cast<QGridLayout*>(Style->parentWidget()->layout()))
     {
         int row = 0, column = 0, rows = 1, columns = 1;
@@ -355,7 +356,9 @@ void toGlobalSetting::saveSetting(void)
     else
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Global::DisplaySamplesInt, DisplaySamplesInt->value());
 
-    toLook::setTheme(static_cast<toLook::Theme>(Theme->currentData().toInt()));
+    toLook::chooseTheme(static_cast<toLook::Theme>(Theme->currentData().toInt()));
+    if (toLook::savedTheme() != toLook::theme())
+        Utils::toStatusMessage(tr("The theme changes when TOra is started again."), true, false);
     toLook::setAppearance(static_cast<toLook::Appearance>(Appearance->currentData().toInt()));
     Utils::toSetSessionType(Style->currentText());
     toLook::apply();

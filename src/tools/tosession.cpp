@@ -2089,6 +2089,19 @@ toSessionSetting::toSessionSetting(toTool *tool, QWidget* parent, const char* na
     toSettingTab::loadSettings(this);
     radioButtonAlter->setChecked(!toConfigurationNewSingle::Instance().option(Session::KillProcUseKillProcBool).toBool());
     radioButtonKillProc->setChecked(toConfigurationNewSingle::Instance().option(Session::KillProcUseKillProcBool).toBool());
+
+    // The two optional arguments are open only with the procedure chosen and their box ticked
+    // (a choice that is set as it already stands tells nobody, so they looked open beside greyed fields)
+    const auto follow = [this]()
+    {
+        const bool procedure = radioButtonKillProc->isChecked();
+        KillProcInstance->setEnabled(procedure && KillProcInstanceBool->isChecked());
+        KillProcImmediate->setEnabled(procedure && KillProcImmediateBool->isChecked());
+    };
+    connect(KillProcInstanceBool, &QCheckBox::toggled, this, follow);
+    connect(KillProcImmediateBool, &QCheckBox::toggled, this, follow);
+    connect(radioButtonKillProc, &QAbstractButton::toggled, this, follow);
+    follow();
 }
 
 void toSessionSetting::saveSetting(void)

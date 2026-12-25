@@ -435,7 +435,9 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
     QHBoxLayout *bottom = new QHBoxLayout(m_composer);
     bottom->setContentsMargins(8, 6, 6, 4);
     bottom->setSpacing(4);
-    m_input->setPlaceholderText(tr("Ask %1. Enter sends, Shift+Enter starts a new line. While it works, Enter queues your message.").arg(agentName));
+    // Two lines of hint in the empty field read as a message that had not been cleared: the keys are in the tooltip
+    m_input->setPlaceholderText(tr("Ask %1").arg(agentName));
+    m_input->setToolTip(tr("Enter sends, Shift+Enter starts a new line. While the agent works, Enter queues your message."));
     m_input->setFrameShape(QFrame::NoFrame);
     m_input->setTabChangesFocus(true);
     m_input->installEventFilter(this);

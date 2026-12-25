@@ -192,6 +192,8 @@ public Q_SLOTS:
   void zoomRectMovedTo(QPointF newZoomPos);
   void zoomRectMoveFinished();
   bool initEmpty();
+  /// TOra: what an empty view says will show in it (each user of the view has its own sentence)
+  void setEmptyText(const QString& text) { m_emptyText = text; }
   bool reload();
   void dirty(const QString& dotFileName);
   void pageSetup();
@@ -260,6 +262,7 @@ private:
   QMenu* m_popup;
   ///KSelectAction* m_bevPopup;
   ///KSelectAction* m_layoutAlgoSelectAction;
+  QString m_emptyText;
   int m_xMargin, m_yMargin;
   PannerView *m_birdEyeView;
   double m_cvZoom;
