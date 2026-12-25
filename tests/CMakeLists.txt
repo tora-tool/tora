@@ -538,6 +538,12 @@ target_link_libraries(extentsummarytest PRIVATE Qt6::Core)
 set_target_properties(extentsummarytest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME extentsummary COMMAND extentsummarytest)
 
+add_executable(storagesummarytest storagesummarytest.cpp)
+target_include_directories(storagesummarytest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(storagesummarytest PRIVATE Qt6::Core)
+set_target_properties(storagesummarytest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME storagesummary COMMAND storagesummarytest)
+
 # Windows: a library in the current folder is not loaded by its bare name
 add_executable(ownlibrarytest ownlibrarytest.cpp ${PROJECT_SOURCE_DIR}/src/core/toownlibrary.cpp)
 target_include_directories(ownlibrarytest PRIVATE ${PROJECT_SOURCE_DIR}/src)
