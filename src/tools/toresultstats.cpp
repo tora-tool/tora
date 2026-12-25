@@ -58,9 +58,9 @@ static toSQL SQLStatistics("toResultStats:Statistics",
                            "SELECT Statistic#,Value FROM V$SesStat WHERE SID = :f1<int>",
                            "Get statistics for session, must have same number of columns");
 static toSQL SQLSessionIO("toResultStats:SessionIO",
-                          "SELECT Block_Gets \"block gets\",\n"
-                          "       Block_Changes \"block changes\",\n"
-                          "       Consistent_Changes \"consistent changes\"\n"
+                          "SELECT Block_Gets \"block gets (session I/O)\",\n"
+                          "       Block_Changes \"block changes (session I/O)\",\n"
+                          "       Consistent_Changes \"consistent changes (session I/O)\"\n"
                           "  FROM v$sess_io\n"
                           " WHERE SID = :f1<int>",
                           "Get session IO, must have same binds");
@@ -149,9 +149,7 @@ void toResultStats::resetStats(void)
             double value;
             id = query.readValue().toInt();
             value = query.readValue().toDouble();
-            id += TO_STAT_BLOCKS;
-            if (id < TO_STAT_MAX + TO_STAT_BLOCKS)
-                LastValues[id] = value;
+            LastValues[id] = value;
         }
         if (!System)
         {
@@ -161,7 +159,7 @@ void toResultStats::resetStats(void)
             {
                 double value;
                 value = queryio.readValue().toDouble();
-                LastValues[id] = value;
+                LastValues[ioKey(id)] = value;
                 id++;
             }
         }
@@ -273,7 +271,7 @@ void toResultStats::receiveStatisticValuesData(toEventQuery*)
         {
             // the name of the value's column; the step to the next one came
             // after the test for the end, so the end itself was read
-            addValue(Reset, id, i == description.end() ? QString() : (*i).Name, SessionIO->readValue().toDouble());
+            addValue(Reset, ioKey(id), i == description.end() ? QString() : (*i).Name, SessionIO->readValue().toDouble());
             id++;
             if (i != description.end() && ++i == description.end())
                 i = description.begin();
@@ -296,8 +294,7 @@ void toResultStats::queryStatisticsValuesDone(toEventQuery*, unsigned long)
 
 void toResultStats::setup(void)
 {
-    for (int i = 0; i < TO_STAT_MAX; i++)
-        LastValues[i] = 0;
+    LastValues.clear();
 
     addColumn(tr("Name"));
     if (!OnlyChanged)
@@ -343,10 +340,10 @@ void toResultStats::addValue(bool reset, int id, const QString &name, double val
     if (value != 0)
     {
         absVal = QString::asprintf("%.15g", value);
-        if (id < TO_STAT_MAX + TO_STAT_BLOCKS)
         {
-            delta = QString::asprintf("%.15g", value - LastValues[id]);
-            if (value != LastValues[id] || !OnlyChanged)
+            const double last = LastValues.value(id, 0);
+            delta = QString::asprintf("%.15g", value - last);
+            if (value != last || !OnlyChanged)
             {
                 toResultViewItem *item = new toResultViewItem(this, NULL);
                 if (reset)

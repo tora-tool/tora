@@ -24,6 +24,7 @@
 #include "assistant/toassistantacp.h"
 #include "core/toicons.h"
 #include "docklets/toassistantdock.h"
+#include "tools/toresultstats.h"
 #include "tools/toextentview.h"
 #include "assistant/toassistantchat.h"
 #include "tools/toplsqltext.h"
@@ -235,6 +236,48 @@ void toSmokeTest::rollBack(toWorksheet *sheet)
 // What the audit of the tools (auditTools) found broken, each as a step.
 void toSmokeTest::oldToolsTest(toBrowser *browser)
 {
+    // ---- Statistics with their change since the last reset: each statistic against its own value
+    if (m_oracle)
+    {
+        toResultStats *stats = new toResultStats(false, browser);
+        stats->resize(700, 500);
+        stats->resetStats();
+        // work whose size is known, between the reset and the reading
+        otherSession("select 1 from dual");
+        stats->slotRefreshStats(false);
+        wait(500);
+        waitQuiet(20);
+        wait(300);
+        int rows = 0, unchanged = 0, wrong = 0;
+        QSet<QString> names;
+        int twice = 0;
+        QString example;
+        for (toTreeWidgetItem *item = stats->firstChild(); item; item = item->nextSibling())
+        {
+            ++rows;
+            const double value = item->text(1).toDouble(), delta = item->text(2).toDouble();
+            if (names.contains(item->text(0)))
+                ++twice;
+            names << item->text(0);
+            if (delta == 0)
+                ++unchanged;
+            // (counters only grow; a few statistics are levels and may fall)
+            if (qAbs(delta) > qAbs(value) || (delta < 0 && !item->text(0).contains("memory") && !item->text(0).contains("current")
+                                               && !item->text(0).contains("opened cursors")))
+            {
+                ++wrong;
+                if (example.isEmpty())
+                    example = QString("%1: %2, change %3").arg(item->text(0), item->text(1), item->text(2));
+            }
+        }
+        step("Statistics of a session: the change of each is counted from its own value at the last reset, "
+             "statistics with a high number are there, and no name comes twice",
+             rows > 30 && wrong == 0 && unchanged > rows / 2 && twice == 0,
+             QString("%1 rows, %2 unchanged since the reset a moment ago, %3 with an impossible change (%4), %5 names twice")
+             .arg(rows).arg(unchanged).arg(wrong).arg(example).arg(twice));
+        delete stats;
+    }
+
     // ---- Rollback Segments: it has opened for no connection since 2013 and
     // is offered nowhere until it is revived; its code is still in the program
     {

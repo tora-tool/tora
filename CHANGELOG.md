@@ -144,6 +144,12 @@ Other:
   no answer from the database no longer freezes TOra. The window closes
   after five seconds; the load ends by itself when the call comes back,
   and commits nothing.
+- Statistics of a session (Session Manager, Current Session, the SQL
+  Editor's Statistics): the change of a statistic was counted from another
+  statistic's earlier value, and statistics numbered above 500 were left
+  out. Each is now counted from its own value, all are listed, and the
+  three session I/O figures are named apart from the statistics of the
+  same name.
 - SGA Trace: the list of statements gets the larger part of the window.
 - Assistant: what a tool did leaves the foot of the panel after a few
   seconds; it no longer stays until the next message.

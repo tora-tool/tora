@@ -42,6 +42,8 @@ Q_MOC_INCLUDE("core/toeventquery.h")
 
 class toEventQuery;
 
+#include <QtCore/QHash>
+
 #define TO_STAT_BLOCKS 10
 #define TO_STAT_MAX 500
 
@@ -147,7 +149,10 @@ class toResultStats : public toResultView
         bool System;
         /** Last read values, used to calculate delta values.
          */
-        double LastValues[TO_STAT_MAX + TO_STAT_BLOCKS];
+        // the values of the last reset, by statistic number; the session's I/O figures
+        // (not statistics, they have no number) under the negative keys ioKey() gives
+        QHash<int, double> LastValues;
+        static int ioKey(int column) { return -1 - column; }
 
         bool Reset;
         toEventQuery *Query;
