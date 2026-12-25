@@ -105,7 +105,7 @@ int toFlowQueryCards::place(QPainter *p) const
             p->setPen(QPen(t.line, 1));
             p->setBrush(t.paper);
             p->drawRoundedRect(box, 7, 7);
-            p->drawPixmap(QRect(Side + 12, y + (Head - 17) / 2, 17, 17), toFlowIcons::pixmap("tables", t.mint, 17));
+            p->drawPixmap(QRect(Side + 12, y + (Head - 17) / 2, 17, 17), toFlowIcons::shownPixmap("tables", t.mint, 17));
             p->setFont(strong);
             p->setPen(t.ink);
             const int aliasWide = card.table.alias.isEmpty() ? 0 : QFontMetrics(strong).horizontalAdvance(card.table.alias) + 14;

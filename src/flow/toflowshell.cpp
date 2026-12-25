@@ -60,6 +60,10 @@
 namespace
 {
     const char Framed[] = "Look/FlowFrame";
+    const char ColumnShownKey[] = "Look/ColumnShown";
+    const char SeparateKey[] = "Look/SeparatePanels";
+    const char ColumnPanelsKey[] = "Look/ColumnPanels";   // the panels shown before the column took them
+    const char ColumnWidthKey[] = "Look/ColumnWidth";
     enum Role { OnBar, OnHead, OnTop, OnRow };
 
     QFrame *rule(QWidget *parent, const char *name)
@@ -220,6 +224,29 @@ toFlowShell::toFlowShell(const Parts &parts, QObject *parent)
             main->lookChanged();
         return QString();
     };
+
+    // the column in the looks other than Flow: View menu entries
+    ColumnAct = new QAction(tr("Left &Column"), this);
+    ColumnAct->setObjectName("viewLeftColumn");
+    ColumnAct->setCheckable(true);
+    ColumnAct->setChecked(QSettings().value(ColumnShownKey, true).toBool());
+    ColumnAct->setToolTip(tr("Show or hide the column at the left: connections, Query Model and files"));
+    connect(ColumnAct, &QAction::toggled, this, [this](bool on)
+    {
+        QSettings().setValue(ColumnShownKey, on);
+        if (ColumnIn && Side)
+            Side->setVisible(on);
+    });
+    SeparateAct = new QAction(tr("&Separate Panels"), this);
+    SeparateAct->setObjectName("viewSeparatePanels");
+    SeparateAct->setCheckable(true);
+    SeparateAct->setChecked(QSettings().value(SeparateKey, false).toBool());
+    SeparateAct->setToolTip(tr("Connections, Query Model and files as panels of their own, in place of the column at the left"));
+    connect(SeparateAct, &QAction::toggled, this, [this](bool on)
+    {
+        QSettings().setValue(SeparateKey, on);
+        apply();
+    });
 }
 
 QToolButton *toFlowShell::barButton(QWidget *parent, const QString &icon, const QString &text, QAction *action)
@@ -541,8 +568,9 @@ void toFlowShell::build()
     // ---- what the assistant may choose here, as the user does with the mouse
     {
         const auto here = [this]() { return In; };
+        const auto column = [this]() { return In || ColumnIn; };
         toShellPart *rail = new toShellPart("shell.rail", tr("The page of the column at the left"), toShellPart::Choice, this);
-        rail->shown = here;
+        rail->shown = column;
         rail->options = [this](int)
         {
             QStringList names;
@@ -557,19 +585,24 @@ void toFlowShell::build()
                 if (row->property("flowName").toString().compare(wanted, Qt::CaseInsensitive) == 0)
                 {
                     LeftToggle->setChecked(true);
+                    if (ColumnIn)
+                        ColumnAct->setChecked(true);
                     choosePage(Rows->id(row));
                     return QString();
                 }
             return QString("the column has no page \"%1\"").arg(wanted);
         };
         toShellPart *left = new toShellPart("shell.panel.left", tr("The column at the left shows"), toShellPart::Toggle, this);
-        left->shown = here;
-        left->current = [this]() { return QString(LeftToggle->isChecked() ? "on" : "off"); };
+        left->shown = column;
+        left->current = [this]() { return QString((ColumnIn ? ColumnAct->isChecked() : LeftToggle->isChecked()) ? "on" : "off"); };
         left->choose = [this](const QString &wanted)
         {
             if (wanted != "on" && wanted != "off")
                 return QString("it is on or off");
-            LeftToggle->setChecked(wanted == "on");
+            if (ColumnIn)
+                ColumnAct->setChecked(wanted == "on");
+            else
+                LeftToggle->setChecked(wanted == "on");
             return QString();
         };
         toShellPart *right = new toShellPart("shell.panel.right", tr("The Assistant's column shows"), toShellPart::Toggle, this);
@@ -650,9 +683,12 @@ void toFlowShell::build()
         if (let)
             connect(let, &QDockWidget::visibilityChanged, this, [this, let](bool shown)
             {
-                if (In && shown)
+                if ((In || ColumnIn) && shown)
                 {
                     let->hide();
+                    // here the strips of tabs at the sides stay: its tab leaves with it
+                    if (ColumnIn)
+                        QTimer::singleShot(0, this, [this, let]() { if (ColumnIn && let) P.showDocklet(let, false); });
                     choosePage(let == ConnectionsLet ? 0 : let == ModelLet ? 1 : 2);
                 }
             });
@@ -940,6 +976,94 @@ void toFlowShell::choosePage(int index)
     QSettings().setValue("Look/FlowSidePage", index);
 }
 
+void toFlowShell::fillPages()
+{
+    if (Pages->count() > 0)
+        return;
+    // the panels' own contents, as pages; the unfinished one says so
+    ModelPage = ModelLet ? ModelLet->widget() : nullptr;
+    const auto page = [this](QWidget *content, const QString &missing)
+    {
+        if (content)
+        {
+            Pages->addWidget(content);
+            return;
+        }
+        QLabel *note = new QLabel(missing, Pages);
+        note->setObjectName("flowSideNote");
+        note->setAlignment(Qt::AlignCenter);
+        note->setWordWrap(true);
+        Pages->addWidget(note);
+    };
+    // its files are shown as a tree of the workspace's own; the panel keeps its widget
+    FilesPage = nullptr;
+    // the connections with their objects under them: the panel's rows, drawn as a tree
+    Schema = new toFlowConnectionTree(qobject_cast<toViewConnections*>(ConnectionsLet.data()), P.browser, Pages);
+    Pages->addWidget(Schema);
+    // The Query Model: its tables as cards; the panel's own graph for a
+    // query with subqueries, which cards in a row cannot show
+    if (toQueryModel *model = qobject_cast<toQueryModel*>(ModelLet.data()); model && ModelPage)
+    {
+        QStackedWidget *both = new QStackedWidget(Pages);
+        both->setObjectName("flowModel");
+        QLabel *none = new QLabel(tr("The tables of the query at the cursor,\nand how it joins them"), both);
+        none->setObjectName("flowSideNote");
+        none->setAlignment(Qt::AlignCenter);
+        none->setWordWrap(true);
+        QScrollArea *scroll = new QScrollArea(both);
+        scroll->setObjectName("flowModelScroll");
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setWidgetResizable(true);
+        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        toFlowQueryCards *cards = new toFlowQueryCards(scroll);
+        scroll->setWidget(cards);
+        both->addWidget(none);
+        both->addWidget(scroll);
+        both->addWidget(ModelPage);
+        ModelPage->show();
+        model->setStandIn(both);
+        connect(model, &toQueryModel::shapeChanged, both, [both, cards](const toQueryShape &shape)
+        {
+            cards->show(shape);
+            both->setCurrentIndex(shape.tables.isEmpty() ? 0 : shape.nested ? 2 : 1);
+        });
+        Pages->addWidget(both);
+    }
+    else
+        page(ModelPage, tr("No Query Model panel"));
+    if (toViewDirectory *files = qobject_cast<toViewDirectory*>(FilesLet.data()))
+    {
+        toFlowFiles *tree = new toFlowFiles(files, Pages);
+        Pages->addWidget(tree);
+    }
+    else
+        page(FilesPage, tr("No panel of files"));
+}
+
+void toFlowShell::emptyPages()
+{
+    // the pages go back into their panels
+    if (ModelLet && ModelPage)
+    {
+        ModelLet->setWidget(ModelPage);
+        if (toQueryModel *model = qobject_cast<toQueryModel*>(ModelLet.data()))
+        {
+            model->setStandIn(nullptr);
+            model->disconnect(SIGNAL(shapeChanged(toQueryShape)));
+        }
+    }
+    if (FilesLet && FilesPage)
+        FilesLet->setWidget(FilesPage);
+    Schema = nullptr;
+    while (Pages->count())
+    {
+        QWidget *left = Pages->widget(0);
+        Pages->removeWidget(left);
+        if (left != ModelPage && left != FilesPage)
+            left->deleteLater();
+    }
+}
+
 void toFlowShell::enter()
 {
     QSettings settings;
@@ -976,67 +1100,7 @@ void toFlowShell::enter()
     }
     TopRight->show();
     Bar->show();
-    // the panels' own contents, as pages; the unfinished one says so
-    if (Pages->count() == 0)
-    {
-        ModelPage = ModelLet ? ModelLet->widget() : nullptr;
-        const auto page = [this](QWidget *content, const QString &missing)
-        {
-            if (content)
-            {
-                Pages->addWidget(content);
-                return;
-            }
-            QLabel *note = new QLabel(missing, Pages);
-            note->setObjectName("flowSideNote");
-            note->setAlignment(Qt::AlignCenter);
-            note->setWordWrap(true);
-            Pages->addWidget(note);
-        };
-        // its files are shown as a tree of the workspace's own; the panel keeps its widget
-        FilesPage = nullptr;
-        // the connections with their objects under them: the panel's rows, drawn as a tree
-        Schema = new toFlowConnectionTree(qobject_cast<toViewConnections*>(ConnectionsLet.data()), P.browser, Pages);
-        Pages->addWidget(Schema);
-        // The Query Model: its tables as cards; the panel's own graph for a
-        // query with subqueries, which cards in a row cannot show
-        if (toQueryModel *model = qobject_cast<toQueryModel*>(ModelLet.data()); model && ModelPage)
-        {
-            QStackedWidget *both = new QStackedWidget(Pages);
-            both->setObjectName("flowModel");
-            QLabel *none = new QLabel(tr("The tables of the query at the cursor,\nand how it joins them"), both);
-            none->setObjectName("flowSideNote");
-            none->setAlignment(Qt::AlignCenter);
-            none->setWordWrap(true);
-            QScrollArea *scroll = new QScrollArea(both);
-            scroll->setObjectName("flowModelScroll");
-            scroll->setFrameShape(QFrame::NoFrame);
-            scroll->setWidgetResizable(true);
-            scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-            toFlowQueryCards *cards = new toFlowQueryCards(scroll);
-            scroll->setWidget(cards);
-            both->addWidget(none);
-            both->addWidget(scroll);
-            both->addWidget(ModelPage);
-            ModelPage->show();
-            model->setStandIn(both);
-            connect(model, &toQueryModel::shapeChanged, both, [both, cards](const toQueryShape &shape)
-            {
-                cards->show(shape);
-                both->setCurrentIndex(shape.tables.isEmpty() ? 0 : shape.nested ? 2 : 1);
-            });
-            Pages->addWidget(both);
-        }
-        else
-            page(ModelPage, tr("No Query Model panel"));
-        if (toViewDirectory *files = qobject_cast<toViewDirectory*>(FilesLet.data()))
-        {
-            toFlowFiles *tree = new toFlowFiles(files, Pages);
-            Pages->addWidget(tree);
-        }
-        else
-            page(FilesPage, tr("No panel of files"));
-    }
+    fillPages();
     Side->show();
     window->resizeDocks({ Side }, { 302 }, Qt::Horizontal);
     if (AssistantLet && !AssistantLet->isHidden())
@@ -1073,26 +1137,7 @@ void toFlowShell::leave()
     TopRight->hide();
     undress();
     window->menuBar()->setStyleSheet(QString());
-    // the pages go back into their panels
-    if (ModelLet && ModelPage)
-    {
-        ModelLet->setWidget(ModelPage);
-        if (toQueryModel *model = qobject_cast<toQueryModel*>(ModelLet.data()))
-        {
-            model->setStandIn(nullptr);
-            model->disconnect(SIGNAL(shapeChanged(toQueryShape)));
-        }
-    }
-    if (FilesLet && FilesPage)
-        FilesLet->setWidget(FilesPage);
-    Schema = nullptr;
-    while (Pages->count())
-    {
-        QWidget *left = Pages->widget(0);
-        Pages->removeWidget(left);
-        if (left != ModelPage && left != FilesPage)
-            left->deleteLater();
-    }
+    emptyPages();
     if (P.memory)
         P.memory->show();
     for (toDockbar *bar : P.sideBars)
@@ -1111,22 +1156,116 @@ void toFlowShell::leave()
     Side->hide();
 }
 
+void toFlowShell::enterColumn()
+{
+    ColumnIn = true;
+    toLook::tokensFromPalette(true);
+    // the panels it takes: given back as they were when the column goes
+    QStringList shown;
+    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data(), FilesLet.data() })
+        if (let && !let->isHidden())
+            shown << let->objectName();
+    QSettings().setValue(ColumnPanelsKey, shown);
+    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data(), FilesLet.data() })
+        if (let)
+            P.showDocklet(let, false);
+    fillPages();
+    Side->setVisible(ColumnAct->isChecked());
+    // the width it was left with; given again once the window has its size
+    const auto widen = [this]()
+    {
+        if (ColumnIn && Side->isVisible())
+            P.window->resizeDocks({ Side }, { QSettings().value(ColumnWidthKey, 302).toInt() }, Qt::Horizontal);
+    };
+    widen();
+    QTimer::singleShot(0, this, widen);
+    Side->installEventFilter(this);
+    choosePage(qBound(0, QSettings().value("Look/FlowSidePage", 0).toInt(), Pages->count() - 1));
+}
+
+bool toFlowShell::eventFilter(QObject *watched, QEvent *event)
+{
+    // a width the user gave the column, by its edge
+    if (watched == Side && ColumnIn && event->type() == QEvent::Resize && Side->isVisible()
+            && QApplication::mouseButtons() & Qt::LeftButton)
+        QSettings().setValue(ColumnWidthKey, Side->width());
+    return QObject::eventFilter(watched, event);
+}
+
+void toFlowShell::leaveColumn()
+{
+    ColumnIn = false;
+    toLook::tokensFromPalette(false);
+    Side->removeEventFilter(this);
+    Side->hide();
+    Side->setStyleSheet(QString());
+    emptyPages();
+    const QStringList shown = QSettings().value(ColumnPanelsKey).toStringList();
+    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data(), FilesLet.data() })
+        if (let && shown.contains(let->objectName()))
+            P.showDocklet(let, true);
+}
+
+void toFlowShell::restyleColumn()
+{
+    // the window's own colors and the icons its panels have in this look
+    const toLookTokens &t = toLook::tokens();
+    const auto c = [](const QColor &color) { return color.name(); };
+    Side->setStyleSheet(QStringLiteral(
+        "QWidget#flowSide, QStackedWidget#flowSidePages { background: %1; }"
+        "QWidget#flowSideHead { background: %1; border-bottom: 1px solid %2; }"
+        "QLabel#flowSideName { color: %3; font-weight: bold; background: transparent; }"
+        "QLabel#flowSideNote { color: %4; background: %1; padding: 24px; }"
+        "QToolButton#flowHeadButton { background: transparent; border: none; border-radius: 3px; padding: 4px; }"
+        "QToolButton#flowHeadButton:hover { background: %5; }"
+        "QWidget#flowNav { background: %1; border-top: 1px solid %2; }"
+        "QToolButton#flowNavRow { background: %1; color: %3; border: none; border-bottom: 1px solid %2; border-radius: 0;"
+        " padding: 0 0 0 17px; text-align: left; }"
+        "QToolButton#flowNavRow:hover { background: %5; }"
+        "QToolButton#flowNavRow:checked { background: %6; color: %3; border-left: 3px solid %7; padding-left: 14px; font-weight: bold; }"
+        "QToolButton#flowNavRow:focus { border-top: 1px solid %7; }")
+        .arg(c(t.panel), c(t.line), c(t.ink), c(t.soft), c(t.hover), c(t.on), c(t.mark)));
+    const QList<QPointer<toDocklet>> lets { ConnectionsLet, ModelLet, FilesLet };
+    for (int i = 0; i < lets.size(); ++i)
+        if (QAbstractButton *row = Rows->button(i); row && lets.at(i))
+            row->setIcon(lets.at(i)->icon());
+    SideAdd->setIcon(P.newConnection->icon());
+    SideRefresh->setIcon(toIcons::icon("refresh"));
+    if (Schema)
+        Schema->restyle();
+    for (toFlowFiles *files : Side->findChildren<toFlowFiles*>())
+        files->restyle();
+    for (toFlowQueryCards *cards : Side->findChildren<toFlowQueryCards*>())
+        cards->update();
+}
+
 void toFlowShell::apply()
 {
     const bool flow = toLook::theme() == toLook::Theme::Flow;
-    if (flow && !Built)
+    const bool column = !flow && !SeparateAct->isChecked();
+    ColumnAct->setVisible(!flow);
+    ColumnAct->setEnabled(column);
+    SeparateAct->setVisible(!flow);
+    if ((flow || column) && !Built)
         build();
     if (!Built)
         return;
+    // the one in effect goes before the other comes: both take the same panels
+    if (!flow && In)
+        leave();
+    if (!column && ColumnIn)
+        leaveColumn();
     if (flow && !In)
         enter();
-    else if (!flow && In)
-        leave();
+    if (column && !ColumnIn)
+        enterColumn();
     if (In)
     {
         restyle();
         refresh();
     }
+    if (ColumnIn)
+        restyleColumn();
 }
 
 void toFlowShell::restyle()

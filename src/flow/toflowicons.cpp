@@ -6,6 +6,8 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 #include "flow/toflowicons.h"
+#include "core/tolooktokens.h"
+#include "core/toicons.h"
 
 #include <QtCore/QBuffer>
 #include <QtCore/QHash>
@@ -157,4 +159,36 @@ QPixmap toFlowIcons::mark(const QColor &color, int height)
         "stroke-width='1.65' stroke-linejoin='round' stroke-linecap='round'><path d='%2'/>"
         "<path d='%2' transform='translate(32) scale(-1 1)'/></svg>").arg(color.name(), QLatin1String(half));
     return render(svg.toUtf8(), QSize(height, height));
+}
+
+namespace
+{
+    // the drawings of the column and their counterparts in TOra's icon sets
+    QString setName(const QString &name)
+    {
+        static const QHash<QString, QString> names {
+            { "db", "database" }, { "dbsaved", "connect" }, { "tables", "table" }, { "view", "view" },
+            { "index", "index" }, { "box", "package" }, { "proc", "procedure" }, { "func", "function" },
+            { "trigger", "compile" }, { "type", "type" }, { "sequence", "sequence" }, { "matview", "view" },
+            { "synonym", "synonym" }, { "column", "column" }, { "key", "modconstraint" },
+            { "folder", "directory" }, { "file", "sql" }, { "up", "up" }, { "layers", "filter" },
+        };
+        return names.value(name);
+    }
+}
+
+QIcon toFlowIcons::shown(const QString &name, const QColor &color, int extent)
+{
+    if (toLook::paletteTokens())
+        if (const QString own = setName(name); !own.isEmpty())
+            return toIcons::icon(own);
+    return QIcon(pixmap(name == QLatin1String("dbsaved") ? QStringLiteral("db") : name, color, extent));
+}
+
+QPixmap toFlowIcons::shownPixmap(const QString &name, const QColor &color, int extent)
+{
+    if (toLook::paletteTokens())
+        if (const QString own = setName(name); !own.isEmpty())
+            return toIcons::pixmap(own, extent);
+    return pixmap(name == QLatin1String("dbsaved") ? QStringLiteral("db") : name, color, extent);
 }

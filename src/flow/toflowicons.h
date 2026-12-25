@@ -22,4 +22,8 @@ namespace toFlowIcons
     QIcon icon(const QString &name, const QColor &color, const QColor &disabled, int extent = 17);
     /** TOra's mark, for the top row */
     QPixmap mark(const QColor &color, int height);
+    /** The icon of an object kind or a file in the column at the left: this
+     * drawing in Flow, the icon set's own in the other looks */
+    QIcon shown(const QString &name, const QColor &color, int extent = 17);
+    QPixmap shownPixmap(const QString &name, const QColor &color, int extent = 17);
 }

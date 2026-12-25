@@ -517,7 +517,7 @@ void toFlowConnectionTree::fill()
         }
         Known << key;
         row->setData(0, Key, key);
-        row->setIcon(0, QIcon(toFlowIcons::pixmap("db", t.live, 17)));
+        row->setIcon(0, toFlowIcons::shown("db", t.live, 17));
         row->setToolTip(0, tr("%1, connected. Schema %2").arg(connection->description(true), schemaOf(connection)));
         if (connection == front)
             row->setForeground(0, t.mint);
@@ -547,7 +547,7 @@ void toFlowConnectionTree::fill()
             row->setToolTip(0, lines.join(QLatin1Char('\n')) + QLatin1Char('\n') + tr("Double click to connect"));
             row->setData(0, What, SavedConnection);
             row->setData(0, Key, keyOf(saved));
-            row->setIcon(0, QIcon(toFlowIcons::pixmap("db", t.soft, 17)));
+            row->setIcon(0, toFlowIcons::shown("dbsaved", t.soft, 17));
             // it can be opened like the others: opening it connects
             QTreeWidgetItem *below = new QTreeWidgetItem(row);
             below->setData(0, What, NoteRow);
@@ -644,7 +644,7 @@ void toFlowConnectionTree::fillObjects(QTreeWidgetItem *row, toConnection *conne
     {
         QTreeWidgetItem *item = new QTreeWidgetItem(row);
         item->setText(0, label);
-        item->setIcon(0, QIcon(toFlowIcons::pixmap(icon, t.soft, 17)));
+        item->setIcon(0, toFlowIcons::shown(icon, t.soft, 17));
         item->setData(0, What, KindRow);
         item->setData(0, Key, name + QLatin1Char('/') + type);
         item->setData(0, IconName, icon);
@@ -671,7 +671,7 @@ void toFlowConnectionTree::fillObjects(QTreeWidgetItem *row, toConnection *conne
         item->setText(0, object.name);
         item->setData(0, What, ObjectRow);
         item->setData(0, Key, parent->data(0, Key).toString() + QLatin1Char('/') + object.name);
-        item->setIcon(0, QIcon(toFlowIcons::pixmap(parent->data(0, IconName).toString(), t.blue, 17)));
+        item->setIcon(0, toFlowIcons::shown(parent->data(0, IconName).toString(), t.blue, 17));
         if (hasColumns(object.type))
         {
             // the columns are looked up when the row is opened
@@ -867,7 +867,7 @@ void toFlowConnectionTree::fillColumns(QTreeWidgetItem *row)
         const bool key = keys.contains(column.name);
         item->setText(0, column.name);
         item->setData(0, TypeText, shortType(column.type));
-        item->setIcon(0, QIcon(toFlowIcons::pixmap(key ? "key" : "column", key ? t.gold : t.soft, 15)));
+        item->setIcon(0, toFlowIcons::shown(key ? "key" : "column", key ? t.gold : t.soft, 15));
         item->setData(0, What, ColumnRow);
         QString tip = column.name + QLatin1Char(' ') + column.type + (column.nullable ? QString() : tr(", required"));
         if (key)

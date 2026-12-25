@@ -57,7 +57,7 @@ namespace
                 {
                     const toLookTokens &t = toLook::tokens();
                     const bool folder = Files->isDir(mapToSource(index));
-                    return QIcon(toFlowIcons::pixmap(folder ? "folder" : "file", folder ? t.soft : t.blue, 17));
+                    return toFlowIcons::shown(folder ? "folder" : "file", folder ? t.soft : t.blue, 17);
                 }
                 return QSortFilterProxyModel::data(index, role);
             }
@@ -207,9 +207,9 @@ void toFlowFiles::restyle()
 {
     const toLookTokens &t = toLook::tokens();
     const auto c = [](const QColor &color) { return color.name(); };
-    Up->setIcon(QIcon(toFlowIcons::pixmap("up", t.soft, 17)));
-    Choose->setIcon(QIcon(toFlowIcons::pixmap("folder", t.soft, 17)));
-    All->setIcon(QIcon(toFlowIcons::pixmap("layers", All->isChecked() ? t.mint : t.soft, 17)));
+    Up->setIcon(toFlowIcons::shown("up", t.soft, 17));
+    Choose->setIcon(toFlowIcons::shown("folder", t.soft, 17));
+    All->setIcon(toFlowIcons::shown("layers", All->isChecked() ? t.mint : t.soft, 17));
     setStyleSheet(QStringLiteral(
         "QWidget#flowFiles { background: %1; }"
         "QLineEdit#flowFilesPath { background: %2; color: %3; border: 1px solid %4; border-radius: 6px; padding: 7px 9px; }"

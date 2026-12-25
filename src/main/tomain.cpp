@@ -594,6 +594,16 @@ void toMain::applyFrame()
         parts.memory = MemoryLabel;
         parts.showDocklet = [this](toDocklet *let, bool shown) { setDockletShown(let, shown); };
         Shell = new toFlowShell(parts, this);
+        // the column's two entries above the layouts
+        if (viewMenu && resetCompactAct)
+            if (QMenu *reset = qobject_cast<QMenu*>(resetCompactAct->parent()))
+            {
+                const QList<QAction*> all = viewMenu->actions();
+                const int at = all.indexOf(reset->menuAction());
+                QAction *before = at > 0 && all.at(at - 1)->isSeparator() ? all.at(at - 1) : reset->menuAction();
+                viewMenu->insertSeparator(before);
+                viewMenu->insertActions(before, { Shell->columnAction(), Shell->separateAction() });
+            }
     }
     Shell->apply();
 }

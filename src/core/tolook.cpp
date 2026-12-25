@@ -79,9 +79,70 @@ bool toLook::dark()
     return QApplication::palette().color(QPalette::Window).lightness() < 128;
 }
 
+namespace
+{
+    bool FromPalette = false;
+
+    QColor blend(const QColor &from, const QColor &to, double share)
+    {
+        return QColor::fromRgbF(from.redF() + (to.redF() - from.redF()) * share,
+                                from.greenF() + (to.greenF() - from.greenF()) * share,
+                                from.blueF() + (to.blueF() - from.blueF()) * share);
+    }
+
+    toLookTokens fromPalette(const QPalette &p)
+    {
+        const QColor window = p.color(QPalette::Window), text = p.color(QPalette::WindowText);
+        const QColor base = p.color(QPalette::Base), accent = p.color(QPalette::Highlight);
+        toLookTokens t;
+        t.paper = base;
+        t.panel = window;
+        t.sub = blend(window, text, 0.04);
+        t.line = blend(window, text, 0.18);
+        t.ink = text;
+        t.soft = blend(text, window, 0.35);
+        t.hover = blend(window, accent, 0.12);
+        t.faint = blend(text, window, 0.55);
+        t.on = blend(base, accent, 0.22);
+        t.mint = text;
+        t.solid = base;
+        t.gold = p.color(QPalette::Link);
+        t.blue = accent;
+        t.pink = p.color(QPalette::LinkVisited);
+        t.row = p.color(QPalette::AlternateBase);
+        t.mark = accent;
+        t.glow = accent.lighter(115);
+        t.two = p.color(QPalette::AlternateBase);
+        t.top = window;
+        t.topInk = text; t.topLine = t.line; t.topHover = t.hover; t.topSoft = t.soft;
+        t.lookFill = base; t.lookLine = t.line; t.lookIcon = t.gold;
+        return t;
+    }
+}
+
 const toLookTokens &toLook::tokens()
 {
-    return tokens(dark());
+    if (!FromPalette)
+        return tokens(dark());
+    static toLookTokens own;
+    static qint64 madeFor = -1;
+    const QPalette palette = QApplication::palette();
+    if (palette.cacheKey() != madeFor)
+    {
+        own = fromPalette(palette);
+        madeFor = palette.cacheKey();
+    }
+    return own;
+}
+
+void toLook::tokensFromPalette(bool on)
+{
+    FromPalette = on;
+}
+
+bool toLook::paletteTokens()
+{
+    return FromPalette;
 }
 
 void toLook::settle(bool inUse)

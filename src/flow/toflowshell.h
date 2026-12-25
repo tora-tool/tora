@@ -66,12 +66,24 @@ class toFlowShell : public QObject
     public:
         // puts the "+" of the tab row where it belongs
         void placeNewTab();
+        /** View menu entries for the other looks: the column shown, or the panels apart */
+        QAction *columnAction() const { return ColumnAct; }
+        QAction *separateAction() const { return SeparateAct; }
+
+    protected:
+        bool eventFilter(QObject *watched, QEvent *event) override;
 
     private:
         void enter();
         void leave();
         void build();
         void restyle();
+        /** The column at the left in the other looks: the panels as its pages, the rest of the window theirs */
+        void enterColumn();
+        void leaveColumn();
+        void restyleColumn();
+        void fillPages();
+        void emptyPages();
         void choosePage(int index);
         /** The tabs of the tools and the rows of the SQL editors, as this workspace draws them */
         void dress();
@@ -81,7 +93,8 @@ class toFlowShell : public QObject
         QToolButton *barButton(QWidget *parent, const QString &icon, const QString &text, QAction *action);
 
         Parts P;
-        bool Built = false, In = false;
+        bool Built = false, In = false, ColumnIn = false;
+        QAction *ColumnAct = nullptr, *SeparateAct = nullptr;
         bool TopInRow = false;   // the appearance and column buttons stand in the command row
         // top row
         QWidget *Brand = nullptr, *TopRight = nullptr;

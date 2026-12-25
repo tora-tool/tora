@@ -22,8 +22,12 @@ struct toLookTokens
 namespace toLook
 {
     const toLookTokens &tokens(bool dark);
-    /** Those of the appearance in effect (a dark window: the dark ones) */
+    /** Those of the appearance in effect (a dark window: the dark ones); in
+     * the other looks' column at the left, made from the window's palette */
     const toLookTokens &tokens();
+    /** The other looks' column is in effect: tokens() follows the palette */
+    void tokensFromPalette(bool on);
+    bool paletteTokens();
     /** The window is dark, whoever made it so */
     bool dark();
 }
