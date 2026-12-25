@@ -1263,9 +1263,9 @@ void toSmokeTest::lookTest()
             // the third file: 4 GB free in 12 ranges, the last 2 GB of them at its end
             QList<FreeRange> ranges;
             const qint64 blocks = 16 * GB / 8192;
-            const qint64 small = (2 * GB / 8192) / 11;
+            const qint64 piece = (2 * GB / 8192) / 11;
             for (int n = 0; n < 11; ++n)
-                ranges << FreeRange { 9000 + n * (blocks - 2 * GB / 8192 - 20000) / 11, small, small * 8192 };
+                ranges << FreeRange { 9000 + n * (blocks - 2 * GB / 8192 - 20000) / 11, piece, piece * 8192 };
             ranges << FreeRange { blocks - 2 * GB / 8192 + 1, 2 * GB / 8192, 2 * GB };
             QStringList wrong;
             QString said;
