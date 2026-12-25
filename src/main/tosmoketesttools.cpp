@@ -1068,6 +1068,13 @@ void toSmokeTest::lookTest()
 
     // ---- View, Reset Layout: classic and back
     {
+        // what Classic keeps: an Assistant that is open, and (outside the workspace) the left column
+        QStringList stays;
+        if (panels().contains("toAssistantDock"))
+            stays << "toAssistantDock";
+        if (toLook::theme() != toLook::Theme::Flow && m_window->findChild<QWidget*>("flowSidebar"))
+            stays << "leftColumn";
+        stays.sort();
         classic->trigger();
         wait(800);
         const int classicButtons = toolButtons();
@@ -1079,11 +1086,11 @@ void toSmokeTest::lookTest()
         const bool kept = !toLook::compactTools();
         compact->trigger();
         wait(800);
-        step("View, Reset Layout: Classic has a button for every tool in a second row and no panels, Compact is the new profile's again",
-             classicButtons == offered.size() && second && classicPanels.isEmpty() && noMenu && kept
+        step("View, Reset Layout: Classic has a button for every tool in a second row and keeps the left column and an open Assistant only, Compact is the new profile's again",
+             classicButtons == offered.size() && second && classicPanels == stays.join(",") && noMenu && kept
              && allTools() && toolButtons() <= 6 && (inFlow ? !tools->isVisible() : tools->y() == connections->y()) && panels() == startPanels && toLook::compactTools(),
-             QString("classic: %1 of %2 tool buttons, second row %3, panels \"%4\"; compact again: %5 buttons, same row %6, panels %7")
-             .arg(classicButtons).arg(offered.size()).arg(second).arg(classicPanels).arg(toolButtons()).arg(tools->y() == connections->y()).arg(panels()));
+             QString("classic: %1 of %2 tool buttons, second row %3, panels \"%4\" (to stay: \"%8\"); compact again: %5 buttons, same row %6, panels %7")
+             .arg(classicButtons).arg(offered.size()).arg(second).arg(classicPanels).arg(toolButtons()).arg(tools->y() == connections->y()).arg(panels()).arg(stays.join(",")));
     }
 
     // ---- the left column under the looks other than the workspace
@@ -1319,6 +1326,8 @@ void toSmokeTest::lookTest()
                         wrong << which + ": filtered " + view.segments()->footer();
                     filter->clear();
                 }
+                else
+                    wrong << which + ": no filter field";
                 // segments that add up to less than the files hold (the recycle bin, the files' own
                 // headers): "used" is the same figure in the totals and in the middle
                 {

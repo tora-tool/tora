@@ -44,6 +44,9 @@
 #include "core/toconnectionprovider.h"
 #include "core/tomainwindow.h"
 #include "core/utils.h"
+#include "core/tolook.h"
+#include <QMessageBox>
+#include <QPushButton>
 #include <QtCore/QString>
 #include <QFrame>
 #include <QLayout>
@@ -117,8 +120,32 @@ void toPreferences::selectTab(QListWidgetItem *item)
 void toPreferences::displayPreferences(QWidget *parent)
 {
     toPreferences dialog(parent, "Options", true);
-    if (dialog.exec())
-        dialog.saveSetting();
+    const toLook::Theme chosenBefore = toLook::savedTheme();     // (Apply saves too: taken before the dialog)
+    if (!dialog.exec())
+        return;
+    dialog.saveSetting();
+    // a window is built for one theme: another one shows when TOra starts again, now if the user says
+    // so. Asked when the choice was made, not at every OK after a "Later".
+    if (toLook::savedTheme() == toLook::theme() || toLook::savedTheme() == chosenBefore)
+        return;
+    QMessageBox ask(QMessageBox::Question, tr("Theme"), tr("The theme changes when TOra is started again."),
+                    QMessageBox::NoButton, parent);
+    ask.setObjectName("themeRestartQuestion");
+    ask.setProperty("assistantGate", true);
+    ask.setInformativeText(tr("Restarting closes the open tools and connections; unsaved work is asked about first."));
+    QPushButton *now = ask.addButton(tr("Restart Now"), QMessageBox::AcceptRole);
+    QPushButton *later = ask.addButton(tr("Later"), QMessageBox::RejectRole);
+    ask.setDefaultButton(later);
+    ask.setEscapeButton(later);
+    ask.exec();
+    if (ask.clickedButton() != now)
+        return;
+    if (toMainWindow *window = toMainWindow::lookup())
+    {
+        toLook::askRestart(true);
+        // (after this function has returned: the window may go at once)
+        QMetaObject::invokeMethod(window, [window]() { window->close(); }, Qt::QueuedConnection);
+    }
 }
 
 void toPreferences::saveSetting(void)

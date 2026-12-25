@@ -390,7 +390,7 @@ void toStorageBalance::paintEvent(QPaintEvent *)
     paint.setPen(soft);
     // (two lines when it has to: this is the sentence that keeps the picture from being misread)
     paint.drawText(QRect(14, top + count * line + 4, wide - 28, 2 * metrics.lineSpacing() + 4), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-                   tr("Space used in each file, and the segments by kind; space the database keeps for itself is in no kind. The curves do not place a kind of segment in a file."));
+                   tr("Used space by file, and segments by kind. The curves do not place a kind of segment in a file."));
 }
 
 // ---------------------------------------------------------------- the free space of a file
@@ -839,7 +839,7 @@ void toStorageAllocation::setPicture(const Picture &picture)
     if (picture.total > 0 && picture.free >= 0)
         parts << tr("%1 used").arg(bytesText(picture.total - picture.free)) << tr("%1 free").arg(bytesText(picture.free));
     else if (picture.temporary)
-        parts << tr("temporary: its space is taken and given back as statements run");
+        parts << tr("temporary");
     else
         parts << tr("free space not known");
     Totals->setText(parts.join(QString::fromUtf8("  \xC2\xB7  ")));

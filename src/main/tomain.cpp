@@ -148,7 +148,15 @@ toMain::toMain()
         let->hide();
     }
     else
+    {
         restoreState(savedState);
+        // A layout saved under Flow has the main toolbars hidden (Flow has its own command row): this
+        // run is built for another theme, which has only them.
+        if (QSettings().value("Look/LayoutSavedUnder").toString() == QLatin1String("flow") && toLook::theme() != toLook::Theme::Flow)
+            for (QToolBar *bar : { editToolbar, connectionToolbar, toolsToolbar })
+                if (bar)
+                    bar->show();
+    }
 
     //enableConnectionActions(false);
 
@@ -419,7 +427,7 @@ void toMain::createMenus()
                                        "the connections at the left, the assistant at the right"));
         resetClassicAct = reset->addAction(tr("C&lassic (Toad-like)"));
         resetClassicAct->setObjectName("viewResetClassic");
-        resetClassicAct->setToolTip(tr("A button for every tool in a second row of toolbars; the whole window for the work area"));
+        resetClassicAct->setToolTip(tr("A button for every tool in a second row of toolbars; the left column, and no other panel but an open Assistant"));
         reset->setToolTipsVisible(true);
     }
 
@@ -686,16 +694,29 @@ void toMain::resetLayout(bool compact)
     }
 
     // the panels: docked at their own side, shown or not
+    // (the Assistant stays when it is open: a conversation may be under way, and it may have asked for this)
+    toDocklet *assistant = nullptr;
     for (const auto docklets = toDocklet::docklets(); toDocklet *let : docklets)
     {
+        if (let->objectName() == QLatin1String("Assistant Docklet") && dockletShown(let))
+        {
+            // not closed, but back at its own side like the others
+            assistant = let;
+            let->setFloating(false);
+            addDockWidget(let->defaultArea(), let);
+            let->show();
+            continue;
+        }
         setDockletShown(let, false);
         let->setFloating(false);
         let->setProperty("placedOnce", false);
     }
     if (compact)
         showStartPanels();
+    else if (assistant)
+        setDockletShown(assistant, true);
     if (Shell)
-        Shell->resetColumn(compact);
+        Shell->resetColumn(true);       // the left column is part of both layouts
     // (closing the QueryModel panel above counted as the user's: in the
     // compact layout it opens by itself, in the classic one by hand)
     toLook::setQueryModelOpens(compact);
@@ -1414,6 +1435,7 @@ void toMain::closeEvent(QCloseEvent *event)
     if ( toWorkSpaceSingle::Instance().currentTool() != NULL) // at least one tool window refused to be closed
     {
         event->ignore();        // stop widget refused
+        toLook::askRestart(false);
         return;
     }
 
@@ -1422,12 +1444,14 @@ void toMain::closeEvent(QCloseEvent *event)
         if (!delCurrentConnection())
         {
             event->ignore();
+            toLook::askRestart(false);
             return;
         }
     }
 
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::MainWindowGeometry, QVariant(saveGeometry()));
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::MainWindowState, QVariant(saveState()));
+    QSettings().setValue("Look/LayoutSavedUnder", toLook::theme() == toLook::Theme::Flow ? "flow" : "other");
 
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::LeftDockbarState, QVariant(leftDockbar->saveState()));
     toConfigurationNewSingle::Instance().setOption(ToConfiguration::Main::RightDockbarState, QVariant(rightDockbar->saveState()));
@@ -1489,6 +1513,7 @@ void toMain::watchExit()
         // under the threads that wait for them
         toConfigurationNewSingle::Instance().saveAll();
         fflush(nullptr);
+        toLook::restartIfAsked();
         std::_Exit(0);
     });
     m_exitQuestion->show();

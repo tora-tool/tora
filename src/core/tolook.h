@@ -33,6 +33,10 @@ namespace toLook
     // chosen for the next start; theme() stays what this run was built with
     void chooseTheme(Theme choice);
     Theme savedTheme();
+    // TOra is to start again when it has ended (asked for with a change of theme); an exit that was
+    // given up takes the wish back
+    void askRestart(bool wanted);
+    void restartIfAsked();
 
     bool modern();
     void setModern(bool on);

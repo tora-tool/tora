@@ -612,6 +612,7 @@ int main(int argc, char **argv)
         }
 
         int ret = qApp->exec();
+        toLook::restartIfAsked();
         return ret;
     }
     catch (QString const& str)

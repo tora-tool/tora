@@ -1061,7 +1061,12 @@ void toFlowShell::fillPages()
 void toFlowShell::resetColumn(bool shown)
 {
     if (!ColumnIn)
+    {
+        // the workspace's own column, by its button at the top
+        if (LeftToggle && shown)
+            LeftToggle->setChecked(true);
         return;
+    }
     ColumnAct->setChecked(shown);
     choosePage(0);
 }

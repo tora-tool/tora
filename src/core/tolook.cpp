@@ -11,6 +11,8 @@
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QSettings>
+#include <QtCore/QProcess>
+#include <QtCore/QCoreApplication>
 #include <QtCore/QStandardPaths>
 #include <QtCore/QTextStream>
 #include <QtGui/QPalette>
@@ -163,6 +165,24 @@ void toLook::settle(bool inUse)
     if (!settings.contains(QueryModel))
         settings.setValue(QueryModel, !inUse);
     Running = false;        // read again: the profile's theme is written down only now
+}
+
+namespace
+{
+    bool RestartWanted = false;
+}
+
+void toLook::askRestart(bool wanted)
+{
+    RestartWanted = wanted;
+}
+
+void toLook::restartIfAsked()
+{
+    if (!RestartWanted)
+        return;
+    RestartWanted = false;
+    QProcess::startDetached(QCoreApplication::applicationFilePath(), QCoreApplication::arguments().mid(1));
 }
 
 toLook::Theme toLook::savedTheme()

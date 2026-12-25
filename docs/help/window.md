@@ -98,7 +98,7 @@ their own sides, in one of two layouts:
 | Layout | Toolbars | Panels |
 |---|---|---|
 | **Compact** | One row: the tools used most and the **Tools** button beside the other toolbars. | **Connections** at the left, the **Assistant** at the right. **QueryModel** opens by itself for a query that joins tables. |
-| **Classic (Toad-like)** | A button for every tool in a second row. | None: the whole window for the tools. |
+| **Classic (Toad-like)** | A button for every tool in a second row. | The left column (outside Flow); an **Assistant** that is open stays. No other panel. |
 
 A new TOra starts in the Compact layout. A TOra that was in use before
 these layouts came keeps what it had until you choose one here. Nothing is
