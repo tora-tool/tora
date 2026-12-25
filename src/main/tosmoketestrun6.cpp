@@ -10,6 +10,7 @@
 
 #include "main/tosmoketestparts.h"
 
+#include <QSplitter>
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QTreeView>
 
@@ -1071,6 +1072,31 @@ void toSmokeTest::runPart6()
                  QString("first reading %1; after Refresh %2").arg(idle ? "over" : "still running").arg(reading ? "a new reading" : "nothing read"));
         }
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Tuning::FileIOBool, false);
+        if (window)
+        {
+            toWorkSpaceSingle::Instance().closeToolWidget(window);
+            wait(500);
+        }
+    }
+
+    // SGA Trace on Oracle: the statement list gets the larger part of the
+    // window, the chosen statement's panes the rest
+    if (alive && m_oracle)
+    {
+        m_doing = "SGA Trace on Oracle";
+        toTool *trace = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "SGA Trace" && tool->canHandle(*m_connection))
+                trace = tool;
+        toToolWidget *window = trace ? trace->createWindow() : nullptr;
+        QSplitter *split = window ? window->findChild<QSplitter*>("sgaTraceSplitter") : nullptr;
+        if (split)
+            waitUntil([&] { return split->isVisible() && split->height() > 200; }, 10);
+        const QList<int> sizes = split ? split->sizes() : QList<int>();
+        const int total = sizes.size() == 2 ? sizes.at(0) + sizes.at(1) : 0;
+        const bool share = total > 0 && sizes.at(0) * 100 / total >= 50 && sizes.at(1) * 100 / total >= 25;
+        step("SGA Trace: the statement list has the larger part of the window, the statement's panes the rest", share,
+             split ? QString("list %1 px, statement %2 px").arg(sizes.value(0)).arg(sizes.value(1)) : QString("no splitter"));
         if (window)
         {
             toWorkSpaceSingle::Instance().closeToolWidget(window);

@@ -211,13 +211,16 @@ toSGATrace::toSGATrace(QWidget *main, toConnection &connection)
     layout()->addWidget(splitter);
 
     Trace = new toResultTableView(true, false, splitter);
-
-    QList<int> list;
-    list.append(75);
-    splitter->setSizes(list);
+    splitter->setObjectName("sgaTraceSplitter");
 
     Trace->setReadAll(true);
     Statement = new toSGAStatement(splitter);
+
+    // sizes set once both panes are in: given earlier, the list was held at
+    // 75 pixels and the statement took the rest
+    splitter->setStretchFactor(0, 3);
+    splitter->setStretchFactor(1, 2);
+    splitter->setSizes({3000, 2000});
 
     connect(Trace, qOverload<>(&toResultTableView::selectionChanged),
             this, &toSGATrace::changeItem);
