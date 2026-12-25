@@ -199,6 +199,8 @@ class toStorageAllocation : public QWidget
         void setPicture(const toStorageSpace::Picture &picture);
         /** In place of everything: being read, or nothing chosen */
         void setSaid(const QString &text);
+        /** What stands in place of everything, if anything does */
+        QString said() const;
         const toStorageSpace::Picture &picture() const { return Shown; }
 
         toStorageBalance *balance() const { return Balance; }

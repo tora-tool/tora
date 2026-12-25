@@ -20,9 +20,9 @@ allocated now; **Autoextend** tells how far the files may still grow.
 - for the file chosen (press its row in the view or in the tree): a strip of
   the file with its free ranges, how much is free, in how many ranges, the
   largest of them, and the **free space at the end of the file**. That last
-  figure is as far as the file could be made smaller at most; space of
-  dropped objects still in the recycle bin counts as used until it is
-  purged. **Which segment is last?** names the segment that stands in the
+  figure is as far as the file could be made smaller at most. The database
+  lists the space of dropped objects still in the recycle bin as free, so
+  until they are purged the file may shrink by less than the figure says. **Which segment is last?** names the segment that stands in the
   way. It reads the list of extents, which can take minutes on a large
   database, so it runs only when asked and can be stopped.
 

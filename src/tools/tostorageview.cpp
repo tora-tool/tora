@@ -796,6 +796,11 @@ QString toStorageAllocation::totals() const
     return Totals->text();
 }
 
+QString toStorageAllocation::said() const
+{
+    return Body->isHidden() ? SaidLabel->text() : QString();
+}
+
 void toStorageAllocation::setSaid(const QString &text)
 {
     SaidLabel->setText(text);

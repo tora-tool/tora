@@ -219,6 +219,22 @@ void toSmokeTest::runPart6()
                          done && t.temporary && !t.files.isEmpty() && !t.kindsKnown && !t.kindsSaid.isEmpty() && t.free < 0,
                          QString("%1: %2 files, \"%3\"").arg(temp.trimmed()).arg(t.files.size()).arg(t.kindsSaid));
                 }
+                // a tablespace with no file to show (dropped since the list was read): the view says so and stops waiting
+                {
+                    toToolWidget *tool = storage;
+                    reader->read(tool->connection(), "TORA_NO_SUCH_TABLESPACE");
+                    bool settled = false;
+                    for (int waited = 0; !settled && waited < 30000; waited += 200)
+                    {
+                        wait(200);
+                        settled = !reader->reading();
+                    }
+                    wait(200);
+                    step("Storage Manager: a tablespace with no data files listed says so when the reading is over",
+                         settled && view->said().contains("No data files") && !view->said().contains("Reading"),
+                         QString("settled %1, shown \"%2\"").arg(settled).arg(view->said()));
+                    list->clearSelection();
+                }
                 if (!was)
                     show->trigger();
             }

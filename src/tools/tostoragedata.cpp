@@ -185,7 +185,7 @@ void toStorageReader::next(What step)
                 file.blocks = whole(q);
                 file.temporary = whole(q) != 0;
                 const QString status = text(q).trimmed().toUpper();
-                file.offline = status == QLatin1String("OFFLINE") || status == QLatin1String("RECOVER");
+                file.offline = status == QLatin1String("OFFLINE") || status == QLatin1String("SYSOFF") || status == QLatin1String("RECOVER");
                 Shown.files << file;
             }, [this](const QString &why)
             {

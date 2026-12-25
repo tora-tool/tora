@@ -968,6 +968,7 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
     Allocation->setObjectName("storageAllocation");
     Reader = new toStorageReader(this);
     connect(Reader, &toStorageReader::changed, this, &toStorage::showAllocation);
+    connect(Reader, &toStorageReader::finished, this, &toStorage::showAllocation);
     connect(Allocation, &toStorageAllocation::fileChosen, this, &toStorage::showFile);
     connect(Allocation, &toStorageAllocation::lastSegmentWanted, this, [this](int file)
     {
@@ -1413,11 +1414,15 @@ void toStorage::forgetAllocation(const QString &said)
 void toStorage::showAllocation()
 {
     const toStorageSpace::Picture &picture = Reader->picture();
-    if (picture.files.isEmpty() && Reader->reading())
-        return;
-    Allocation->setPicture(picture);
     if (picture.files.isEmpty())
+    {
+        // settled with no file to show: the reason, or that there is none
+        if (!Reader->reading() && !picture.tablespace.isEmpty())
+            Allocation->setSaid(!picture.kindsSaid.isEmpty() ? picture.kindsSaid
+                                : tr("No data files are listed for %1.").arg(picture.tablespace));
         return;
+    }
+    Allocation->setPicture(picture);
     int file = Allocation->balance()->chosenFile();
     if (WantedFile && Reader->file(WantedFile).id == WantedFile)
         file = WantedFile;
