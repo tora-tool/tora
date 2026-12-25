@@ -186,6 +186,24 @@ void toSmokeTest::runPart6()
                          .arg(row.at(0), row.at(1), row.at(2), found ? "its row found" : "its row NOT found", reader->picture().tablespace)
                          .arg(view->balance()->chosenFile()).arg(view->freeView()->file()));
 
+                    // another file pressed in the view: the list follows, so its buttons act on the file shown
+                    if (found && read && reader->picture().files.size() > 1)
+                    {
+                        const int other = reader->picture().files.first().id;
+                        const QRect at = view->balance()->fileRow(other);
+                        QMouseEvent press(QEvent::MouseButtonPress, at.center(), view->balance()->mapToGlobal(at.center()),
+                                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                        QApplication::sendEvent(view->balance(), &press);
+                        wait(300);
+                        toResultStorage *tree = static_cast<toResultStorage *>(list);
+                        step("Storage Manager: a file pressed in the view is the file chosen in the list",
+                             at.isValid() && tree->chosenFile() == other && view->balance()->chosenFile() == other
+                             && view->freeView()->file() == other && tree->chosenTablespace() == row.at(2),
+                             QString("pressed file %1: list has %2 of \"%3\", view %4, free space of %5")
+                             .arg(other).arg(tree->chosenFile()).arg(tree->chosenTablespace())
+                             .arg(view->balance()->chosenFile()).arg(view->freeView()->file()));
+                    }
+
                     // the list read again while the question about the last segment is on its way:
                     // the question is given up and the button offers it anew
                     if (found && read && ask)
@@ -219,6 +237,28 @@ void toSmokeTest::runPart6()
                          done && t.temporary && !t.files.isEmpty() && !t.kindsKnown && !t.kindsSaid.isEmpty() && t.free < 0,
                          QString("%1: %2 files, \"%3\"").arg(temp.trimmed()).arg(t.files.size()).arg(t.kindsSaid));
                 }
+                // the connection chosen anew: nothing of the last one stays to act on, then the list comes back
+                {
+                    choose("SYSTEM");
+                    wait(300);
+                    toResultStorage *tree = static_cast<toResultStorage *>(list);
+                    const QString before = tree->chosenTablespace();
+                    storage->setConnection(storage->connection());
+                    const bool empty = list->topLevelItemCount() == 0 && tree->chosenTablespace().isEmpty()
+                                       && reader->tablespace().isEmpty() && !view->said().isEmpty();
+                    bool actions = false;
+                    for (QAction *action : storage->findChildren<QAction *>())
+                        if (action->text() == QLatin1String("Modify file") || action->text() == QLatin1String("Modify tablespace"))
+                            actions = actions || action->isEnabled();
+                    for (int waited = 0; list->topLevelItemCount() == 0 && waited < 20000; waited += 300)
+                        wait(300);
+                    wait(500);
+                    step("Storage Manager: after the connection is chosen anew nothing chosen before stays, and the list is read again",
+                         before == "SYSTEM" && empty && !actions && list->topLevelItemCount() > 0,
+                         QString("chosen before \"%1\"; right after: emptied %2, a file button enabled %3; then %4 tablespaces")
+                         .arg(before).arg(empty).arg(actions).arg(list->topLevelItemCount()));
+                }
+
                 // a tablespace with no file to show (dropped since the list was read): the view says so and stops waiting
                 {
                     toToolWidget *tool = storage;

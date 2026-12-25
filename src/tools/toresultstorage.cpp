@@ -704,6 +704,43 @@ int toResultStorage::chosenFile() const
     return item->text(COLUMNS + 1).toInt();
 }
 
+bool toResultStorage::chooseFile(int file)
+{
+    if (file <= 0)
+        return false;
+    for (QTreeWidgetItemIterator it(this); *it; ++it)
+    {
+        QTreeWidgetItem *item = *it;
+        if ((item->parent() || OnlyFiles) && item->text(COLUMNS + 1).toInt() == file)
+        {
+            if (item->parent())
+                item->parent()->setExpanded(true);
+            clearSelection();
+            setCurrentItem(item);
+            item->setSelected(true);
+            return true;
+        }
+    }
+    return false;
+}
+
+void toResultStorage::forget()
+{
+    // (deleted, not stopped: nothing of theirs may arrive, and stop() would wait for the database)
+    for (toEventQuery *query : { Tablespaces, Files })
+        if (query)
+        {
+            query->disconnect(this);
+            query->deleteLater();
+        }
+    Tablespaces = Files = nullptr;
+    TablespaceValues.clear();
+    FileValues.clear();
+    CurrentSpace.clear();
+    CurrentFile.clear();
+    clear();
+}
+
 void toResultStorage::showCoalesced(bool shw)
 {
     ShowCoalesced = shw;

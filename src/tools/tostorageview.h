@@ -98,6 +98,8 @@ class toStorageBalance : public QWidget
 
     signals:
         void fileChosen(int file);
+        /** The user pressed a file's row (fileChosen has been told already) */
+        void filePressed(int file);
 
     protected:
         void paintEvent(QPaintEvent *event) override;
@@ -211,6 +213,8 @@ class toStorageAllocation : public QWidget
 
     signals:
         void fileChosen(int file);
+        /** The user pressed a file's row (fileChosen has been told already) */
+        void filePressed(int file);
         void lastSegmentWanted(int file);
         void lastSegmentStopped(int file);
 

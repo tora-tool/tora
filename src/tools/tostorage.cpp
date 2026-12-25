@@ -990,7 +990,19 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
     });
     Allocation->setSaid(tr("Choose a tablespace or a file to see what takes its space."));
     // another connection: what was read belongs to the last one
-    connect(this, qOverload<>(&toToolWidget::connectionChange), this, [this]() { forgetAllocation(QString()); });
+    connect(this, qOverload<>(&toToolWidget::connectionChange), this, [this]()
+    {
+        // the list too: a name chosen there would be used for a statement on the new connection
+        Storage->forget();
+        refresh();
+        selectionChanged();
+    });
+    // a file pressed in the view is the file chosen in the list: the buttons act on one file, the one shown
+    connect(Allocation, &toStorageAllocation::filePressed, this, [this](int file)
+    {
+        if (Storage->chosenFile() != file)
+            Storage->chooseFile(file);
+    });
     splitter->setStretchFactor(0, 2);
     splitter->setStretchFactor(2, 3);
     if (!extents)
@@ -1221,8 +1233,11 @@ void toStorage::selectionChanged(void)
                 forgetAllocation(tr("Reading %1...").arg(tablespace));
                 Reader->read(connection(), tablespace);
             }
-            else if (WantedFile)
+            else if (WantedFile && Reader->file(WantedFile).id == WantedFile)
+            {
                 Allocation->balance()->chooseFile(WantedFile);
+                WantedFile = 0;     // done: a later answer of the reader must not go back to it
+            }
         }
 
         if (item)

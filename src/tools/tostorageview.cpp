@@ -158,12 +158,12 @@ int toStorageBalance::rows() const
 QSize toStorageBalance::sizeHint() const
 {
     const QFontMetrics metrics = fontMetrics();
-    return QSize(760, metrics.height() + 16 + rows() * rowHeight() + metrics.height() + 18);
+    return QSize(760, metrics.height() + 16 + rows() * rowHeight() + 2 * metrics.lineSpacing() + 14);
 }
 
 QSize toStorageBalance::minimumSizeHint() const
 {
-    return QSize(520, sizeHint().height());
+    return QSize(400, sizeHint().height());
 }
 
 QRect toStorageBalance::fileRow(int file) const
@@ -192,6 +192,7 @@ void toStorageBalance::mousePressEvent(QMouseEvent *event)
         if (row.first.contains(event->pos()))
         {
             chooseFile(row.second);
+            emit filePressed(row.second);
             return;
         }
     QWidget::mousePressEvent(event);
@@ -209,14 +210,17 @@ void toStorageBalance::paintEvent(QPaintEvent *)
     Rows.clear();
 
     // where things stand
-    const int leftRight = qBound(170, wide * 26 / 100, 250);
+    // (narrow: the kinds and the gaps give way first, then the bars; the figures stay)
+    const bool narrow = wide < 620;
+    const int leftRight = qBound(narrow ? 130 : 170, wide * 26 / 100, 250);
     const int middleX = wide * 42 / 100, middleY = top + count * line / 2;
     const int ring = Mid == Ring ? qMin(62, count * line / 2 - 4) : 0;
     const int boxWide = 82, boxHigh = 54;
     const int inLeft = Mid == Ring ? middleX - ring : middleX - boxWide / 2, inRight = Mid == Ring ? middleX + ring : middleX + boxWide / 2;
-    const int nameX = inRight + qMax(70, wide * 9 / 100);
+    const int nameX = inRight + (narrow ? 44 : qMax(70, wide * 9 / 100));
     const int figureWide = metrics.horizontalAdvance("999.99 / 999.99 GB") + 6;
-    const int nameWide = qBound(80, wide - nameX - figureWide - 140, 190);
+    const int room = wide - nameX - figureWide - 12;
+    const int nameWide = room >= 148 ? qBound(80, room - 128, 190) : qMax(36, room - 8);
     const int barLeft = nameX + nameWide + 8, barRight = wide - 12 - figureWide;
 
     // headings
@@ -375,9 +379,9 @@ void toStorageBalance::paintEvent(QPaintEvent *)
 
     // what the curves are, and are not
     paint.setPen(soft);
-    paint.drawText(QRect(14, top + count * line + 4, wide - 28, metrics.height() + 6), Qt::AlignLeft | Qt::AlignVCenter,
-                   metrics.elidedText(tr("Two summaries of the same used space. The curves do not place a kind of segment in a file."),
-                                      Qt::ElideRight, wide - 28));
+    // (two lines when it has to: this is the sentence that keeps the picture from being misread)
+    paint.drawText(QRect(14, top + count * line + 4, wide - 28, 2 * metrics.lineSpacing() + 4), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+                   tr("Two summaries of the same used space. The curves do not place a kind of segment in a file."));
 }
 
 // ---------------------------------------------------------------- the free space of a file
@@ -740,7 +744,7 @@ toStorageAllocation::toStorageAllocation(Layout layout, QWidget *parent)
     picture->setObjectName("storageBalanceScroll");
     picture->setFrameShape(QFrame::NoFrame);
     picture->setWidgetResizable(true);
-    picture->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    picture->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);   // below its least width nothing is cut: it scrolls
     picture->setWidget(Balance);
 
     QVBoxLayout *body = new QVBoxLayout(Body);
@@ -787,6 +791,7 @@ toStorageAllocation::toStorageAllocation(Layout layout, QWidget *parent)
     all->addWidget(Body, 1);
 
     connect(Balance, &toStorageBalance::fileChosen, this, &toStorageAllocation::fileChosen);
+    connect(Balance, &toStorageBalance::filePressed, this, &toStorageAllocation::filePressed);
     connect(FreeView, &toStorageFree::lastSegmentWanted, this, &toStorageAllocation::lastSegmentWanted);
     connect(FreeView, &toStorageFree::lastSegmentStopped, this, &toStorageAllocation::lastSegmentStopped);
 }

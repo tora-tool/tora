@@ -1266,6 +1266,8 @@ void toSmokeTest::lookTest()
                 int chose = 0;
                 connect(&view, &toStorageAllocation::fileChosen, &view, [&](int file) { chose = file; });
                 int asked = 0, stopped = 0;
+                int pressed = 0;
+                connect(&view, &toStorageAllocation::filePressed, &view, [&](int file) { pressed = file; });
                 connect(&view, &toStorageAllocation::lastSegmentWanted, &view, [&](int file) { asked = file; });
                 connect(&view, &toStorageAllocation::lastSegmentStopped, &view, [&](int file) { stopped = file; });
                 view.show();
@@ -1280,6 +1282,14 @@ void toSmokeTest::lookTest()
                 view.grab();
                 if (chose != 3 || view.balance()->chosenFile() != 3)
                     wrong << which + ": a press on a file does not choose it";
+                // (told apart from a file chosen by the program: the list of the tool follows a press only)
+                if (pressed != 3)
+                    wrong << which + QString(": a press on a file is not told as one (%1)").arg(pressed);
+                pressed = 0;
+                view.balance()->chooseFile(1);
+                view.balance()->chooseFile(3);
+                if (pressed != 0)
+                    wrong << which + ": a file chosen by the program is told as a press";
                 if (view.totals() != QString::fromUtf8("64 GB total  \xC2\xB7  48 GB used  \xC2\xB7  16 GB free"))
                     wrong << which + ": totals " + view.totals();
                 if (view.balance()->middleText() != (layout == toStorageAllocation::Flow ? "75% used" : "48 GB used"))
@@ -1305,6 +1315,24 @@ void toSmokeTest::lookTest()
                         wrong << which + ": segments of 47 GB in 48 GB used: totals " + view.totals() + ", middle " + view.balance()->middleText();
                     view.setPicture(picture);
                     view.balance()->chooseFile(3);
+                }
+                // a narrow window: the picture of the files is not cut off, it fits or scrolls
+                {
+                    const QSize was = view.size();
+                    view.resize(800, was.height());
+                    wait(200);
+                    view.grab();
+                    QScrollArea *around = view.findChild<QScrollArea *>("storageBalanceScroll");
+                    if (!around || (view.balance()->width() > around->viewport()->width()
+                                    && around->horizontalScrollBarPolicy() == Qt::ScrollBarAlwaysOff))
+                        wrong << which + QString(": at 800 wide the picture is %1 wide in a pane of %2, with no way to scroll")
+                              .arg(view.balance()->width()).arg(around ? around->viewport()->width() : -1);
+                    else if (view.balance()->width() > around->viewport()->width())
+                        wrong << which + QString(": at 800 wide the picture needs %1 of %2").arg(view.balance()->width()).arg(around->viewport()->width());
+                    if (!folder.isEmpty())
+                        view.grab().save(folder + "/storage-" + which + "-800.png");
+                    view.resize(was);
+                    wait(100);
                 }
                 // the kind chosen narrows the list and says so
                 if (QComboBox *kinds = view.findChild<QComboBox*>("storageSegmentKind"))
@@ -2507,6 +2535,19 @@ void toSmokeTest::shot()
         sheet->editor()->setCursorPosition(0, 0);
         wait(1500);
         picture("shot-switched");
+    }
+    // TORA_TEST_SHOT_THEME=system|modern|flow: the theme changed as Preferences does it, TOra running
+    if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_THEME"))
+    {
+        const QString to = qEnvironmentVariable("TORA_TEST_SHOT_THEME");
+        toLook::setTheme(to == QLatin1String("flow") ? toLook::Theme::Flow
+                         : to == QLatin1String("modern") ? toLook::Theme::Modern : toLook::Theme::System);
+        toLook::apply();
+        if (toMainWindow *main = toMainWindow::lookup())
+            main->lookChanged();
+        sheet->editor()->setCursorPosition(0, 0);
+        wait(1500);
+        picture("shot-theme");
     }
     // TORA_TEST_SHOT_PREFS=1: the Preferences window as it opens
     if (qEnvironmentVariableIsSet("TORA_TEST_SHOT_PREFS"))
