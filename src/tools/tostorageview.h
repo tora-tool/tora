@@ -92,6 +92,16 @@ class toStorageBalance : public QWidget
 
         QSize sizeHint() const override;
         QSize minimumSizeHint() const override;
+        /** The room kept for a file's two sizes */
+        int figuresWide() const;
+        /** Where the parts of the picture stand at a width (the drawing's own figures) */
+        struct Places
+        {
+            int leftRight = 0, ring = 0, boxWide = 0, middleX = 0, inLeft = 0, inRight = 0;
+            int nameX = 0, nameWide = 0, barLeft = 0, barRight = 0, figureWide = 0;
+        };
+        Places places(int wide) const;
+        int leftNeeds() const;
 
     public slots:
         void chooseFile(int file);

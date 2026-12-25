@@ -1356,8 +1356,42 @@ void toSmokeTest::lookTest()
                                     && around->horizontalScrollBarPolicy() == Qt::ScrollBarAlwaysOff))
                         wrong << which + QString(": at 800 wide the picture is %1 wide in a pane of %2, with no way to scroll")
                               .arg(view.balance()->width()).arg(around ? around->viewport()->width() : -1);
-                    else if (view.balance()->width() > around->viewport()->width())
-                        wrong << which + QString(": at 800 wide the picture needs %1 of %2").arg(view.balance()->width()).arg(around->viewport()->width());
+                    // the figures of a file at their longest have room of their own, at every width
+                    for (int wide : { 640, 800, 1420 })
+                    {
+                        view.resize(wide, was.height());
+                        wait(100);
+                        const int needed = view.balance()->fontMetrics().horizontalAdvance("1023.44 MB / 1023.94 MB");
+                        if (view.balance()->figuresWide() < needed || view.balance()->width() < view.balance()->minimumSizeHint().width())
+                            wrong << which + QString(": at %1 wide the figures have %2 of %3, the picture %4 of %5")
+                                  .arg(wide).arg(view.balance()->figuresWide()).arg(needed).arg(view.balance()->width()).arg(view.balance()->minimumSizeHint().width());
+                    }
+                    // at a larger font too: a file's name ends before its bar, the bar before the figures,
+                    // and a kind's size before the curves begin
+                    {
+                        const QFont usual = view.balance()->font();
+                        QFont big = usual;
+                        big.setPointSize(14);
+                        view.balance()->setFont(big);
+                        for (int wide : { 640, 1024 })
+                        {
+                            view.resize(wide, was.height());
+                            wait(100);
+                            const toStorageBalance::Places at = view.balance()->places(view.balance()->width());
+                            const int pair = view.balance()->fontMetrics().horizontalAdvance("1023.44 MB / 1023.94 MB");
+                            if (at.nameX + at.nameWide > at.barLeft || at.barLeft > at.barRight || at.figureWide < pair
+                                    || at.barRight + at.figureWide > view.balance()->width() || at.leftRight < view.balance()->leftNeeds()
+                                    || at.inLeft < at.leftRight + 10 || at.nameWide < 36)
+                                wrong << which + QString(": at 14 points and %1 wide: kinds to %2 (need %3), middle from %4, name %5+%6, bar %7..%8, figures %9 of %10 in %11")
+                                      .arg(wide).arg(at.leftRight).arg(view.balance()->leftNeeds()).arg(at.inLeft).arg(at.nameX).arg(at.nameWide)
+                                      .arg(at.barLeft).arg(at.barRight).arg(at.figureWide).arg(pair).arg(view.balance()->width());
+                        }
+                        if (!folder.isEmpty())
+                            view.grab().save(folder + "/storage-" + which + "-14pt.png");
+                        view.balance()->setFont(usual);
+                    }
+                    view.resize(800, was.height());
+                    wait(100);
                     if (!folder.isEmpty())
                         view.grab().save(folder + "/storage-" + which + "-800.png");
                     view.resize(was);

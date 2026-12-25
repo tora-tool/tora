@@ -168,9 +168,60 @@ QSize toStorageBalance::sizeHint() const
     return QSize(760, metrics.height() + 16 + rows() * rowHeight() + 2 * metrics.lineSpacing() + 14);
 }
 
+// The room a kind's name and its size need side by side, at the left
+int toStorageBalance::leftNeeds() const
+{
+    const QFontMetrics metrics = fontMetrics();
+    int name = metrics.horizontalAdvance(tr("Segment type"));
+    for (const KindSum &kind : std::as_const(Shown.kinds))
+        name = qMax(name, metrics.horizontalAdvance(kindName(kind.kind)));
+    return 30 + name + 14 + metrics.horizontalAdvance("1023.99 MB");
+}
+
+// One place for where things stand: the drawing and the least width both come from it, so that at any
+// font a name cannot run into the figures beside it.
+toStorageBalance::Places toStorageBalance::places(int wide) const
+{
+    const QFontMetrics metrics = fontMetrics();
+    Places at;
+    const int count = rows(), line = rowHeight();
+    // (narrow: the kinds and the gaps give way first, then the bars; the figures stay)
+    const bool narrow = wide < 620;
+    at.leftRight = qMax(leftNeeds(), qBound(narrow ? 130 : 170, wide * 26 / 100, 250));
+    at.ring = Mid == Ring ? qMin(62, count * line / 2 - 4) : 0;
+    // (room for the longest a size is written: four digits, two decimals and its unit)
+    QFont middleFont = font();
+    middleFont.setPointSizeF(middleFont.pointSizeF() * 1.35);
+    middleFont.setBold(true);
+    at.boxWide = qMax(82, QFontMetrics(middleFont).horizontalAdvance("1023.99 MB") + 14);
+    const int half = Mid == Ring ? at.ring : at.boxWide / 2;
+    // (never over the sizes of the kinds)
+    at.middleX = qMax(wide * 42 / 100, at.leftRight + 26 + half);
+    at.inLeft = at.middleX - half;
+    at.inRight = at.middleX + half;
+    at.nameX = at.inRight + (narrow ? 44 : qMax(70, wide * 9 / 100));
+    at.figureWide = figuresWide();
+    const int room = wide - at.nameX - at.figureWide - 12;
+    at.nameWide = room >= 148 ? qBound(80, room - 128, 190) : qMax(0, room - 38);
+    at.barLeft = at.nameX + at.nameWide + 8;
+    at.barRight = wide - 12 - at.figureWide;
+    return at;
+}
+
+int toStorageBalance::figuresWide() const
+{
+    // both sizes with their units, at their longest
+    return fontMetrics().horizontalAdvance("1023.99 MB / 1023.99 MB") + 6;
+}
+
 QSize toStorageBalance::minimumSizeHint() const
 {
-    return QSize(400, sizeHint().height());
+    // the kinds, the middle, a file's name, a bar and the figures side by side: narrower than this the
+    // name would run into the figures, so the picture scrolls instead
+    // (from the widest gaps the drawing takes, so that the width asked for is enough whichever it takes)
+    const Places at = places(4000);
+    const int middle = Mid == Ring ? 2 * at.ring : at.boxWide;
+    return QSize(qMax(400, leftNeeds() + 26 + middle + 70 + 60 + 8 + 30 + 12 + figuresWide() + 12), sizeHint().height());
 }
 
 QRect toStorageBalance::fileRow(int file) const
@@ -217,19 +268,11 @@ void toStorageBalance::paintEvent(QPaintEvent *)
     Rows.clear();
 
     // where things stand
-    // (narrow: the kinds and the gaps give way first, then the bars; the figures stay)
-    const bool narrow = wide < 620;
-    const int leftRight = qBound(narrow ? 130 : 170, wide * 26 / 100, 250);
-    const int ring = Mid == Ring ? qMin(62, count * line / 2 - 4) : 0;
-    const int boxWide = 82, boxHigh = 54;
-    // (never over the sizes of the kinds)
-    const int middleX = qMax(wide * 42 / 100, leftRight + 26 + (Mid == Ring ? ring : boxWide / 2)), middleY = top + count * line / 2;
-    const int inLeft = Mid == Ring ? middleX - ring : middleX - boxWide / 2, inRight = Mid == Ring ? middleX + ring : middleX + boxWide / 2;
-    const int nameX = inRight + (narrow ? 44 : qMax(70, wide * 9 / 100));
-    const int figureWide = metrics.horizontalAdvance("999.99 / 999.99 GB") + 6;
-    const int room = wide - nameX - figureWide - 12;
-    const int nameWide = room >= 148 ? qBound(80, room - 128, 190) : qMax(36, room - 8);
-    const int barLeft = nameX + nameWide + 8, barRight = wide - 12 - figureWide;
+    const Places at = places(wide);
+    const int leftRight = at.leftRight, ring = at.ring, boxWide = at.boxWide, boxHigh = 54;
+    const int middleX = at.middleX, middleY = top + count * line / 2;
+    const int inLeft = at.inLeft, inRight = at.inRight, nameX = at.nameX, figureWide = at.figureWide, nameWide = at.nameWide;
+    const int barLeft = at.barLeft, barRight = at.barRight;
 
     // headings
     paint.setPen(soft);
@@ -389,8 +432,9 @@ void toStorageBalance::paintEvent(QPaintEvent *)
     // what the curves are, and are not
     paint.setPen(soft);
     // (two lines when it has to: this is the sentence that keeps the picture from being misread)
-    paint.drawText(QRect(14, top + count * line + 4, wide - 28, 2 * metrics.lineSpacing() + 4), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-                   tr("Used space by file, and segments by kind. The curves do not place a kind of segment in a file."));
+    if (!Shown.temporary)       // (a temporary tablespace has no kinds and no curves to explain)
+        paint.drawText(QRect(14, top + count * line + 4, wide - 28, 2 * metrics.lineSpacing() + 4), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+                       tr("Used space by file, and segments by kind. The curves do not place a kind of segment in a file."));
 }
 
 // ---------------------------------------------------------------- the free space of a file

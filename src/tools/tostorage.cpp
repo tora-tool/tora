@@ -66,7 +66,7 @@ QVariant ToConfiguration::Storage::defaultValue(int option) const
         case DispCoalescedBool:
             return QVariant((bool)false);
         case DispExtentsBool:
-            return QVariant((bool)false);
+            return QVariant((bool)true);    // what takes the space: quick to read, so there from the start
         case DispAvailableGraphBool:
             return QVariant((bool)true);
         default:
