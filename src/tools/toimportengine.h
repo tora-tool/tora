@@ -142,6 +142,11 @@ class toImportEngine : public QObject
                   int fileColumns, const QStringList &headings);
         // Stops a check or a load: the statement that runs is broken off
         void cancel();
+        // The same for whoever must not wait: the break is sent from a thread of its own, since on a
+        // dead network sending it can itself stand still
+        void cancelApart();
+        // A commit or rollback of the rows loaded is under way
+        bool ending() const;
         // Ends the engine in place of delete: it waits a while for the statement under way, and if the
         // database does not answer, the engine lives on by itself until its thread ends. The caller
         // is never held for longer than that while.

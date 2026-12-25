@@ -1361,6 +1361,7 @@ void toSmokeTest::importTest()
         const bool ready = settle() && window->checked() && loadButton->isEnabled();
         const QString before = rows();
         toTestBarrier::arm("import.commit");
+        toTestBarrier::arm("import.cancel");     // the break too stands still, as on a dead network
         loadButton->click();
         const bool stood = waitUntil([&] { return toTestBarrier::reached("import.commit"); }, 20);
         QPointer<toImportData> there(window);
@@ -1371,15 +1372,18 @@ void toSmokeTest::importTest()
         waitUntil([&] { return !there; }, 30);
         const qint64 closedIn = took.elapsed();
         const bool windowGone = !there, engineWaits = engine != nullptr;
+        const bool breakHeld = toTestBarrier::reached("import.cancel");
+        toTestBarrier::open("import.cancel");
         // the call comes back: the load sees the Cancel, commits nothing, and the engine goes
         toTestBarrier::open("import.commit");
         const bool engineGone = waitUntil([&] { return !engine; }, 30);
         const QString after = rows();
         step("Import window: closed while its load waits in a call that does not come back, it closes all the same; "
              "the load ends later by itself and commits nothing",
-             ready && stood && windowGone && closedIn < toImportEngine::letGoWait() + 4000 && engineWaits && engineGone && after == before,
-             QString("ready %1, held before the commit %2, window gone %3 after %4 ms, the engine lived on %5 and went %6, rows %7 then %8")
-             .arg(ready).arg(stood).arg(windowGone).arg(closedIn).arg(engineWaits).arg(engineGone).arg(before, after));
+             ready && stood && windowGone && closedIn < toImportEngine::letGoWait() + 4000 && engineWaits && engineGone && after == before
+             && breakHeld,
+             QString("ready %1, held before the commit %2, the break held too %9, window gone %3 after %4 ms, the engine lived on %5 and went %6, rows %7 then %8")
+             .arg(ready).arg(stood).arg(windowGone).arg(closedIn).arg(engineWaits).arg(engineGone).arg(before, after).arg(breakHeld));
         if (there)
             toWorkSpaceSingle::Instance().closeToolWidget(window);
         window = nullptr;

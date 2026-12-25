@@ -1917,8 +1917,11 @@ void toImportData::closeEvent(QCloseEvent *event)
 {
     if (Engine->uncommitted())
     {
+        // (with their commit or rollback under way nothing is promised: closing does not wait for its end)
         QMessageBox box(QMessageBox::Question, tr("Import Table Data"),
-                        tr("The rows loaded are not committed. Closing rolls them back."), QMessageBox::Close | QMessageBox::Cancel, this);
+                        Engine->ending() ? tr("The rows loaded are being committed or rolled back. Closing now does not wait for the end of that, "
+                                              "and how it ended will not be shown.")
+                        : tr("The rows loaded are not committed. Closing rolls them back."), QMessageBox::Close | QMessageBox::Cancel, this);
         box.setObjectName("importCloseQuestion");
         box.setDefaultButton(QMessageBox::Cancel);
         if (box.exec() != QMessageBox::Close)
@@ -1927,6 +1930,6 @@ void toImportData::closeEvent(QCloseEvent *event)
             return;
         }
     }
-    Engine->cancel();
+    Engine->cancelApart();
     toToolWidget::closeEvent(event);
 }

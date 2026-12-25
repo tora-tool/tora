@@ -45,7 +45,9 @@ struct toImportEngine::State
     std::atomic<bool> cancel { false };
     QMutex lock;
     toConnectionSub *sub = nullptr;                 // of the statement that runs, for the break
-    std::unique_ptr<toConnectionSubLoan> kept;      // a load not committed
+    std::unique_ptr<toConnectionSubLoan> kept;      // a load not committed (the worker's, and the owner's while none works)
+    std::atomic<bool> holds { false };              // "kept is set", for whoever asks while a worker runs
+    std::atomic<bool> ending { false };             // its commit or rollback is under way
     // What the last load put into the table, for the copy the user may
     // keep: the rows of the file up to `to` but for those left out.
     struct Loaded
@@ -272,7 +274,7 @@ toImportEngine::toImportEngine(toConnection &connection, QObject *parent)
 
 toImportEngine::~toImportEngine()
 {
-    cancel();
+    cancelApart();
     if (Thread)
     {
         Thread->wait();
@@ -283,6 +285,7 @@ toImportEngine::~toImportEngine()
     if (S->kept)
     {
         std::shared_ptr<toConnectionSubLoan> kept(S->kept.release());
+        S->holds = false;
         QThread *back = QThread::create([kept]() mutable
         {
             try
@@ -308,7 +311,7 @@ int toImportEngine::letGoWait()
 
 void toImportEngine::letGo()
 {
-    cancel();
+    cancelApart();
     if (!Thread || Thread->wait(letGoWait()))
     {
         delete this;
@@ -357,6 +360,30 @@ void toImportEngine::cancel()
         {
         }
     }
+}
+
+void toImportEngine::cancelApart()
+{
+    S->cancel = true;
+    // The state outlives the engine, and the session is the worker's until it takes it out of
+    // the state under the same lock: the break cannot reach whoever borrows the session next
+    QThread *apart = QThread::create([state = S]()
+    {
+        toTestBarrier::at("import.cancel");
+        QMutexLocker locker(&state->lock);
+        if (state->sub)
+        {
+            try
+            {
+                state->sub->cancel();
+            }
+            catch (...)
+            {
+            }
+        }
+    });
+    QObject::connect(apart, &QThread::finished, apart, &QObject::deleteLater);
+    apart->start();
 }
 
 bool toImportEngine::dialectOf(const toConnection &connection, Dialect &dialect)
@@ -677,7 +704,7 @@ bool toImportEngine::check(const toImportFile &file, const Table &table, const M
 bool toImportEngine::load(const toImportFile &file, const Table &table, const Mapping &mapping, const toImportOptions &options,
                           int fileColumns, const QStringList &headings)
 {
-    if (S->kept)
+    if (S->holds)
         return false;   // the load before this one waits for its commit or rollback
     return start([this, file, table, mapping, options, fileColumns, headings, state = S]()
     {
@@ -1238,7 +1265,10 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             QMutexLocker locker(&state->lock);
             state->sub = nullptr;
             if (result.uncommitted)
+            {
                 state->kept = std::move(loan);
+                state->holds = true;
+            }
             // Include applied rows on completion and only committed rows after
             // cancellation or failure. Exclude deletes and script output.
             const qint64 to = result.error.isEmpty() && !result.canceled ? lastDoneRow : result.committedTo;
@@ -1393,13 +1423,19 @@ bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImport
 
 bool toImportEngine::uncommitted() const
 {
-    return bool(S->kept);
+    return S->holds;
+}
+
+bool toImportEngine::ending() const
+{
+    return S->ending;
 }
 
 bool toImportEngine::commit()
 {
-    if (!S->kept)
+    if (!S->holds || S->busy)
         return false;
+    S->ending = true;
     return start([this, state = S]()
     {
         QString error;
@@ -1416,6 +1452,8 @@ bool toImportEngine::commit()
             error = tr("The commit failed.");
         }
         state->kept.reset();
+        state->holds = false;
+        state->ending = false;
         {
             QMutexLocker locker(&state->lock);
             if (error.isEmpty())
@@ -1430,7 +1468,7 @@ bool toImportEngine::commit()
 
 bool toImportEngine::look(const QString &table, int rows)
 {
-    if (!S->kept)
+    if (!S->holds || S->busy)
         return false;
     return start([this, state = S, table, rows]()
     {
@@ -1475,8 +1513,9 @@ bool toImportEngine::look(const QString &table, int rows)
 
 bool toImportEngine::rollback()
 {
-    if (!S->kept)
+    if (!S->holds || S->busy)
         return false;
+    S->ending = true;
     return start([this, state = S]()
     {
         QString error;
@@ -1493,6 +1532,8 @@ bool toImportEngine::rollback()
             error = tr("The rollback failed.");
         }
         state->kept.reset();
+        state->holds = false;
+        state->ending = false;
         {
             QMutexLocker locker(&state->lock);
             state->loaded = State::Loaded();        // the rows are taken back
