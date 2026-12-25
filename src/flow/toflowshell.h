@@ -68,6 +68,9 @@ class toFlowShell : public QObject
         void placeNewTab();
         /** View menu entries for the other looks: the column shown, or the panels apart */
         QAction *columnAction() const { return ColumnAct; }
+        /** View > Reset Layout: under the other looks the column is the
+         * compact layout's, with the connections in front; the classic layout has no panels. */
+        void resetColumn(bool shown);
         QAction *separateAction() const { return SeparateAct; }
 
     protected:
@@ -85,6 +88,8 @@ class toFlowShell : public QObject
         void fillPages();
         void emptyPages();
         void choosePage(int index);
+        // the panels that are pages of the column: the outline only outside the workspace look
+        QList<toDocklet*> columnLets() const;
         /** The tabs of the tools and the rows of the SQL editors, as this workspace draws them */
         void dress();
         void undress();
@@ -110,8 +115,8 @@ class toFlowShell : public QObject
         toFlowConnectionTree *Schema = nullptr;
         QStackedWidget *Pages = nullptr;
         QButtonGroup *Rows = nullptr;
-        QPointer<toDocklet> ConnectionsLet, ModelLet, AssistantLet, FilesLet;
-        QPointer<QWidget> ModelPage, FilesPage;
+        QPointer<toDocklet> ConnectionsLet, ModelLet, AssistantLet, FilesLet, OutlineLet;
+        QPointer<QWidget> ModelPage, FilesPage, OutlinePage;
         QPointer<QWidget> AssistantBar;   // stands where the Assistant panel's title bar was
         // the tabs of the tools
         QPointer<QTabBar> Tabs;

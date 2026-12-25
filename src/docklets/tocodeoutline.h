@@ -59,6 +59,10 @@ class toCodeOutline : public toDocklet
         QIcon icon() const override;
         QString name() const override;
 
+        /** The lists are shown in this widget and not in the panel: while it
+         * is on screen the panel goes on following the editor. */
+        void setStandIn(QWidget *shown) { m_standIn = shown; }
+
     private slots:
         void gotoEntry(QListWidgetItem *item);
 
@@ -72,7 +76,7 @@ class toCodeOutline : public toDocklet
 
         // The editor the lists were filled from, and the text and first line
         // (counted from 0) of what was parsed
-        QPointer<QWidget> m_editor;
+        QPointer<QWidget> m_editor, m_standIn;
         QString m_lastText;
         int m_firstLine;
         int m_timerID;

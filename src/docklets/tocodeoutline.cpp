@@ -105,7 +105,7 @@ void toCodeOutline::timerEvent(QTimerEvent *e)
         return;
     }
 
-    if (!isVisible())
+    if (!isVisible() && !(m_standIn && m_standIn->isVisible()))
         return;
 
     // While the focus is elsewhere, for one in this panel, the lists stay as they are

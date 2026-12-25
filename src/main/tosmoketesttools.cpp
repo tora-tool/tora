@@ -11,6 +11,7 @@
 #include "main/topreferences.h"
 #include "main/tosmoketestparts.h"
 #include "core/toshellpart.h"
+#include <QStackedWidget>
 #include <QtWidgets/QVBoxLayout>
 #include "dotgraph.h"
 #include "core/tolook.h"
@@ -870,6 +871,9 @@ void toSmokeTest::lookTest()
         for (const auto all = toDocklet::docklets(); toDocklet *let : all)
             if (let->isVisible())
                 shown << QString::fromLatin1(let->metaObject()->className());
+        // under the looks other than the workspace the left column stands for the panels in it
+        if (QWidget *column = m_window->findChild<QWidget*>("flowSidebar"); column && column->isVisible() && toLook::theme() != toLook::Theme::Flow)
+            shown << "leftColumn";
         shown.sort();
         return shown.join(",");
     };
@@ -888,7 +892,7 @@ void toSmokeTest::lookTest()
     // In the workspace the connections are a page of its left column, not a
     // panel of their own: the assistant's is the one panel that shows
     const bool workspace = toLook::theme() == toLook::Theme::Flow;
-    const QString startPanels = workspace ? QString("toAssistantDock") : QString("toAssistantDock,toViewConnections");
+    const QString startPanels = workspace ? QString("toAssistantDock") : QString("leftColumn,toAssistantDock");
     bool treeShows = false;
     for (QWidget *each : m_window->findChildren<QWidget*>())
         treeShows = treeShows || (each->inherits("toFlowConnectionTree") && each->isVisible());
@@ -918,7 +922,7 @@ void toSmokeTest::lookTest()
                             && (QApplication::palette().color(QPalette::Window).lightness() < 128) && qApp->styleSheet() == toLook::styleSheet();
         step("A new profile: the tools used most and a Tools button in the first row, the connections and the assistant beside the work area, the Flow theme in Dark",
              all && toolButtons() >= 4 && toolButtons() <= 6 && inMenu == offered.size() && tools->y() == connections->y()
-             && shown == startPanels && treeShows == workspace && themed
+             && shown == startPanels && treeShows && themed
              && tools->iconSize().width() == toIconSizeStyle::toolbarIconExtent() && toLook::compactTools(),
              QString("%1 tool buttons and a menu of %2 of the %3 tools; tools toolbar at y %4, connections toolbar at y %5; panels shown: %6; "
                      "theme %7, style sheet of %8 characters, toolbar icons %9 px")
@@ -944,6 +948,79 @@ void toSmokeTest::lookTest()
              && allTools() && toolButtons() <= 6 && tools->y() == connections->y() && panels() == startPanels && toLook::compactTools(),
              QString("classic: %1 of %2 tool buttons, second row %3, panels \"%4\"; compact again: %5 buttons, same row %6, panels %7")
              .arg(classicButtons).arg(offered.size()).arg(second).arg(classicPanels).arg(toolButtons()).arg(tools->y() == connections->y()).arg(panels()));
+    }
+
+    // ---- the left column under the looks other than the workspace
+    if (!workspace)
+    {
+        QWidget *column = m_window->findChild<QWidget*>("flowSidebar");
+        QStackedWidget *pages = m_window->findChild<QStackedWidget*>("flowSidePages");
+        QAction *show = m_window->findChild<QAction*>("viewLeftColumn"), *separate = m_window->findChild<QAction*>("viewSeparatePanels");
+        toMainWindow *main = toMainWindow::lookup();
+        QList<toDocklet*> taken;
+        for (const auto all = toDocklet::docklets(); toDocklet *let : all)
+            if (let->inherits("toViewConnections") || let->inherits("toQueryModel") || let->inherits("toViewDirectory") || let->inherits("toCodeOutline"))
+                taken << let;
+        const auto panelsOut = [&]()
+        {
+            int out = 0;
+            for (toDocklet *let : std::as_const(taken))
+            {
+                if (let->isVisible())
+                    ++out;
+                // nor its tab in a strip at the side
+                for (QToolBar *bar : m_window->findChildren<QToolBar*>())
+                    for (QAbstractButton *each : bar->findChildren<QAbstractButton*>())
+                        if (each->isVisible() && each->text().remove(QChar('&')) == let->name())
+                            ++out;
+            }
+            return out;
+        };
+        QList<QToolButton*> rows;
+        for (QToolButton *row : m_window->findChildren<QToolButton*>("flowNavRow"))
+            if (row->isVisible())
+                rows << row;
+        bool chosen = column && pages && rows.size() == taken.size();
+        QStringList names;
+        for (int at = 0; chosen && at < rows.size(); ++at)
+        {
+            rows.at(at)->click();
+            wait(150);
+            chosen = pages->currentIndex() == at && rows.at(at)->isChecked();
+            names << rows.at(at)->text().trimmed();
+        }
+        if (!rows.isEmpty())
+            rows.first()->click();
+        const bool there = column && column->isVisible() && show && separate && show->isVisible() && separate->isVisible() && main;
+        const int outAtStart = panelsOut();
+        bool hides = false, shows = false, apart = false, together = false;
+        int outApart = -1;
+        if (there)
+        {
+            show->trigger();
+            wait(200);
+            hides = !column->isVisible();
+            show->trigger();
+            wait(200);
+            shows = column->isVisible();
+            // the panels of their own again, and back into the column
+            separate->trigger();
+            wait(400);
+            main->showDocklet(taken.first(), true);
+            wait(400);
+            apart = !column->isVisible() && taken.first()->isVisible();
+            outApart = panelsOut();
+            separate->trigger();
+            wait(600);
+            together = column->isVisible() && panelsOut() == 0;
+        }
+        step("Left column, Classic and Modern: connections, Query Model, files and outline are its pages and no panels of their own; "
+             "View hides and shows it; Separate Panels gives the panels back and takes them again",
+             there && taken.size() == 4 && chosen && outAtStart == 0 && hides && shows && apart && together,
+             QString("column %1, rows %2 (%3) for %4 panels, each row its page %5; panels or side tabs out %6; "
+                     "hidden %7, shown %8; apart %9 (%10 out), together again %11")
+             .arg(there).arg(rows.size()).arg(names.join(", ")).arg(taken.size()).arg(chosen).arg(outAtStart)
+             .arg(hides).arg(shows).arg(apart).arg(outApart).arg(together));
     }
 
     // ---- the theme: System takes Modern's style sheet away, Modern puts it back
@@ -1211,6 +1288,8 @@ void toSmokeTest::lookTest()
         // The workspace has no dock for the connections and no tabs at the
         // side: they are a page of its left column (looked at with the new profile, above)
         const bool inWorkspace = was == toLook::Theme::Flow;
+        // the panel as one of its own: the left column put aside for this step
+        const bool apartBefore = panelsApart(true);
         // a window tall enough for the tabs at the side: on a desktop the
         // compositor may have given it a short one, and a tab that does not
         // fit goes into the strip's overflow
@@ -1274,6 +1353,7 @@ void toSmokeTest::lookTest()
         }
         if (!inWorkspace)
             step("Connections panel, docked: its close button closes it, its tab at the side shows it docked again and hides it", all, said.join("; "));
+        panelsApart(apartBefore);
 
         // its list tells two servers of one host apart: the port with the host, and the kind of database
         QTableView *list = connections ? connections->findChild<QTableView*>() : nullptr;
@@ -3355,9 +3435,27 @@ void toSmokeTest::everyLookViewsTest()
     wait(300);
 }
 
+// View > Separate Panels as wanted; says how it was. No such entry (the workspace): nothing.
+bool toSmokeTest::panelsApart(bool apart)
+{
+    QAction *separate = m_window->findChild<QAction*>("viewSeparatePanels");
+    if (!separate || !separate->isVisible())
+        return false;
+    const bool was = separate->isChecked();
+    if (was != apart)
+    {
+        separate->trigger();
+        wait(400);
+    }
+    return was;
+}
+
 void toSmokeTest::connectionsPanelTest()
 {
     m_doing = "connections panel";
+    // these steps are the panel's own: the left column put aside for them
+    const bool apartBefore = panelsApart(true);
+    struct Back { toSmokeTest *test; bool was; ~Back() { test->panelsApart(was); } } back { this, apartBefore };
     toViewConnections *panel = nullptr;
     for (const auto all = toDocklet::docklets(); toDocklet *let : all)
         if (auto *found = qobject_cast<toViewConnections*>(let))

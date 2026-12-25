@@ -671,6 +671,8 @@ void toMain::resetLayout(bool compact)
     }
     if (compact)
         showStartPanels();
+    if (Shell)
+        Shell->resetColumn(compact);
     // (closing the QueryModel panel above counted as the user's: in the
     // compact layout it opens by itself, in the classic one by hand)
     toLook::setQueryModelOpens(compact);

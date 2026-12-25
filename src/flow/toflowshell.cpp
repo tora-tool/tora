@@ -22,6 +22,7 @@
 #include "flow/toflowfiles.h"
 #include "docklets/toviewdirectory.h"
 #include "docklets/toquerymodel.h"
+#include "docklets/tocodeoutline.h"
 #include "core/tolook.h"
 #include "core/toicons.h"
 #include "core/tolooktokens.h"
@@ -557,6 +558,9 @@ void toFlowShell::build()
         row("db", tr("Connections"));
         row("plan", tr("Query Model"));
         row("folder", tr("Files"));
+        // of the column under the other looks only: the workspace has no outline panel
+        row("layers", tr("Outline"));
+        Rows->button(3)->hide();
         connect(Rows, &QButtonGroup::idClicked, this, &toFlowShell::choosePage);
         down->addWidget(nav);
         Side->setWidget(column);
@@ -672,6 +676,8 @@ void toFlowShell::build()
             AssistantLet = let;
         else if (let->inherits("toViewDirectory"))
             FilesLet = let;
+        else if (let->inherits("toCodeOutline"))
+            OutlineLet = let;
     }
     if (AssistantLet)
     {
@@ -679,17 +685,17 @@ void toFlowShell::build()
         connect(AssistantLet, &QDockWidget::visibilityChanged, this, [this](bool) { if (AssistantLet) RightToggle->setChecked(!AssistantLet->isHidden()); });
     }
     // the panels of the column are pages of it here: their own windows stay away
-    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data(), FilesLet.data() })
+    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data(), FilesLet.data(), OutlineLet.data() })
         if (let)
             connect(let, &QDockWidget::visibilityChanged, this, [this, let](bool shown)
             {
-                if ((In || ColumnIn) && shown)
+                if ((let == OutlineLet ? ColumnIn : In || ColumnIn) && shown)
                 {
                     let->hide();
                     // here the strips of tabs at the sides stay: its tab leaves with it
                     if (ColumnIn)
                         QTimer::singleShot(0, this, [this, let]() { if (ColumnIn && let) P.showDocklet(let, false); });
-                    choosePage(let == ConnectionsLet ? 0 : let == ModelLet ? 1 : 2);
+                    choosePage(let == ConnectionsLet ? 0 : let == ModelLet ? 1 : let == FilesLet ? 2 : 3);
                 }
             });
 }
@@ -1038,6 +1044,32 @@ void toFlowShell::fillPages()
     }
     else
         page(FilesPage, tr("No panel of files"));
+    OutlinePage = nullptr;
+    if (toCodeOutline *outline = qobject_cast<toCodeOutline*>(OutlineLet.data()); outline && ColumnIn)
+    {
+        OutlinePage = outline->widget();
+        Pages->addWidget(OutlinePage);
+        OutlinePage->show();
+        outline->setStandIn(OutlinePage);
+    }
+    Rows->button(3)->setVisible(OutlinePage);
+}
+
+void toFlowShell::resetColumn(bool shown)
+{
+    if (!ColumnIn)
+        return;
+    ColumnAct->setChecked(shown);
+    choosePage(0);
+}
+
+QList<toDocklet*> toFlowShell::columnLets() const
+{
+    QList<toDocklet*> lets;
+    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data(), FilesLet.data(), OutlineLet.data() })
+        if (let)
+            lets << let;
+    return lets;
 }
 
 void toFlowShell::emptyPages()
@@ -1054,12 +1086,19 @@ void toFlowShell::emptyPages()
     }
     if (FilesLet && FilesPage)
         FilesLet->setWidget(FilesPage);
+    if (OutlineLet && OutlinePage)
+    {
+        OutlineLet->setWidget(OutlinePage);
+        if (toCodeOutline *outline = qobject_cast<toCodeOutline*>(OutlineLet.data()))
+            outline->setStandIn(nullptr);
+    }
+    Rows->button(3)->hide();
     Schema = nullptr;
     while (Pages->count())
     {
         QWidget *left = Pages->widget(0);
         Pages->removeWidget(left);
-        if (left != ModelPage && left != FilesPage)
+        if (left != ModelPage && left != FilesPage && left != OutlinePage)
             left->deleteLater();
     }
 }
@@ -1162,11 +1201,11 @@ void toFlowShell::enterColumn()
     toLook::tokensFromPalette(true);
     // the panels it takes: given back as they were when the column goes
     QStringList shown;
-    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data(), FilesLet.data() })
+    for (toDocklet *let : columnLets())
         if (let && !let->isHidden())
             shown << let->objectName();
     QSettings().setValue(ColumnPanelsKey, shown);
-    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data(), FilesLet.data() })
+    for (toDocklet *let : columnLets())
         if (let)
             P.showDocklet(let, false);
     fillPages();
@@ -1201,7 +1240,7 @@ void toFlowShell::leaveColumn()
     Side->setStyleSheet(QString());
     emptyPages();
     const QStringList shown = QSettings().value(ColumnPanelsKey).toStringList();
-    for (toDocklet *let : { ConnectionsLet.data(), ModelLet.data(), FilesLet.data() })
+    for (toDocklet *let : columnLets())
         if (let && shown.contains(let->objectName()))
             P.showDocklet(let, true);
 }
@@ -1225,7 +1264,7 @@ void toFlowShell::restyleColumn()
         "QToolButton#flowNavRow:checked { background: %6; color: %3; border-left: 3px solid %7; padding-left: 14px; font-weight: bold; }"
         "QToolButton#flowNavRow:focus { border-top: 1px solid %7; }")
         .arg(c(t.panel), c(t.line), c(t.ink), c(t.soft), c(t.hover), c(t.on), c(t.mark)));
-    const QList<QPointer<toDocklet>> lets { ConnectionsLet, ModelLet, FilesLet };
+    const QList<QPointer<toDocklet>> lets { ConnectionsLet, ModelLet, FilesLet, OutlineLet };
     for (int i = 0; i < lets.size(); ++i)
         if (QAbstractButton *row = Rows->button(i); row && lets.at(i))
             row->setIcon(lets.at(i)->icon());

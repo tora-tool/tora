@@ -93,6 +93,7 @@ class toSmokeTest : public QObject
         void packageTest();
         void lookTest();
         void connectionsPanelTest();
+        bool panelsApart(bool apart);
         void everyLookViewsTest();
         void auditTools();
         void oldToolsTest(class toBrowser *browser);
