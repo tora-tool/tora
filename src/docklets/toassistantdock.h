@@ -26,6 +26,7 @@ class QTabWidget;
 class toConnection;
 class toTerminal;
 class QLabel;
+class QTimer;
 class QProcess;
 class QPushButton;
 class QStackedWidget;
@@ -100,6 +101,9 @@ class toAssistantDock : public toDocklet
 
         QStackedWidget *m_pages;
         QLabel *m_message, *m_connectionLabel, *m_activity;
+        QTimer *m_activityFades = nullptr;
+        // the line at the foot of the panel; cleared after a while unless work is under way
+        Q_INVOKABLE void said(const QString &text);
         void showSaid();
         QString m_said;             // what the message page says, without its colors
         bool m_whatShown = false;   // the longer text of the welcome, behind "What is this?"

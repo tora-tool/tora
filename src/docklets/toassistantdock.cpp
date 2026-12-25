@@ -247,7 +247,7 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
             m_session->undoLastCompile([this](const QString &result)
         {
             if (!result.isEmpty())
-                m_activity->setText(result);
+                said(result);
         });
     });
     // Agents pick their colors for a dark terminal unless their own theme
@@ -335,6 +335,12 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     foot->setContentsMargins(8, 2, 8, 3);
     m_connectionLabel = new QLabel(footer);
     m_activity = new ShortenedLine(footer);
+    m_activity->setObjectName("assistantActivity");
+    // what happened is news for a moment; work under way ("...") stays said until it ends
+    m_activityFades = new QTimer(this);
+    m_activityFades->setSingleShot(true);
+    m_activityFades->setInterval(8000);
+    connect(m_activityFades, &QTimer::timeout, m_activity, &QLabel::clear);
     m_activity->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     for (QLabel *label : { m_connectionLabel, m_activity })
     {
@@ -365,7 +371,7 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
         else
         {
             m_handed += (m_handed.isEmpty() ? QString() : QString("\n")) + text;
-            m_activity->setText(tr("Kept for the chat: start the agent in the chat window to send it."));
+            said(tr("Kept for the chat: start the agent in the chat window to send it."));
         }
     });
     connect(m_start, &QPushButton::clicked, this, &toAssistantDock::start);
@@ -430,6 +436,15 @@ toConnection *toAssistantDock::shownConnection() const
     if (m_session)
         return &m_session->connection();
     return frontConnection();
+}
+
+void toAssistantDock::said(const QString &text)
+{
+    m_activity->setText(text);
+    if (text.isEmpty() || text.endsWith(QLatin1String("...")))
+        m_activityFades->stop();
+    else
+        m_activityFades->start();
 }
 
 void toAssistantDock::followFront()
@@ -659,7 +674,7 @@ void toAssistantDock::chooseFolder()
         return;
     toAssistantPermissions::setProjectFolder(folder);
     writeBriefing();
-    m_activity->setText(tr("The agent works in %1 from its next start.").arg(QDir::toNativeSeparators(folder)));
+    said(tr("The agent works in %1 from its next start.").arg(QDir::toNativeSeparators(folder)));
 }
 
 // What an agent should know of TOra, as the files agents read on their own
@@ -983,13 +998,13 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
         const QString line = tr("Now on %1, %2.").arg(description, tr(names[qBound(0, type, 2)]));
         if (m_chat)
             m_chat->note(line);
-        m_activity->setText(line);
+        said(line);
         m_undo->setVisible(m_session && m_session->canUndoCompile());
         showConnection();
     });
     connect(m_session, &toAssistantSession::activity, this, [this](const QString &text)
     {
-        m_activity->setText(text);
+        said(text);
         m_undo->setVisible(m_session && m_session->canUndoCompile());
     });
 
@@ -1107,7 +1122,7 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
                                                                                  directory, QProcess::systemEnvironment(), provider);
                 if (!inTerminal.problem.isEmpty())
                 {
-                    m_activity->setText(inTerminal.problem);
+                    said(inTerminal.problem);
                     return;
                 }
                 m_terminal = toTerminal::create(m_tabs);
