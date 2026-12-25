@@ -231,7 +231,8 @@ void toSmokeTest::runPart6()
                     }
                     wait(200);
                     step("Storage Manager: a tablespace with no data files listed says so when the reading is over",
-                         settled && view->said().contains("No data files") && !view->said().contains("Reading"),
+                         settled && view->said().contains("No data files") && !view->said().contains("Reading")
+                         && !reader->picture().kindsKnown && reader->picture().kindsSaid.isEmpty(),      // (the segments were not asked for)
                          QString("settled %1, shown \"%2\"").arg(settled).arg(view->said()));
                     list->clearSelection();
                 }

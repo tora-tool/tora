@@ -206,6 +206,13 @@ void toStorageReader::next(What step)
                     next(Idle);
                     return;
                 }
+                if (Shown.files.isEmpty())
+                {
+                    // nothing to hang the rest on, and nothing more to ask
+                    emit changed();
+                    next(Idle);
+                    return;
+                }
                 if (Shown.temporary)
                 {
                     // a temporary tablespace holds no lasting segments and lists no free ranges:
