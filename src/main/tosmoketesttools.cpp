@@ -25,6 +25,7 @@
 #include "core/toicons.h"
 #include "docklets/toassistantdock.h"
 #include "tools/toresultstats.h"
+#include "tools/tostorageview.h"
 #include "core/toglobalevent.h"
 #include "core/toeditorconfiguration.h"
 #include "widgets/toscintilla.h"
@@ -1210,6 +1211,131 @@ void toSmokeTest::lookTest()
                  QString("%1 asked for: with Dark the style is %2, with the system's colors %3").arg(own, withDark, withSystem));
         }
         look(was);
+
+        // the Storage Manager's allocation view with a made-up tablespace, in both layouts
+        {
+            using namespace toStorageSpace;
+            const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
+            const qint64 GB = 1024LL * 1024 * 1024, MB = 1024 * 1024;
+            Picture picture;
+            picture.tablespace = "SALES_DATA";
+            picture.total = 64 * GB;
+            picture.free = 16 * GB;
+            picture.kindsKnown = true;
+            picture.kinds = byKind({ { "TABLE", 26 * GB, 310 }, { "INDEX", 12 * GB, 420 }, { "LOBSEGMENT", 8 * GB, 40 }, { "TYPE2 UNDO", 2 * GB, 3 } });
+            int id = 0;
+            for (qint64 free : { 1 * GB, 3 * GB, 4 * GB, 8 * GB })
+            {
+                DataFile file;
+                file.id = ++id;
+                file.name = QString("sales%1.dbf").arg(id, 2, 10, QChar('0'));
+                file.bytes = 16 * GB;
+                file.blocks = 16 * GB / 8192;
+                file.freeBytes = free;
+                picture.files << file;
+            }
+            picture.segmentsKnown = true;
+            picture.segmentCount = 773;
+            for (const auto &[name, type, mega] : { std::tuple<QString, QString, int> { "ORDERS", "TABLE", 9585 }, { "SALES_HISTORY", "TABLE", 7721 },
+                                                    { "ORDERS_PK", "INDEX", 6021 }, { "INVOICES_DOC", "LOBSEGMENT", 5898 }, { "ORDER_ITEMS", "TABLE", 5325 },
+                                                    { "SALES_DATE_IX", "INDEX", 3932 }, { "CUSTOMERS", "TABLE", 2929 }, { "ORDER_ITEMS_PK", "INDEX", 2335 },
+                                                    { "ORDER_NOTES", "LOBSEGMENT", 2294 }, { "SALES_LOG", "TABLE", 1065 } })
+            {
+                Segment segment;
+                segment.owner = "HR";
+                segment.name = name;
+                segment.type = type;
+                segment.bytes = mega * MB;
+                picture.segments << segment;
+            }
+            // the third file: 4 GB free in 12 ranges, the last 2 GB of them at its end
+            QList<FreeRange> ranges;
+            const qint64 blocks = 16 * GB / 8192;
+            const qint64 small = (2 * GB / 8192) / 11;
+            for (int n = 0; n < 11; ++n)
+                ranges << FreeRange { 9000 + n * (blocks - 2 * GB / 8192 - 20000) / 11, small, small * 8192 };
+            ranges << FreeRange { blocks - 2 * GB / 8192 + 1, 2 * GB / 8192, 2 * GB };
+            QStringList wrong;
+            QString said;
+            for (toStorageAllocation::Layout layout : { toStorageAllocation::Classic, toStorageAllocation::Flow })
+            {
+                const QString which = layout == toStorageAllocation::Flow ? "flow" : "classic";
+                toStorageAllocation view(layout);
+                view.resize(1460, 520);
+                view.setPicture(picture);
+                int chose = 0;
+                connect(&view, &toStorageAllocation::fileChosen, &view, [&](int file) { chose = file; });
+                int asked = 0, stopped = 0;
+                connect(&view, &toStorageAllocation::lastSegmentWanted, &view, [&](int file) { asked = file; });
+                connect(&view, &toStorageAllocation::lastSegmentStopped, &view, [&](int file) { stopped = file; });
+                view.show();
+                wait(200);
+                view.grab();
+                // a press on the third file chooses it
+                const QRect row = view.balance()->fileRow(3);
+                QMouseEvent down(QEvent::MouseButtonPress, row.center(), view.balance()->mapToGlobal(row.center()), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(view.balance(), &down);
+                view.freeView()->setFile(picture.files.at(2), freeOf(ranges, blocks, 16 * GB, true));
+                wait(100);
+                view.grab();
+                if (chose != 3 || view.balance()->chosenFile() != 3)
+                    wrong << which + ": a press on a file does not choose it";
+                if (view.totals() != QString::fromUtf8("64 GB total  \xC2\xB7  48 GB used  \xC2\xB7  16 GB free"))
+                    wrong << which + ": totals " + view.totals();
+                if (view.balance()->middleText() != (layout == toStorageAllocation::Flow ? "75% used" : "48 GB used"))
+                    wrong << which + ": middle " + view.balance()->middleText();
+                const QStringList figures = view.freeView()->figures();
+                if (figures.value(1) != "Free ranges 12" || figures.value(3) != "End of file 2 GB" || !figures.value(0).startsWith("Free 4"))
+                    wrong << which + ": figures " + figures.join(", ");
+                if (view.segments()->shown() != 10 || !view.segments()->footer().contains("10 of 773 shown"))
+                    wrong << which + ": segments " + view.segments()->footer();
+                // the kind chosen narrows the list and says so
+                if (QComboBox *kinds = view.findChild<QComboBox*>("storageSegmentKind"))
+                {
+                    kinds->setCurrentIndex(kinds->findText("LOBs"));
+                    if (view.segments()->shown() != 2)
+                        wrong << which + QString(": LOBs chosen, %1 rows").arg(view.segments()->shown());
+                    kinds->setCurrentIndex(0);
+                }
+                // the question about the last segment, and its Stop
+                QPushButton *ask = view.findChild<QPushButton*>("storageLastSegment");
+                if (!ask || !ask->isVisible())
+                    wrong << which + ": no button for the last segment";
+                else
+                {
+                    ask->click();
+                    view.freeView()->setAsking(true);
+                    const QString whileAsking = ask->text();
+                    ask->click();
+                    view.freeView()->setLastSegment("HR.INVOICES_DOC (LOB segment) ends at block 1,835,007.");
+                    if (asked != 3 || stopped != 3 || whileAsking != "Stop" || ask->text() != "Which segment is last?")
+                        wrong << which + QString(": asked %1, stopped %2, button \"%3\" then \"%4\"").arg(asked).arg(stopped).arg(whileAsking, ask->text());
+                }
+                wait(100);
+                if (!folder.isEmpty())
+                    view.grab().save(QString("%1/storage-%2.png").arg(folder, which));
+                // a login that may not read the segments or the free space: each part says so, nothing reads as zero
+                Picture bare = picture;
+                bare.kindsKnown = bare.segmentsKnown = false;
+                bare.kindsSaid = bare.segmentsSaid = "This login may not read the list of segments.";
+                bare.free = -1;
+                for (DataFile &file : bare.files)
+                    file.freeBytes = -1;
+                view.setPicture(bare);
+                view.freeView()->setFile(bare.files.at(2), freeOf({}, blocks, 16 * GB, false), "This login may not read the free space of data files.");
+                wait(100);
+                view.grab();
+                if (!view.totals().contains("free space not known") || view.balance()->middleText() != (layout == toStorageAllocation::Flow ? "Used space not known" : "Used space not known")
+                        || !view.freeView()->figures().isEmpty() || view.segments()->shown() != 0 || (ask && ask->isVisible()))
+                    wrong << which + ": restricted login: " + view.totals() + " / " + view.balance()->middleText();
+                if (!folder.isEmpty())
+                    view.grab().save(QString("%1/storage-%2-restricted.png").arg(folder, which));
+                said += QString("%1: %2; ").arg(which, figures.join(", "));
+            }
+            step("Storage Manager, allocation view: totals, kinds, files and the free space of a file as given, in both layouts; "
+                 "a file is chosen by a press, the last segment asked for and stopped, and what a login may not read is said, not shown as zero",
+                 wrong.isEmpty(), wrong.isEmpty() ? said : wrong.join(" | "));
+        }
 
         // the Extents view with an object in twelve files, and one of equal extents in one file
         {
