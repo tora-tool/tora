@@ -70,6 +70,18 @@ void toSmokeTest::runPart6()
             step("Storage Manager: the bar shows used and free of the allocated size", bars > 0 && off.isEmpty(),
                  QString("%1 bars%2").arg(bars).arg(off.isEmpty() ? QString() : ", off: " + off.join("; ")));
 
+            // Server Tuning, Overview: the first row of its file space statement is the space used
+            {
+                QString text = toSQL::string("toTuning:Overview:Filespace", *m_connection);
+                text.replace(":f1<int>", "1048576");
+                const QString first = otherSession("select what || '/' || round(amount) from (" + text + ") where rownum = 1");
+                const QString used = otherSession("select round(((select sum(bytes) from sys.dba_data_files) - "
+                                                  "(select sum(bytes) from sys.dba_free_space)) / 1048576) from dual");
+                step("Server Tuning, Overview: the space used of the files is the used space, not the free",
+                     first.startsWith("error") ? true : first == "Used/" + used,
+                     first.startsWith("error") ? "not tested: " + first.left(80) : QString("first row \"%1\", used %2 MB").arg(first, used));
+            }
+
             // the allocation view of a tablespace: its figures are the dictionary's
             QAction *show = storage->findChild<QAction *>("storageShowAllocation");
             toStorageAllocation *view = storage->findChild<toStorageAllocation *>("storageAllocation");
@@ -237,6 +249,91 @@ void toSmokeTest::runPart6()
                          done && t.temporary && !t.files.isEmpty() && !t.kindsKnown && !t.kindsSaid.isEmpty() && t.free < 0,
                          QString("%1: %2 files, \"%3\"").arg(temp.trimmed()).arg(t.files.size()).arg(t.kindsSaid));
                 }
+                // file numbers repeat between tablespaces (temporary files count on their own): a file is
+                // looked for in its tablespace, and one the list does not have is not mistaken for another
+                {
+                    toResultStorage *tree = static_cast<toResultStorage *>(list);
+                    toTreeWidgetItem *first = tree->addRow(nullptr, "TORA_T_FIRST");
+                    tree->addRow(first, "first01.dbf", 1);
+                    toTreeWidgetItem *second = tree->addRow(nullptr, "TORA_T_SECOND");
+                    tree->addRow(second, "second01.dbf", 1);
+                    tree->addRow(second, "second02.dbf", 2);
+                    const bool took = tree->chooseFile("TORA_T_SECOND", 1);
+                    const QString name = took ? tree->currentFilename() : QString();
+                    const QString space = tree->chosenTablespace();
+                    const bool none = !tree->chooseFile("TORA_T_SECOND", 9) && !tree->chooseFile("TORA_T_NONE", 1);
+                    tree->chooseTablespace("TORA_T_SECOND");
+                    const bool whole = tree->chosenFile() == 0 && tree->chosenTablespace() == "TORA_T_SECOND";
+                    step("Storage Manager: a file is chosen in the list by its tablespace and number, and one the list lacks is not replaced by another",
+                         took && name == "second01.dbf" && space == "TORA_T_SECOND" && none && whole,
+                         QString("file 1 of the second tablespace: \"%1\" of \"%2\"; a file not listed refused %3; then the tablespace alone %4")
+                         .arg(name, space).arg(none).arg(whole));
+                    delete first;
+                    delete second;
+                    wait(300);
+
+                    // a row of the list for a file the tablespace no longer has (the list is older than
+                    // the view's reading): chosen, and chosen again, its buttons stay off
+                    choose("SYSTEM");
+                    for (int waited = 0; (reader->reading() || reader->picture().tablespace != "SYSTEM") && waited < 30000; waited += 200)
+                        wait(200);
+                    QTreeWidgetItem *system = nullptr;
+                    for (int i = 0; i < list->topLevelItemCount(); ++i)
+                        if (list->topLevelItem(i)->text(0).trimmed() == "SYSTEM")
+                            system = list->topLevelItem(i);
+                    QAction *modify = nullptr;
+                    for (QAction *action : storage->findChildren<QAction *>())
+                        if (action->text() == QLatin1String("Modify file"))
+                            modify = action;
+                    if (system && system->childCount() > 0 && modify)
+                    {
+                        const int real = reader->picture().files.value(0).id;
+                        toTreeWidgetItem *gone = tree->addRow(static_cast<toTreeWidgetItem *>(system), "tora_gone09.dbf", 9999);
+                        const bool goneOff = tree->chooseFile("SYSTEM", 9999) && (wait(300), !modify->isEnabled());
+                        const bool realOn = tree->chooseFile("SYSTEM", real) && (wait(300), modify->isEnabled())
+                                            && view->balance()->chosenFile() == real;
+                        const bool goneOffAgain = tree->chooseFile("SYSTEM", 9999) && (wait(300), !modify->isEnabled())
+                                                  && view->balance()->chosenFile() == real;
+                        // and the right number under a name the tablespace does not have for it
+                        toTreeWidgetItem *renamed = tree->addRow(static_cast<toTreeWidgetItem *>(system), "tora_old_name.dbf", real);
+                        list->clearSelection();
+                        list->setCurrentItem(renamed);
+                        renamed->setSelected(true);
+                        wait(300);
+                        const bool renamedOff = !modify->isEnabled();
+                        // the same row chosen while the view shows another tablespace: its files come
+                        // after the choice, and the row is judged when they do
+                        bool lateOff = true;
+                        QTreeWidgetItem *other = nullptr;
+                        for (int i = 0; i < list->topLevelItemCount(); ++i)
+                            if (list->topLevelItem(i) != system && list->topLevelItem(i)->childCount() > 0 && !other)
+                                other = list->topLevelItem(i);
+                        if (other)
+                        {
+                            list->clearSelection();
+                            list->setCurrentItem(other);
+                            other->setSelected(true);
+                            for (int waited = 0; (reader->reading() || reader->picture().tablespace == "SYSTEM") && waited < 30000; waited += 200)
+                                wait(200);
+                            list->clearSelection();
+                            list->setCurrentItem(renamed);
+                            renamed->setSelected(true);
+                            const bool litAtFirst = modify->isEnabled();     // nothing to compare with yet
+                            for (int waited = 0; (reader->reading() || reader->picture().tablespace != "SYSTEM") && waited < 30000; waited += 200)
+                                wait(200);
+                            wait(300);
+                            lateOff = litAtFirst && !modify->isEnabled() && reader->picture().tablespace == "SYSTEM";
+                        }
+                        step("Storage Manager: a row of the list that no longer agrees with the files of its tablespace does not light the buttons for one file",
+                             goneOff && realOn && goneOffAgain && renamedOff && lateOff,
+                             QString("a file gone: off %1; a real file: on and shown %2; the gone one again: off %3; an old name: off %4; an old name whose files come after the choice: off %5")
+                             .arg(goneOff).arg(realOn).arg(goneOffAgain).arg(renamedOff).arg(lateOff));
+                        delete gone;
+                        delete renamed;
+                    }
+                    wait(300);
+                }
+
                 // the connection chosen anew: nothing of the last one stays to act on, then the list comes back
                 {
                     choose("SYSTEM");

@@ -834,7 +834,7 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
     toolbar->addSeparator();
 
     ExtentAct = new QAction(toIcons::icon("storageextents"),
-                            tr("Show extent view."), this);
+                            tr("Show what takes the space"), this);
     ExtentAct->setCheckable(true);
     bool extents = toConfigurationNewSingle::Instance().option(ToConfiguration::Storage::DispExtentsBool).toBool();
     if (extents)
@@ -1000,11 +1000,20 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
     // a file pressed in the view is the file chosen in the list: the buttons act on one file, the one shown
     connect(Allocation, &toStorageAllocation::filePressed, this, [this](int file)
     {
-        if (Storage->chosenFile() != file)
-            Storage->chooseFile(file);
+        const QString tablespace = Reader->tablespace();
+        if (Storage->chosenFile() == file && Storage->chosenTablespace() == tablespace)
+            return;
+        if (Storage->chooseFile(tablespace, file))
+            return;
+        // the list was read before this file came to be: no file is left chosen there, so no button acts on another
+        Storage->chooseTablespace(tablespace);
+        Allocation->balance()->chooseFile(file);
+        Utils::toStatusMessage(tr("The list above does not have this file yet. Refresh to act on it."), false, false);
     });
-    splitter->setStretchFactor(0, 2);
-    splitter->setStretchFactor(2, 3);
+    // the list needs a few rows, the view its picture and the file under it
+    splitter->setStretchFactor(0, 1);
+    splitter->setStretchFactor(2, 2);
+    splitter->setSizes({ 1000, 0, 2000 });
     if (!extents)
         Allocation->hide();
 
@@ -1238,6 +1247,8 @@ void toStorage::selectionChanged(void)
                 Allocation->balance()->chooseFile(WantedFile);
                 WantedFile = 0;     // done: a later answer of the reader must not go back to it
             }
+            if (!fileAgrees())
+                fileDisagrees();
         }
 
         if (item)
@@ -1283,9 +1294,13 @@ void toStorage::selectionChanged(void)
 // What the dialog says is taken after the user has filled it in and said
 // OK: taken before, the statements were those of its defaults (and "Add
 // datafile" asked for an empty list, so it never ran at all)
-void toStorage::runDialog(toStorageDialog &dialog)
+// file: the data file the dialog is about, when it is about one. The view's files may arrive while the
+// dialog is open, so the row is judged again before anything is sent.
+void toStorage::runDialog(toStorageDialog &dialog, const QString &file)
 {
     if (!dialog.exec())
+        return;
+    if (!file.isEmpty() && !stillFile(file))
         return;
     const std::list<QString> lst = dialog.sql();
     if (lst.empty())
@@ -1355,23 +1370,33 @@ void toStorage::modifyTablespace(void)
 
 void toStorage::modifyDatafile(void)
 {
+    if (!fileAgrees())
+    {
+        fileDisagrees();
+        return;
+    }
     try
     {
-        toStorageDialog modifySpace(connection(), Storage->currentTablespace(),
-                                    Storage->currentFilename(), this);
+        const QString file = Storage->currentFilename();
+        toStorageDialog modifySpace(connection(), Storage->currentTablespace(), file, this);
 
-        runDialog(modifySpace);
+        runDialog(modifySpace, file);
     }
     TOCATCH
 }
 
 void toStorage::moveFile(void)
 {
+    if (!fileAgrees())
+    {
+        fileDisagrees();
+        return;
+    }
     try
     {
         QString orig = Storage->currentFilename();
         QString file = TOFileDialog::getSaveFileName(this, tr("Rename Data File"), orig, QString::fromLatin1("*.dbf"));
-        if (!file.isEmpty() && file != orig)
+        if (!file.isEmpty() && file != orig && stillFile(orig))
         {
             QString str;
             toConnectionSubLoan conn(connection());
@@ -1426,6 +1451,53 @@ void toStorage::forgetAllocation(const QString &said)
 }
 
 // What was read so far of the tablespace: the view fills section by section
+// Whether the file row chosen in the list is the file the view has read under that number: the same
+// stored path, letter for letter. True while the view has nothing to compare with.
+bool toStorage::fileAgrees()
+{
+    const int file = Storage->chosenFile();
+    const QString tablespace = Storage->chosenTablespace();
+    if (!file || Allocation->isHidden() || tablespace != Reader->tablespace() || Reader->picture().files.isEmpty())
+        return true;
+    QString listed;
+    try
+    {
+        listed = Storage->currentFilename();
+    }
+    catch (...)
+    {
+        return false;
+    }
+    const toStorageSpace::DataFile known = Reader->file(file);
+    return known.id == file && known.name == listed;
+}
+
+// After a dialog: the row chosen is still the one the dialog was opened for, and still agrees.
+bool toStorage::stillFile(const QString &file)
+{
+    QString now;
+    try
+    {
+        now = Storage->currentFilename();
+    }
+    catch (...)
+    {
+    }
+    if (now == file && fileAgrees())
+        return true;
+    fileDisagrees();
+    return false;
+}
+
+void toStorage::fileDisagrees()
+{
+    WantedFile = 0;
+    MoveFileAct->setEnabled(false);
+    ModFileAct->setEnabled(false);
+    Utils::toStatusMessage(tr("The list no longer agrees with the files of %1. Refresh it to act on this file.").arg(Reader->tablespace()),
+                           false, false);
+}
+
 void toStorage::showAllocation()
 {
     const toStorageSpace::Picture &picture = Reader->picture();
@@ -1441,6 +1513,16 @@ void toStorage::showAllocation()
     int file = Allocation->balance()->chosenFile();
     if (WantedFile && Reader->file(WantedFile).id == WantedFile)
         file = WantedFile;
+    else if (WantedFile)
+    {
+        // the file chosen in the list is gone from the tablespace: its buttons must not stay lit for it
+        WantedFile = 0;
+        Storage->chooseTablespace(picture.tablespace);
+        Utils::toStatusMessage(tr("The file chosen is no longer among the files of %1. Refresh the list.").arg(picture.tablespace), false, false);
+    }
+    // the files may come after the row was chosen: the row is judged again now
+    if (!fileAgrees())
+        fileDisagrees();
     if (Reader->file(file).id != file || !file)
         file = picture.files.first().id;
     WantedFile = 0;

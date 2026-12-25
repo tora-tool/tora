@@ -83,8 +83,14 @@ class toResultStorage : public toResultView
         QString chosenTablespace() const;
         /** The file number of the chosen row; 0 when a tablespace or nothing is chosen */
         int chosenFile() const;
-        /** Choose the row of a file by its number; false when the list has no such row */
-        bool chooseFile(int file);
+        /** Choose the row of a file of a tablespace (numbers alone repeat: temporary files count on their own);
+            false when the list has no such row */
+        bool chooseFile(const QString &tablespace, int file);
+        /** Choose the row of a tablespace; with only files listed, or none of that name, nothing is left chosen */
+        void chooseTablespace(const QString &tablespace);
+        /** A row as the list makes its own, for tests that need rows the database at hand does not have:
+            a tablespace when `under` is null, else a file of it with its number */
+        toTreeWidgetItem *addRow(toTreeWidgetItem *under, const QString &name, int file = 0);
         /** Another connection: the rows, the row remembered and what is being read belong to the last one */
         void forget();
 

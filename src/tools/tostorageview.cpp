@@ -125,6 +125,13 @@ QColor toStorageSpace::kindColor(Kind kind, const QPalette &palette)
 
 // ---------------------------------------------------------------- the balance
 
+// A data file by its name without the folders: the whole path stands over its free space
+static QString shortName(const QString &path)
+{
+    const int cut = qMax(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+    return cut >= 0 && cut + 1 < path.size() ? path.mid(cut + 1) : path;
+}
+
 toStorageBalance::toStorageBalance(Middle middle, QWidget *parent)
     : QWidget(parent)
     , Mid(middle)
@@ -213,9 +220,10 @@ void toStorageBalance::paintEvent(QPaintEvent *)
     // (narrow: the kinds and the gaps give way first, then the bars; the figures stay)
     const bool narrow = wide < 620;
     const int leftRight = qBound(narrow ? 130 : 170, wide * 26 / 100, 250);
-    const int middleX = wide * 42 / 100, middleY = top + count * line / 2;
     const int ring = Mid == Ring ? qMin(62, count * line / 2 - 4) : 0;
     const int boxWide = 82, boxHigh = 54;
+    // (never over the sizes of the kinds)
+    const int middleX = qMax(wide * 42 / 100, leftRight + 26 + (Mid == Ring ? ring : boxWide / 2)), middleY = top + count * line / 2;
     const int inLeft = Mid == Ring ? middleX - ring : middleX - boxWide / 2, inRight = Mid == Ring ? middleX + ring : middleX + boxWide / 2;
     const int nameX = inRight + (narrow ? 44 : qMax(70, wide * 9 / 100));
     const int figureWide = metrics.horizontalAdvance("999.99 / 999.99 GB") + 6;
@@ -297,7 +305,7 @@ void toStorageBalance::paintEvent(QPaintEvent *)
         paint.drawEllipse(QPointF(nameX - 8, y), 3.5, 3.5);
         paint.setPen(text);
         paint.drawText(QRect(nameX, y - line / 2, nameWide, line), Qt::AlignLeft | Qt::AlignVCenter,
-                       metrics.elidedText(file.name, Qt::ElideMiddle, nameWide));
+                       metrics.elidedText(shortName(file.name), Qt::ElideLeft, nameWide));    // files of a tablespace differ at the end
         const QRect bar(barLeft, y - 4, qMax(0, barRight - barLeft), 8);
         const bool known = file.freeBytes >= 0 && file.bytes > 0;
         if (bar.width() > 24)
@@ -826,6 +834,9 @@ void toStorageAllocation::setPicture(const Picture &picture)
         parts << tr("free space not known");
     Totals->setText(parts.join(QString::fromUtf8("  \xC2\xB7  ")));
     Balance->setPicture(picture);
+    // every kind and every file of a usual tablespace in sight: a picture one row high says nothing
+    if (QScrollArea *around = findChild<QScrollArea *>("storageBalanceScroll"))
+        around->setMinimumHeight(qMin(Balance->sizeHint().height(), 12 * fontMetrics().lineSpacing() + 60));
     Segments->setPicture(picture);
     setSaid(QString());
 }

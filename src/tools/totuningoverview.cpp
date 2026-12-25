@@ -174,13 +174,17 @@ static toSQL SQLOverviewTimescale("toTuning:Overview:Timescale",
                                   "Get timescale of other graphs");
 
 static toSQL SQLOverviewFilespace("toTuning:Overview:Filespace",
-                                  "select sum(bytes)/:f1<int>,'Free'\n"
-                                  "  from sys.dba_free_space\n"
-                                  "union\n"
-                                  "select (total-free)/:f1<int>,'Used'\n"
+                                  // Used first: the Overview reads the first row as the space used. (A plain
+                                  // UNION gave the rows by their value, so with more used than free, free came first.)
+                                  "select amount, what from (\n"
+                                  "select (total-free)/:f1<int> amount,'Used' what, 1 place\n"
                                   "  from (select sum(bytes) free from sys.dba_free_space),\n"
-                                  "       (select sum(bytes) total from sys.dba_data_files)",
-                                  "Filespace used");
+                                  "       (select sum(bytes) total from sys.dba_data_files)\n"
+                                  "union all\n"
+                                  "select sum(bytes)/:f1<int>,'Free', 2\n"
+                                  "  from sys.dba_free_space)\n"
+                                  " order by place",
+                                  "Filespace used, then free");
 
 void toTuningOverview::setupChart(toResultLine *chart, const QString &title, const QString &postfix, const toSQL &sql)
 {

@@ -257,6 +257,9 @@ class toStorage : public toToolWidget
         int WantedFile = 0;            // the file of the row chosen in the list, to be chosen in the view
 
         void showAllocation();
+        bool fileAgrees();
+        bool stillFile(const QString &file);
+        void fileDisagrees();
         void showFile(int file);
         void forgetAllocation(const QString &said);
 
@@ -283,7 +286,7 @@ class toStorage : public toToolWidget
         toStorage(QWidget *parent, toConnection &connection);
     private:
         /** Show the dialog; on OK run what it says then */
-        void runDialog(class toStorageDialog &dialog);
+        void runDialog(class toStorageDialog &dialog, const QString &file = QString());
     public:
 
     public slots:

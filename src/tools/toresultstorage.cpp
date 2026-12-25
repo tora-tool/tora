@@ -704,14 +704,27 @@ int toResultStorage::chosenFile() const
     return item->text(COLUMNS + 1).toInt();
 }
 
-bool toResultStorage::chooseFile(int file)
+void toResultStorage::chooseTablespace(const QString &tablespace)
+{
+    clearSelection();
+    setCurrentItem(nullptr);
+    for (int i = 0; !OnlyFiles && i < topLevelItemCount(); ++i)
+        if (topLevelItem(i)->text(0) == tablespace)
+        {
+            setCurrentItem(topLevelItem(i));
+            topLevelItem(i)->setSelected(true);
+            return;
+        }
+}
+
+bool toResultStorage::chooseFile(const QString &tablespace, int file)
 {
     if (file <= 0)
         return false;
     for (QTreeWidgetItemIterator it(this); *it; ++it)
     {
         QTreeWidgetItem *item = *it;
-        if ((item->parent() || OnlyFiles) && item->text(COLUMNS + 1).toInt() == file)
+        if ((item->parent() || OnlyFiles) && item->text(COLUMNS + 1).toInt() == file && item->text(COLUMNS) == tablespace)
         {
             if (item->parent())
                 item->parent()->setExpanded(true);
@@ -724,9 +737,22 @@ bool toResultStorage::chooseFile(int file)
     return false;
 }
 
+toTreeWidgetItem *toResultStorage::addRow(toTreeWidgetItem *under, const QString &name, int file)
+{
+    toTreeWidgetItem *row = under ? new toResultStorageItem(AvailableGraph, under, nullptr)
+                            : new toResultStorageItem(AvailableGraph, this, nullptr);
+    row->setText(0, name);
+    if (under)
+    {
+        row->setText(COLUMNS, under->text(0));
+        row->setText(COLUMNS + 1, QString::number(file));
+    }
+    return row;
+}
+
 void toResultStorage::forget()
 {
-    // (deleted, not stopped: nothing of theirs may arrive, and stop() would wait for the database)
+    // (nothing of theirs may arrive any more)
     for (toEventQuery *query : { Tablespaces, Files })
         if (query)
         {

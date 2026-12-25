@@ -127,6 +127,8 @@ namespace toStorageSpace
         out.fileBytes = fileBytes;
         if (!rangesRead)
             return out;
+        // (the file's size counts its first block, number 0: its last one is the size less one)
+        const qint64 last = fileBlocks - 1;
         std::sort(ranges.begin(), ranges.end(), [](const FreeRange &a, const FreeRange &b) { return a.block < b.block; });
         out.ranges = int(ranges.size());
 
@@ -143,12 +145,12 @@ namespace toStorageSpace
             qint64 bytes = range.bytes;
             if (out.sized)
             {
-                if (from > fileBlocks)
+                if (from > last)
                     continue;
-                if (to > fileBlocks)
+                if (to > last)
                 {
-                    bytes = share(bytes, fileBlocks - from + 1, range.blocks);
-                    to = fileBlocks;
+                    bytes = share(bytes, last - from + 1, range.blocks);
+                    to = last;
                 }
             }
             if (!joined.isEmpty() && from <= joined.last().to + 1)
@@ -173,9 +175,9 @@ namespace toStorageSpace
             out.spans << Span { range.from, range.to, true };
             at = range.to + 1;
         }
-        if (out.sized && at <= fileBlocks)
-            out.spans << Span { at, fileBlocks, false };
-        if (out.sized && !joined.isEmpty() && joined.last().to >= fileBlocks)
+        if (out.sized && at <= last)
+            out.spans << Span { at, last, false };
+        if (out.sized && !joined.isEmpty() && joined.last().to >= last)
         {
             out.tailBlocks = joined.last().to - joined.last().from + 1;
             out.tailBytes = joined.last().bytes;

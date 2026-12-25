@@ -55,9 +55,9 @@ int main()
         check(none.size() == 4 && none[0].bytes == 0 && none[3].segments == 0, "no segments: four kinds of nothing");
     }
 
-    // a file of 1,000 blocks: free at 101-200, 201-250 (touching), 600-700, and from 901 to the end
+    // a file of 1,001 blocks (numbered 0 to 1,000): free at 101-200, 201-250 (touching), 600-700, and from 901 to the end
     {
-        const FileFree file = freeOf({ range(600, 101), range(101, 100), range(901, 100), range(201, 50) }, 1000, 1000 * 8192, true);
+        const FileFree file = freeOf({ range(600, 101), range(101, 100), range(901, 100), range(201, 50) }, 1001, 1001 * 8192, true);
         check(file.known && file.sized && file.ranges == 4, "the ranges as listed are counted");
         check(file.bytes == (150 + 101 + 100) * 8192, "free bytes");
         check(file.largest == 150 * 8192, "ranges that touch are one when the largest is looked for");
@@ -72,7 +72,7 @@ int main()
     }
     // in use up to its end: nothing beyond the last extent
     {
-        const FileFree file = freeOf({ range(10, 10) }, 1000, 1000 * 8192, true);
+        const FileFree file = freeOf({ range(10, 10) }, 1001, 1001 * 8192, true);
         check(file.tailBlocks == 0 && file.tailBytes == 0 && file.spans.size() == 3 && !file.spans.last().free && file.spans.last().to == 1000,
               "a file in use up to its end has nothing beyond the last extent");
     }
@@ -95,18 +95,25 @@ int main()
     }
     // a range past the end (the file was made smaller between the two reads) is cut, one wholly past it left out
     {
-        const FileFree file = freeOf({ range(951, 100), range(2000, 10) }, 1000, 1000 * 8192, true);
+        const FileFree file = freeOf({ range(951, 100), range(2000, 10) }, 1001, 1001 * 8192, true);
         check(file.bytes == 50 * 8192 && file.tailBlocks == 50 && file.spans.last().to == 1000, "ranges past the end of the file are cut to it");
     }
     // overlapping ranges are not counted twice
     {
-        const FileFree file = freeOf({ range(101, 100), range(151, 100) }, 1000, 1000 * 8192, true);
+        const FileFree file = freeOf({ range(101, 100), range(151, 100) }, 1001, 1001 * 8192, true);
         check(file.bytes == 150 * 8192 && file.largest == 150 * 8192, "ranges over one another are not counted twice");
     }
     // ranges of no blocks are passed over
     {
-        const FileFree file = freeOf({ range(101, 0), range(300, 10) }, 1000, 1000 * 8192, true);
+        const FileFree file = freeOf({ range(101, 0), range(300, 10) }, 1001, 1001 * 8192, true);
         check(file.bytes == 10 * 8192 && file.spans.size() == 3, "a range of no blocks is nothing");
+    }
+
+    // as the dictionary has it: a file of 1,056 blocks whose free range runs from block 808 to 1,055, its last
+    {
+        const FileFree file = freeOf({ range(808, 248) }, 1056, 1056 * 8192, true);
+        check(file.tailBlocks == 248 && file.tailBytes == 248 * 8192 && file.spans.last().free && file.spans.last().to == 1055,
+              "a free range up to the last block of the file (its size less one) is the free space at its end");
     }
 
     // a large file: 40,000,000 blocks of 8 KB in one range, then cut by the end of the file and joined to a neighbor
@@ -116,10 +123,10 @@ int main()
         big.block = 101;
         big.blocks = many;
         big.bytes = many * block;
-        const FileFree whole = freeOf({ big }, many + 100, (many + 100) * block, true);
+        const FileFree whole = freeOf({ big }, many + 101, (many + 101) * block, true);
         check(whole.bytes == many * block && whole.largest == many * block && whole.tailBytes == many * block,
               "a range of 40,000,000 blocks keeps its size");
-        const FileFree cut = freeOf({ big }, many / 2 + 100, (many / 2 + 100) * block, true);
+        const FileFree cut = freeOf({ big }, many / 2 + 101, (many / 2 + 101) * block, true);
         check(cut.bytes == many / 2 * block && cut.tailBlocks == many / 2, "cut at the end of a smaller file: half of it");
         FreeRange over = big;
         over.block = 101 + many / 2;        // lies over the second half of the first and goes on as far again
