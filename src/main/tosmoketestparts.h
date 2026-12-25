@@ -124,6 +124,7 @@
 #include <QFileSystemModel>
 #include <QToolButton>
 #include <QTimer>
+#include <QScrollBar>
 #include "debugger/todebugwindow.h"
 #include "editor/todebugtext.h"
 #include "debugger/todebugroutines.h"

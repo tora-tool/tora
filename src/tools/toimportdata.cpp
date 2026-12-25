@@ -1543,7 +1543,7 @@ void toImportData::cancel()
 {
     WantCheck = WantLoad = false;
     CheckTimer->stop();
-    Engine->cancel();
+    Engine->cancelApart();      // the break may wait on the session: not on the window's thread
 }
 
 // What the bottom line says, and how loudly: rows that wait for a commit

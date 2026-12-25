@@ -104,6 +104,7 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         bool PlacingFetchLine = false;
         int FetchBottom = 0;
         void showFetchLine();
+        void fillPage();
         void placeFetchLine();
         int fetchLineHeight() const;
     protected:
@@ -453,6 +454,7 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
          * Overrides QWidget to resize columns when applicable.
          */
         void resizeEvent(QResizeEvent *event) override;
+        void showEvent(QShowEvent *event) override;
 
         /*! Catch special keyboard shortcuts.
             Copy, etc.

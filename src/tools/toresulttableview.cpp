@@ -871,12 +871,33 @@ void toResultTableView::paintEvent(QPaintEvent *event)
 }
 
 
+// More rows are read as the user scrolls to the end. A page taller than the rows read so far has no
+// scroll bar to move, and the rest would never come: it is read until the page is full.
+void toResultTableView::fillPage()
+{
+    if (!Model || !isVisible() || verticalScrollBar()->maximum() > 0 || Model->rowCount() == 0)
+        return;
+    const toEventQuery::Fetch fetch = Model->fetchInfo().state;
+    if (fetch != toEventQuery::Fetch::None && fetch != toEventQuery::Fetch::Reading)
+        return;
+    if (Model->canFetchMore(QModelIndex()))
+        Model->fetchMore(QModelIndex());
+}
+
+void toResultTableView::showEvent(QShowEvent *event)
+{
+    QTableView::showEvent(event);
+    // (rows that came while the page was behind another tab)
+    QTimer::singleShot(0, this, &toResultTableView::fillPage);
+}
+
 void toResultTableView::resizeEvent(QResizeEvent *event)
 {
     if (ReadableColumns && VisibleColumns == 1)
         setColumnWidth(1, viewport()->width());
     QTableView::resizeEvent(event);
     placeFetchLine();
+    QTimer::singleShot(0, this, &toResultTableView::fillPage);
 
     if (!Ready)
     {
@@ -1526,6 +1547,7 @@ void toResultTableView::setModel(toResultModel *model)
         });
         connect(model, &QAbstractItemModel::rowsInserted, this, &toResultTableView::showFetchLine);
         connect(model, &toResultModel::done, this, &toResultTableView::showFetchLine);
+        connect(model, &QAbstractItemModel::rowsInserted, this, [this]() { QTimer::singleShot(0, this, &toResultTableView::fillPage); });
     }
     showFetchLine();
     // After data model is set we need to connect to it's signal dataChanged. This signal

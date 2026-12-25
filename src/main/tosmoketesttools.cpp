@@ -2156,6 +2156,51 @@ void toSmokeTest::lookTest()
              drawn && emptied && redrawn && closedGone, model && said && (sheet || redrawn) ? seen : QString("not found: model %1, its text %2, a SQL Editor %3, the rail %4").arg(model != nullptr).arg(said != nullptr).arg(sheet != nullptr).arg(rail != nullptr));
     }
 
+    // ---- a grid taller than its first rows reads on until the page is full: it has no scroll bar
+    //      that could ask for the rest
+    {
+        // (a grid finds its connection through the tool it belongs to)
+        QPointer<toToolWidget> front = toWorkSpaceSingle::Instance().currentTool();
+        QPointer<toWorksheet> owner;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (!owner && tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+                owner = qobject_cast<toWorksheet*>(tool->createWindow());
+        toResultTableView grid(true, false, owner);
+        grid.setWindowFlag(Qt::Window);
+        grid.resize(600, 2400);     // (hidden while its first rows come, as a page behind another tab is)
+        const QString many = m_oracle ? QString("select level n from dual connect by level <= 400")
+                             : m_pg ? QString("select generate_series(1, 400) n")
+                             : QString("select a.table_name from information_schema.columns a limit 400");
+        bool asked = false;
+        try
+        {
+            grid.setSQL(many);
+            grid.query(many, toQueryParams());
+            asked = true;
+        }
+        catch (...)
+        {
+        }
+        const auto rows = [&] { return grid.model() ? grid.model()->rowCount() : 0; };
+        const bool first = asked && waitUntil([&] { return rows() > 0; }, 20);
+        wait(500);
+        const int hidden = rows();
+        grid.show();
+        const bool filled = first && waitUntil([&] { return rows() > 50 && (grid.verticalScrollBar()->maximum() > 0 || rows() >= 400); }, 20);
+        step("Result grid: a page taller than the first rows is filled, not left at fifty with the rest unread",
+             filled, QString("%1 rows while hidden; shown: %2 rows read, scroll bar to %3").arg(hidden).arg(rows()).arg(grid.verticalScrollBar()->maximum()));
+        grid.hide();
+        grid.setParent(nullptr);
+        if (owner)
+        {
+            owner->editor()->setModified(false);
+            toWorkSpaceSingle::Instance().closeToolWidget(owner);
+        }
+        if (front)
+            toWorkSpaceSingle::Instance().setCurrentTool(front);
+        wait(200);
+    }
+
     // ---- TOra's own question is Qt's box, whatever the desktop offers in its
     // place: the assistant reads it and is told it is the user's to answer
     {
