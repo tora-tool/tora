@@ -1289,6 +1289,23 @@ void toSmokeTest::lookTest()
                     wrong << which + ": figures " + figures.join(", ");
                 if (view.segments()->shown() != 10 || !view.segments()->footer().contains("10 of 773 shown"))
                     wrong << which + ": segments " + view.segments()->footer();
+                // segments that add up to less than the files hold (the recycle bin, the files' own
+                // headers): "used" is the same figure in the totals and in the middle
+                {
+                    toStorageSpace::Picture less = picture;
+                    for (toStorageSpace::KindSum &kind : less.kinds)
+                        if (kind.kind == toStorageSpace::Kind::Tables)
+                            kind.bytes -= GB;
+                    view.setPicture(less);
+                    view.balance()->chooseFile(3);
+                    wait(100);
+                    view.grab();
+                    if (!view.totals().contains("48 GB used")
+                            || view.balance()->middleText() != (layout == toStorageAllocation::Flow ? "75% used" : "48 GB used"))
+                        wrong << which + ": segments of 47 GB in 48 GB used: totals " + view.totals() + ", middle " + view.balance()->middleText();
+                    view.setPicture(picture);
+                    view.balance()->chooseFile(3);
+                }
                 // the kind chosen narrows the list and says so
                 if (QComboBox *kinds = view.findChild<QComboBox*>("storageSegmentKind"))
                 {

@@ -109,6 +109,25 @@ int main()
         check(file.bytes == 10 * 8192 && file.spans.size() == 3, "a range of no blocks is nothing");
     }
 
+    // a large file: 40,000,000 blocks of 8 KB in one range, then cut by the end of the file and joined to a neighbor
+    {
+        const qint64 block = 8192, many = 40000000;
+        FreeRange big;
+        big.block = 101;
+        big.blocks = many;
+        big.bytes = many * block;
+        const FileFree whole = freeOf({ big }, many + 100, (many + 100) * block, true);
+        check(whole.bytes == many * block && whole.largest == many * block && whole.tailBytes == many * block,
+              "a range of 40,000,000 blocks keeps its size");
+        const FileFree cut = freeOf({ big }, many / 2 + 100, (many / 2 + 100) * block, true);
+        check(cut.bytes == many / 2 * block && cut.tailBlocks == many / 2, "cut at the end of a smaller file: half of it");
+        FreeRange over = big;
+        over.block = 101 + many / 2;        // lies over the second half of the first and goes on as far again
+        const FileFree joined = freeOf({ big, over }, 2 * many, 2 * many * block, true);
+        check(joined.bytes == (many + many / 2) * block && joined.bytes > 0, "two large ranges over one another: counted once, and not negative");
+        check(share(big.bytes, 1, 3) == big.bytes / 3 && share(big.bytes, 5, 5) == big.bytes && share(big.bytes, 0, 5) == 0, "a share of a range");
+    }
+
     if (failed)
         std::printf("%d checks failed\n", failed);
     else

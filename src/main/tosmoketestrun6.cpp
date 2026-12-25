@@ -69,6 +69,159 @@ void toSmokeTest::runPart6()
             }
             step("Storage Manager: the bar shows used and free of the allocated size", bars > 0 && off.isEmpty(),
                  QString("%1 bars%2").arg(bars).arg(off.isEmpty() ? QString() : ", off: " + off.join("; ")));
+
+            // the allocation view of a tablespace: its figures are the dictionary's
+            QAction *show = storage->findChild<QAction *>("storageShowAllocation");
+            toStorageAllocation *view = storage->findChild<toStorageAllocation *>("storageAllocation");
+            toStorageReader *reader = storage->findChild<toStorageReader *>();
+            QTreeWidget *list = storage->findChild<toResultStorage *>();
+            auto choose = [list](const QString &name)
+            {
+                for (int i = 0; list && i < list->topLevelItemCount(); ++i)
+                    if (list->topLevelItem(i)->text(0).trimmed() == name)
+                    {
+                        list->clearSelection();
+                        list->setCurrentItem(list->topLevelItem(i));
+                        list->topLevelItem(i)->setSelected(true);
+                        return true;
+                    }
+                return false;
+            };
+            const QString want = otherSession(
+                "select (select sum(bytes) from sys.dba_data_files where tablespace_name = 'SYSTEM') || '/' ||"
+                " (select count(*) from sys.dba_data_files where tablespace_name = 'SYSTEM') || '/' ||"
+                " (select count(*) from sys.dba_segments where tablespace_name = 'SYSTEM') || '/' ||"
+                " (select count(*) from sys.dba_free_space where tablespace_name = 'SYSTEM') from dual");
+            if (!show || !view || !reader || !list)
+                step("Storage Manager: what takes the space of a tablespace", false, "the view or its switch was not found");
+            else if (want.startsWith("error"))
+                step("Storage Manager: what takes the space of a tablespace", true, "not tested: " + want.left(80));
+            else
+            {
+                const bool was = show->isChecked();
+                if (!was)
+                    show->trigger();
+                // another tablespace asked for first and left at once: its answers must not show
+                const bool other = choose("SYSAUX");
+                const bool chosen = choose("SYSTEM");
+                bool over = false;
+                for (int waited = 0; chosen && !over && waited < 60000; waited += 200)
+                {
+                    wait(200);
+                    over = !reader->reading() && reader->picture().tablespace == "SYSTEM" && !reader->picture().files.isEmpty();
+                }
+                const toStorageSpace::Picture got = reader->picture();
+                const QStringList parts = want.split('/');
+                int ranges = 0;
+                qint64 used = 0;
+                for (const toStorageSpace::DataFile &file : got.files)
+                    ranges += reader->freeOf(file.id).ranges;
+                for (const toStorageSpace::KindSum &kind : got.kinds)
+                    used += kind.bytes;
+                const QStringList figures = view->freeView()->figures();
+                const bool right = over && view->picture().tablespace == "SYSTEM"
+                                   && got.total == parts.value(0).toLongLong() && got.files.size() == parts.value(1).toInt()
+                                   // the lists are read at different moments: a segment may have come or gone
+                                   && qAbs(got.segmentCount - parts.value(2).toLongLong()) <= 5
+                                   && qAbs(ranges - parts.value(3).toInt()) <= 5
+                                   && got.kindsKnown && got.segmentsKnown && !got.segments.isEmpty() && got.segments.size() <= 50
+                                   && got.free >= 0 && used > 0 && used <= got.total
+                                   && figures.size() == 4 && view->isVisible();
+                step("Storage Manager: what takes the space of a tablespace is read as the dictionary has it, "
+                     "and a tablespace left before it was read does not show",
+                     right,
+                     QString("%1%2: %3 bytes in %4 files (dictionary %5 in %6), %7 segments (%8), %9 free ranges (%10), "
+                             "%11 listed, segments add up to %12, free %13; shown \"%14\"; %15")
+                     .arg(over ? "read" : "NOT read in 60 s", other ? "" : " (no SYSAUX to leave)")
+                     .arg(got.total).arg(got.files.size()).arg(parts.value(0), parts.value(1))
+                     .arg(got.segmentCount).arg(parts.value(2)).arg(ranges).arg(parts.value(3))
+                     .arg(got.segments.size()).arg(used).arg(got.free).arg(view->totals(), figures.join(", ")));
+
+                // "Which segment is last?" asked and stopped: the button is back, and no answer comes after
+                QPushButton *ask = view->findChild<QPushButton *>("storageLastSegment");
+                bool asked = false, stopped = false, quiet = false;
+                if (over && ask)
+                {
+                    ask->click();
+                    asked = view->freeView()->asking() && reader->askedFile() == view->freeView()->file();
+                    ask->click();
+                    stopped = !view->freeView()->asking() && !reader->askedFile();
+                    wait(3000);
+                    quiet = view->freeView()->lastSegment().isEmpty() && !view->freeView()->asking();
+                }
+                step("Storage Manager: asking which segment is last in a file can be stopped, and nothing is answered after",
+                     asked && stopped && quiet,
+                     QString("asked %1, stopped %2, after 3 s \"%3\"").arg(asked).arg(stopped).arg(view->freeView()->lastSegment()));
+
+                // a file's own row in the list: its tablespace is read and that file is the one chosen
+                const QString fileRow = otherSession(
+                    "select file_name || '|' || file_id || '|' || tablespace_name from"
+                    " (select d.file_name, d.file_id, d.tablespace_name, count(*) over (partition by d.tablespace_name) c"
+                    "    from sys.dba_data_files d order by c desc, d.file_id desc) where rownum = 1");
+                const QStringList row = fileRow.split('|');
+                if (row.size() == 3 && list)
+                {
+                    QTreeWidgetItem *found = nullptr;
+                    for (int i = 0; i < list->topLevelItemCount() && !found; ++i)
+                        for (int j = 0; j < list->topLevelItem(i)->childCount() && !found; ++j)
+                            if (list->topLevelItem(i)->child(j)->text(0).trimmed() == row.at(0))
+                                found = list->topLevelItem(i)->child(j);
+                    bool read = false;
+                    if (found)
+                    {
+                        found->parent()->setExpanded(true);
+                        list->clearSelection();
+                        list->setCurrentItem(found);
+                        found->setSelected(true);
+                        for (int waited = 0; !read && waited < 60000; waited += 200)
+                        {
+                            wait(200);
+                            read = !reader->reading() && reader->picture().tablespace == row.at(2);
+                        }
+                    }
+                    step("Storage Manager: a file chosen in the list shows its tablespace with that file chosen",
+                         found && read && view->balance()->chosenFile() == row.at(1).toInt()
+                         && view->freeView()->file() == row.at(1).toInt() && view->freeView()->figures().size() == 4,
+                         QString("%1 (file %2 of %3): %4, read \"%5\", file chosen %6, free space of file %7")
+                         .arg(row.at(0), row.at(1), row.at(2), found ? "its row found" : "its row NOT found", reader->picture().tablespace)
+                         .arg(view->balance()->chosenFile()).arg(view->freeView()->file()));
+
+                    // the list read again while the question about the last segment is on its way:
+                    // the question is given up and the button offers it anew
+                    if (found && read && ask)
+                    {
+                        ask->click();
+                        const bool on = view->freeView()->asking();
+                        QMetaObject::invokeMethod(storage, "refresh");
+                        const bool off = !view->freeView()->asking() && !reader->askedFile() && reader->tablespace().isEmpty();
+                        wait(3000);
+                        step("Storage Manager: the list read again gives up a question about the last segment",
+                             on && off && !view->freeView()->asking() && view->freeView()->lastSegment().isEmpty(),
+                             QString("asking %1, after the refresh given up %2, later \"%3\"").arg(on).arg(off).arg(view->freeView()->lastSegment()));
+                        for (int waited = 0; list->topLevelItemCount() == 0 && waited < 15000; waited += 300)
+                            wait(300);
+                        wait(500);
+                    }
+                }
+
+                // a temporary tablespace: said, not drawn as empty
+                const QString temp = otherSession("select max(tablespace_name) from sys.dba_temp_files");
+                if (!temp.startsWith("error") && !temp.trimmed().isEmpty() && choose(temp.trimmed()))
+                {
+                    bool done = false;
+                    for (int waited = 0; !done && waited < 30000; waited += 200)
+                    {
+                        wait(200);
+                        done = !reader->reading() && reader->picture().tablespace == temp.trimmed();
+                    }
+                    const toStorageSpace::Picture t = reader->picture();
+                    step("Storage Manager: a temporary tablespace shows its files and says that it has no lasting segments",
+                         done && t.temporary && !t.files.isEmpty() && !t.kindsKnown && !t.kindsSaid.isEmpty() && t.free < 0,
+                         QString("%1: %2 files, \"%3\"").arg(temp.trimmed()).arg(t.files.size()).arg(t.kindsSaid));
+                }
+                if (!was)
+                    show->trigger();
+            }
         }
     }
 

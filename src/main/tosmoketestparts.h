@@ -21,6 +21,8 @@
 #include "core/tomainwindow.h"
 #include "widgets/toglobalsetting.h"
 #include "tools/tostorage.h"
+#include "tools/tostoragedata.h"
+#include "tools/toresultstorage.h"
 #include "tools/tofilesize.h"
 #include "tools/toimportassist.h"
 #include "tools/toimportdata.h"

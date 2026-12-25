@@ -71,6 +71,16 @@ namespace toStorageSpace
         return sums;
     }
 
+    /** bytes * part / whole without leaving 64 bits: a range may hold tens of millions of blocks */
+    inline qint64 share(qint64 bytes, qint64 part, qint64 whole)
+    {
+        if (whole <= 0 || part <= 0)
+            return 0;
+        if (part >= whole)
+            return bytes;
+        return bytes / whole * part + qint64(double(bytes % whole) * double(part) / double(whole));
+    }
+
     /** A free range of a file, as the dictionary lists it */
     struct FreeRange
     {
@@ -137,7 +147,7 @@ namespace toStorageSpace
                     continue;
                 if (to > fileBlocks)
                 {
-                    bytes = bytes * (fileBlocks - from + 1) / range.blocks;
+                    bytes = share(bytes, fileBlocks - from + 1, range.blocks);
                     to = fileBlocks;
                 }
             }
@@ -146,7 +156,7 @@ namespace toStorageSpace
                 // touching, or (never in a file at rest) overlapping
                 if (to > joined.last().to)
                 {
-                    joined.last().bytes += bytes * (to - joined.last().to) / (to - from + 1);
+                    joined.last().bytes += share(bytes, to - joined.last().to, to - from + 1);
                     joined.last().to = to;
                 }
             }

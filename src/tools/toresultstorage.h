@@ -79,6 +79,10 @@ class toResultStorage : public toResultView
         QString currentTablespace(void);
 
         QString currentFilename(void);
+        /** The tablespace of the chosen row, tablespace or file; empty when none is chosen */
+        QString chosenTablespace() const;
+        /** The file number of the chosen row; 0 when a tablespace or nothing is chosen */
+        int chosenFile() const;
 
         virtual bool canHandle(const toConnection &conn);
 

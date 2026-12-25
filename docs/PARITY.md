@@ -126,7 +126,7 @@ of being shown disabled.
 |---|---|---|
 | Session | New Connection (with Test in its dialog), Close Connection, End All Connections, Commit, Rollback, a list to go to a connection, a list to disconnect one, the database sessions of the connection | Test All Connections, Reconnect, Change Password, Restrict session, Explain Plan and trace switches for the session |
 | Database | Schema Browser, SQL Editor, PL/SQL Editor, PL/SQL Debugger | |
-| Database, Administer | Security Manager, Storage Manager, Backup Manager (Rollback Segments is in the source but not on the menu: it has opened for no connection since 2013) | Audit, parameters, redo logs, control files, pipes, the scheduler |
+| Database, Administer | Security Manager, Storage Manager (with what takes the space of a tablespace: segments by kind, files, largest segments, free space of a file and at its end), Backup Manager (Rollback Segments is in the source but not on the menu: it has opened for no connection since 2013) | Audit, parameters, redo logs, control files, pipes, the scheduler |
 | Database, Compare | DB Extraction/Compare/Search (schema compare; to be proven) | Data compare, database compare, sync scripts |
 | Database, Diagnose | Invalid Objects, Temporary Objects | Health check, alert log viewer, extents, tablespace map, trace file browser |
 | Database, Monitor | Sessions, Current Session, Server Tuning, SGA Trace, AWR Report | Database browser, top session finder, index monitoring |

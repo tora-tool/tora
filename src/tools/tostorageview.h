@@ -42,6 +42,7 @@ namespace toStorageSpace
         qint64 blocks = 0;
         qint64 freeBytes = -1;       // -1: not known
         bool temporary = false;
+        bool offline = false;        // the database lists no free space for it
     };
 
     struct Segment

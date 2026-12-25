@@ -112,6 +112,16 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ## Not released yet
 
+Storage Manager:
+
+- The view below the list is new. For the chosen tablespace it shows what
+  kinds of segment take its space, how full each data file is, the largest
+  segments, and for one file where its free space lies and how much of it
+  is at the end of the file. It reads sums, so it is there at once; the map
+  of every extent it replaces read the whole list of extents, which could
+  take minutes and fill the temporary tablespace. Which segment is last in
+  a file is asked only by its button, and can be stopped.
+
 The Classic and Modern looks:
 
 - The connections, the Query Model, the files and the outline are pages of

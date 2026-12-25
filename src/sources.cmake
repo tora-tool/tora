@@ -266,6 +266,7 @@ set(TORA_HEADERS
   tools/toresultdrawing.h
   tools/toresultextent.h
   tools/toextentview.h
+  tools/tostoragedata.h
   tools/tostorageview.h
   tools/toresultflow.h
   tools/towaitflow.h
@@ -624,6 +625,7 @@ set(TORA_SOURCES
   tools/toresultdrawing.cpp
   tools/toresultextent.cpp
   tools/toextentview.cpp
+  tools/tostoragedata.cpp
   tools/tostorageview.cpp
   tools/toresultflow.cpp
   tools/towaitflow.cpp

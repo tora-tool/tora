@@ -313,9 +313,10 @@ void toStorageBalance::paintEvent(QPaintEvent *)
     }
 
     // the middle: the used space both sides add up to
+    // (of the files, as the line of totals has it: the segments may add up to less,
+    // the recycle bin and the files' own headers are not among them)
     const bool totalKnown = Shown.free >= 0 && Shown.total > 0;
-    if (used < 0 && totalKnown)
-        used = Shown.total - Shown.free;
+    used = totalKnown ? Shown.total - Shown.free : -1;
     QFont large = font();
     large.setPointSizeF(large.pointSizeF() * (Mid == Ring ? 1.9 : 1.35));
     large.setBold(true);
@@ -400,7 +401,7 @@ toStorageFree::toStorageFree(QWidget *parent)
 
 void toStorageFree::setFile(const DataFile &file, const FileFree &free, const QString &said)
 {
-    if (file.id != File.id)
+    if (file.id != File.id || file.name != File.name)
     {
         Last.clear();
         Asking = false;

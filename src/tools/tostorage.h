@@ -238,6 +238,9 @@ class toStorageObjectModel : public QAbstractTableModel
 };
 
 
+class toStorageAllocation;
+class toStorageReader;
+
 class toStorage : public toToolWidget
 {
         Q_OBJECT
@@ -247,7 +250,15 @@ class toStorage : public toToolWidget
         QTableView *Objects;
         toStorageObjectModel * ObjectsModel;
         toStorageExtent *Extents;
-        QSplitter *ExtentParent;
+        QSplitter *ExtentParent;       // the map of extents this view had: kept, no longer shown
+
+        toStorageAllocation *Allocation;
+        toStorageReader *Reader;
+        int WantedFile = 0;            // the file of the row chosen in the list, to be chosen in the view
+
+        void showAllocation();
+        void showFile(int file);
+        void forgetAllocation(const QString &said);
 
         QMenu *ToolMenu;
 

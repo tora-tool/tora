@@ -37,6 +37,9 @@
 #include <QtCore/QRegularExpression>
 #include "ui_tostorageprefsui.h"
 #include "tools/tostoragedefinition.h"
+#include "tools/tostoragedata.h"
+#include "tools/tostorageview.h"
+#include "core/tolook.h"
 #include "core/tochangeconnection.h"
 #include "core/toconnectionsub.h"
 #include "core/utils.h"
@@ -838,7 +841,8 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
         ExtentAct->setChecked(true);
     toolbar->addAction(ExtentAct);
     connect(ExtentAct, &QAction::toggled, this, &toStorage::showExtent);
-    ExtentAct->setToolTip(tr("Show extent view."));
+    ExtentAct->setObjectName("storageShowAllocation");
+    ExtentAct->setToolTip(tr("Show what takes the space of the chosen tablespace."));
 
     TablespaceAct = new QAction(toIcons::icon("tostorage"),
                                 tr("Show tablespaces or just datafiles."), this);
@@ -955,8 +959,41 @@ toStorage::toStorage(QWidget *main, toConnection &connection)
             this,
             &toStorage::selectObject);
 
+    // The map of every extent read the whole list of extents, which can take
+    // minutes; the allocation view answers the same questions from sums
+    ExtentParent->hide();
+
+    Allocation = new toStorageAllocation(toLook::theme() == toLook::Theme::Flow ? toStorageAllocation::Flow
+                                         : toStorageAllocation::Classic, splitter);
+    Allocation->setObjectName("storageAllocation");
+    Reader = new toStorageReader(this);
+    connect(Reader, &toStorageReader::changed, this, &toStorage::showAllocation);
+    connect(Allocation, &toStorageAllocation::fileChosen, this, &toStorage::showFile);
+    connect(Allocation, &toStorageAllocation::lastSegmentWanted, this, [this](int file)
+    {
+        Allocation->freeView()->setLastSegment(QString());
+        Allocation->freeView()->setAsking(true);
+        Reader->askLast(file);
+    });
+    connect(Allocation, &toStorageAllocation::lastSegmentStopped, this, [this](int)
+    {
+        Reader->stopLast();
+        Allocation->freeView()->setAsking(false);
+    });
+    connect(Reader, &toStorageReader::lastAnswered, this, [this](int file, const QString &text)
+    {
+        if (Allocation->freeView()->file() != file)
+            return;
+        Allocation->freeView()->setAsking(false);
+        Allocation->freeView()->setLastSegment(text);
+    });
+    Allocation->setSaid(tr("Choose a tablespace or a file to see what takes its space."));
+    // another connection: what was read belongs to the last one
+    connect(this, qOverload<>(&toToolWidget::connectionChange), this, [this]() { forgetAllocation(QString()); });
+    splitter->setStretchFactor(0, 2);
+    splitter->setStretchFactor(2, 3);
     if (!extents)
-        ExtentParent->hide();
+        Allocation->hide();
 
     if (!tablespaces)
         Storage->setOnlyFiles(true);
@@ -1026,6 +1063,8 @@ void toStorage::refresh(void)
 {
     Storage->showCoalesced(toConfigurationNewSingle::Instance().option(ToConfiguration::Storage::DispCoalescedBool).toBool());
     Storage->query("", toQueryParams());
+    // the list comes back with nothing chosen, and what the view showed may no longer hold
+    forgetAllocation(QString());
 }
 
 void toStorage::coalesce(void)
@@ -1165,22 +1204,24 @@ void toStorage::selectionChanged(void)
     toTreeWidgetItem *item = Storage->selectedItem();
     if (item)
     {
+        const QString tablespace = Storage->chosenTablespace();
+        WantedFile = Storage->chosenFile();
         if (item->parent() || Storage->onlyFiles())
         {
-            if (!ExtentParent->isHidden())
-                Extents->setFile(item->text(12), item->text(13).toInt());
             item = item->parent();
             MoveFileAct->setEnabled(true);
             ModFileAct->setEnabled(true);
         }
-        else if (!ExtentParent->isHidden())
-            Extents->setTablespace(item->text(0));
 
-        if (!ExtentParent->isHidden())
+        if (!Allocation->isHidden() && !tablespace.isEmpty())
         {
-            ObjectsModel->setValues(Extents->objects());
-            Objects->resizeColumnsToContents();
-            Objects->resizeRowsToContents();
+            if (tablespace != Reader->tablespace())
+            {
+                forgetAllocation(tr("Reading %1...").arg(tablespace));
+                Reader->read(connection(), tablespace);
+            }
+            else if (WantedFile)
+                Allocation->balance()->chooseFile(WantedFile);
         }
 
         if (item)
@@ -1350,13 +1391,60 @@ void toStorage::showExtent(bool ena)
 {
     if (ena)
     {
-        ExtentParent->show();
+        Allocation->show();
         selectionChanged();
     }
     else
     {
-        ExtentParent->hide();
+        Allocation->hide();
+        forgetAllocation(QString());
     }
+}
+
+// Nothing of the last tablespace stays: not its figures, not a question on its way, not an answer
+void toStorage::forgetAllocation(const QString &said)
+{
+    Reader->clear();
+    Allocation->freeView()->setFile(toStorageSpace::DataFile(), toStorageSpace::FileFree());
+    Allocation->setSaid(said.isEmpty() ? tr("Choose a tablespace or a file to see what takes its space.") : said);
+}
+
+// What was read so far of the tablespace: the view fills section by section
+void toStorage::showAllocation()
+{
+    const toStorageSpace::Picture &picture = Reader->picture();
+    if (picture.files.isEmpty() && Reader->reading())
+        return;
+    Allocation->setPicture(picture);
+    if (picture.files.isEmpty())
+        return;
+    int file = Allocation->balance()->chosenFile();
+    if (WantedFile && Reader->file(WantedFile).id == WantedFile)
+        file = WantedFile;
+    if (Reader->file(file).id != file || !file)
+        file = picture.files.first().id;
+    WantedFile = 0;
+    if (Allocation->balance()->chosenFile() != file)
+        Allocation->balance()->chooseFile(file);     // tells showFile()
+    else
+        showFile(file);
+}
+
+void toStorage::showFile(int file)
+{
+    if (Reader->askedFile() && Reader->askedFile() != file)
+        Reader->stopLast();
+    QString said;
+    const toStorageSpace::FileFree free = Reader->freeOf(file, &said);
+    const bool same = Allocation->freeView()->file() == file;
+    const QString last = Allocation->freeView()->lastSegment();
+    const bool asking = same && Allocation->freeView()->asking();
+    if (!free.known && said.isEmpty())
+        said = tr("Reading the free space...");
+    Allocation->freeView()->setFile(Reader->file(file), free, said);
+    Allocation->freeView()->setAsking(asking);
+    if (same)
+        Allocation->freeView()->setLastSegment(last);
 }
 
 void toStorage::showTablespaces(bool tab)

@@ -688,6 +688,22 @@ QString toResultStorage::currentFilename(void)
     return name;
 }
 
+QString toResultStorage::chosenTablespace() const
+{
+    toTreeWidgetItem *item = const_cast<toResultStorage *>(this)->selectedItem();
+    if (!item)
+        return QString();
+    return (item->parent() || OnlyFiles) ? item->text(COLUMNS) : item->text(0);
+}
+
+int toResultStorage::chosenFile() const
+{
+    toTreeWidgetItem *item = const_cast<toResultStorage *>(this)->selectedItem();
+    if (!item || (!item->parent() && !OnlyFiles))
+        return 0;
+    return item->text(COLUMNS + 1).toInt();
+}
+
 void toResultStorage::showCoalesced(bool shw)
 {
     ShowCoalesced = shw;
