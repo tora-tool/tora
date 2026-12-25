@@ -1649,7 +1649,8 @@ void toSmokeTest::lookTest()
         const bool systemPlain = system.isEmpty()
                                  || (toLook::appearance() != toLook::Appearance::System && !system.contains("QToolBar") && system.contains("gridline-color"));
         step("Theme: System is the system's look, Modern is TOra's",
-             systemPlain && system != modern && qApp->styleSheet() == modern && modern == toLook::styleSheet(),
+             // (where Modern is a style of Qt's own, Windows 11's, it has no sheet either)
+             systemPlain && (system != modern || !toLook::modernStyle().isEmpty()) && qApp->styleSheet() == modern && modern == toLook::styleSheet(),
              QString("style sheet: Modern %1 characters, System %2").arg(modern.size()).arg(system.size()));
 
         // the choice in Preferences, Global Settings: open to the user, and kept
@@ -1683,7 +1684,8 @@ void toSmokeTest::lookTest()
                 theme->setCurrentIndex(1);
                 page.saveSetting(); takeSavedTheme();
                 toSystem = toLook::theme() == toLook::Theme::System && qApp->styleSheet() == toLook::styleSheet()
-                           && qApp->styleSheet() != modern && (qApp->styleSheet().isEmpty() || toLook::appearance() != toLook::Appearance::System);
+                           && (qApp->styleSheet() != modern || !toLook::modernStyle().isEmpty())
+                           && (qApp->styleSheet().isEmpty() || toLook::appearance() != toLook::Appearance::System);
                 theme->setCurrentIndex(0);
                 page.saveSetting(); takeSavedTheme();
                 toModern = toLook::modern() && qApp->styleSheet() == modern;

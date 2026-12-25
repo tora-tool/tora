@@ -93,6 +93,13 @@ QVariant ToConfiguration::Global::defaultValue(int option) const
 			{
 #if defined(Q_OS_WIN32)
 				QFileInfo GvDir("C:/Program Files/Graphviz 2.38/bin");
+				// where today's installer puts it (it adds nothing to PATH unless asked)
+				for (const QString &root : { qEnvironmentVariable("ProgramFiles"), qEnvironmentVariable("ProgramFiles(x86)") })
+					if (!root.isEmpty() && QFileInfo(root + "/Graphviz/bin/dot.exe").isFile())
+					{
+						GvDir.setFile(root + "/Graphviz/bin");
+						break;
+					}
 #elif defined(Q_OS_WIN64)
 				QFileInfo GvDir("C:/Program Files(x86)/Graphviz 2.38/bin");
 #elif defined(Q_OS_MACOS)
