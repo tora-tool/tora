@@ -654,7 +654,7 @@ void toAssistantDock::editPermissions()
 // The folder the agent works in: its own file tools are kept to it.
 void toAssistantDock::chooseFolder()
 {
-    const QString folder = QFileDialog::getExistingDirectory(this, tr("Project folder of the assistant"), toAssistantPermissions::projectFolder());
+    const QString folder = TOFileDialog::getExistingDirectory(this, tr("Project folder of the assistant"), toAssistantPermissions::projectFolder());
     if (folder.isEmpty())
         return;
     toAssistantPermissions::setProjectFolder(folder);

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "migratetool/squirrelsql.h"
+#include "core/tofiledialog.h"
 
 #include <QMessageBox>
 #include <QFileDialog>
@@ -49,7 +50,7 @@ namespace MigrateTool
         QMap<int, toConnectionOptions> ret;
         int key = 0;
 
-        QString fileName = QFileDialog::getOpenFileName(parent,
+        QString fileName = TOFileDialog::getOpenFileName(parent,
                            "SquirrelSQL Configuration file (SQLAliases23.xml)",
                            QDir::homePath() + "/.squirrel-sql/",
                            "XML Files (*.xml);;All Files (*.*)");

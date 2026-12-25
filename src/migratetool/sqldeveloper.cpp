@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "migratetool/sqldeveloper.h"
+#include "core/tofiledialog.h"
 
 #include <QMessageBox>
 #include <QFileDialog>
@@ -47,7 +48,7 @@ namespace MigrateTool
     QMap<int, toConnectionOptions> sqlDeveloper(QWidget * parent)
     {
 
-        QString fileName = QFileDialog::getOpenFileName(parent,
+        QString fileName = TOFileDialog::getOpenFileName(parent,
                            "SQL Developer Connections",
                            QDir::homePath(),
                            "XML Files (*.xml);;All Files (*.*)");

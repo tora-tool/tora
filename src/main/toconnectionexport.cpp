@@ -110,7 +110,7 @@ bool toConnectionExport::run()
 {
     if (exec() != QDialog::Accepted)
         return false;
-    const QString fileName = QFileDialog::getSaveFileName(parentWidget(), tr("Export Connections"), "tora-connections.json",
+    const QString fileName = TOFileDialog::getSaveFileName(parentWidget(), tr("Export Connections"), "tora-connections.json",
                              tr("TOra connections file (*.json)"));
     if (fileName.isEmpty())
         return false;

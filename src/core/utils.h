@@ -56,9 +56,10 @@
 #include <dlfcn.h>
 #endif
 
+#include "core/tofiledialog.h"
+
 #define TO_ESCAPE(string) string.toHtmlEscaped()
 
-#define TOFileDialog QFileDialog
 #define TOMessageBox QMessageBox
 #define TODock QWidget
 

@@ -1643,7 +1643,11 @@ void DotGraphView::exportToImage()
   // write current content of canvas as image to file
   if (!m_canvas) return;
 
+  // the desktop's own file dialog: TOra keeps native dialogs off for its message boxes on Linux
+  const bool nativeOff = QCoreApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+  QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, false);
   QString fn = QFileDialog::getSaveFileName(NULL, QString("Save File"), QString(""), QString("Images (*.png)"));
+  QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeOff);
   
   if (!fn.isEmpty()) 
   {

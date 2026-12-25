@@ -1,4 +1,5 @@
 #include "shortcuteditor/shortcuteditordialog.h"
+#include "core/tofiledialog.h"
 #include "shortcuteditor/shortcutmodel.h"
 
 /*
@@ -76,7 +77,7 @@ void ShortcutEditorDialog::acceptDialog()
 
 void ShortcutEditorDialog::exportButton_clicked()
 {
-    QString fileName = QFileDialog::getSaveFileName(this, tr("Save Shortcuts"),
+    QString fileName = TOFileDialog::getSaveFileName(this, tr("Save Shortcuts"),
                        QDir::currentPath(), tr("Sqliteman Shortcuts XML (*.xml);;All Files (*)"));
     if (fileName.isEmpty())
         return;
@@ -107,7 +108,7 @@ void ShortcutEditorDialog::exportButton_clicked()
 
 void ShortcutEditorDialog::importButton_clicked()
 {
-    QString fileName = QFileDialog::getOpenFileName(this, tr("Load Shortcuts"),
+    QString fileName = TOFileDialog::getOpenFileName(this, tr("Load Shortcuts"),
                        QDir::currentPath(), tr("Sqliteman Shortcuts XML (*.xml);;All Files (*)"));
     if (fileName.isEmpty())
         return;

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "docklets/toviewdirectory.h"
+#include "core/tofiledialog.h"
 #include <QtCore/QFileInfo>
 #include <QtCore/QDir>
 #include <QtCore/QJsonObject>
@@ -131,7 +132,7 @@ toViewDirectory::toViewDirectory(QWidget *parent,
     });
     connect(choose, &QToolButton::clicked, this, [this]()
     {
-        const QString dir = QFileDialog::getExistingDirectory(this, tr("Choose a folder"), Model->rootPath());
+        const QString dir = TOFileDialog::getExistingDirectory(this, tr("Choose a folder"), Model->rootPath());
         if (!dir.isEmpty())
             findRoot(QFileInfo(dir));
     });

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "main/toconnectionimport.h"
+#include "core/tofiledialog.h"
 
 #include "core/toconnectionmodel.h"
 
@@ -103,7 +104,7 @@ void toConnectionImport::refreshAvailable()
         availableModel->setupData(MigrateTool::tora3(this));
     else if (m_tool == toConnectionImport::ToraFile)
     {
-        const QString fileName = QFileDialog::getOpenFileName(this, tr("Import Connections"), QString(), tr("TOra connections file (*.json);;All files (*)"));
+        const QString fileName = TOFileDialog::getOpenFileName(this, tr("Import Connections"), QString(), tr("TOra connections file (*.json);;All files (*)"));
         if (fileName.isEmpty())
             return;
         QList<toConnectionOptions> found;

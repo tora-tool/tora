@@ -492,6 +492,7 @@ set(TORA_SOURCES
   core/totool.cpp
   core/totreemodel.cpp
   core/toupdater.cpp
+  core/tofiledialog.cpp
   core/utils.cpp
   core/utils_part.cpp
   docklets/toastwalk.cpp

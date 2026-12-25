@@ -131,6 +131,12 @@ int main(int argc, char **argv)
         break it (e.g. qscintilla lexers etc.).
      */
     QApplication app(argc, argv);
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
+    // TOra's message boxes stay Qt's own: a desktop's box (Plasma's) is out of
+    // reach of the assistant's gate and of toQuestion; file dialogs are let
+    // through by TOFileDialog
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+#endif
 
     // Match tora.desktop so Wayland can resolve the application name and icon.
     QGuiApplication::setDesktopFileName(QStringLiteral("tora"));

@@ -1211,6 +1211,15 @@ void toSmokeTest::lookTest()
         // The workspace has no dock for the connections and no tabs at the
         // side: they are a page of its left column (looked at with the new profile, above)
         const bool inWorkspace = was == toLook::Theme::Flow;
+        // a window tall enough for the tabs at the side: on a desktop the
+        // compositor may have given it a short one, and a tab that does not
+        // fit goes into the strip's overflow
+        const QSize roomy(qMax(m_window->width(), 1200), qMax(m_window->height(), 800));
+        waitUntil([&] {
+            if (m_window->size() != roomy)
+                m_window->resize(roomy);
+            return m_window->size() == roomy;
+        }, 3);
         for (int round = 0; all && !inWorkspace && round < 2; ++round)
         {
             if (round == 1)
@@ -1414,6 +1423,33 @@ void toSmokeTest::lookTest()
         }
         step("QueryModel: a query's drawing goes when the statement in front is gone (the editor emptied, the SQL Editor closed)",
              drawn && emptied && redrawn && closedGone, model && said && (sheet || redrawn) ? seen : QString("not found: model %1, its text %2, a SQL Editor %3, the rail %4").arg(model != nullptr).arg(said != nullptr).arg(sheet != nullptr).arg(rail != nullptr));
+    }
+
+    // ---- TOra's own question is Qt's box, whatever the desktop offers in its
+    // place: the assistant reads it and is told it is the user's to answer
+    {
+        QMessageBox *box = new QMessageBox(QMessageBox::Question, "Smoke question", "Is this the user's to answer?",
+                                           QMessageBox::Yes | QMessageBox::No, toMainWindow::lookup());
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setObjectName("smokeGateQuestion");
+        box->setProperty("assistantGate", true);
+        QPointer<toAssistantSession> asking = new toAssistantSession(*m_connection, nullptr);
+        bool shown = false, found = false;
+        toAssistantContext::Dialog read;
+        QTimer::singleShot(0, this, [&]()
+        {
+            found = waitUntil([&] { return toQuestion::open() == box; }, 5);
+            shown = box->isVisible();
+            if (asking)
+                read = asking->readDialog();
+            box->reject();
+        });
+        box->exec();
+        delete asking;
+        step("A question of TOra's own is Qt's box on every desktop: it is the one shown, and the assistant reads it as the user's to answer",
+             found && shown && read.open && read.gate && read.text.contains("user's to answer"),
+             QString("the question in front %1, shown %2; the assistant: open %3, the user's %4, text \"%5\"")
+             .arg(found ? "is TOra's" : "is another").arg(shown).arg(read.open).arg(read.gate).arg(read.text));
     }
 
     // ---- the assistant in Preferences: it opens a page for the user, reads it, never widens its own reach

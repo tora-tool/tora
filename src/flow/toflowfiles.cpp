@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 #include "flow/toflowfiles.h"
+#include "core/tofiledialog.h"
 
 #include "flow/toflowicons.h"
 #include "core/tolooktokens.h"
@@ -164,7 +165,7 @@ toFlowFiles::toFlowFiles(toViewDirectory *panel, QWidget *parent)
     });
     connect(Choose, &QToolButton::clicked, this, [this]()
     {
-        const QString folder = QFileDialog::getExistingDirectory(this, tr("Choose a folder"), Panel->files()->rootPath());
+        const QString folder = TOFileDialog::getExistingDirectory(this, tr("Choose a folder"), Panel->files()->rootPath());
         if (!folder.isEmpty())
             Panel->findRoot(QFileInfo(folder));
     });
