@@ -269,8 +269,20 @@ void toSmokeTest::watch()
 void toSmokeTest::picture(const QString &name)
 {
     const QString folder = QString::fromLocal8Bit(qgetenv("TORA_TEST_PICTURES"));
-    if (!folder.isEmpty() && m_window)
-        m_window->grab().save(folder + "/" + name + ".png");
+    if (folder.isEmpty() || !m_window)
+        return;
+    // On a desktop the compositor answers the first size asked for with
+    // one of its own: ask again until the window has it
+    const QStringList size = qEnvironmentVariable("TORA_TEST_SHOT_SIZE").split('x');
+    if (size.size() == 2) {
+        const QSize wanted(size.at(0).toInt(), size.at(1).toInt());
+        waitUntil([&] {
+            if (m_window->size() != wanted)
+                m_window->resize(wanted);
+            return m_window->size() == wanted;
+        }, 3);
+    }
+    m_window->grab().save(folder + "/" + name + ".png");
 }
 
 bool toSmokeTest::look(const QString &after)
