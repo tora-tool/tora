@@ -65,6 +65,9 @@ namespace
     const char SeparateKey[] = "Look/SeparatePanels";
     const char ColumnPanelsKey[] = "Look/ColumnPanels";   // the panels shown before the column took them
     const char ColumnWidthKey[] = "Look/ColumnWidth";
+    // each look remembers its own page: Flow has no Outline page, and a choice in one is not a choice in the other
+    const char FlowPageKey[] = "Look/FlowSidePage";
+    const char ColumnPageKey[] = "Look/ColumnPage";
     enum Role { OnBar, OnHead, OnTop, OnRow };
 
     QFrame *rule(QWidget *parent, const char *name)
@@ -578,15 +581,16 @@ void toFlowShell::build()
         rail->options = [this](int)
         {
             QStringList names;
-            for (const QAbstractButton *row : Rows->buttons())
-                names << row->property("flowName").toString();
+            for (QAbstractButton *row : Rows->buttons())
+                if (Pages->widget(Rows->id(row)))   // by the pages there are, not by what shows: the column may be closed
+                    names << row->property("flowName").toString();
             return names;
         };
         rail->current = [this]() { return Rows->checkedButton() ? Rows->checkedButton()->property("flowName").toString() : QString(); };
         rail->choose = [this](const QString &wanted)
         {
             for (QAbstractButton *row : Rows->buttons())
-                if (row->property("flowName").toString().compare(wanted, Qt::CaseInsensitive) == 0)
+                if (Pages->widget(Rows->id(row)) && row->property("flowName").toString().compare(wanted, Qt::CaseInsensitive) == 0)
                 {
                     LeftToggle->setChecked(true);
                     if (ColumnIn)
@@ -979,7 +983,7 @@ void toFlowShell::choosePage(int index)
     }
     SideAdd->setVisible(index == 0);
     SideRefresh->setVisible(index == 0);
-    QSettings().setValue("Look/FlowSidePage", index);
+    QSettings().setValue(ColumnIn ? ColumnPageKey : FlowPageKey, index);
 }
 
 void toFlowShell::fillPages()
@@ -1049,7 +1053,6 @@ void toFlowShell::fillPages()
     {
         OutlinePage = outline->widget();
         Pages->addWidget(OutlinePage);
-        OutlinePage->show();
         outline->setStandIn(OutlinePage);
     }
     Rows->button(3)->setVisible(OutlinePage);
@@ -1146,7 +1149,7 @@ void toFlowShell::enter()
         window->resizeDocks({ AssistantLet }, { 378 }, Qt::Horizontal);
     LeftToggle->setChecked(true);
     RightToggle->setChecked(AssistantLet && !AssistantLet->isHidden());
-    choosePage(qBound(0, settings.value("Look/FlowSidePage", 0).toInt(), Pages->count() - 1));
+    choosePage(qBound(0, settings.value(FlowPageKey, 0).toInt(), Pages->count() - 1));
     // tools come and go: what is new is dressed as it shows up
     if (!Tick)
     {
@@ -1219,7 +1222,7 @@ void toFlowShell::enterColumn()
     widen();
     QTimer::singleShot(0, this, widen);
     Side->installEventFilter(this);
-    choosePage(qBound(0, QSettings().value("Look/FlowSidePage", 0).toInt(), Pages->count() - 1));
+    choosePage(qBound(0, QSettings().value(ColumnPageKey, 0).toInt(), Pages->count() - 1));
 }
 
 bool toFlowShell::eventFilter(QObject *watched, QEvent *event)

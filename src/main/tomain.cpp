@@ -659,7 +659,7 @@ void toMain::resetLayout(bool compact)
         if (bar == toolsToolbar && !compact)
             addToolBarBreak(Qt::TopToolBarArea);
         addToolBar(Qt::TopToolBarArea, bar);
-        bar->show();
+        bar->setVisible(!flow);   // Flow has its own command row; these wait, placed, for another look
     }
 
     // the panels: docked at their own side, shown or not

@@ -1241,7 +1241,13 @@ void toSmokeTest::run()
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("shot"))
     {
         shot();
-        leave(0);
+        // with TORA_TEST_SHELL_TOOLS it also judges
+        if (m_steps)
+        {
+            printf("%d of %d steps failed\n", m_failed, m_steps);
+            fflush(stdout);
+        }
+        leave(m_failed ? 1 : 0);
         return;
     }
     // what a new profile looks like, and the ways back and forth
