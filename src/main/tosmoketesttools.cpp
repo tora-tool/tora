@@ -25,6 +25,10 @@
 #include "core/toicons.h"
 #include "docklets/toassistantdock.h"
 #include "tools/toresultstats.h"
+#include "core/toglobalevent.h"
+#include "core/toeditorconfiguration.h"
+#include "widgets/toscintilla.h"
+#include "core/toeditortheme.h"
 #include "tools/toextentview.h"
 #include "assistant/toassistantchat.h"
 #include "tools/toplsqltext.h"
@@ -276,6 +280,55 @@ void toSmokeTest::oldToolsTest(toBrowser *browser)
              QString("%1 rows, %2 unchanged since the reset a moment ago, %3 with an impossible change (%4), %5 names twice")
              .arg(rows).arg(unchanged).arg(wrong).arg(example).arg(twice));
         delete stats;
+    }
+
+    // ---- Storage Manager: no Coalesced column unless asked for; the editor's Row and Col are not
+    // left in the status line with a tool in front that has no editor
+    if (m_oracle)
+    {
+        const auto places = [&]()
+        {
+            QStringList shown;
+            for (QLabel *label : m_window->statusBar()->findChildren<QLabel*>())
+                if (label->text().startsWith("Row:") || label->text().startsWith("Col:"))
+                    shown << label->text();
+            return shown.join(" ");
+        };
+        if (m_sheet)
+        {
+            toWorkSpaceSingle::Instance().setCurrentTool(m_sheet);
+            if (QsciScintilla *editor = m_sheet->findChild<QsciScintilla*>())
+            {
+                editor->setFocus();
+                editor->setCursorPosition(0, 0);
+            }
+            wait(300);
+            // (off screen the editor may not be told the keyboard is its own: the place as it reports one)
+            toGlobalEventSingle::Instance().setCoordinates(3, 7);
+        }
+        const QString inEditor = places();
+        toToolWidget *storage = nullptr;
+        auto &tools = ToolsRegistrySing::Instance();
+        for (auto i = tools.begin(); i != tools.end(); ++i)
+            if (i.value() && i.value()->name() == QLatin1String("Storage Manager"))
+                storage = i.value()->createWindow();
+        wait(800);
+        waitQuiet(30);
+        const QString inStorage = places();
+        QTreeWidget *list = storage ? storage->findChild<QTreeWidget*>() : nullptr;
+        int coalesced = -1;
+        for (int column = 0; list && column < list->columnCount(); ++column)
+            if (list->headerItem()->text(column) == "Coalesced")
+                coalesced = column;
+        const bool wanted = toConfigurationNewSingle::Instance().option(ToConfiguration::Storage::DispCoalescedBool).toBool();
+        step("Storage Manager: the Coalesced column shows only when its option is on",
+             list && coalesced >= 0 && list->isColumnHidden(coalesced) == !wanted,
+             QString("column %1, hidden %2, option %3").arg(coalesced).arg(list && coalesced >= 0 && list->isColumnHidden(coalesced)).arg(wanted));
+        step("Status line: Row and Col are an editor's; with a tool in front that has none they are gone",
+             !inEditor.isEmpty() && inStorage.isEmpty(), QString("in the editor \"%1\", with the Storage Manager in front \"%2\"").arg(inEditor, inStorage));
+        if (storage)
+            toWorkSpaceSingle::Instance().closeToolWidget(storage);
+        wait(300);
     }
 
     // ---- Rollback Segments: it has opened for no connection since 2013 and
@@ -1284,6 +1337,76 @@ void toSmokeTest::lookTest()
             }
             step("Assistant: what a tool did leaves the foot of the panel after a while; a tool at work stays said",
                  stays && goes, QString("line %1, panel %2, stays %3, goes %4, left \"%5\"").arg(line != nullptr).arg(dock != nullptr).arg(stays).arg(goes).arg(seen));
+        }
+        {
+            // a saved code font that is the system's interface font gives way to the default one
+            using namespace ToConfiguration;
+            toConfiguration &settings = toConfigurationNewSingle::Instance();
+            const QVariant was = settings.option(Editor::ConfCodeFont);
+            settings.setOption(Editor::ConfCodeFont, QVariant(QString(".AppleSystemUIFont,13,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,,0,0")));
+            const bool mended = toEditorTheme::mendSavedCodeFont();
+            const QString now = settings.option(Editor::ConfCodeFont).toString();
+            settings.setOption(Editor::ConfCodeFont, QVariant(QString("DejaVu Sans Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")));
+            const bool kept = !toEditorTheme::mendSavedCodeFont();
+            settings.setOption(Editor::ConfCodeFont, was);
+            settings.saveAll();
+            step("Editor: a saved code font that is the system's interface font gives way to the default; a chosen one stays",
+                 mended && now == toEditorTheme::defaultCodeFont().toString() && kept, QString("mended %1 to %2; a chosen one kept %3").arg(mended).arg(now.section(',', 0, 1)).arg(kept));
+        }
+        {
+            // Preferences: rows that ran into each other, fields too narrow for their words
+            toPreferences *preferences = new toPreferences(toMainWindow::lookup());
+            preferences->setAttribute(Qt::WA_DeleteOnClose);
+            QPointer<toPreferences> held(preferences);
+            preferences->show();
+            wait(400);
+            QStringList wrong;
+            const auto page = [&](const QString &name)
+            {
+                for (QListWidget *list : preferences->findChildren<QListWidget*>())
+                    for (int row = 0; row < list->count(); ++row)
+                        if (list->item(row)->text() == name)
+                        {
+                            list->setCurrentRow(row);
+                            wait(300);
+                            return true;
+                        }
+                return false;
+            };
+            if (page("Global Settings"))
+            {
+                QWidget *box = preferences->findChild<QWidget*>("UpdatesPrereleaseBool"), *label = preferences->findChild<QWidget*>("AssistantFontLabel");
+                if (!box || !label || !box->isVisible() || !label->isVisible())
+                    wrong << "the test versions box or the chat text label is not shown";
+                else if (QRect(box->mapToGlobal(QPoint(0, 0)), box->sizeHint()).intersects(QRect(label->mapToGlobal(QPoint(0, 0)), label->size())))
+                    wrong << "the test versions box runs into the chat text label";
+            }
+            else
+                wrong << "no Global Settings page";
+            if (page("PL/SQL Debugger"))
+            {
+                for (const char *name : { "debuggerCallbackFirstPort", "debuggerCallbackLastPort" })
+                    if (QSpinBox *port = preferences->findChild<QSpinBox*>(name); !port || port->width() < port->fontMetrics().horizontalAdvance(port->specialValueText()) + 40)
+                        wrong << QString("%1 is %2 wide").arg(name).arg(port ? port->width() : -1);
+                if (QLineEdit *host = preferences->findChild<QLineEdit*>("debuggerCallbackHost");
+                        !host || host->width() < host->fontMetrics().horizontalAdvance(host->placeholderText()) + 12)
+                    wrong << "the address field cuts its hint";
+            }
+            if (held)
+                held->close();
+            wait(200);
+            step("Preferences: the test versions box has a row of its own, and the debugger's ports and address show their words whole",
+                 wrong.isEmpty(), wrong.join("; "));
+        }
+        {
+            // the numbers beside a plain text pane (Output, Log) are readable on the window's color
+            toScintilla plain(toMainWindow::lookup());
+            const QColor numbers = QColor::fromRgb(QRgb(plain.SendScintilla(QsciScintilla::SCI_STYLEGETFORE, QsciScintilla::STYLE_LINENUMBER)));
+            const QColor behind = QColor::fromRgb(QRgb(plain.SendScintilla(QsciScintilla::SCI_STYLEGETBACK, QsciScintilla::STYLE_LINENUMBER)));
+            // (Scintilla keeps colors as blue-green-red)
+            const auto light = [](const QColor &c) { return (c.red() + c.green() + c.blue()) / 3; };
+            step("Text panes: the line numbers are not black on a dark window", qAbs(light(numbers) - light(behind)) > 40,
+                 QString("numbers %1 on %2").arg(numbers.name(), behind.name()));
         }
         }
     }

@@ -150,6 +150,18 @@ Other:
   out. Each is now counted from its own value, all are listed, and the
   three session I/O figures are named apart from the statistics of the
   same name.
+- macOS: code is in a fixed-width font again where an earlier version had
+  saved the system's interface font as the code font.
+- Status line: Row and Col go when a tool without an editor comes to the
+  front, and follow the editor that takes the keyboard.
+- Storage Manager: the Coalesced column shows only when its option is on.
+- Lists read from TOra's kept list of a schema are headed like the others
+  ("Table Name"); the heading's tip says where the list came from.
+- PL/SQL Profiler: the result lists have their headings before a run is
+  chosen.
+- Preferences: "Include test versions" has a row of its own; the debugger's
+  port and address fields show their words whole. Log: its check box is no
+  longer cut. Output and Log: line numbers readable in Dark.
 - SGA Trace: the list of statements gets the larger part of the window.
 - Assistant: what a tool did leaves the foot of the panel after a few
   seconds; it no longer stays until the next message.

@@ -67,10 +67,7 @@ class toResultStorage : public toResultView
         toResultStorage(bool availableGraph, QWidget *parent, const char *name = NULL);
         ~toResultStorage();
 
-        void showCoalesced(bool shw)
-        {
-            ShowCoalesced = shw;
-        }
+        void showCoalesced(bool shw);
 
         void setOnlyFiles(bool only);
 

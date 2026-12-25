@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include <QtCore/QCoreApplication>
 #include "tools/toprofiler.h"
 #include "core/toicons.h"
 #include "core/utils.h"
@@ -301,6 +302,9 @@ class toProfilerUnits : public toResultLong
         toProfilerUnits(QWidget *parent)
             : toResultLong(true, false, parent)
         {
+            // the headings a run's list will have: until one is chosen the columns had numbers for names
+            for (const char *heading : { "#", QT_TR_NOOP("Owner"), QT_TR_NOOP("Name"), QT_TR_NOOP("Total time"), QT_TR_NOOP("Changed") })
+                addColumn(QCoreApplication::translate("toProfiler", heading));
             setColumnAlignment(3, Qt::AlignRight);
             setItemDelegateForColumn(2, new toProfilerTime(this));   // "Total time"
             setSQL(SQLListUnits);
@@ -359,6 +363,8 @@ class toProfilerSource : public toResultLong
         toProfilerSource(QWidget *parent)
             : toResultLong(true, false, parent)
         {
+            for (const char *heading : { "#", "#", QT_TR_NOOP("Count"), QT_TR_NOOP("Total"), QT_TR_NOOP("Max"), QT_TR_NOOP("Min"), QT_TR_NOOP("Source") })
+                addColumn(QCoreApplication::translate("toProfiler", heading));
             setColumnAlignment(1, Qt::AlignRight);
             setColumnAlignment(2, Qt::AlignRight);
             setColumnAlignment(3, Qt::AlignRight);

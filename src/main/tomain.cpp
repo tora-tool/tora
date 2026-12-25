@@ -33,6 +33,8 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include <QtCore/QSettings>
+#include <QtCore/QTimer>
+#include <Qsci/qsciscintilla.h>
 #include <QtCore/QBuffer>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QFrame>
@@ -181,10 +183,31 @@ toMain::toMain()
             if (!old || old->window() != this || old->isVisible())
                 return;   // another program has the keyboard: the editor is still there
         }
-        else if (now->window() != this || now->inherits("QsciScintilla"))
+        else if (now->window() != this)
             return;
+        else if (QsciScintilla *editor = qobject_cast<QsciScintilla*>(now))
+        {
+            // an editor that takes the keyboard without its cursor moving says nothing by itself
+            int line = 0, column = 0;
+            editor->getCursorPosition(&line, &column);
+            setCoordinates(line + 1, column + 1);
+            return;
+        }
         RowLabel->clear();
         ColumnLabel->clear();
+    });
+    // another tool comes to the front and the keyboard stays where it was, in an editor now out of sight
+    connect(&toWorkSpaceSingle::Instance(), &toWorkSpace::activeToolChaged, this, [this](toToolWidget *)
+    {
+        QTimer::singleShot(0, this, [this]()
+        {
+            QWidget *has = QApplication::focusWidget();
+            if (RowLabel && ColumnLabel && !(has && has->isVisible() && has->inherits("QsciScintilla")))
+            {
+                RowLabel->clear();
+                ColumnLabel->clear();
+            }
+        });
     });
     // A connection that was made outside the connection dialog (a saved one
     // opened from the Connections panel) becomes one of the open ones

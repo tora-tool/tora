@@ -60,6 +60,10 @@ namespace toEditorTheme
 
     /** The font for code: the system's fixed width font at a comfortable size */
     TORA_EXPORT QFont defaultCodeFont();
+    // A saved code font that is the system's own interface font (its family begins with a dot; no
+    // font dialog offers it) was never chosen for code: Preferences once saved it for a field left
+    // alone. It gives way to the default. True when a setting was changed.
+    TORA_EXPORT bool mendSavedCodeFont();
 
     /** That font at the size of the program's other text: for panes that show code or output */
     TORA_EXPORT QFont fixedFont();

@@ -50,8 +50,11 @@ toLogPane::toLogPane(QWidget *parent)
     });
 
     QVBoxLayout *layout = new QVBoxLayout(this);
-    layout->setSpacing(0);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(4);
+    layout->setContentsMargins(6, 4, 0, 0);
+    // (its whole height in the smallest pane: the lines give way, not the box)
+    Debugger->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    Debugger->setMinimumHeight(Debugger->sizeHint().height());
     layout->addWidget(Debugger);
     layout->addWidget(Lines);
 }

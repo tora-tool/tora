@@ -688,6 +688,12 @@ QString toResultStorage::currentFilename(void)
     return name;
 }
 
+void toResultStorage::showCoalesced(bool shw)
+{
+    ShowCoalesced = shw;
+    setColumnHidden(COL_COALESCED, !shw);   // without it the statement has nothing to put there
+}
+
 void toResultStorage::setOnlyFiles(bool only)
 {
     saveSelected();

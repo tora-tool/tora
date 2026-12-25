@@ -823,7 +823,7 @@ Will leave the password unencrypted in the config file.</string>
         </property>
        </widget>
       </item>
-      <item row="16" column="1">
+      <item row="18" column="1">
        <widget class="QLabel" name="AssistantFontLabel">
         <property name="toolTip">
          <string>The face and size of the text in the assistant's chat window. Code there is always in the editor's font.</string>
@@ -836,7 +836,7 @@ Will leave the password unencrypted in the config file.</string>
         </property>
        </widget>
       </item>
-      <item row="16" column="2">
+      <item row="18" column="2">
        <layout class="QHBoxLayout" name="assistantFontLayout">
         <item>
          <widget class="QComboBox" name="AssistantFontInt">
@@ -901,7 +901,7 @@ Will leave the password unencrypted in the config file.</string>
         </property>
        </widget>
       </item>
-      <item row="16" column="0">
+      <item row="16" column="0" colspan="3">
        <widget class="QCheckBox" name="UpdatesPrereleaseBool">
         <property name="toolTip">
          <string>Count alpha, beta and release candidate versions when looking for a newer version, not only releases.</string>

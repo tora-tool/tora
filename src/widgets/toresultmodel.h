@@ -448,6 +448,7 @@ class toResultModel : public QAbstractTableModel
 
         // headers read already?
         bool HeadersRead;
+        bool FromCache = false;   // the list of a schema as kept, not read now
 
         // should read all data
         bool ReadAll;

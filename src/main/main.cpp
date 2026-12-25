@@ -34,6 +34,7 @@
 
 #include "main/tosmoketest.h"
 #include "core/tolook.h"
+#include "core/toeditortheme.h"
 #include "core/tooracleclientorder.h"
 #include "core/topasswordkeychain.h"
 #include "core/tosavedpasswords.h"
@@ -280,6 +281,7 @@ int main(int argc, char **argv)
     {
         // A new profile has the Flow workspace in Dark and the compact layout;
         // one that has been in use keeps its look until its user says otherwise
+        toEditorTheme::mendSavedCodeFont();
         toLook::settle(!toConfigurationNewSingle::Instance().option(ToConfiguration::Main::MainWindowState).toByteArray().isEmpty());
         // TORA_TEST_THEME=modern|system|flow: the whole smoke test under that
         // look. The suites run under each one; their results must not differ.

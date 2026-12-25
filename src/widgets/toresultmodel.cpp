@@ -107,7 +107,13 @@ toResultModel::toResultModel(const QString &owner,
     d.align    = Qt::AlignRight;
     d.datatype = "INT";
     Headers.append(d);
-    d.name = type + " name (cached)";
+    // as the list read from the database heads it ("Table Name"); where it came from is the heading's tip
+    QString kind = type.toLower();
+    for (int i = 0; i < kind.size(); ++i)
+        if (i == 0 || kind[i - 1] == QLatin1Char(' '))
+            kind[i] = kind[i].toUpper();
+    d.name = kind + " Name";
+    FromCache = true;
     d.name_orig = type + " name";
     d.align    = Qt::AlignLeft;
     d.datatype = "CHAR";
@@ -709,6 +715,8 @@ QVariant toResultModel::headerData(int section, Qt::Orientation orientation, int
             return Headers[section].name;
         else if (role == Qt::UserRole)
             return Headers[section].datatype;
+        else if (role == Qt::ToolTipRole && FromCache && section == 1)
+            return tr("From the list of this schema that TOra read earlier. Refresh reads it from the database.");
         // a heading stands on the side its values are on
         else if (role == Qt::TextAlignmentRole)
             return int(Headers[section].align | Qt::AlignVCenter);

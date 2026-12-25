@@ -78,6 +78,18 @@ bool toEditorTheme::isDark()
     }
 }
 
+bool toEditorTheme::mendSavedCodeFont()
+{
+    using namespace ToConfiguration;
+    toConfiguration &settings = toConfigurationNewSingle::Instance();
+    const QString saved = settings.option(Editor::ConfCodeFont).toString();
+    if (!saved.startsWith(QLatin1Char('.')))
+        return false;
+    settings.setOption(Editor::ConfCodeFont, QVariant(defaultCodeFont().toString()));
+    settings.saveAll();
+    return true;
+}
+
 QFont toEditorTheme::defaultCodeFont()
 {
     // The fixed font each system draws well: Windows names Courier New, whose

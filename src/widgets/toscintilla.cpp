@@ -108,6 +108,7 @@ toScintilla::toScintilla(QWidget *parent, const char *name)
     super::setMarginLineNumbers(0, true);
     super::setCallTipsStyle(CallTipsNone);
     super::setMarginsBackgroundColor(palete.color(QPalette::AlternateBase));
+    super::setMarginsForegroundColor(palete.color(QPalette::PlaceholderText));   // (Scintilla's own is black, whatever the window)
 
     // WARNING: it looks like this hack is mandatory for macosx. Oracle simply
     // doesn't understand mac's eols, so force to UNIX is a functional workaround

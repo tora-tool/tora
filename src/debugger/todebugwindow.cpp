@@ -173,6 +173,7 @@ public:
         m_host->setPlaceholderText(tr("the address the database sees this computer as"));
         m_host->setToolTip(tr("JDWP: the address or name of this computer as the database server reaches it. Leave empty unless a VPN, a "
                               "tunnel or address translation is in between. Test Debugging in the debugger sets one for a single connection."));
+        m_host->setMinimumWidth(m_host->fontMetrics().horizontalAdvance(m_host->placeholderText()) + 24);
         form->addRow(tr("Address the database connects to:"), m_host);
         auto *ports = new QHBoxLayout;
         m_firstPort = new QSpinBox(this);
@@ -183,6 +184,8 @@ public:
         {
             port->setRange(0, 65535);
             port->setSpecialValueText(tr("any free"));
+            // (a spin box is sized for its numbers, not for these words)
+            port->setMinimumWidth(port->fontMetrics().horizontalAdvance(tr("any free")) + 56);
             port->setToolTip(tr("JDWP: the port TOra listens on for the database. A range lets several debug sessions run at once; a "
                                 "firewall needs to let exactly these in."));
         }
