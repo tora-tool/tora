@@ -373,7 +373,7 @@ toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows, co
                 const QVariant toEdit = model->data(index, Qt::EditRole);
                 QString value = toEdit.isValid() && toEdit.toString().isEmpty() ? QString("") : model->data(index, Qt::DisplayRole).toString();
                 // a NULL of the database is given apart from an empty text (a text without content: the null QString)
-                if (value.isEmpty() && toEdit.isValid() && model->inherits("toResultModel"))
+                if (value.isEmpty() && toEdit.isValid() && (model->inherits("toResultModel") || model->inherits("toTableModelPriv")))
                 {
                     const QVariant raw = model->data(index, Qt::ToolTipRole);
                     value = raw.isValid() && !raw.isNull() ? QString("") : QString();

@@ -120,7 +120,19 @@ Storage Manager:
   is at the end of the file. It reads sums, so it is there at once; the map
   of every extent it replaces read the whole list of extents, which could
   take minutes and fill the temporary tablespace. Which segment is last in
-  a file is asked only by its button, and can be stopped.
+  a file is asked only by its button, and can be stopped. The view is open
+  when the tool opens; its toolbar button hides it.
+- **Modify file** and **Move file** act on the file the view shows.
+
+Themes:
+
+- A theme chosen in Preferences shows when TOra is started again, and TOra
+  offers to restart at once. Changing it in the running window could leave
+  the window half in one theme, on macOS until a restart. Light or Dark
+  still changes at once.
+- The theme "System" is named **Classic**.
+- **View > Reset Layout > Classic** keeps the left column and an open
+  Assistant; Compact docks a floating Assistant again.
 
 The Classic and Modern looks:
 
@@ -162,6 +174,21 @@ Other:
   same name.
 - macOS: code is in a fixed-width font again where an earlier version had
   saved the system's interface font as the code font.
+- Server Tuning, Overview: the used and the free file space could change
+  places.
+- Charts in the Classic and Modern looks no longer draw on white in Dark.
+- Windows: Graphviz is found where its installer puts it, so the Query
+  Model and the diagrams work without a change to PATH.
+- Schema Browser, Diagram: drawn again in the new colors after a change
+  between Light and Dark.
+- SQL Editor, Output: in the code font, so that columns of output line up.
+- Preferences, Sessions: the two boxes of the kill procedure are enabled
+  only when they apply.
+- Import Table Data: Cancel no longer makes the window wait while the
+  database answers.
+- A list whose first rows do not fill its page reads on until the page is
+  full; it could stay at its first 50 rows with no scroll bar to ask for
+  more.
 - Status line: Row and Col go when a tool without an editor comes to the
   front, and follow the editor that takes the keyboard.
 - Storage Manager: the Coalesced column shows only when its option is on.

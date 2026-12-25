@@ -243,6 +243,28 @@ void toSmokeTest::runPart4()
         const QString queried = QString::fromUtf8(QJsonDocument(asked).toJson(QJsonDocument::Compact));
         step("Assistant: read_results and run_query give a NULL as null and an empty text as \"\"",
              given == (m_oracle ? "[null,\"x\"]" : "[null,\"\",\"x\"]") && queried == given, given + " / " + queried);
+        // the same in a list of a tool (MySQL's sessions have no transaction as a rule: NULL there)
+        if (!m_oracle && !m_pg)
+        {
+            QPointer<toToolWidget> sessions;
+            for (toTool *tool : ToolsRegistrySing::Instance())
+                if (!sessions && tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Sessions" && tool->canHandle(*m_connection))
+                    sessions = tool->createWindow();
+            QString listed;
+            if (sessions)
+            {
+                toWorkSpaceSingle::Instance().setCurrentTool(sessions);
+                waitUntil([&] {
+                    listed = QString::fromUtf8(QJsonDocument(call("read_results", QJsonObject { { "max_rows", 20 } }).value("rows").toArray())
+                                               .toJson(QJsonDocument::Compact));
+                    return listed.contains("null");
+                }, 15);
+                toWorkSpaceSingle::Instance().closeToolWidget(sessions);
+                toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+            }
+            step("Assistant: read_results gives a NULL of a tool's list as null too (Sessions)",
+                 listed.contains("null"), listed.left(260));
+        }
         delete session.data();
         sheet->editor()->setModified(false);
     }
