@@ -12,6 +12,7 @@
 #include "main/tosmoketestparts.h"
 #include "core/toshellpart.h"
 #include <QStackedWidget>
+#include <QStyleFactory>
 #include <QtWidgets/QVBoxLayout>
 #include "dotgraph.h"
 #include "core/tolook.h"
@@ -21,6 +22,7 @@
 #include <Qsci/qscilexersql.h>
 #include "tools/towaitpanel.h"
 #include "assistant/toassistantacp.h"
+#include "core/toicons.h"
 #include "assistant/toassistantchat.h"
 #include "tools/toplsqltext.h"
 #include "tools/toplsqleditor.h"
@@ -1021,6 +1023,95 @@ void toSmokeTest::lookTest()
                      "hidden %7, shown %8; apart %9 (%10 out), together again %11")
              .arg(there).arg(rows.size()).arg(names.join(", ")).arg(taken.size()).arg(chosen).arg(outAtStart)
              .arg(hides).arg(shows).arg(apart).arg(outApart).arg(together));
+    }
+
+    // ---- the classic icons on a dark window, the style that passes over the palette, the assistant's field
+    {
+        const auto look = [&](toLook::Appearance to)
+        {
+            toLook::setAppearance(to);
+            toLook::apply();
+            if (toMainWindow *told = toMainWindow::lookup())
+                told->lookChanged();
+            wait(300);
+        };
+        // mean brightness of what an icon draws, and how much of it is drawn
+        const auto drawn = [](const QIcon &icon, QIcon::Mode mode)
+        {
+            const QImage image = icon.pixmap(QSize(24, 24), mode).toImage().convertToFormat(QImage::Format_ARGB32);
+            double light = 0, cover = 0;
+            int count = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                {
+                    const QColor color = image.pixelColor(x, y);
+                    if (color.alpha() < 40)
+                        continue;
+                    light += 0.299 * color.redF() + 0.587 * color.greenF() + 0.114 * color.blueF();
+                    cover += color.alphaF();
+                    ++count;
+                }
+            return count ? QPair<double, double>(light / count, cover / count) : QPair<double, double>(0, 0);
+        };
+        const toLook::Appearance was = toLook::appearance();
+        const QIcon undo = toIcons::classic("undo");
+        look(toLook::Appearance::Light);
+        const auto lightOn = drawn(undo, QIcon::Normal), lightOff = drawn(undo, QIcon::Disabled);
+        look(toLook::Appearance::Dark);
+        const auto darkOn = drawn(undo, QIcon::Normal), darkOff = drawn(undo, QIcon::Disabled);
+        step("Classic icons: a drawing in dark colors is made light on a dark window and stays as drawn on a light one; switched off it is still seen",
+             lightOn.first > 0 && lightOn.first < 0.35 && darkOn.first > 0.5 && darkOff.second > lightOff.second * 1.15,
+             QString("undo, brightness on a light window %1, on a dark one %2; drawn of it when off: light %3, dark %4")
+             .arg(lightOn.first, 0, 'f', 2).arg(darkOn.first, 0, 'f', 2).arg(lightOff.second, 0, 'f', 2).arg(darkOff.second, 0, 'f', 2));
+
+        // a style that draws in colors of its own goes only with the system's colors
+        // (with a style sheet in force the application's style is Qt's wrapper around it)
+        const auto base = []() { return toIconSizeStyle::styleInUse(); };
+        QString own;
+        for (const QString &key : QStyleFactory::keys())
+            if (key.contains("union", Qt::CaseInsensitive))
+                own = key;
+        if (own.isEmpty())
+            step("Styles: one that passes over the palette is not used with TOra's own Light or Dark - no such style on this system (KDE's Union)", true);
+        else
+        {
+            const QString before = base();
+            toIconSizeStyle::setStyle(own);
+            const QString withDark = base();
+            look(toLook::Appearance::System);
+            toIconSizeStyle::setStyle(own);
+            const QString withSystem = base();
+            // (the workspace has colors of its own in every appearance, the Modern theme a style of its own)
+            const bool asAsked = withSystem.contains("union", Qt::CaseInsensitive) == (toLook::theme() == toLook::Theme::System);
+            toIconSizeStyle::setStyle(before);
+            step("Styles: one that passes over the palette is not used with TOra's own Light or Dark",
+                 !withDark.contains("union", Qt::CaseInsensitive) && asAsked,
+                 QString("%1 asked for: with Dark the style is %2, with the system's colors %3").arg(own, withDark, withSystem));
+        }
+        look(was);
+
+        // the field of the assistant: the width of the panel, its controls below it, its hint whole
+        {
+            toAssistantChat chat("Assistant", new toAssistantAcp, nullptr);
+            chat.resize(430, 470);
+            chat.show();
+            wait(300);
+            QPlainTextEdit *field = chat.findChild<QPlainTextEdit*>();
+            QWidget *frame = chat.findChild<QWidget*>("assistantComposer");
+            int below = 0, beside = 0;
+            if (field && frame)
+                for (QToolButton *button : frame->findChildren<QToolButton*>())
+                    if (button->isVisible())
+                        (button->mapTo(frame, QPoint(0, 0)).y() >= field->mapTo(frame, QPoint(0, 0)).y() + field->height() ? below : beside)++;
+            const QFontMetrics metrics(field ? field->font() : chat.font());
+            const int hint = field ? metrics.boundingRect(QRect(0, 0, field->viewport()->width() - 8, 2000), Qt::TextWordWrap, field->placeholderText()).height() : 0;
+            step("Assistant: the field to type in is as wide as the panel with its controls below it, two lines high at least, its hint shown whole",
+                 field && frame && field->width() >= frame->width() - 60 && below >= 1 && beside == 0
+                 && field->height() >= 2 * metrics.lineSpacing() && field->height() >= hint,
+                 QString("field %1 of %2 wide, %3 high for a hint of %4 and lines of %5; controls below %6, beside %7")
+                 .arg(field ? field->width() : 0).arg(frame ? frame->width() : 0).arg(field ? field->height() : 0).arg(hint).arg(metrics.lineSpacing())
+                 .arg(below).arg(beside));
+        }
     }
 
     // ---- the theme: System takes Modern's style sheet away, Modern puts it back

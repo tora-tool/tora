@@ -20,6 +20,8 @@
 #include <QtCore/QProcess>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QTimer>
+#include <QtGui/QResizeEvent>
+#include <QtWidgets/QStyle>
 #include <QtGui/QAbstractTextDocumentLayout>
 #include <QtGui/QDesktopServices>
 #include <QtGui/QKeyEvent>
@@ -878,14 +880,12 @@ void toAssistantChat::changeEvent(QEvent *event)
 void toAssistantChat::applyLook()
 {
     const bool flow = toLook::theme() == toLook::Theme::Flow;
-    if (!flow && !m_flow)
-        return;
     m_flow = flow;
     // Keeping the same editor preserves the draft, cursor and undo stack.
     // With the actions below it the entire dock width is available to type.
     auto *bottom = static_cast<QBoxLayout*>(m_composer->layout());
-    bottom->setDirection(flow ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-    bottom->setContentsMargins(flow ? QMargins(10, 8, 10, 8) : QMargins(8, 6, 6, 4));
+    bottom->setDirection(QBoxLayout::TopToBottom);
+    bottom->setContentsMargins(QMargins(10, 8, 10, 8));
     const bool dark = QApplication::palette().color(QPalette::Window).lightness() < 128;
     const QString sheet = flow ? QStringLiteral(
         "QFrame#assistantComposer { background: %1; border: 1px solid %2; border-radius: 9px; margin: 2px 8px 8px; }"
@@ -895,7 +895,12 @@ void toAssistantChat::applyLook()
         "QToolButton:hover, QToolButton:focus { border-color: %4; }"
         "QToolButton:pressed { background: %2; }")
         .arg(dark ? "#132337" : "#f6f9fd", dark ? "#425870" : "#a6bacf",
-             dark ? "#edf3fc" : "#162d45", dark ? "#58e6cc" : "#007468") : QString();
+             dark ? "#edf3fc" : "#162d45", dark ? "#58e6cc" : "#007468")
+        // the same frame under the other looks, in the window's own colors
+        : QStringLiteral(
+        "QFrame#assistantComposer { background: palette(base); border: 1px solid palette(mid); border-radius: 9px; margin: 2px 8px 8px; }"
+        "QFrame#assistantComposer[typing=\"true\"] { border-color: palette(highlight); }"
+        "QPlainTextEdit { background: palette(base); border: none; }");
     if (m_composer->styleSheet() != sheet)
         m_composer->setStyleSheet(sheet);
     styleSend();
@@ -925,8 +930,16 @@ void toAssistantChat::fitInput()
     const int line = QFontMetrics(m_input->font()).lineSpacing();
     const int lines = qBound(1, m_input->document()->blockCount(), 8);
     // a text that wraps needs more than its number of paragraphs: the layout knows
-    const int wanted = qMax(lines * line, int(m_input->document()->size().height()) * line);
-    m_input->setFixedHeight(qBound(m_flow ? 2 * line : line, wanted, 8 * line) + 10);
+    int wanted = qMax(lines * line, int(m_input->document()->size().height()) * line);
+    // empty, the box shows its hint whole: wrapped to the box's width, up to three lines
+    if (m_input->document()->isEmpty() && !m_input->placeholderText().isEmpty())
+    {
+        const int width = m_input->viewport()->width() - 2 * int(m_input->document()->documentMargin());
+        const QRect hint = QFontMetrics(m_input->font()).boundingRect(QRect(0, 0, qMax(width, 40), 100 * line),
+                                                                      Qt::TextWordWrap, m_input->placeholderText());
+        wanted = qMax(wanted, qMin(hint.height(), 3 * line));
+    }
+    m_input->setFixedHeight(qBound(2 * line, wanted, 8 * line) + 10);
 }
 
 // The turn is over or stopped: questions still open are moot, and are
@@ -1022,6 +1035,16 @@ void toAssistantChat::nextMode()
 
 bool toAssistantChat::eventFilter(QObject *watched, QEvent *event)
 {
+    if (watched == m_input && event->type() == QEvent::Resize
+        && static_cast<QResizeEvent*>(event)->oldSize().width() != static_cast<QResizeEvent*>(event)->size().width())
+        QTimer::singleShot(0, this, &toAssistantChat::fitInput);
+    // the frame shows that the keyboard is in the field
+    if (watched == m_input && (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut))
+    {
+        m_composer->setProperty("typing", event->type() == QEvent::FocusIn);
+        m_composer->style()->unpolish(m_composer);
+        m_composer->style()->polish(m_composer);
+    }
     if (watched == m_input && event->type() == QEvent::KeyPress)
     {
         QKeyEvent *key = static_cast<QKeyEvent*>(event);
