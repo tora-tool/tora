@@ -40,6 +40,7 @@ class toImportData : public toToolWidget
         Q_OBJECT;
     public:
         toImportData(QWidget *parent, toConnection &connection);
+        ~toImportData() override;
 
         // As the user would: the file to read, the table to load into ("schema.table")
         void setFile(const QString &path);

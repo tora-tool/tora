@@ -1905,6 +1905,14 @@ toImportAssist *toImportData::beginAssist(const QString &folder)
     return Assist;
 }
 
+toImportData::~toImportData()
+{
+    // (not deleted as a child: a statement the database does not answer must not hold the window)
+    if (Engine)
+        Engine->letGo();
+    Engine = nullptr;
+}
+
 void toImportData::closeEvent(QCloseEvent *event)
 {
     if (Engine->uncommitted())

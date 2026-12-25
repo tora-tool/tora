@@ -140,6 +140,10 @@ Schema Browser:
 
 Other:
 
+- Import Table Data: closing the window while a statement of its load gets
+  no answer from the database no longer freezes TOra. The window closes
+  after five seconds; the load ends by itself when the call comes back,
+  and commits nothing.
 - SGA Trace: the list of statements gets the larger part of the window.
 - Assistant: what a tool did leaves the foot of the panel after a few
   seconds; it no longer stays until the next message.

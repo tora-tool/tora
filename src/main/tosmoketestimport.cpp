@@ -1345,7 +1345,45 @@ void toSmokeTest::importTest()
              held.join(" ") + " | " + left.join(" "));
     }
 
-    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    // The window is closed while its load stands in a call that does not come back (here: held before
+    // its commit). The close must not wait for it: the window goes, the load ends by itself later.
+    {
+        const QString idCol = m_pg ? "id" : "ID", nameCol = m_pg ? "name" : "NAME";
+        const auto rows = [&]() { return otherSession("select count(*) from " + table); };
+        runAll({ "delete from " + table, "insert into " + table + " (" + idCol + ", " + nameCol + ") values (1, 'old one')" });
+        window->setTable(table);
+        wait(300);
+        settle();
+        window->setFile(write("held.csv", "ID,NAME\n7,seven\n8,eight\n"));
+        pick("importLoad", 0);
+        pick("importBefore", 0);
+        pick("importCommit", 0);
+        const bool ready = settle() && window->checked() && loadButton->isEnabled();
+        const QString before = rows();
+        toTestBarrier::arm("import.commit");
+        loadButton->click();
+        const bool stood = waitUntil([&] { return toTestBarrier::reached("import.commit"); }, 20);
+        QPointer<toImportData> there(window);
+        QPointer<toImportEngine> engine(window->findChild<toImportEngine*>());
+        QElapsedTimer took;
+        took.start();
+        toWorkSpaceSingle::Instance().closeToolWidget(window);
+        waitUntil([&] { return !there; }, 30);
+        const qint64 closedIn = took.elapsed();
+        const bool windowGone = !there, engineWaits = engine != nullptr;
+        // the call comes back: the load sees the Cancel, commits nothing, and the engine goes
+        toTestBarrier::open("import.commit");
+        const bool engineGone = waitUntil([&] { return !engine; }, 30);
+        const QString after = rows();
+        step("Import window: closed while its load waits in a call that does not come back, it closes all the same; "
+             "the load ends later by itself and commits nothing",
+             ready && stood && windowGone && closedIn < toImportEngine::letGoWait() + 4000 && engineWaits && engineGone && after == before,
+             QString("ready %1, held before the commit %2, window gone %3 after %4 ms, the engine lived on %5 and went %6, rows %7 then %8")
+             .arg(ready).arg(stood).arg(windowGone).arg(closedIn).arg(engineWaits).arg(engineGone).arg(before, after));
+        if (there)
+            toWorkSpaceSingle::Instance().closeToolWidget(window);
+        window = nullptr;
+    }
     wait(300);
 
     // ---- the assistant's tools, called as an agent calls them

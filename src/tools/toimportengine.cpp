@@ -278,18 +278,48 @@ toImportEngine::~toImportEngine()
         Thread->wait();
         delete Thread;
     }
-    // what was never committed is not kept by closing the window
+    // What was never committed is not kept by closing the window. The rollback is a call to the
+    // database: on a thread of its own, waited for a while only.
     if (S->kept)
     {
-        try
+        std::shared_ptr<toConnectionSubLoan> kept(S->kept.release());
+        QThread *back = QThread::create([kept]() mutable
         {
-            (*S->kept)->rollback();
-        }
-        catch (...)
-        {
-        }
-        S->kept.reset();
+            try
+            {
+                (*kept)->rollback();
+            }
+            catch (...)
+            {
+            }
+            kept.reset();
+        });
+        kept.reset();
+        connect(back, &QThread::finished, back, &QObject::deleteLater);
+        back->start();
+        back->wait(letGoWait());
     }
+}
+
+int toImportEngine::letGoWait()
+{
+    return 5000;
+}
+
+void toImportEngine::letGo()
+{
+    cancel();
+    if (!Thread || Thread->wait(letGoWait()))
+    {
+        delete this;
+        return;
+    }
+    // told to nobody any more; the destructor finds the thread ended
+    disconnect();
+    setParent(nullptr);
+    connect(Thread, &QThread::finished, this, &QObject::deleteLater);
+    if (Thread->isFinished())
+        deleteLater();
 }
 
 bool toImportEngine::busy() const
