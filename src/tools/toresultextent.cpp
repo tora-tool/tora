@@ -43,6 +43,11 @@
 #include <QtCore/QCoreApplication>
 #include <QtGui/QPainter>
 #include "tools/toresulttableview.h"
+#include "tools/toextentview.h"
+
+#include <QtCore/QRegularExpression>
+#include <QtCore/QSignalBlocker>
+#include <QtWidgets/QScrollArea>
 
 static toSQL SQLListExtents("toResultStorage:ListExtents",
                             "SELECT * \n"
@@ -91,6 +96,35 @@ static toSQL SQLTableTablespace("toStorageExtent:TableTablespace",
                                 "           AND c.constraint_type = 'P')",
                                 "Get the tablespace of a table");
 
+static toSQL SQLExtentFiles("toResultExtent:Files",
+                            "SELECT file_id, file_name, blocks, bytes\n"
+                            "  FROM sys.dba_data_files\n"
+                            " WHERE file_id IN (SELECT file_id FROM sys.dba_extents\n"
+                            "                    WHERE owner = :f1<char[101]> AND segment_name = :f2<char[101]>)\n"
+                            " ORDER BY file_id",
+                            "The data files an object's extents lie in: id, name, blocks, bytes",
+                            "",
+                            "Oracle");
+
+// A column of the extents' list by its dictionary name without the underscore
+static int extentColumn(const QAbstractItemModel *rows, const char *name)
+{
+    for (int column = 0; rows && column < rows->columnCount(); ++column)
+        if (rows->headerData(column, Qt::Horizontal).toString().remove(QLatin1Char(' ')).remove(QLatin1Char('_'))
+                .compare(QLatin1String(name), Qt::CaseInsensitive) == 0)
+            return column;
+    return -1;
+}
+
+static qint64 wholeNumber(const QModelIndex &cell)
+{
+    QString digits = cell.data(Qt::EditRole).toString();
+    if (const int point = digits.indexOf(QLatin1Char('.')); point >= 0)
+        digits.truncate(point);
+    digits.remove(QRegularExpression(QStringLiteral("[^0-9-]")));
+    return digits.toLongLong();
+}
+
 static toSQL SQLFileBlocks("toStorageExtent:FileSize",
                            "SELECT file_id,blocks FROM sys.dba_data_files\n"
                            " WHERE tablespace_name = :tab<char[101]>\n"
@@ -108,11 +142,93 @@ toResultExtent::toResultExtent(QWidget *parent, const char *name)
     : QSplitter(Qt::Vertical, parent)
 {
     setObjectName(name);
-    Graph = new toStorageExtent(this);
+    QScrollArea *above = new QScrollArea(this);
+    above->setObjectName("extentScroll");
+    above->setFrameShape(QFrame::NoFrame);
+    above->setWidgetResizable(true);
+    above->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    View = new toExtentView(above);
+    above->setWidget(View);
     List = new toResultTableView(true, false, this);
     List->setSQL(SQLListExtents);
+    // the view is drawn from every row
+    List->setReadAll(true);
 
     setChildrenCollapsible(false);
+    setStretchFactor(0, 0);
+    setStretchFactor(1, 1);
+
+    connect(List, &toResultTableView::done, this, [this]() { Listed = true; draw(); });
+    // a row of the list is the extent marked above, and the other way round
+    connect(List, qOverload<>(&toResultTableView::selectionChanged), this, &toResultExtent::fromList);
+    connect(View, &toExtentView::extentChosen, this, [this](int id)
+    {
+        QAbstractItemModel *rows = List->model();
+        const int column = extentColumn(rows, "extentid");
+        if (!rows || column < 0 || id < 0)
+            return;
+        for (int row = 0; row < rows->rowCount(); ++row)
+            if (wholeNumber(rows->index(row, column)) == id)
+            {
+                const QSignalBlocker quiet(List);
+                List->selectRow(row);
+                List->scrollTo(rows->index(row, column), QAbstractItemView::PositionAtCenter);
+                break;
+            }
+    });
+}
+
+void toResultExtent::fromList()
+{
+    QAbstractItemModel *rows = List->model();
+    const int column = extentColumn(rows, "extentid");
+    const QModelIndex current = List->currentIndex();
+    if (rows && column >= 0 && current.isValid() && List->selectionModel() && List->selectionModel()->hasSelection())
+        View->chooseExtent(int(wholeNumber(rows->index(current.row(), column))));
+}
+
+// The list is read and the files are known or given up: the view is drawn
+void toResultExtent::draw()
+{
+    if (!Listed || !FilesKnown)
+        return;
+    QAbstractItemModel *rows = List->model();
+    QList<toExtents::Extent> extents;
+    if (rows)
+    {
+        const int id = extentColumn(rows, "extentid"), file = extentColumn(rows, "fileid"), block = extentColumn(rows, "blockid"),
+                  bytes = extentColumn(rows, "bytes"), blocks = extentColumn(rows, "blocks"), partition = extentColumn(rows, "partitionname");
+        for (int row = 0; id >= 0 && file >= 0 && block >= 0 && bytes >= 0 && blocks >= 0 && row < rows->rowCount(); ++row)
+        {
+            toExtents::Extent one;
+            one.id = int(wholeNumber(rows->index(row, id)));
+            one.file = int(wholeNumber(rows->index(row, file)));
+            one.block = wholeNumber(rows->index(row, block));
+            one.bytes = wholeNumber(rows->index(row, bytes));
+            one.blocks = wholeNumber(rows->index(row, blocks));
+            if (partition >= 0)
+                one.partition = rows->index(row, partition).data(Qt::EditRole).toString();
+            // (a partitioned object numbers the extents of each partition from 0: the row tells them apart)
+            if (partition >= 0 && !one.partition.isEmpty())
+                one.id = row;
+            extents << one;
+        }
+    }
+    QList<toExtents::File> files;
+    for (const QVariantList &row : std::as_const(FileRows))
+    {
+        toExtents::File one;
+        one.id = row.value(0).toInt();
+        one.name = row.value(1).toString();
+        one.blocks = row.value(2).toLongLong();
+        one.bytes = row.value(3).toLongLong();
+        files << one;
+    }
+    View->setExtents(extents, files);
+    // the drawing as high as it needs, the list the rest
+    const int needs = View->sizeHint().height() + 6;
+    if (height() > needs + 80)
+        setSizes({ needs, height() - needs });
 }
 
 bool toResultExtent::canHandle(const toConnection &conn)
@@ -140,64 +256,60 @@ void toResultExtent::query(const QString &sql, toQueryParams const& params)
             return ;
         QString table = (QString)*i;
 
+        Listed = FilesKnown = false;
+        FileRows.clear();
+        View->setObject(owner, table);
+        // the object before must not stay drawn under this one's name while its extents are read
+        View->setExtents({}, {});
+        View->setSaid(tr("Reading the extents of %1...").arg(table));
         List->refreshWithParams(toQueryParams() << owner << table);
 
-        LeftUnread.clear();
-        Graph->highlight(owner, table, QString());
-        delete Where;
-        Where = new toEventQuery(this, connection(), toSQL::string(SQLTableTablespace, connection()),
+        delete Files;
+        Files = new toEventQuery(this, connection(), toSQL::string(SQLExtentFiles, connection()),
                                  toQueryParams() << owner << table, toEventQuery::READ_ALL);
-        connect(Where, &toEventQuery::dataAvailable, this, [this](toEventQuery *query)
+        connect(Files, &toEventQuery::dataAvailable, this, [this](toEventQuery *query)
         {
             try
             {
-                if (query != Where || !query->hasMore())
-                    return;
-                const QString tablespace = (QString) query->readValue();
-                if (isVisible())
-                    Graph->setTablespace(tablespace);
-                else
-                    LeftUnread = tablespace;
+                while (query == Files && query->hasMore())
+                {
+                    QVariantList row;
+                    for (int column = 0; column < 4; ++column)
+                        row << QVariant((QString) query->readValue());
+                    FileRows << row;
+                }
             }
             TOCATCH
         });
-        connect(Where, &toEventQuery::error, this, [](toEventQuery *, const toConnection::exception &why)
+        // a login that may not read the list of files: the view says the sizes are not known
+        connect(Files, &toEventQuery::error, this, [this](toEventQuery *query, const toConnection::exception &)
         {
-            Utils::toStatusMessage(why);
+            if (query != Files)
+                return;
+            FileRows.clear();
+            FilesKnown = true;
+            draw();
         });
-        connect(Where, &toEventQuery::done, this, [](toEventQuery *query) { query->deleteLater(); });
-        Where->start();
+        connect(Files, &toEventQuery::done, this, [this](toEventQuery *query)
+        {
+            if (query == Files)
+            {
+                FilesKnown = true;
+                draw();
+            }
+            query->deleteLater();
+        });
+        Files->start();
     }
     TOCATCH
-}
-
-// The map reads every extent of the tablespace, which takes minutes on a
-// large one: nobody waits for it on a tab that is not shown
-void toResultExtent::hideEvent(QHideEvent *event)
-{
-    if (Graph->reading())
-    {
-        LeftUnread = Graph->tablespace();
-        Graph->stop();
-    }
-    QSplitter::hideEvent(event);
-}
-
-void toResultExtent::showEvent(QShowEvent *event)
-{
-    QSplitter::showEvent(event);
-    if (!LeftUnread.isEmpty())
-    {
-        const QString tablespace = LeftUnread;
-        LeftUnread.clear();
-        Graph->setTablespace(tablespace);
-    }
 }
 
 void toResultExtent::clearData()
 {
     List->clearData();
-    // TODO: graph should also be cleared. Somehow...
+    Listed = FilesKnown = false;
+    View->setExtents({}, {});
+    View->setSaid(QString());
 }
 
 toStorageExtent::extentName::extentName(const QString &owner, const QString &table,
@@ -267,9 +379,6 @@ toStorageExtent::toStorageExtent(QWidget *parent, const char *name)
     , Total(0)
 {
     setObjectName(name);
-    QPalette pal = palette();
-    pal.setColor(backgroundRole(), Qt::white);
-    setPalette(pal);
     toFlowChartPalette::watch(this);
 }
 
@@ -448,7 +557,9 @@ void toStorageExtent::paintEvent(QPaintEvent *)
         return ;
     QFontMetrics fm = paint.fontMetrics();
 
-    int offset = 2 * fm.lineSpacing();
+    // two lines of figures and one that says what the colors mean
+    const int figures = 2 * fm.lineSpacing();
+    int offset = figures + fm.lineSpacing() + 2;
     // prevent the crash when user wants it smaller (by splitter)
     setMinimumHeight(offset + 20);
 
@@ -459,43 +570,82 @@ void toStorageExtent::paintEvent(QPaintEvent *)
     if (!(lineblocks > 0))
         return;
 
+    const QColor text = flow.active ? flow.label() : palette().color(QPalette::WindowText);
     if (!flow.active)
+    {
+        // free space has the color of a list's ground, the heading that of the window
+        paint.fillRect(rect(), palette().base());
         paint.fillRect(0, 0, width(), offset, palette().window());
-    paint.drawText(0, 0, width(), offset, Qt::AlignLeft | Qt::AlignTop, tr("Files: %1").arg(FileOffset.size()));
-    paint.drawText(0, 0, width(), offset, Qt::AlignRight | Qt::AlignTop, tr("Extents: %1").arg(Extents.size()));
+    }
+    paint.setPen(text);
+    paint.drawText(0, 0, width(), figures, Qt::AlignLeft | Qt::AlignTop, tr("Files: %1").arg(FileOffset.size()));
+    paint.drawText(0, 0, width(), figures, Qt::AlignRight | Qt::AlignTop, tr("Extents: %1").arg(Extents.size()));
     if (!Tablespace.isNull())
-        paint.drawText(0, 0, width(), offset, Qt::AlignCenter | Qt::AlignTop, tr("Tablespace: %1").arg(Tablespace));
-    paint.drawText(0, 0, width(), offset, Qt::AlignLeft | Qt::AlignBottom, tr("Blocks: %1").arg(Total));
-    paint.drawText(0, 0, width(), offset, Qt::AlignRight | Qt::AlignBottom, tr("Blocks/line: %1").arg(int(lineblocks)));
+        paint.drawText(0, 0, width(), figures, Qt::AlignHCenter | Qt::AlignTop, tr("Tablespace: %1").arg(Tablespace));
+    paint.drawText(0, 0, width(), figures, Qt::AlignLeft | Qt::AlignBottom, tr("Blocks: %1").arg(Total));
+    paint.drawText(0, 0, width(), figures, Qt::AlignRight | Qt::AlignBottom, tr("Blocks/line: %1").arg(int(lineblocks)));
 
     QBrush allocated(QColor("#469446")), selected(Qt::red);
     flow.tint(allocated, 0);
     flow.tint(selected, 6);
-    for (std::list<extent>::iterator i = Extents.begin(); i != Extents.end(); i++)
-    {
-        const QColor col = (extentName(*i) == Highlight ? selected : allocated).color();
-        int fileo = 0;
-        for (std::map<int, int>::iterator j = FileOffset.begin(); j != FileOffset.end(); j++, fileo++)
-            if ((*j).first == (*i).File)
-                break;
-        int block = FileOffset[(*i).File] + (*i).Block;
 
-        int y1 = int(block / lineblocks);
-        int x1 = int((block / lineblocks - y1) * width());
-        block += (*i).Size;
-        int y2 = int(block / lineblocks);
-        int x2 = int((block / lineblocks - y2) * width());
-        paint.setPen(col);
-        if (y1 != y2)
+    // what the colors mean, on the heading's last line
+    {
+        const QString chosen = Highlight.Table.isEmpty() ? tr("the chosen object") : Highlight.Table;
+        const QString names[] = { chosen, tr("other objects"), tr("free") };
+        const QColor colors[] = { selected.color(), allocated.color(),
+                                  flow.active ? QColor(Qt::transparent) : palette().color(QPalette::Base) };
+        const int box = fm.ascent(), gap = fm.horizontalAdvance(QLatin1Char(' ')) * 3;
+        int wide = 0;
+        for (const QString &name : names)
+            wide += box + 4 + fm.horizontalAdvance(name) + gap;
+        int x = qMax(0, (width() - wide + gap) / 2);
+        const int y = figures;
+        for (int i = 0; i < 3; i++)
         {
-            paint.drawLine(x1, y1 + offset + fileo, width() - 1, y1 + offset + fileo);
-            paint.drawLine(0, y2 + offset + fileo, x2 - 1, y2 + offset + fileo);
-            if (y1 + 1 != y2)
-                paint.fillRect(0, y1 + 1 + offset + fileo, width(), y2 - y1 - 1, col);
+            const QRect mark(x, y + (fm.lineSpacing() - box) / 2, box, box);
+            paint.fillRect(mark, colors[i]);
+            paint.setPen(text);
+            paint.drawRect(mark.adjusted(0, 0, -1, -1));
+            x += box + 4;
+            paint.drawText(x, y, fm.horizontalAdvance(names[i]) + 2, fm.lineSpacing(), Qt::AlignLeft | Qt::AlignVCenter, names[i]);
+            x += fm.horizontalAdvance(names[i]) + gap;
         }
-        else
-            paint.drawLine(x1, y1 + offset + fileo, x2, y2 + offset + fileo);
     }
+
+    // the chosen object's extents are drawn last and at least three pixels
+    // large: among thousands of others a single line of them is not seen
+    for (int pass = 0; pass < 2; pass++)
+        for (std::list<extent>::iterator i = Extents.begin(); i != Extents.end(); i++)
+        {
+            const bool chosen = extentName(*i) == Highlight;
+            if (chosen != (pass == 1))
+                continue;
+            const QColor col = (chosen ? selected : allocated).color();
+            int fileo = 0;
+            for (std::map<int, int>::iterator j = FileOffset.begin(); j != FileOffset.end(); j++, fileo++)
+                if ((*j).first == (*i).File)
+                    break;
+            int block = FileOffset[(*i).File] + (*i).Block;
+
+            int y1 = int(block / lineblocks);
+            int x1 = int((block / lineblocks - y1) * width());
+            block += (*i).Size;
+            int y2 = int(block / lineblocks);
+            int x2 = int((block / lineblocks - y2) * width());
+            paint.setPen(col);
+            if (y1 != y2)
+            {
+                paint.drawLine(x1, y1 + offset + fileo, width() - 1, y1 + offset + fileo);
+                paint.drawLine(0, y2 + offset + fileo, x2 - 1, y2 + offset + fileo);
+                if (y1 + 1 != y2)
+                    paint.fillRect(0, y1 + 1 + offset + fileo, width(), y2 - y1 - 1, col);
+            }
+            else if (chosen)
+                paint.fillRect(x1, y1 + offset + fileo - 1, qMax(x2 - x1 + 1, 3), 3, col);
+            else
+                paint.drawLine(x1, y1 + offset + fileo, x2, y2 + offset + fileo);
+        }
     std::map<int, int>::iterator j = FileOffset.begin();
     j++;
     paint.setPen(flow.active ? flow.label() : QColor(Qt::black));

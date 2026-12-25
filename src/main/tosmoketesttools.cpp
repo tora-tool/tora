@@ -23,6 +23,8 @@
 #include "tools/towaitpanel.h"
 #include "assistant/toassistantacp.h"
 #include "core/toicons.h"
+#include "docklets/toassistantdock.h"
+#include "tools/toextentview.h"
 #include "assistant/toassistantchat.h"
 #include "tools/toplsqltext.h"
 #include "tools/toplsqleditor.h"
@@ -939,7 +941,9 @@ void toSmokeTest::lookTest()
         classic->trigger();
         wait(800);
         const int classicButtons = toolButtons();
-        const bool second = tools->y() > connections->y();
+        // (the workspace has a command row of its own: there these toolbars are placed and stay hidden)
+        const bool inFlow = toLook::theme() == toLook::Theme::Flow;
+        const bool second = inFlow ? !tools->isVisible() && !connections->isVisible() : tools->y() > connections->y();
         const QString classicPanels = panels();
         const bool noMenu = !allTools();
         const bool kept = !toLook::compactTools();
@@ -947,7 +951,7 @@ void toSmokeTest::lookTest()
         wait(800);
         step("View, Reset Layout: Classic has a button for every tool in a second row and no panels, Compact is the new profile's again",
              classicButtons == offered.size() && second && classicPanels.isEmpty() && noMenu && kept
-             && allTools() && toolButtons() <= 6 && tools->y() == connections->y() && panels() == startPanels && toLook::compactTools(),
+             && allTools() && toolButtons() <= 6 && (inFlow ? !tools->isVisible() : tools->y() == connections->y()) && panels() == startPanels && toLook::compactTools(),
              QString("classic: %1 of %2 tool buttons, second row %3, panels \"%4\"; compact again: %5 buttons, same row %6, panels %7")
              .arg(classicButtons).arg(offered.size()).arg(second).arg(classicPanels).arg(toolButtons()).arg(tools->y() == connections->y()).arg(panels()));
     }
@@ -1081,14 +1085,114 @@ void toSmokeTest::lookTest()
             look(toLook::Appearance::System);
             toIconSizeStyle::setStyle(own);
             const QString withSystem = base();
-            // (the workspace has colors of its own in every appearance, the Modern theme a style of its own)
-            const bool asAsked = withSystem.contains("union", Qt::CaseInsensitive) == (toLook::theme() == toLook::Theme::System);
+            // (the workspace has colors of its own in every appearance)
+            const bool asAsked = withSystem.contains("union", Qt::CaseInsensitive) == (toLook::theme() != toLook::Theme::Flow);
             toIconSizeStyle::setStyle(before);
             step("Styles: one that passes over the palette is not used with TOra's own Light or Dark",
                  !withDark.contains("union", Qt::CaseInsensitive) && asAsked,
                  QString("%1 asked for: with Dark the style is %2, with the system's colors %3").arg(own, withDark, withSystem));
         }
         look(was);
+
+        // the Extents view with an object in twelve files, and one of equal extents in one file
+        {
+            const auto press = [](QWidget *on, const QPoint &at)
+            {
+                QMouseEvent down(QEvent::MouseButtonPress, at, on->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(on, &down);
+                on->grab();
+            };
+            const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
+            QList<toExtents::Extent> extents;
+            QList<toExtents::File> files;
+            const qint64 sizes[] = { 8, 128, 1024, 8192 };
+            const int counts[] = { 16, 63, 120, 40 };
+            int id = 0;
+            QList<qint64> next;
+            for (int file = 1; file <= 12; ++file)
+            {
+                toExtents::File one;
+                one.id = file;
+                one.name = QString("/u02/oradata/FREE/data%1.dbf").arg(file, 2, 10, QChar('0'));
+                one.blocks = 131072;
+                one.bytes = one.blocks * 8192;
+                files << one;
+                next << 128;
+            }
+            for (int size = 0; size < 4; ++size)
+                for (int n = 0; n < counts[size]; ++n)
+                {
+                    // more of it in the first files
+                    const int file = (n * 7 + size * 3) % 12 < 6 ? (n + size) % 4 : (n * 5 + size) % 12;
+                    toExtents::Extent one;
+                    one.id = id++;
+                    one.file = file + 1;
+                    one.block = next[file];
+                    one.blocks = sizes[size];
+                    one.bytes = one.blocks * 8192;
+                    next[file] += one.blocks + (n % 3 == 0 ? 600 : 0);
+                    extents << one;
+                }
+            toExtentView view;
+            view.setObject("HR", "SALES_HISTORY");
+            view.setExtents(extents, files);
+            view.resize(1040, view.sizeHint().height());
+            view.show();
+            wait(200);
+            view.grab();
+            const toExtents::Summary all = view.summary();
+            int rows = 0;
+            for (int file = 1; file <= 12; ++file)
+                rows += view.fileRow(file).isEmpty() ? 0 : 1;
+            const int first = view.chosenFile();
+            const int other = first == 12 ? 11 : 12;
+            press(&view, view.fileRow(other).center());
+            const bool row = view.chosenFile() == other;
+            press(&view, view.control("Extent count").center());
+            const bool counted = view.byCount();
+            press(&view, view.control("Allocated size").center());
+            press(&view, view.fileRow(first).center());
+            if (!folder.isEmpty())
+                view.grab().save(folder + "/extents-files.png");
+
+            // equal extents in one file, in stretches
+            QList<toExtents::Extent> equal;
+            qint64 at = 128;
+            for (int n = 0; n < 4000; ++n)
+            {
+                toExtents::Extent one;
+                one.id = n;
+                one.file = 1;
+                one.block = at;
+                one.blocks = 128;
+                one.bytes = one.blocks * 8192;
+                at += 128 + (n % 330 == 329 ? 40000 : 0);
+                equal << one;
+            }
+            toExtents::File whole = files.first();
+            whole.blocks = 2097152;
+            whole.bytes = whole.blocks * 8192;
+            toExtentView strip;
+            strip.setObject("HR", "ORDER_LINES");
+            strip.setExtents(equal, { whole });
+            strip.resize(1040, strip.sizeHint().height());
+            strip.show();
+            wait(200);
+            strip.grab();
+            strip.chooseExtent(2000);
+            strip.grab();
+            const QPoint mark = strip.extentAt(2000);
+            if (!folder.isEmpty())
+                strip.grab().save(folder + "/extents-uniform.png");
+            step("Extents view: an object in twelve files has a bar for each, the one chosen shown with its sizes, by size or by count; "
+                 "equal extents in one file are drawn as their stretches, the chosen one marked",
+                 all.kind == toExtents::Kind::Files && all.extents == 239 && rows == 12 && row && counted && !view.byCount()
+                 && strip.summary().kind == toExtents::Kind::OneFile && strip.summary().ranges == 13 && !mark.isNull()
+                 && strip.observation().contains("13 stretches"),
+                 QString("%1 extents in %2 files, %3 rows; another row chosen %4, by count %5; one file: %6 stretches, \"%7\", mark at %8,%9")
+                 .arg(all.extents).arg(all.files.size()).arg(rows).arg(row).arg(counted).arg(strip.summary().ranges)
+                 .arg(strip.observation()).arg(mark.x()).arg(mark.y()));
+        }
 
         // the field of the assistant: the width of the panel, its controls below it, its hint whole
         {
@@ -1111,6 +1215,33 @@ void toSmokeTest::lookTest()
                  QString("field %1 of %2 wide, %3 high for a hint of %4 and lines of %5; controls below %6, beside %7")
                  .arg(field ? field->width() : 0).arg(frame ? frame->width() : 0).arg(field ? field->height() : 0).arg(hint).arg(metrics.lineSpacing())
                  .arg(below).arg(beside));
+        {
+            // the line at the foot of the panel: what a tool did goes away, work under way stays said
+            QLabel *line = toMainWindow::lookup()->findChild<QLabel*>("assistantActivity");
+            toAssistantDock *dock = toMainWindow::lookup()->findChild<toAssistantDock*>();
+            bool stays = false, goes = false;
+            QString seen;
+            if (line && dock)
+            {
+                QTimer *timer = nullptr;
+                for (QTimer *each : dock->findChildren<QTimer*>(QString(), Qt::FindDirectChildrenOnly))
+                    if (each->isSingleShot() && each->interval() == 8000)
+                        timer = each;
+                QMetaObject::invokeMethod(dock, "said", Q_ARG(QString, QString("Tool: get_context ...")));
+                stays = timer && !timer->isActive() && line->text() == "Tool: get_context ...";
+                QMetaObject::invokeMethod(dock, "said", Q_ARG(QString, QString("Tool: get_context answered")));
+                const bool counting = timer && timer->isActive();
+                if (timer)
+                    timer->setInterval(200), timer->start();
+                wait(600);
+                goes = counting && line->text().isEmpty();
+                if (timer)
+                    timer->setInterval(8000);
+                seen = line->text();
+            }
+            step("Assistant: what a tool did leaves the foot of the panel after a while; a tool at work stays said",
+                 stays && goes, QString("line %1, panel %2, stays %3, goes %4, left \"%5\"").arg(line != nullptr).arg(dock != nullptr).arg(stays).arg(goes).arg(seen));
+        }
         }
     }
 
@@ -2103,9 +2234,19 @@ void toSmokeTest::shot()
         wait(300);
         const QString onModel = control("shell.rail").value("current").toString();
         const QJsonObject noPage = set("shell.rail", "Nowhere");
+        // the outline is a page of the Classic and Modern column only
+        const bool inFlow = toLook::theme() == toLook::Theme::Flow;
+        const QJsonObject toOutline = set("shell.rail", "Outline");
+        wait(300);
+        const QString onOutline = control("shell.rail").value("current").toString();
+        const bool outline = inFlow ? toOutline.contains("error") && onOutline == "Query Model"
+                                    : toOutline.value("done").toBool() && onOutline == "Outline";
+        set("shell.rail", "Query Model");
+        wait(300);
         step("Assistant, window: the pages of the column at the left are listed and chosen, a page that is not there refused",
-             rail.value("options").toArray().size() == 3 && toModel.value("done").toBool() && onModel == "Query Model" && noPage.contains("error"),
-             QString("listed %1; chose %2 -> now [%3]; a wrong one: %4").arg(text(rail), text(toModel), onModel, text(noPage)));
+             rail.value("options").toArray().size() == (inFlow ? 3 : 4) && toModel.value("done").toBool() && onModel == "Query Model"
+             && noPage.contains("error") && outline,
+             QString("listed %1; chose %2 -> now [%3]; a wrong one: %4; Outline: %5 -> now [%6]").arg(text(rail), text(toModel), onModel, text(noPage), text(toOutline), onOutline));
 
         // the Query Model as text, without a click into the editor
         m_window->setFocus();

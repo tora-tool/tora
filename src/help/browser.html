@@ -39,7 +39,7 @@ code, pre { font-family: monospace; }
 <tr><td><b>Information</b></td><td>The table&#x27;s settings and statistics from <code>ALL_TABLES</code> (or <code>DBA_TABLES</code>, see above).</td></tr>
 <tr><td><b>Statistics</b></td><td>The history of the table&#x27;s statistics (needs DBA rights).</td></tr>
 <tr><td><b>Partitions</b></td><td>The partitions of a partitioned table.</td></tr>
-<tr><td><b>Extents</b></td><td>Where the table is stored (needs DBA rights).</td></tr>
+<tr><td><b>Extents</b></td><td>Where the table is stored (needs DBA rights); see <a href="#extents">Extents</a>.</td></tr>
 <tr><td><b>Diagram</b></td><td>The table and its related tables, drawn with Graphviz when it is installed.</td></tr>
 </table>
 <p>With PostgreSQL, <b>Information</b> shows the table&#x27;s owner, kind, tablespace, estimated rows, sizes, its numbers of indexes and triggers, and when it was last analyzed and vacuumed. With PostgreSQL the <b>SQL</b> tab of a view shows the whole <code>CREATE OR REPLACE VIEW</code> statement; with MySQL and MariaDB it shows the statement as the server writes it, with the view&#x27;s definer and security. MySQL, MariaDB and PostgreSQL have fewer tabs for each kind of object than Oracle.</p>
@@ -48,6 +48,12 @@ code, pre { font-family: monospace; }
 <p>The toolbar above the list has:</p>
 <ul><li><b>Compile</b>: compiles the object. If it has errors, TOra offers to open it in the <a href="plsqleditor.html">PL/SQL Editor</a>, where the errors are marked on their lines.</li><li><b>Load in PL/SQL Editor</b>: opens it to edit. Double-clicking does the same. The object&#x27;s connection must be the current one.</li></ul>
 <p>The tabs show the <b>Declaration</b> (specification), the <b>Body</b>, the <b>Grants</b>, the <b>Dependencies</b> and the <b>DDL</b>. A package opens on its body, or on its declaration when it has no body.</p>
+<h2><a name="extents"></a>Extents</h2>
+<p>The <b>Extents</b> tab of a table or an index shows what its extents add up to and where they lie, drawn from the list of extents below it. The heading gives the number of extents, the space allocated, the number of data files and the size of a block.</p>
+<ul><li><b>One extent</b> is a mark in the strip of its data file, with its blocks.</li><li><b>Several extents in one file</b> are drawn in the strip as the stretches of blocks they take, and a line below says what share of the file that is and in how many stretches.</li><li><b>Extents in several files</b> have a bar for each file, colored by the size of the extents. <b>Allocated size</b> and <b>Extent count</b> choose what the bars measure. Click a file to see its sizes beside the bars and its strip below them.</li></ul>
+<p>Where the extents have more than one size, a button for each size draws the extents of that size strongly and the others faintly; <b>All sizes</b> shows them alike again.</p>
+<p>The list and the drawing go together: select a row and its extent is marked in the strip; click an extent in the strip and its row is selected. <b>Zoom to extent</b> shows the blocks around the marked extent, <b>Whole file</b> the file again. Keep the pointer on a mark for its blocks and size.</p>
+<p>The strip tells the object&#x27;s blocks from the others. What is not the object&#x27;s is not called free: other objects may be there. A login that may not read the list of data files sees the strip from the object&#x27;s first block to its last, without the file&#x27;s size.</p>
 <h2><a name="others"></a>Other objects</h2>
 <ul><li><b>Views</b>: Columns, the view&#x27;s SQL, Triggers, Data, Grants, Dependencies and DDL.</li><li><b>Indexes</b>: Columns, Information, Extents and DDL.</li><li><b>Sequences</b> and <b>Synonyms</b>: their details, Grants and DDL.</li><li><b>Triggers</b>: details, code, columns, grants, dependencies and DDL.</li><li><b>DB Links</b>: details, the synonyms that use the link, and DDL. <b>Test DBLink</b> on the toolbar tries the link.</li><li><b>Directories</b>: the directory objects and their DDL.</li></ul>
 <h2><a name="limits"></a>What the Schema Browser does not do</h2>

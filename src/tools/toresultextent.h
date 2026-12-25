@@ -41,27 +41,29 @@
 
 #include <QSplitter>
 #include <QtCore/QPointer>
+#include <QtCore/QVariant>
 
 class toEventQuery;
 
 class toResultTableView;
 class toStorageExtent;
-class toResultTableView;
+class toExtentView;
 
 class toResultExtent : public QSplitter, public toResult
 {
         Q_OBJECT;
 
-        toStorageExtent   *Graph;
+        // where the object's extents lie and what they add up to, drawn
+        // from the rows of the list below it
+        toExtentView      *View;
         toResultTableView *List;
-        // asks which tablespace the table is in, off the window's thread
-        QPointer<toEventQuery> Where;
-        // the tablespace whose map was given up when the tab was left; read
-        // again when it shows
-        QString LeftUnread;
-    protected:
-        void hideEvent(QHideEvent *event) override;
-        void showEvent(QShowEvent *event) override;
+        // what is known of the data files the extents lie in, asked off the
+        // window's thread; a login that may not read them gets the view without
+        QPointer<toEventQuery> Files;
+        QList<QVariantList> FileRows;
+        bool FilesKnown = false, Listed = false;
+        void draw();
+        void fromList();
     public:
         toResultExtent(QWidget *parent, const char *name = NULL);
 

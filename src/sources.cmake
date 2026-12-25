@@ -265,6 +265,7 @@ set(TORA_HEADERS
   tools/toresultdepend.h
   tools/toresultdrawing.h
   tools/toresultextent.h
+  tools/toextentview.h
   tools/toresultflow.h
   tools/towaitflow.h
   tools/towaitpanel.h
@@ -621,6 +622,7 @@ set(TORA_SOURCES
   tools/toresultdepend.cpp
   tools/toresultdrawing.cpp
   tools/toresultextent.cpp
+  tools/toextentview.cpp
   tools/toresultflow.cpp
   tools/towaitflow.cpp
   tools/towaitpanel.cpp

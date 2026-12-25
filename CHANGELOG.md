@@ -110,6 +110,42 @@ Behavior TOra had before 4.0, corrected in 4.0:
 
 Fixes marked *(long-standing)* correct behavior older than 4.0.
 
+## Not released yet
+
+The Classic and Modern looks:
+
+- The connections, the Query Model, the files and the outline are pages of
+  one column at the left, as in the Flow workspace, in the window's own
+  colors and with the icon set's icons. **View > Left Column** hides it;
+  **View > Separate Panels** brings back the panels as they were.
+- The classic icons are readable on a dark window: their black and navy
+  lines are made light there, and an icon that is switched off stays visible.
+- KDE's Union style is used only with the system's own colors. With TOra's
+  Light or Dark half the window had stayed in the desktop's colors.
+- The assistant's field to type in takes the panel's whole width, with its
+  controls in a row below it, as under Flow; its hint is no longer cut.
+- Dark and Light: the platform is told the choice, so native parts follow
+  it on macOS; grids, the empty result pane and the Query Model follow a
+  switch made while TOra runs.
+
+Schema Browser:
+
+- **Extents** is drawn anew and opens at once. It no longer reads every
+  extent of the tablespace (minutes on a large one) for a map of blocks
+  in which the table could hardly be found. It shows what the table's own
+  extents add up to: one extent as a mark in its file, extents in one file
+  as the stretches of blocks they take, extents in several files as a bar
+  for each file with the sizes it holds. A row of the list marks its extent
+  in the drawing, and a press on an extent shows its row.
+
+Other:
+
+- SGA Trace: the list of statements gets the larger part of the window.
+- Assistant: what a tool did leaves the foot of the panel after a few
+  seconds; it no longer stays until the next message.
+- Flow: View, Reset Layout no longer brings the classic toolbars back
+  into the window.
+
 ## 4.0.0-alpha.14 (2026-12-24)
 
 ### New

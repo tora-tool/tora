@@ -23,6 +23,7 @@
 #include "core/toquestion.h"
 #include "core/toglobalevent.h"
 #include "tools/toresultextent.h"
+#include "tools/toextentview.h"
 #include "editor/tomodeleditor.h"
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonObject>
@@ -967,32 +968,132 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         }
         if (m_oracle)
         {
-            // the Extents map reads the table's whole tablespace: left, it gives the read up
-            QString map = "no Extents tab";
-            for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
-                for (int i = 0; tabs->isVisible() && i < tabs->count(); ++i)
-                    if (tabs->tabText(i).remove('&') == "Extents")
-                        if (toResultExtent *extents = qobject_cast<toResultExtent*>(tabs->widget(i)))
-                        {
-                            toStorageExtent *graph = extents->findChild<toStorageExtent*>();
-                            const int was = tabs->currentIndex();
+            // the Extents tab: one extent as a mark in its file, several as the stretches they take,
+            // the list below and the drawing each showing what is chosen in the other
+            const QString several = "TORA_EXTENT_TEST", single = "TORA_EXTENT_ONE";
+            const QString made = runAll({ "create table " + several + " as select rpad('x', 2000, 'x') c from dual connect by level <= 2500",
+                                          "create table " + single + " as select 1 n from dual" });
+            browser->refresh();
+            waitQuiet(20);
+            const auto extentsOf = [&](const QString &table, toExtentView *&view, toResultTableView *&list)
+            {
+                view = nullptr;
+                list = nullptr;
+                // the page a step before left in front goes back there: openData looks for the Data tab
+                for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
+                    for (int i = 0; tabs->isVisible() && i < tabs->count(); ++i)
+                        if (tabs->tabText(i).remove('&') == "Data" && qobject_cast<toResultExtent*>(tabs->currentWidget()))
                             tabs->setCurrentIndex(i);
-                            const bool seen = graph && waitUntil([&] { return graph->reading(); }, 5);
-                            if (!seen)
-                                map = "the map was read before the tab could be left";
-                            else
+                toResultTableData *data = nullptr;
+                toResultTableViewEdit *grid = nullptr;
+                if (!openData(browser, table, data, grid))
+                    return false;
+                for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
+                    for (int i = 0; tabs->isVisible() && i < tabs->count(); ++i)
+                        if (tabs->tabText(i).remove('&') == "Extents")
+                            if (toResultExtent *extents = qobject_cast<toResultExtent*>(tabs->widget(i)))
                             {
-                                tabs->setCurrentIndex(was);
-                                const bool gaveUp = !graph->reading();
                                 tabs->setCurrentIndex(i);
-                                const bool again = waitUntil([&] { return graph->reading() || !graph->tablespace().isEmpty(); }, 5);
-                                tabs->setCurrentIndex(was);
-                                map = QString("left: reading %1; shown again: reads %2; left again: reading %3")
-                                      .arg(!gaveUp).arg(again).arg(graph->reading());
+                                view = extents->findChild<toExtentView*>();
+                                list = extents->findChild<toResultTableView*>();
                             }
-                        }
-            step("Schema Browser, Extents: the map's read of the tablespace is given up when the tab is left, and starts again when it shows",
-                 map.startsWith("the map was read") || map == "left: reading 0; shown again: reads 1; left again: reading 0", map);
+                if (!view || !list)
+                    return false;
+                waitUntil([&] { return view->summary().extents > 0; }, 30);
+                view->grab();
+                return true;
+            };
+            const auto press = [&](QWidget *on, const QPoint &at)
+            {
+                QMouseEvent down(QEvent::MouseButtonPress, at, on->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(on, &down);
+                QMouseEvent up(QEvent::MouseButtonRelease, at, on->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(on, &up);
+                on->grab();
+            };
+            const auto idOfRow = [](toResultTableView *list, int row)
+            {
+                for (int column = 0; column < list->model()->columnCount(); ++column)
+                    if (list->model()->headerData(column, Qt::Horizontal).toString().remove(' ').remove('_').compare("extentid", Qt::CaseInsensitive) == 0)
+                        return list->model()->index(row, column).data(Qt::EditRole).toString().toInt();
+                return -1;
+            };
+            toExtentView *view = nullptr;
+            toResultTableView *list = nullptr;
+            QString said = made.isEmpty() ? QString() : "made: " + made.simplified().left(120);
+            bool summed = false, linked = false, zooms = false, sized = true;
+            if (extentsOf(several, view, list))
+            {
+                const toExtents::Summary all = view->summary();
+                const QString truth = otherSession("select count(*) || ',' || sum(bytes) from user_extents where segment_name = '" + several + "'");
+                summed = all.kind == toExtents::Kind::OneFile && list->model()->rowCount() == all.extents
+                         && truth == QString("%1,%2").arg(all.extents).arg(all.bytes) && all.extents > 1;
+                // a row of the list marks its extent in the drawing
+                const int row = all.extents / 2;
+                list->selectRow(row);
+                wait(200);
+                view->grab();
+                const bool fromList = view->chosenExtent() == idOfRow(list, row);
+                // a press on another extent in the drawing shows its row
+                const int other = idOfRow(list, all.extents - 1);
+                const QPoint at = view->extentAt(other);
+                if (!at.isNull())
+                    press(view, at);
+                wait(200);
+                const int rowNow = list->currentIndex().row();
+                const bool fromDrawing = !at.isNull() && view->chosenExtent() >= 0 && idOfRow(list, rowNow) == view->chosenExtent()
+                                         && view->chosenExtent() != idOfRow(list, row);
+                linked = fromList && fromDrawing;
+                // to the extent and back to the whole file
+                const QRect zoom = view->control("Zoom to extent");
+                if (!zoom.isEmpty())
+                    press(view, zoom.center());
+                const bool in = view->zoomed();
+                const QRect whole = view->control("Whole file");
+                if (!whole.isEmpty())
+                    press(view, whole.center());
+                zooms = in && !view->zoomed();
+                // extents of several sizes: one of them chosen, then all again
+                if (all.classes.size() > 1)
+                {
+                    const QString caption = QString("%1 \u00d7 %2").arg(toExtents::sizeText(all.classes.first().bytes), QLocale().toString(all.classes.first().count));
+                    const QRect one = view->control(caption);
+                    if (!one.isEmpty())
+                        press(view, one.center());
+                    const bool chosen = view->chosenSize() == all.classes.first().bytes;
+                    const QRect every = view->control("All sizes");
+                    if (!every.isEmpty())
+                        press(view, every.center());
+                    sized = chosen && view->chosenSize() == -1;
+                }
+                said += QString("%1: %2 extents of %3 sizes in %4 file(s), %5, the database says %6; file size known %7; \"%8\"; "
+                                "list to drawing %9, drawing to list %10 (row %11); zoom %12; sizes %13")
+                        .arg(several).arg(all.extents).arg(all.classes.size()).arg(all.files.size()).arg(toExtents::sizeText(all.bytes), truth)
+                        .arg(!all.files.isEmpty() && all.files.first().known).arg(view->observation())
+                        .arg(fromList).arg(fromDrawing).arg(rowNow).arg(zooms).arg(sized);
+            }
+            else
+                said += several + ": no Extents tab";
+            bool alone = false;
+            if (extentsOf(single, view, list))
+            {
+                const toExtents::Summary one = view->summary();
+                alone = one.kind == toExtents::Kind::Single && one.extents == 1 && view->controls().contains("Zoom to extent")
+                        && !view->extentAt(view->summary().extents ? idOfRow(list, 0) : -1).isNull();
+                said += QString("; %1: %2 extent, %3, controls %4").arg(single).arg(one.extents).arg(toExtents::sizeText(one.bytes), view->controls().join(", "));
+            }
+            else
+                said += "; " + single + ": no Extents tab";
+            {
+                for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
+                    for (int i = 0; tabs->isVisible() && i < tabs->count(); ++i)
+                        if (tabs->tabText(i).remove('&') == "Data" && qobject_cast<toResultExtent*>(tabs->currentWidget()))
+                            tabs->setCurrentIndex(i);
+            }
+            runAll({ "drop table " + several + " purge", "drop table " + single + " purge" });
+            step("Schema Browser, Extents: the extents are counted and summed as the database has them and drawn by what the object is; "
+                 "a row of the list marks its extent, a press on an extent shows its row; zoom and the sizes are chosen and given up",
+                 made.isEmpty() && summed && linked && zooms && sized && alone, said);
             waitQuiet(20);
         }
         step("Assistant, edit_grid_row: a row is changed and posted in the Data tab and waits for the user's commit; a refused row leaves nothing behind",

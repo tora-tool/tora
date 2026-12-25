@@ -68,7 +68,7 @@ object list filter** (**Ctrl+Shift+H**) shows everything again.
 | **Information** | The table's settings and statistics from `ALL_TABLES` (or `DBA_TABLES`, see above). |
 | **Statistics** | The history of the table's statistics (needs DBA rights). |
 | **Partitions** | The partitions of a partitioned table. |
-| **Extents** | Where the table is stored (needs DBA rights). |
+| **Extents** | Where the table is stored (needs DBA rights); see [Extents](#extents). |
 | **Diagram** | The table and its related tables, drawn with Graphviz when it is installed. |
 
 With PostgreSQL, **Information** shows the table's owner, kind,
@@ -96,6 +96,36 @@ The toolbar above the list has:
 The tabs show the **Declaration** (specification), the **Body**, the
 **Grants**, the **Dependencies** and the **DDL**. A package opens on its
 body, or on its declaration when it has no body.
+
+## Extents {#extents}
+
+The **Extents** tab of a table or an index shows what its extents add up
+to and where they lie, drawn from the list of extents below it. The
+heading gives the number of extents, the space allocated, the number of
+data files and the size of a block.
+
+- **One extent** is a mark in the strip of its data file, with its blocks.
+- **Several extents in one file** are drawn in the strip as the stretches
+  of blocks they take, and a line below says what share of the file that is
+  and in how many stretches.
+- **Extents in several files** have a bar for each file, colored by the
+  size of the extents. **Allocated size** and **Extent count** choose what
+  the bars measure. Click a file to see its sizes beside the bars and its
+  strip below them.
+
+Where the extents have more than one size, a button for each size draws the
+extents of that size strongly and the others faintly; **All sizes** shows
+them alike again.
+
+The list and the drawing go together: select a row and its extent is marked
+in the strip; click an extent in the strip and its row is selected. **Zoom
+to extent** shows the blocks around the marked extent, **Whole file** the
+file again. Keep the pointer on a mark for its blocks and size.
+
+The strip tells the object's blocks from the others. What is not the
+object's is not called free: other objects may be there. A login that may
+not read the list of data files sees the strip from the object's first
+block to its last, without the file's size.
 
 ## Other objects {#others}
 
