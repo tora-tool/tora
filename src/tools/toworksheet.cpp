@@ -853,6 +853,10 @@ void toWorksheet::setup(bool autoLoad)
     Resources = new toResultResources(ResourceSplitter);
 
     LongOps = new toResultTableView(true, true, ResourceSplitter);
+    // the statement's figures get most of the page; long operations, rare, the rest
+    ResourceSplitter->setStretchFactor(0, 3);
+    ResourceSplitter->setStretchFactor(1, 1);
+    ResourceSplitter->setSizes({ 3000, 1000 });
 
     //obsolete Visualize = new toVisualize(Result, ResultTab);
     // ResultTab->addTab(Visualize, tr("&Visualize"));

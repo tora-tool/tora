@@ -282,6 +282,27 @@ void toSmokeTest::oldToolsTest(toBrowser *browser)
         delete stats;
     }
 
+    // ---- SQL Editor, Information: the statement's figures have most of the page
+    if (m_oracle && m_sheet)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(m_sheet);
+        QString sizes = "no Information page";
+        bool roomy = false;
+        for (QTabWidget *tabs : m_sheet->findChildren<QTabWidget*>())
+            for (int i = 0; i < tabs->count(); ++i)
+                if (QSplitter *page = qobject_cast<QSplitter*>(tabs->widget(i)); page && tabs->tabText(i).remove('&') == "Information" && page->count() == 2)
+                {
+                    const int was = tabs->currentIndex();
+                    tabs->setCurrentIndex(i);
+                    wait(300);
+                    const QList<int> heights = page->sizes();
+                    roomy = heights.value(0) >= 2 * heights.value(1) && heights.value(1) > 0;
+                    sizes = QString("%1 over %2").arg(heights.value(0)).arg(heights.value(1));
+                    tabs->setCurrentIndex(was);
+                }
+        step("SQL Editor, Information: the statement's figures get the larger part of the page, long operations the rest", roomy, sizes);
+    }
+
     // ---- Storage Manager: no Coalesced column unless asked for; the editor's Row and Col are not
     // left in the status line with a tool in front that has no editor
     if (m_oracle)
