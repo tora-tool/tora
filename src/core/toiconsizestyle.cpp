@@ -459,6 +459,13 @@ int toIconSizeStyle::toolbarIconExtent()
     return (toLook::theme() == toLook::Theme::System ? extents : modern)[qBound(0, index, 2)];
 }
 
+static QString InUse;
+
+QString toIconSizeStyle::styleInUse()
+{
+    return InUse;
+}
+
 bool toIconSizeStyle::setStyle(const QString &name)
 {
     QString key = name;
@@ -480,11 +487,17 @@ bool toIconSizeStyle::setStyle(const QString &name)
             current = proxy->baseStyle();
         key = current->name();
     }
+    // KDE's Union style draws from a theme of its own and passes over the
+    // palette as well: it goes only with the system's own colors
+    if (key.contains(QLatin1String("union"), Qt::CaseInsensitive)
+        && (toLook::theme() == toLook::Theme::Flow || toLook::appearance() != toLook::Appearance::System))
+        key = QStringLiteral("Fusion");
     if (!QStyleFactory::keys().contains(key, Qt::CaseInsensitive))
         return false;
 
     // A new style object, so that every widget is told the style changed and
     // toolbars take the new icon size
+    InUse = key;
     QApplication::setStyle(new toIconSizeProxy(key));
     AltWatch::install();
     return true;

@@ -32,4 +32,6 @@ namespace toIconSizeStyle
      *  @return false if there is no style of that name
      */
     bool setStyle(const QString &name = QString());
+    /** The key of the style setStyle() last put in use: the one asked for, or the one used in its place */
+    QString styleInUse();
 }
