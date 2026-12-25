@@ -46,6 +46,7 @@ struct toImportEngine::State
     QMutex lock;
     toConnectionSub *sub = nullptr;                 // of the statement that runs, for the break
     std::unique_ptr<toConnectionSubLoan> kept;      // a load not committed (the worker's, and the owner's while none works)
+    std::atomic<quint64> run { 0 };                 // counts the operations: a break is for the one that asked
     std::atomic<bool> holds { false };              // "kept is set", for whoever asks while a worker runs
     std::atomic<bool> ending { false };             // its commit or rollback is under way
     // What the last load put into the table, for the copy the user may
@@ -341,6 +342,7 @@ bool toImportEngine::start(std::function<void()> work)
     }
     S->busy = true;
     S->cancel = false;
+    ++S->run;
     Thread = QThread::create(std::move(work));
     Thread->start();
     return true;
@@ -367,11 +369,12 @@ void toImportEngine::cancelApart()
     S->cancel = true;
     // The state outlives the engine, and the session is the worker's until it takes it out of
     // the state under the same lock: the break cannot reach whoever borrows the session next
-    QThread *apart = QThread::create([state = S]()
+    // (nor a later operation of this window: the break is for the one that runs now)
+    QThread *apart = QThread::create([state = S, asked = S->run.load()]()
     {
         toTestBarrier::at("import.cancel");
         QMutexLocker locker(&state->lock);
-        if (state->sub)
+        if (state->sub && state->run == asked)
         {
             try
             {
