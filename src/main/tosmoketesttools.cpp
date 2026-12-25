@@ -1311,6 +1311,14 @@ void toSmokeTest::lookTest()
                     wrong << which + ": figures " + figures.join(", ");
                 if (view.segments()->shown() != 10 || !view.segments()->footer().contains("10 of 773 shown"))
                     wrong << which + ": segments " + view.segments()->footer();
+                // a filter looks through the largest only, and the line under the list says so
+                if (QLineEdit *filter = view.segments()->findChild<QLineEdit *>("storageSegmentFilter"))
+                {
+                    filter->setText("no segment has this name");
+                    if (view.segments()->shown() != 0 || !view.segments()->footer().contains("0 of the 10 largest match; 773 segments in all"))
+                        wrong << which + ": filtered " + view.segments()->footer();
+                    filter->clear();
+                }
                 // segments that add up to less than the files hold (the recycle bin, the files' own
                 // headers): "used" is the same figure in the totals and in the middle
                 {

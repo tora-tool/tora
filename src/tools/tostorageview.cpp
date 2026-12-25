@@ -321,7 +321,8 @@ void toStorageBalance::paintEvent(QPaintEvent *)
         }
         paint.setPen(soft);
         paint.drawText(QRect(wide - 12 - figureWide, y - line / 2, figureWide, line), Qt::AlignRight | Qt::AlignVCenter,
-                       known ? tr("%1 / %2").arg(bytesText(file.bytes - file.freeBytes), bytesText(file.bytes)) : tr("? / %1").arg(bytesText(file.bytes)));
+                       known ? tr("%1 / %2").arg(bytesText(file.bytes - file.freeBytes), bytesText(file.bytes))
+                       : file.temporary ? bytesText(file.bytes) : tr("? / %1").arg(bytesText(file.bytes)));
     }
 
     // the middle: the used space both sides add up to
@@ -345,7 +346,7 @@ void toStorageBalance::paintEvent(QPaintEvent *)
             paint.drawArc(around, 90 * 16, -int(share * 360 * 16));
         }
         MiddleSaid = totalKnown ? tr("%1% used").arg(QLocale().toString(share * 100, 'f', share * 100 == int(share * 100) ? 0 : 1))
-                                : tr("Used space not known");
+                                : Shown.temporary ? tr("Temporary") : tr("Used space not known");
         paint.setPen(text);
         if (totalKnown)
         {
@@ -367,7 +368,7 @@ void toStorageBalance::paintEvent(QPaintEvent *)
         paint.setPen(QPen(track(colors), 1));
         paint.setBrush(colors.color(QPalette::Base));
         paint.drawRoundedRect(box, 4, 4);
-        MiddleSaid = used >= 0 ? tr("%1 used").arg(bytesText(used)) : tr("Used space not known");
+        MiddleSaid = used >= 0 ? tr("%1 used").arg(bytesText(used)) : Shown.temporary ? tr("Temporary") : tr("Used space not known");
         if (used >= 0)
         {
             paint.setPen(text);
@@ -380,7 +381,7 @@ void toStorageBalance::paintEvent(QPaintEvent *)
         else
         {
             paint.setPen(soft);
-            paint.drawText(box.adjusted(4, 0, -4, 0), Qt::AlignCenter | Qt::TextWordWrap, tr("not known"));
+            paint.drawText(box.adjusted(4, 0, -4, 0), Qt::AlignCenter | Qt::TextWordWrap, Shown.temporary ? tr("temporary") : tr("not known"));
         }
     }
     paint.setFont(font());
@@ -389,7 +390,7 @@ void toStorageBalance::paintEvent(QPaintEvent *)
     paint.setPen(soft);
     // (two lines when it has to: this is the sentence that keeps the picture from being misread)
     paint.drawText(QRect(14, top + count * line + 4, wide - 28, 2 * metrics.lineSpacing() + 4), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
-                   tr("Two summaries of the same used space. The curves do not place a kind of segment in a file."));
+                   tr("Space used in each file, and the segments by kind; space the database keeps for itself is in no kind. The curves do not place a kind of segment in a file."));
 }
 
 // ---------------------------------------------------------------- the free space of a file
@@ -712,8 +713,15 @@ void toStorageSegments::fill()
         List->resizeColumnToContents(column);
     List->setColumnWidth(0, qMin(List->columnWidth(0), 340));
     // the scope, said: the list is of the tablespace whatever file is chosen, and is the top of it only
-    const QString count = Shown.segmentCount >= 0 ? tr("%1 of %2 shown").arg(QLocale().toString(shown()), QLocale().toString(Shown.segmentCount))
-                                                  : tr("%1 shown").arg(QLocale().toString(shown()));
+    // (a filter looks through the largest that were read, not through every segment: said, so that
+    // "none" is not taken for "there is none")
+    const bool narrowed = !wanted.isEmpty() || kind >= 0;
+    const QString count = narrowed ? (Shown.segmentCount >= 0
+                                      ? tr("%1 of the %2 largest match; %3 segments in all").arg(QLocale().toString(shown()), QLocale().toString(Shown.segments.size()),
+                                                                                                    QLocale().toString(Shown.segmentCount))
+                                      : tr("%1 of the %2 largest match").arg(QLocale().toString(shown()), QLocale().toString(Shown.segments.size())))
+                          : Shown.segmentCount >= 0 ? tr("%1 of %2 shown").arg(QLocale().toString(shown()), QLocale().toString(Shown.segmentCount))
+                          : tr("%1 shown").arg(QLocale().toString(shown()));
     Foot->setText(tr("Largest segments in %1 \xC2\xB7 %2").arg(Shown.tablespace, count));
 }
 
@@ -830,6 +838,8 @@ void toStorageAllocation::setPicture(const Picture &picture)
         parts << tr("%1 total").arg(bytesText(picture.total));
     if (picture.total > 0 && picture.free >= 0)
         parts << tr("%1 used").arg(bytesText(picture.total - picture.free)) << tr("%1 free").arg(bytesText(picture.free));
+    else if (picture.temporary)
+        parts << tr("temporary: its space is taken and given back as statements run");
     else
         parts << tr("free space not known");
     Totals->setText(parts.join(QString::fromUtf8("  \xC2\xB7  ")));
