@@ -348,8 +348,21 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
         // Only this fresh, purpose-created session can qualify. Match its
         // private marker, instance, audit ID and the original SID/serial
         // from the worksheet before issuing the numeric command.
+        // Allocate a local transaction without changing any table.
+        execute(sheet, "declare id varchar2(128); begin id := dbms_transaction.local_transaction_id(true); end;");
+        const bool open = waitRan(sheet, 20) && sheet->commitAct->isEnabled();
+        step("SQL Trace test transaction is open before disconnect", open);
+        if (!open)
+            return;
+        page->pageAction->trigger();
         page->timer->stop();
-        struct Outcome { std::atomic_bool done{false}; bool ended = false; QString error; };
+        struct Outcome
+        {
+            std::atomic_bool marked{false}, done{false};
+            QSemaphore stopping;
+            bool ended = false;
+            QString error;
+        };
         auto result = std::make_shared<Outcome>();
         QThreadPool::globalInstance()->start([target = sheet->LockedConnection, db = m_connection, lostIds, result]() mutable {
             try
@@ -363,6 +376,9 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
                     instance = static_cast<QString>(self.readValue());
                     audit = static_cast<QString>(self.readValue());
                 }
+                result->marked = true;
+                if (!result->stopping.tryAcquire(1, 30000))
+                    throw QStringLiteral("Stop was not reached.");
                 toConnectionSubLoan observer(*db);
                 toQuery verify(observer, QStringLiteral(
                     "select sid, serial# from v$session where client_identifier=:marker<char[64]> "
@@ -387,12 +403,19 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
             target.clear();
             result->done = true;
         });
+        const bool marked = waitUntil([&] { return result->marked || result->done; }, 30) && result->marked;
+        toTestBarrier::arm("trace.disable");
+        if (marked)
+            page->bannerStop->click();
+        const bool stopping = marked && waitUntil([] { return toTestBarrier::reached("trace.disable"); }, 15);
+        if (stopping)
+            result->stopping.release();
         const bool done = waitUntil([&] { return result->done.load(); }, 45);
+        toTestBarrier::open("trace.disable");
         step("SQL Trace server ended only the marked test session", done && result->ended,
              done ? result->error : QString("timeout"));
-        if (!done)
+        if (!done || !stopping || !result->ended)
             return;
-        page->bannerStop->click();
     }
     else
         (*sheet->LockedConnection)->setBroken();
@@ -401,7 +424,8 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
               : "SQL Trace simulated disconnect retires broken loan and reports unconfirmed Stop",
          removed && page->status->text().contains("Stop unconfirmed") && !sheet->LockedConnection
          && !page->bannerStop->isVisible() && !page->stop->isEnabled()
-         && !sheet->outputAct->isChecked() && page->status->text().contains("uncommitted work"));
+         && !sheet->outputAct->isChecked() && page->status->text().contains("uncommitted work")
+         && !sheet->commitAct->isEnabled() && !sheet->rollbackAct->isEnabled());
     if (!removed || !start("close after disconnect"))
         return;
     step("SQL Trace restart uses a different session", sheet->work().session != lostIds);
