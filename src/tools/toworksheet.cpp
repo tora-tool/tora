@@ -4008,7 +4008,7 @@ toToolWidget* toWorksheet::fileWorksheet(const QString &file)
 
 void toWorksheet::slotReexecute(void)
 {
-    if (Trace && Trace->busy())
+    if (Trace && Trace->blocksCommand())
         return;
     if (m_lastQuery.sql.isEmpty())
     {

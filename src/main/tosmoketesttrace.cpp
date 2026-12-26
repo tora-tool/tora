@@ -767,6 +767,12 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         page->bannerStop->click();
         if (!sleeping())
             return finish();
+        m_window->statusBar()->clearMessage();
+        QMetaObject::invokeMethod(sheet, "slotReexecute");
+        const bool explained = waitUntil([&] {
+            return m_window->statusBar()->currentMessage().contains("SQL Trace is using this session");
+        }, 1);
+        step("SQL Trace explains blocked Re-execute", explained && !returned->load());
     }
     int prompts = 0;
     QTimer timer;
