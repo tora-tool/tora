@@ -710,11 +710,17 @@ bool toWorksheetTrace::closeAfterStop()
         return true;
 
     // A close, unlike Stop trace, also closes a read-only result that
-    // has returned its first rows. Never interrupt a running statement.
+    // has returned its first rows. A running statement is never
+    // interrupted without asking.
     if (!busy() && !sheet.working() && sheet.Result->running() && sheet.m_FirstDataReceived)
         sheet.resultGivesWay();
 
-    if (busy())
+    // The tab's own statement can be stopped with the tab. Run Script and
+    // the assistant's queue go on by themselves, so they end first.
+    const auto running = [this] {
+        return !sheet.m_scriptProgress && sheet.assistantUse.isNull() && (sheet.working() || sheet.Result->running());
+    };
+    if (busy() || running())
     {
         const auto pending = run;
         const State phase = state;
@@ -722,15 +728,18 @@ bool toWorksheetTrace::closeAfterStop()
         // this question before continuing any earlier close request.
         if (phase != State::Reading || pending->preserve.load())
         {
-            const QString reason = tr("Oracle is still working. Close this tab and end its session when the call returns? "
-                                      "Cancel to wait. Pending changes will be rolled back unless a commit already in progress succeeds.");
+            const QString reason = busy()
+                ? tr("Oracle is still working. Close this tab and end its session when the call returns? "
+                     "Cancel to wait. Pending changes will be rolled back unless a commit already in progress succeeds.")
+                : tr("A statement is still running. Stop it, close this tab and end its session? "
+                     "Cancel keeps the tab open. Pending changes will be rolled back unless a commit already in progress succeeds.");
             if (Utils::toAskUser(this, QMessageBox::Warning, tr("End traced session?"), reason,
                                  {tr("End session"), tr("Cancel")}, 1, 1) != 0)
                 return false;
         }
         if (!holds())
             return true;
-        if (pending != run || (!busy() && occupied()))
+        if (pending != run || (!busy() && !running() && occupied()))
             return false;
         // The worker owns its reference until the call returns. Invalidate
         // its reply without reading mutable fields or touching its session.
@@ -744,6 +753,9 @@ bool toWorksheetTrace::closeAfterStop()
         // let transition inspect them while it updates the controls.
         run.reset();
         transition(State::Ready, {});
+        // The canceled statement holds the session until the tab is gone.
+        // Let go after it, so that the rollback stays out of this thread.
+        QTimer::singleShot(0, qApp, [pending] {});
         return true;
     }
     if (!occupied())

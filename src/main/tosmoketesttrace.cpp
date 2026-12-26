@@ -795,9 +795,11 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
              && !page->status->text().contains("uncommitted work in it was lost"));
         return finish();
     }
-    const bool tabOnly = starting || scenario == "clob";
+    // the statement of the tab itself has not come back
+    const bool own = scenario == "statement" || scenario == "exitstatement";
+    const bool tabOnly = starting || scenario == "clob" || scenario == "statement";
     const bool disconnect = scenario == "disconnect";
-    const bool slowExit = scenario == "exitbusy";
+    const bool slowExit = scenario == "exitbusy" || scenario == "exitstatement";
     const bool dirtyExit = scenario == "exitwork";
     const bool stalled = tabOnly || disconnect || slowExit;
     if (!stalled && !dirtyExit && scenario != "exit")
@@ -814,7 +816,31 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
     }
     if (starting && !sleeping())
         return finish();
-    if (stalled && !starting)
+    if (own)
+    {
+        const bool working = transaction(sheet);
+        sheet->editor()->setText("begin dbms_session.sleep(20); end;");
+        sheet->editor()->selectAll();
+        QMetaObject::invokeMethod(sheet, "slotExecute");
+        sheet->editor()->setModified(false);
+        if (!sleeping())
+            return finish();
+        int asked = 0;
+        QTimer cancel;
+        connect(&cancel, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
+            if (box && box->isVisible() && box->windowTitle() == "End traced session?")
+                asked += answer(box, "Cancel");
+        });
+        cancel.start(30);
+        const bool kept = !workspace.closeToolWidget(sheet) && traced;
+        cancel.stop();
+        step("SQL Trace Cancel leaves the running statement alone", working && kept && asked == 1
+             && sheet->working() && page->state == State::Recording && !loan.isNull());
+        if (!kept)
+            return finish();
+    }
+    else if (stalled && !starting)
     {
         const bool result = execute(sheet, "select to_clob('one') from dual") && sheet->Result->model()
             && sheet->Result->model()->rowCount() == 1
@@ -863,7 +889,17 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
              closed && !traced && prompts == 1 && !returned->load() && !loan.isNull(),
              QString("%1 ms").arg(spent.elapsed()));
         const bool released = waitUntil([&] { return loan.isNull() && (!disconnect || !database); }, 30);
-        step("SQL Trace " + scenario + " drains the worker and session", released && returned->load());
+        step("SQL Trace " + scenario + " drains the worker and session", released && (own || returned->load()));
+        if (own)
+        {
+            const auto there = [&] {
+                toConnectionSubLoan monitor(*m_connection);
+                toQuery query(monitor, QStringLiteral("select 1 from v$session where sid=to_number(:s<char[32]>) "
+                                                      "and serial#=to_number(:n<char[32]>)"), toQueryParams() << ids[0] << ids[1]);
+                return !query.eof();
+            };
+            step("SQL Trace " + scenario + " ended the session on the server", waitUntil([&] { return !there(); }, 15));
+        }
         return finish();
     }
 
@@ -891,8 +927,8 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
                 *waiting = true;
     });
     watch->start(100);
-    connect(qApp, &QCoreApplication::aboutToQuit, this, [this, database, loan, returned, waiting, slowExit] {
-        if (slowExit)
+    connect(qApp, &QCoreApplication::aboutToQuit, this, [this, database, loan, returned, waiting, slowExit, own] {
+        if (slowExit && !own)
             step("SQL Trace Exit showed the waiting question before Oracle returned", *waiting && returned->load());
         step("SQL Trace aboutToQuit after session release", !database && loan.isNull());
         printf("%d of %d steps failed\n", m_failed, m_steps);
