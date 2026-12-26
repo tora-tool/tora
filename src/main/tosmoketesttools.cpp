@@ -78,7 +78,7 @@ void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QSt
         else
             missed << name;
     };
-    const QString table = qEnvironmentVariable("TORA_HELP_TABLE", "EMPLOYEES").toUpper();
+    const QString table = qEnvironmentVariable("TORA_HELP_TABLE", "EMPLOYEES");
     // one size for every picture of the main window, without the panels
     // that steps before opened (the template panel of Project Manager)
     m_window->showNormal();
@@ -87,25 +87,17 @@ void toSmokeTest::helpPictures(toWorksheet *sheet, toBrowser *browser, const QSt
         dock->hide();
     wait(500);
 
-    // the connection dialog, filled in as for this connection; the password is masked
+    // the connection dialog, filled in with an example: the picture shows nothing of the machine it is made on
     {
         toNewConnection dialog(m_window);
-        dialog.Username->setText(m_connection->user());
+        dialog.Username->setText("hr");
         dialog.Password->setText("password");
-        // a login by connect string (//host:port/service) is shown as the
-        // dialog asks for it: host, port and service apart
-        QString host = m_connection->host(), database = m_connection->database();
-        static const QRegularExpression easy("^/*([^:/]+)(?::(\\d+))?/(.+)$");
-        const QRegularExpressionMatch parts = easy.match(database);
-        if (parts.hasMatch())
-        {
-            host = parts.captured(1);
-            database = parts.captured(3);
-            if (!parts.captured(2).isEmpty())
-                dialog.Port->setValue(parts.captured(2).toInt());
-        }
-        dialog.Host->setCurrentText(host);
-        dialog.Database->setCurrentText(database);
+        dialog.Host->setCurrentText("db.example.com");
+        dialog.Port->setValue(1521);
+        dialog.Database->setCurrentText("FREEPDB1");
+        dialog.ConnectionType->setCurrentIndex(toAssistantContext::Development);
+        if (QLabel *where = dialog.findChild<QLabel*>("tnsnamesLabel"))
+            where->hide();
         dialog.show();
         save(&dialog, "new-connection");
         dialog.reject();

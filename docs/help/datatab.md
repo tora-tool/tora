@@ -4,7 +4,7 @@ The **Data** tab of a table in the [Schema Browser](browser.html) shows its
 rows and lets you change them, as in Toad: edit, **Post** the changes to
 the table, then **Commit** or **Roll back**.
 
-![The Data tab of EMPLOYEES](images/schema-browser-data.png)
+![The Data tab of a table, here on PostgreSQL](images/schema-browser-data.png)
 
 ## Editing rows {#editing}
 <!-- index: Data tab; edit table data; add row; delete row -->

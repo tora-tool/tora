@@ -1361,7 +1361,7 @@ int main(int argc, char **argv)
         fake.dialog = toAssistantContext::Dialog();
         fake.grid.ok = true;
         fake.grid.columns = QStringList { "ACCOUNT_ID", "OPENED" };
-        fake.grid.rows = { { "4714448086", "2017-01-01" }, { "6105672394", "" }, { "1117042342", "2017-05-22" } };
+        fake.grid.rows = { { "1000000001", "2017-01-01" }, { "1000000002", "" }, { "1000000003", "2017-05-22" } };
         fake.grid.loaded = 3;
         result = call("read_results", { { "max_rows", 2 } }, fake);
         check(result.value("columns").toArray().size() == 2 && result.value("row_count").toInt() == 2 && result.value("more_rows_exist").toBool()

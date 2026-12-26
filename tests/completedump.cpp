@@ -142,7 +142,7 @@ int main()
         }
         if (line.startsWith("common "))
         {
-            // common SCOTT: VERSION,CRE_DTTM: columns that most tables of the schema have
+            // common SCOTT: VERSION,CREATED_AT: columns that most tables of the schema have
             schema.common[line.section(':', 0, 0).mid(7).trimmed()] = line.section(':', 1).trimmed().split(',');
             continue;
         }

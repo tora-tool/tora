@@ -1,8 +1,8 @@
 schema SCOTT: EMP(EMPNO,ENAME,DEPTNO) DEPT(DEPTNO,DNAME)
 schema HR: JOBS(JOB_ID)
-routine SCOTT.ACCT_API.CLOSE_ACCOUNT(P_ACCT_ID IN NUMBER, P_REASON IN VARCHAR2 DEFAULT, P_FORCE IN BOOLEAN DEFAULT)
-routine SCOTT.ACCT_API.BALANCE(P_ACCT_ID IN NUMBER) RETURN NUMBER
-routine SCOTT.ACCT_API.BALANCE(P_ACCT_ID IN NUMBER, P_AS_OF IN DATE) RETURN NUMBER
+routine SCOTT.ACCT_API.CLOSE_ACCOUNT(P_ACCOUNT_ID IN NUMBER, P_REASON IN VARCHAR2 DEFAULT, P_FORCE IN BOOLEAN DEFAULT)
+routine SCOTT.ACCT_API.BALANCE(P_ACCOUNT_ID IN NUMBER) RETURN NUMBER
+routine SCOTT.ACCT_API.BALANCE(P_ACCOUNT_ID IN NUMBER, P_AS_OF IN DATE) RETURN NUMBER
 routine SCOTT.ACCT_API.RESET()
 routine SCOTT..LOG_IT(P_TEXT IN VARCHAR2, P_LEVEL IN OUT NUMBER)
 routine HR.HR_API.HIRE(P_NAME IN VARCHAR2, P_ID OUT NUMBER)
@@ -18,9 +18,9 @@ begin hr.hr_api.| end;
 ====
 begin acct_api.close_account(| ); end;
 ====
-begin acct_api.close_account(p_acct_id => 1, |); end;
+begin acct_api.close_account(p_account_id => 1, |); end;
 ====
-begin acct_api.close_account(p_acct_id => 1, p_f|); end;
+begin acct_api.close_account(p_account_id => 1, p_f|); end;
 ====
 begin acct_api.close_account(1, |); end;
 ====
@@ -30,7 +30,7 @@ select acct_api.balance(|) from dual
 ====
 select acct_api.balance(e.|) from emp e
 ====
-select acct_api.balance(p_acct_id => e.empno, |) from emp e
+select acct_api.balance(p_account_id => e.empno, |) from emp e
 ====
 select acct_api.balance(en|) from emp e
 ====
@@ -42,10 +42,10 @@ begin hr.ping(|); end;
 ====
 begin acct_api.reset(|); end;
 ====
-begin acct_api.close_account(p_acct_id => nvl(|), p_force => true); end;
+begin acct_api.close_account(p_account_id => nvl(|), p_force => true); end;
 ====
 begin acct_api.nosuch(|); end;
 ====
 select count(|) from emp
 ====
-begin acct_api.close_account(p_acct_id => 1); acct_api.| end;
+begin acct_api.close_account(p_account_id => 1); acct_api.| end;

@@ -75,10 +75,10 @@ const char *answer =
     "- **Not yet handled:** if my connection is disconnected, I still just stop.\n"
     "\n"
     "After the install, I'll:\n"
-    "- switch between the localhost and fedora tabs mid-task and check the refusal and the \"Now on…\" line;\n"
+    "- switch between the localhost and testserver tabs mid-task and check the refusal and the \"Now on…\" line;\n"
     "- check that the ER Schema opens on the chat's connection;\n"
-    "- have you try lowering fedora from PROD, which should ask;\n"
-    "- check that fedora stays PROD after the restart;\n"
+    "- have you try lowering testserver from PROD, which should ask;\n"
+    "- check that testserver stays PROD after the restart;\n"
     "- repeat the localhost Production INSERT, which should ask you.\n"
     "\n"
     "The whole list is saved, so after the install say \"resume testing\" in any conversation.";

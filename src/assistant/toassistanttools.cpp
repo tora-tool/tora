@@ -1439,7 +1439,7 @@ QList<toAssistantTool> makeTools()
                             "NEXT: write the code with write_editor; for a view or PL/SQL unit, compile_object." },
         { "search_schema", "WHEN: you know what something is about but not what it is called. Prefer it over querying ALL_ views with run_query. "
                            "NEXT: describe_table on the best matches." },
-        { "find_columns", "WHEN: the question is which tables or views have a column - \"where is ACCT_ID used\", \"which tables have it in their primary key\", "
+        { "find_columns", "WHEN: the question is which tables or views have a column - \"where is EMPLOYEE_ID used\", \"which tables have it in their primary key\", "
                           "\"what points to this table\" where there are no foreign keys declared and the column name is the link. One call answers for the whole schema: "
                           "never go through tables one by one with describe_table for this, and do not start a subagent for it. "
                           "NEXT: answer from the result; describe_table only for the few tables you need in full." },
@@ -1796,7 +1796,7 @@ QList<toAssistantTool> makeTools()
         "Every table and view that has a column of a given name, in one call, from TOra's local index: for each, the column's type and nullability, "
         "its position in the primary key if it is in it (and how many columns that key has), the foreign keys it is in with the table and columns "
         "they point to, and the indexes that contain it. Tables come before views.",
-        inputSchema({ { "name!", "string", "The column name, or a LIKE pattern such as ACCT%ID. Case does not matter unless the name is in double quotes." },
+        inputSchema({ { "name!", "string", "The column name, or a LIKE pattern such as EMP%ID. Case does not matter unless the name is in double quotes." },
                       { "schema", "string", "Only in this schema. All indexed schemas if left out." },
                       { "limit", "integer", "How many columns to return at most: 300 if left out, 2000 at most." } }),
         true, {},

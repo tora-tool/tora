@@ -8,7 +8,7 @@ indexes, grants, data. Open it with **Database > Schema Browser** or the
 On the left is the list of objects of one kind; on the right, tabs about
 the object chosen in the list.
 
-![The Schema Browser showing the columns of EMPLOYEES](images/schema-browser-columns.png)
+![The Schema Browser showing the columns of a table, here on PostgreSQL](images/schema-browser-columns.png)
 
 ## Choosing what to list {#listing}
 <!-- index: object kinds; schema, choosing -->

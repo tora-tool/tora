@@ -98,7 +98,7 @@ int main(int argc, char **argv)
     // as a grid of results: the first column is the number of the row
     QStandardItemModel model(3, 4);
     model.setHorizontalHeaderLabels({ "#", "ACCOUNT_ID", "NAME", "BALANCE" });
-    const char *cells[3][4] = { { "1", "0012345678", "O'Brien & Sons", "1250.75" }, { "2", "4714448086", "", "-3" }, { "3", "9", "Line one", "12345678901234567890" } };
+    const char *cells[3][4] = { { "1", "0012345678", "O'Brien & Sons", "1250.75" }, { "2", "1000000001", "", "-3" }, { "3", "9", "Line one", "12345678901234567890" } };
     for (int row = 0; row < 3; ++row)
         for (int column = 0; column < 4; ++column)
             model.setData(model.index(row, column), QString::fromLatin1(cells[row][column]), Qt::EditRole);
@@ -176,7 +176,7 @@ int main(int argc, char **argv)
         some.start(unzip, { "-p", chosenFile, "xl/worksheets/sheet1.xml", "xl/sharedStrings.xml" });
         some.waitForFinished(10000);
         const QString chosenTexts = QString::fromUtf8(some.readAllStandardOutput());
-        check(chosenTexts.contains("4714448086") && chosenTexts.contains("<v>-3</v>") && !chosenTexts.contains("0012345678")
+        check(chosenTexts.contains("1000000001") && chosenTexts.contains("<v>-3</v>") && !chosenTexts.contains("0012345678")
               && !chosenTexts.contains("NAME") && !chosenTexts.contains("<row r=\"3\""),
               "the selected rows and columns, and no other");
 
