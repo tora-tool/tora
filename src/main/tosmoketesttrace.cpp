@@ -119,6 +119,71 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
         QMetaObject::invokeMethod(sheet, "slotLockConnection", Q_ARG(bool, false));
     step("SQL Trace retry released the loan", waitUntil([&] { return first.isNull(); }, 10));
 
+    auto &workspace = toWorkSpaceSingle::Instance();
+    const auto newSheet = [&]() -> toWorksheet * {
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+                return qobject_cast<toWorksheet *>(tool->createWindow());
+        return nullptr;
+    };
+    const auto nextTab = [&] {
+        sheet = newSheet();
+        if (!sheet)
+        {
+            step("SQL Trace opens another tab", false);
+            return false;
+        }
+        workspace.setCurrentTool(sheet);
+        waitQuiet(10);
+        page = sheet->Trace;
+        return true;
+    };
+    const auto closeWith = [&](bool end) {
+        int prompts = 0;
+        QTimer answers;
+        connect(&answers, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
+            if (!box || !box->isVisible())
+                return;
+            if (box->windowTitle() == "End traced session?")
+            {
+                ++prompts;
+                for (auto *button : box->buttons())
+                    if (button->text().remove('&') == (end ? "End session" : "Cancel"))
+                        return button->click();
+            }
+            box->reject();
+        });
+        m_answersOwn = true;
+        answers.start(20);
+        const bool closed = workspace.closeToolWidget(sheet);
+        answers.stop();
+        m_answersOwn = false;
+        return prompts == 1 && closed == end;
+    };
+
+    if (!start("persistent Stop failure"))
+        return;
+    const QWeakPointer<toConnectionSubLoan> stuck = sheet->LockedConnection;
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+        toTestBarrier::failNext("trace.stop");
+        if (!stop() || page->state != State::Unconfirmed || sheet->LockedConnection != stuck.toStrongRef())
+        {
+            step("SQL Trace repeat failure keeps the original session", false);
+            return;
+        }
+    }
+    QPointer<toWorksheet> failedTab = sheet;
+    const bool canceled = closeWith(false) && failedTab && page->state == State::Unconfirmed
+        && page->bannerStop->isEnabled() && sheet->LockedConnection == stuck.toStrongRef();
+    step("SQL Trace cancel leaves Retry available after two failed Stops", canceled);
+    const bool retired = canceled && closeWith(true) && !failedTab && waitUntil([&] { return stuck.isNull(); }, 10);
+    step("SQL Trace explicit end closes after two failed Stops", retired);
+    if (!retired || !nextTab())
+        return;
+
+
     if (!start("disconnect"))
         return;
     const QWeakPointer<toConnectionSubLoan> lost = sheet->LockedConnection;

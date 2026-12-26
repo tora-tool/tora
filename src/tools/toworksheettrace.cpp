@@ -152,8 +152,19 @@ struct TraceRun
         uncertain = true;
         try
         {
-            loan->execute(QStringLiteral("begin dbms_session.session_trace_enable(waits=>%1, binds=>%2, plan_stat=>'%3'); end;")
-                          .arg(waits ? "true" : "false", binds ? "true" : "false", plan));
+            try
+            {
+                loan->execute(QStringLiteral("begin dbms_session.session_trace_enable(waits=>%1, binds=>%2, plan_stat=>'%3'); end;")
+                              .arg(waits ? "true" : "false", binds ? "true" : "false", plan));
+            }
+            catch (const QString &reason)
+            {
+                // Oracle refused enable itself. A later marker failure still
+                // needs disable, even if it reports the same Oracle error.
+                if (reason.contains("ORA-01031"))
+                    uncertain = false;
+                throw;
+            }
             toQuery marker(*loan, capture.startSql(), {});
             if (marker.eof() || value(marker) != "1")
                 throw QObject::tr("The trace start marker failed.");
@@ -162,7 +173,8 @@ struct TraceRun
         catch (...)
         {
             const QString problem = errorText();
-            disable();
+            if (uncertain)
+                disable();
             throw problem;
         }
     }
@@ -586,6 +598,25 @@ bool toWorksheetTrace::closeAfterStop()
         return true;
     if (!busy() && !occupied() && sheet.checkUnlockConnection())
     {
+        if (state == State::Unconfirmed)
+        {
+            if (Utils::toAskUser(this, QMessageBox::Warning, tr("End traced session?"),
+                                 tr("Oracle did not confirm Stop. End this session and close the tab? "
+                                    "Cancel keeps the session open for another Stop attempt."),
+                                 {tr("End session"), tr("Cancel")}, 1, 1) != 0)
+                return false;
+            if (!holds())
+                return true;
+            if (state != State::Unconfirmed || occupied())
+                return false;
+            // Ending this altered session is the last way to stop tracing.
+            // Drop Output's weak reference without another call to Oracle.
+            sheet.LockedConnection.clear();
+            sheet.Output->setConnection(sheet.LockedConnection);
+            transition(State::Ready, {});
+            run.reset();
+            return true;
+        }
         closing = true;
         requestStop();
     }
