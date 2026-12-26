@@ -1263,6 +1263,8 @@ void toSmokeTest::run()
     connectionsPanelTest();
     filesPanelTest();
     connectionTypeTest();
+    if (m_oracle)
+        assistantCopyTest();
     everyLookViewsTest();
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("look"))
     {

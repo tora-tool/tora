@@ -2995,6 +2995,8 @@ QList<toAssistantTool> makeTools()
         else if (!toAssistantTools::transactionInBlock(sql, context.dialect()).isEmpty())
             done(error(QString("not run: the block has %1 in it. Committing and rolling back are the user's to do, with the Commit and "
                                "Rollback buttons of TOra; take it out.").arg(toAssistantTools::transactionInBlock(sql, context.dialect()))));
+        else if (toAssistantContext::Unit unit; context.dialect() == toAssistantContext::Oracle && toAssistantTools::compileTarget(sql, unit))
+            done(error("not run: this creates code, which goes through compile_object. That keeps the source the object has now"));
         else
         {
             const bool commits = toAssistantTools::commitsAtOnce(sql, context.dialect());
@@ -3167,7 +3169,8 @@ QList<toAssistantTool> makeTools()
         "Compile PL/SQL units, views, triggers or types: runs their CREATE OR REPLACE statements and returns, for each, whether it is VALID "
         "and every compile error with its line and position. Without sql it compiles what is in the editor tab in front, and each error also "
         "carries editor_line, the line of the tab it is on. Several units in one text - a package and its body - are separated by a line with / alone "
-        "and compiled in order. The source an object had before is saved first, so the user can undo. Runs in a session of its own: "
+        "and compiled in order. The source an object had before is saved first, so the user can undo; when it cannot be saved, TOra "
+        "asks the user, and on Production does not compile. Runs in a session of its own: "
         "the user's uncommitted work is not touched. On a Test connection TOra asks the user once for each object, on Production every time. "
         "Oracle only.",
         inputSchema({ { "sql", "string", "The CREATE OR REPLACE statement or statements. Leave out to compile the text of the editor tab in front." } }),
@@ -3221,6 +3224,8 @@ QList<toAssistantTool> makeTools()
             bool allValid = true;
             // the user said no to a compile: the run stops there
             bool declined = false;
+            // no copy of the old source could be kept, and TOra did not go on without
+            bool noCopy = false;
             std::function<void(qsizetype)> step;
         };
         auto state = std::make_shared<State>();
@@ -3236,6 +3241,7 @@ QList<toAssistantTool> makeTools()
                 if (state->declined)
                     result.insert("declined_by_user", true);
                 result.insert("next", state->declined ? "The user chose not to compile it. Do not compile it again unless they bring it up."
+                              : state->noCopy ? "TOra did not compile it. Tell the user why; compiling it is theirs to do. Do not try it another way."
                               : state->allValid ? "All valid. Test it, then tell the user what you built."
                               : fromEditor ? "Fix the errors in the editor with write_editor (mode replace), then call compile_object again."
                               : "Fix the errors and call compile_object again.");
@@ -3265,6 +3271,7 @@ QList<toAssistantTool> makeTools()
                 {
                     entry.insert("compiled", false);
                     entry.insert("error", compiled.message);
+                    state->noCopy = !compiled.noCopy.isEmpty();
                     // a statement Oracle refused outright (a view with an error)
                     // says where, as "[line.column]": given as the errors of a
                     // unit are, so that the same fixing works
@@ -3304,6 +3311,12 @@ QList<toAssistantTool> makeTools()
                         entry.insert("database_said", compiled.message);
                     if (!compiled.previousSavedAs.isEmpty())
                         entry.insert("previous_source_saved", true);
+                    if (!compiled.noCopy.isEmpty())
+                    {
+                        entry.insert("previous_source_saved", false);
+                        entry.insert("no_copy_because", compiled.noCopy);
+                        entry.insert("note", "The source it had before cannot be put back. Tell the user.");
+                    }
                     entry.insert("user_was_asked", compiled.askedUser);
                     if (failed)
                         state->allValid = false;
@@ -3809,6 +3822,18 @@ bool toAssistantTools::compileTarget(const QString &sql, toAssistantContext::Uni
         *keywordLine = int(sql.mid(first, match.capturedStart(1) - first).count('\n'));
     }
     return true;
+}
+
+QString toAssistantTools::withoutReplace(const QString &sql)
+{
+    static const QRegularExpression replaces("^(?:\\s|--[^\\n]*\\n|/\\*.*?\\*/)*CREATE\\s+(OR\\s+REPLACE)\\b",
+            QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+    const QRegularExpressionMatch match = replaces.match(sql);
+    QString left = sql;
+    for (qsizetype i = match.capturedStart(1); match.hasMatch() && i < match.capturedEnd(1); ++i)
+        if (!left.at(i).isSpace())
+            left[i] = ' ';
+    return left;
 }
 
 QStringList toAssistantTools::splitUnits(const QString &text, QList<int> &firstLines)

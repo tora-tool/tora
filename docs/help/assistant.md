@@ -131,7 +131,9 @@ changed and not committed. Its queries show them as they were, and it is
 told so whenever your tab holds uncommitted work.
 
 Before compiling an object, TOra saves its source, and **Undo last
-compile** in the **⋯** menu puts it back.
+compile** in the **⋯** menu puts it back. When TOra cannot save it, it says
+why and asks you before it compiles; on a **PROD** or **NOT SET** connection
+it does not compile.
 
 ## Sending things to the assistant {#send}
 <!-- index: send to the assistant -->

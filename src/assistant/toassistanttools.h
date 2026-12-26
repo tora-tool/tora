@@ -433,6 +433,8 @@ class toAssistantContext
             QList<CompileError> errors;
             /** The source the object had before was kept in this file; empty if it is new */
             QString previousSavedAs;
+            /** Why no copy of the source the object had could be kept; empty if there is one, or nothing to keep */
+            QString noCopy;
             /** The user was asked first (and agreed: a "no" is declined) */
             bool askedUser = false;
         };
@@ -440,8 +442,9 @@ class toAssistantContext
          * and report its errors. Whether TOra asks the user first depends on
          * the type of the connection: never on Development, once for each
          * object on Test, every time on Production. The source the object had is saved
-         * before it is replaced. Not in the user's session: DDL would
-         * commit what they have open. */
+         * before it is replaced; when it cannot be, the user is asked on
+         * Development and Test, and on Production it is not compiled. Not in
+         * the user's session: DDL would commit what they have open. */
         virtual void compile(const QString &sql, const Unit &unit, std::function<void(const Compiled &)> done)
         {
             Q_UNUSED(sql);
@@ -697,6 +700,9 @@ namespace toAssistantTools
      * @param keywordLine how many lines below the start of the statement
      * the word PACKAGE, PROCEDURE and so on stands: line 1 of the errors */
     bool compileTarget(const QString &sql, toAssistantContext::Unit &unit, int *keywordLine = nullptr);
+    /** The same CREATE with blanks for its OR REPLACE, so that Oracle refuses
+     * it when there is such an object; every position in it stays. */
+    QString withoutReplace(const QString &sql);
     /** A text with several units, each ended by a line with "/" alone, cut
      * into them. @param firstLines the line of the text each begins at, from 1 */
     QStringList splitUnits(const QString &text, QList<int> &firstLines);

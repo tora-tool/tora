@@ -77,6 +77,7 @@ static const qint64 MostCharacters = 16 * 1000 * 1000;
 namespace
 {
     const char *const PreviousSql = "select dbms_metadata.get_ddl(:1, :2, :3) from dual";
+    const char *const ListedSql = "select count(*) from sys.all_objects where owner = :1 and object_name = :2 and object_type = :3";
     const char *const ErrorsSql = "select line, position, text, attribute from sys.all_errors"
                                   " where owner = :1 and name = :2 and type = :3 order by sequence";
     const char *const StatusSql = "select status from sys.all_objects where owner = :1 and object_name = :2 and object_type = :3";
@@ -312,8 +313,11 @@ void toAssistantSession::next()
     // a step with no statement: what it reports, at its place in the queue
     if (job.sql.isEmpty())
     {
+        // (it may ask the user, and the session may be gone after that)
+        const QPointer<toAssistantSession> self(this);
         job.done(Rows());
-        next();
+        if (self)
+            next();
         return;
     }
     const auto failed = [this, job](const QString &why)
@@ -1651,9 +1655,30 @@ namespace
 
 }
 
+// Keeps a copy of the source the object has now, for "Undo last compile".
+// Empty, or why there is none.
+static QString keepSource(const toAssistantContext::Unit &unit, const QString &source, QString &savedAs)
+{
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/assistant-history";
+    QDir().mkpath(folder);
+    QString name = unit.owner + "." + unit.name + "." + unit.type + "." + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz") + ".sql";
+    name.replace(QRegularExpression("[^A-Za-z0-9._$#-]"), "_");
+    QFile file(QDir(folder).filePath(name));
+    const QByteArray bytes = source.toUtf8();
+    if (file.open(QIODevice::WriteOnly) && file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+            && file.write(bytes) == bytes.size() && file.flush())
+    {
+        savedAs = file.fileName();
+        return QString();
+    }
+    const QString why = file.errorString();
+    if (file.isOpen())
+        file.remove();
+    return QCoreApplication::translate("toAssistantSession", "%1 could not be written: %2").arg(QDir::toNativeSeparators(folder), why);
+}
+
 void toAssistantSession::compile(const QString &sql, const Unit &unit, std::function<void(const Compiled &)> done)
 {
-    const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
     Unit target = unit;
     if (target.owner.isEmpty())
         target.owner = currentSchema();
@@ -1661,84 +1686,135 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
     // agreed once on a test connection: for that connection, not another the user goes to
     const QString agreed = m_connection->description(true) + " " + what;
 
-    Compiled refused;
-    // The ceiling of the connection's type: development is never asked
-    // about, test once for each object, production every time.
-    bool ask = permissions.type != Development;
-    if (permissions.type == Test && m_agreed.contains(agreed))
-        ask = false;
-    if (ask)
-    {
-        QWidget *parent = worksheet() ? worksheet()->window() : nullptr;
-        QMessageBox box(permissions.production() ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to compile"),
-                        permissions.production() ? tr("The assistant wants to compile %1 on %2, %3.").arg(what, m_connection->description(false), permissions.whyProduction())
-                        : tr("The assistant wants to compile %1 on %2.").arg(what, m_connection->description(false)),
-                        QMessageBox::NoButton, parent);
-        box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
-        box.setInformativeText(tr("It replaces the object if there is one; Oracle commits that at once, in a session of the assistant's own, "
-                                  "so what you have uncommitted is not touched. The source the object has now is saved first, "
-                                  "and \"Undo last compile\" in the Assistant dock puts it back.%1")
-                               .arg(permissions.type == Test ? " " + tr("You are asked once for this object in this session.") : QString()));
-        box.setDetailedText(sql);
-        QPushButton *yes = box.addButton(tr("Compile"), QMessageBox::ActionRole);
-        QPushButton *no = box.addButton(tr("Don't compile"), QMessageBox::RejectRole);
-        box.setDefaultButton(no);
-        box.setEscapeButton(no);
-        emit activity(tr("Waiting for your answer about compiling %1 ...").arg(what));
-        toQuestion::exec(&box);
-        if (box.clickedButton() != yes)
-        {
-            refused.declined = true;
-            refused.askedUser = true;
-            emit activity(tr("You declined to compile %1.").arg(what));
-            done(refused);
-            return;
-        }
-        if (permissions.type == Test)
-            m_agreed << agreed;
-    }
-
     QString statement = sql.trimmed();
     if (target.type == "VIEW")
         while (statement.endsWith(';'))
             statement.chop(1);
     auto result = std::make_shared<Compiled>();
-    result->askedUser = ask;
     const QStringList ids { target.owner, target.name, target.type };
 
-    Job previous, create, errors, status;
-    previous.sql = toAssistantTools::positionalBinds(PreviousSql, { metadataType(target.type), target.name, target.owner }, previous.values);
-    previous.done = [this, result, target](const Rows &rows)
+    // What is there now is read and kept first: the question says what can be
+    // put back, and without a copy the compile does not go on by itself.
+    struct Before
     {
-        // no such object yet, or not to be read: then there is nothing to put back
+        bool exists = true;     // until Oracle says that there is none
+        QString savedAs, noCopy;
+    };
+    auto before = std::make_shared<Before>();
+    auto skip = std::make_shared<bool>(false);
+    const auto said = [](const Rows &rows) { return rows.error.trimmed().section('\n', 0, 0); };
+
+    Job listed, previous, decide, errors, status;
+    listed.sql = toAssistantTools::positionalBinds(ListedSql, ids, listed.values);
+    listed.done = [before](const Rows &rows)
+    {
+        before->exists = !rows.ok || rows.rows.value(0).value(0) != "0";
+    };
+    previous.sql = toAssistantTools::positionalBinds(PreviousSql, { metadataType(target.type), target.name, target.owner }, previous.values);
+    previous.done = [before, target, said](const Rows &rows)
+    {
+        // Oracle gives the same error for an object that is not there and for
+        // one whose source this login may not read
         const QString source = rows.ok ? rows.rows.value(0).value(0) : QString();
+        if (!source.trimmed().isEmpty() && source.size() < MostCharacters)
+        {
+            before->exists = true;
+            before->noCopy = keepSource(target, source, before->savedAs);
+        }
+        else if (before->exists)
+            before->noCopy = !rows.ok ? tr("Oracle did not give it: %1").arg(said(rows))
+                             : source.isEmpty() ? tr("Oracle gave no source") : tr("it is too long");
+    };
+    decide.done = [this, result, before, skip, target, statement, what, agreed](const Rows &)
+    {
+        // The ceiling of the connection's type: development is never asked
+        // about, test once for each object, production every time.
+        const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
+        const bool noCopy = !before->noCopy.isEmpty();
+        if (noCopy && permissions.production())
+        {
+            *skip = true;
+            result->noCopy = before->noCopy;
+            result->message = QString("not compiled: %1 exists, and TOra could not keep a copy of the source it has now (%2). %3 "
+                                      "TOra does not compile without that copy.")
+                              .arg(what, before->noCopy, permissions.known ? "On a Production connection"
+                                                                           : "On a connection whose type is not set, treated as Production,");
+            emit activity(tr("%1 was not compiled: no copy of the source it has now could be kept (%2).").arg(what, before->noCopy));
+            return;
+        }
+        if (noCopy || (permissions.type != Development && !(permissions.type == Test && m_agreed.contains(agreed))))
+        {
+            const QPointer<toAssistantSession> self(this);
+            const QString on = m_connection->description(false);
+            QMessageBox box(permissions.production() ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to compile"),
+                            permissions.production() ? tr("The assistant wants to compile %1 on %2, %3.").arg(what, on, permissions.whyProduction())
+                            : tr("The assistant wants to compile %1 on %2.").arg(what, on),
+                            QMessageBox::NoButton, worksheet() ? worksheet()->window() : nullptr);
+            box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
+            const QString alone = tr("Oracle commits the compile at once, in a session of the assistant's own, so what you have uncommitted is not touched.");
+            QString text = noCopy ? tr("It replaces the source the object has now, and TOra could not keep a copy of that: %1.\n\n"
+                                       "\"Undo last compile\" cannot put it back.").arg(before->noCopy) + " " + alone
+                           : before->exists ? tr("It replaces the object.") + " " + alone + " "
+                                              + tr("The source it has now is saved, and \"Undo last compile\" in the Assistant dock puts it back.")
+                           : tr("There is no such object yet.") + " " + alone;
+            if (permissions.type == Test && !m_agreed.contains(agreed))
+                text += " " + (noCopy ? tr("You are asked once for this object in this session, and each time no copy can be kept.")
+                                      : tr("You are asked once for this object in this session."));
+            box.setInformativeText(text);
+            box.setDetailedText(statement);
+            QPushButton *yes = box.addButton(noCopy ? tr("Compile anyway") : tr("Compile"), QMessageBox::ActionRole);
+            QPushButton *no = box.addButton(tr("Don't compile"), QMessageBox::RejectRole);
+            box.setDefaultButton(no);
+            box.setEscapeButton(no);
+            connect(m_connection, &toConnection::closing, &box, &QDialog::reject);
+            connect(this, &QObject::destroyed, &box, &QDialog::reject);
+            emit activity(tr("Waiting for your answer about compiling %1 ...").arg(what));
+            toQuestion::exec(&box);
+            const bool agrees = box.clickedButton() == yes;
+            if (!agrees && !before->savedAs.isEmpty())
+                QFile::remove(before->savedAs);
+            result->askedUser = true;
+            result->declined = !agrees;
+            *skip = !agrees;
+            if (!self || m_closing)
+                return;
+            if (!agrees)
+            {
+                emit activity(tr("You declined to compile %1.").arg(what));
+                return;
+            }
+            if (permissions.type == Test && !m_agreed.contains(agreed))
+                m_agreed << agreed;
+        }
+        result->noCopy = before->noCopy;
+        result->previousSavedAs = before->savedAs;
         m_lastUnit = target;
         m_lastUnitConnection = m_connection;
-        m_lastPrevious.clear();
-        if (source.trimmed().isEmpty())
-            return;
-        const QString folder = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/assistant-history";
-        QDir().mkpath(folder);
-        QString name = target.owner + "." + target.name + "." + target.type + "." + QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz") + ".sql";
-        name.replace(QRegularExpression("[^A-Za-z0-9._$#-]"), "_");
-        QFile file(QDir(folder).filePath(name));
-        if (file.open(QIODevice::WriteOnly) && file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
-                && file.write(source.toUtf8()) >= 0)
+        m_lastPrevious = before->savedAs;
+        m_lastNoCopy = before->noCopy;
+        // Taken for new: then nothing is to be replaced, and Oracle sees to it
+        QString text = statement;
+        if (!before->exists)
+            text = toAssistantTools::withoutReplace(text);
+        emit activity(tr("Compiling %1 ...").arg(what));
+        Job create;
+        create.sql = text;
+        create.done = [result, before](const Rows &rows)
         {
-            result->previousSavedAs = file.fileName();
-            m_lastPrevious = file.fileName();
-        }
-    };
-    create.sql = statement;
-    create.done = [result](const Rows &rows)
-    {
-        // "success with compilation error" is a compile that ran
-        result->ran = rows.ok || rows.error.contains("ORA-24344");
-        if (!rows.ok)
-            result->message = rows.error;
+            // "success with compilation error" is a compile that ran
+            result->ran = rows.ok || rows.error.contains("ORA-24344");
+            if (!rows.ok)
+                result->message = rows.error;
+            // ORA-00955 and ORA-04081: there is something of that name after all
+            if (!before->exists && (rows.error.contains("ORA-00955") || rows.error.contains("ORA-04081")))
+                result->message += "\nOracle lists no such object for this login, so TOra left out OR REPLACE: it would have replaced source "
+                                   "that TOra has no copy of.";
+        };
+        m_jobs.prepend(create);
     };
     errors.sql = toAssistantTools::positionalBinds(ErrorsSql, ids, errors.values);
     errors.maxRows = 200;
+    errors.unless = skip;
     errors.done = [result](const Rows &rows)
     {
         for (const QStringList &row : rows.rows)
@@ -1752,11 +1828,21 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         }
     };
     status.sql = toAssistantTools::positionalBinds(StatusSql, ids, status.values);
-    status.done = [this, result, what, done](const Rows &rows)
+    status.unless = skip;
+    status.done = [this, result, what, skip, done](const Rows &rows)
     {
+        if (*skip)
+        {
+            done(*result);
+            return;
+        }
         result->status = rows.rows.value(0).value(0);
         if (!result->ran)
+        {
             result->errors.clear(); // those of an earlier compile, not of this text
+            if (result->message.isEmpty())
+                result->message = rows.error; // the connection was closed before it came to run
+        }
         if (result->ran)
         {
             // what was compiled is in the database now: the index is to know, so that the next lookup finds it there
@@ -1771,8 +1857,8 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
                       : tr("Compiled %1: %2, %3 error(s).").arg(what, result->status).arg(result->errors.size()));
         done(*result);
     };
-    m_jobs << previous << create << errors << status;
-    emit activity(tr("Compiling %1 ...").arg(what));
+    m_jobs << listed << previous << decide << errors << status;
+    emit activity(tr("Reading the source %1 has now ...").arg(what));
     if (!m_running)
         next();
 }
@@ -1798,8 +1884,18 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
              : tr("%1 was compiled on a connection that is closed now.").arg(what));
         return;
     }
+    if (!m_lastNoCopy.isEmpty())
+    {
+        done(tr("The source %1 had before cannot be put back: no copy of it could be kept (%2).").arg(what, m_lastNoCopy));
+        return;
+    }
     QFile file(m_lastPrevious);
-    if (m_lastPrevious.isEmpty() || !file.open(QIODevice::ReadOnly))
+    if (!m_lastPrevious.isEmpty() && !file.open(QIODevice::ReadOnly))
+    {
+        done(tr("The source %1 had before cannot be put back: %2 could not be read: %3").arg(what, QDir::toNativeSeparators(m_lastPrevious), file.errorString()));
+        return;
+    }
+    if (m_lastPrevious.isEmpty())
     {
         done(tr("%1 did not exist before the assistant compiled it; there is no earlier source to put back.").arg(what));
         return;

@@ -137,6 +137,13 @@ Fixed:
   the empty list says that it is being read.
 - The assistant's view of the Files panel names the files the panel lists and
   says how many its filter hides, not every file of the folder.
+- The assistant no longer compiles over an object without a word when the
+  object's source could not be read or saved first. TOra says why and asks on
+  Development and Test, and refuses on Production and when the type is not
+  set. On Oracle, code goes through that check only, not through
+  `execute_statement`.
+- TOra no longer crashes when the agent is stopped while the assistant's
+  question about a compile is open.
 - Oracle, Data tab: a row that was duplicated, and a cell that was edited,
   lost the carriage returns in its text without a word *(long-standing)*.
   Text typed inside quotes in the SQL Editor still loses them on Oracle;

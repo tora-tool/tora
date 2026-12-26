@@ -240,6 +240,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QString m_lastScriptStatement;
         QDateTime m_lastScriptAt;
         QString m_lastPrevious;
+        // why the last compile has no copy to put back; empty when it has one or replaced nothing
+        QString m_lastNoCopy;
         // set while a script runs: true once a statement of it has failed
         std::shared_ptr<bool> m_stopScriptAt;
 };

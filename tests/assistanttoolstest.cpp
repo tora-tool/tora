@@ -1010,6 +1010,32 @@ int main(int argc, char **argv)
             fake.compiledUnits.clear();
             fake.compiledSql.clear();
         }
+        // no copy of the old source: refused, or compiled at the user's word
+        {
+            toAssistantContext::Compiled refused;
+            refused.noCopy = "disk full";
+            refused.message = "not compiled: no copy (disk full)";
+            fake.compileAnswers << refused;
+            const QJsonObject no = call("compile_object", {}, fake);
+            check(fake.compiledUnits.size() == 1 && !no.value("all_valid").toBool() && no.value("next").toString().contains("Do not try it another way")
+                  && no.value("compiled").toArray().at(0).toObject().value("error").toString().contains("disk full"),
+                  "without a copy of the old source TOra's refusal ends it, and the agent is told not to go around it");
+            toAssistantContext::Compiled anyway = spec;
+            anyway.noCopy = "disk full";
+            anyway.askedUser = true;
+            fake.compileAnswers << anyway << body;
+            const QJsonObject entry = call("compile_object", {}, fake).value("compiled").toArray().at(0).toObject();
+            check(entry.value("status").toString() == "VALID" && entry.contains("previous_source_saved") && !entry.value("previous_source_saved").toBool()
+                  && entry.value("no_copy_because").toString() == "disk full", "compiled without a copy: the agent is told that it cannot be undone");
+            const QJsonObject around = call("execute_statement", { { "sql", "create or replace view v as select 1 x from dual" }, { "reason", "x" } }, fake);
+            check(around.value("error").toString().contains("compile_object"), "Oracle: code does not go through execute_statement");
+            check(toAssistantTools::withoutReplace("-- new\nCreate or\n replace force view v as select 'or replace' x from dual")
+                  == "-- new\nCreate   \n         force view v as select 'or replace' x from dual"
+                  && toAssistantTools::withoutReplace("create view v as select 1 x from dual") == "create view v as select 1 x from dual",
+                  "OR REPLACE left out, everything else at its place");
+            fake.compiledUnits.clear();
+            fake.compiledSql.clear();
+        }
         // the user says no to the spec: the body is not tried
         toAssistantContext::Compiled no;
         no.declined = true;

@@ -28,6 +28,7 @@
 #include "tools/toresultstats.h"
 #include "tools/tostorageview.h"
 #include "core/toglobalevent.h"
+#include "core/toquestion.h"
 #include "core/toeditorconfiguration.h"
 #include "widgets/toscintilla.h"
 #include "core/toeditortheme.h"
@@ -4599,6 +4600,226 @@ void toSmokeTest::connectionTypeTest()
             action->trigger();
     toNewConnection::connectionModel()->readConfig();
     toGlobalEventSingle::Instance().connectionTypeChanged();
+    m_answersOwn = false;
+}
+
+// The assistant compiles over a unit whose source TOra could not keep: asked
+// about on Development and Test, refused on Production and with no type set
+void toSmokeTest::assistantCopyTest()
+{
+    m_doing = "assistant's compile without a copy";
+    m_answersOwn = true;
+    const toAssistantPermissions typeBefore = toAssistantPermissions::of(*m_connection);
+    const auto unset = []()
+    {
+        QSettings settings;
+        for (const QString &key : settings.allKeys())
+            if (key.startsWith("Assistant/") && key.endsWith("/type"))
+                settings.remove(key);
+        settings.sync();
+        toGlobalEventSingle::Instance().connectionTypeChanged();
+    };
+    const auto setType = [&](int type)
+    {
+        unset();
+        if (type < 0)
+            return;
+        toAssistantPermissions given;
+        given.type = type;
+        given.store(*m_connection);
+    };
+    const auto source = [this]()
+    {
+        const QString line = otherSession("select text from user_source where name = 'TORA_SMOKE_COPY' and text like '%return%;%'");
+        return line.section("begin return ", 1).section(';', 0, 0);
+    };
+    const QString drop = "drop function tora_smoke_copy";
+    if (source() != QString())
+        otherSession(drop);
+
+    // the questions, and the button pressed on each
+    QStringList asked;
+    QString press;
+    std::function<void()> meanwhile;    // in place of an answer
+    QTimer answers;
+    connect(&answers, &QTimer::timeout, this, [&]()
+    {
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && box->property("assistantGate").toBool())
+            {
+                if (meanwhile)
+                {
+                    const std::function<void()> once = meanwhile;
+                    meanwhile = nullptr;
+                    asked << box->text() + " " + box->informativeText();
+                    once();
+                    return;
+                }
+                asked << box->text() + " " + box->informativeText();
+                for (QAbstractButton *button : box->buttons())
+                    if (button->text().remove('&') == press)
+                    {
+                        button->click();
+                        return;
+                    }
+                asked.last() += " [no button " + press + "]";
+                box->reject();
+            }
+    });
+    answers.start(50);
+
+    // a file where the folder for the copies belongs: none can be written
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/assistant-history";
+    const QString aside = folder + "-smoke";
+    const auto block = [&](bool blocked)
+    {
+        if (blocked)
+        {
+            QDir().rename(folder, aside);
+            QFile file(folder);
+            return file.open(QIODevice::WriteOnly);
+        }
+        return QFile::remove(folder) && (!QFileInfo::exists(aside) || QDir().rename(aside, folder));
+    };
+    const auto text = [](int version)
+    {
+        return QString("create or replace function tora_smoke_copy return number is begin return %1; end;").arg(version);
+    };
+
+    QStringList wrong;
+    const auto expect = [&wrong](const char *what, bool good, const QString &found)
+    {
+        if (!good)
+            wrong << QString("%1: %2").arg(what, found);
+    };
+    {
+        toAssistantSession session(*m_connection, nullptr);
+        QJsonObject told;
+        const auto compile = [&](int version, const QString &button)
+        {
+            bool answered = false;
+            asked.clear();
+            press = button;
+            told = QJsonObject();
+            toAssistantTools::find("compile_object")->run(QJsonObject { { "sql", text(version) } }, session, [&](const QJsonObject &given)
+            {
+                told = given;
+                answered = true;
+            });
+            waitUntil([&] { return answered; }, 20);
+            return QString("%1 asked, in the database %2, undo %3").arg(asked.size()).arg(source(), session.canUndoCompile() ? "yes" : "no");
+        };
+        const auto undo = [&](const QString &button)
+        {
+            QString said;
+            bool answered = false;
+            press = button;
+            session.undoLastCompile([&](const QString &result) { said = result; answered = true; });
+            waitUntil([&] { return answered; }, 20);
+            return said;
+        };
+        const auto entry = [&told]() { return told.value("compiled").toArray().at(0).toObject(); };
+
+        setType(toAssistantContext::Development);
+        QString found = compile(1, QString());
+        expect("new", found == "0 asked, in the database 1, undo no" && undo(QString()).contains("did not exist"), found);
+        found = compile(2, QString());
+        expect("replaced, with a copy", found == "0 asked, in the database 2, undo yes" && entry().value("previous_source_saved").toBool(), found);
+
+        expect("the folder is in the way", block(true), folder);
+        found = compile(3, "Don't compile");
+        expect("Development, no", found == "1 asked, in the database 2, undo yes" && asked.value(0).contains("could not keep a copy")
+               && told.value("declined_by_user").toBool(), found + " " + asked.join(" | "));
+        found = compile(4, "Compile anyway");
+        QString undone = undo(QString());
+        expect("Development, yes", found == "1 asked, in the database 4, undo no" && entry().value("no_copy_because").toString().contains("could not be written")
+               && undone.contains("no copy of it could be kept"), found + " " + undone);
+        setType(toAssistantContext::Test);
+        found = compile(5, "Compile anyway");
+        expect("Test, first", found == "1 asked, in the database 5, undo no", found + " " + asked.join(" | "));
+        found = compile(6, "Don't compile");
+        expect("Test, again", found == "1 asked, in the database 5, undo no", found + " " + asked.join(" | "));
+        setType(toAssistantContext::Production);
+        found = compile(7, "Compile");
+        expect("Production", found == "0 asked, in the database 5, undo no" && entry().value("error").toString().contains("On a Production connection")
+               && told.value("next").toString().contains("Do not try it another way"), found + " " + QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)));
+        setType(-1);
+        found = compile(7, "Compile");
+        expect("no type", found == "0 asked, in the database 5, undo no" && entry().value("error").toString().contains("type is not set"),
+               found + " " + entry().value("error").toString());
+
+        expect("the folder is back", block(false), folder);
+        setType(toAssistantContext::Production);
+        found = compile(8, "Don't compile");
+        expect("Production with a copy, no", found == "1 asked, in the database 5, undo no" && asked.value(0).contains("is saved"), found + " " + asked.join(" | "));
+        found = compile(8, "Compile");
+        undone = undo("Yes");
+        expect("Production with a copy, yes, and undone", found == "1 asked, in the database 8, undo yes" && source() == "5" && undone.contains("is back"),
+               found + "; after Undo " + source() + " " + undone);
+    }
+    step("Assistant, compile_object: without a copy of the old source TOra asks on Development and Test and refuses on Production and with no type set",
+         wrong.isEmpty(), wrong.isEmpty() ? QString("the source in the database and Undo as said each time") : wrong.join(" || "));
+
+    // the question is open when the agent is stopped, and when the connection is closed
+    wrong.clear();
+    {
+        setType(toAssistantContext::Production);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        asked.clear();
+        meanwhile = [&]() { session->deleteLater(); };
+        bool answered = false;
+        toAssistantTools::find("compile_object")->run(QJsonObject { { "sql", text(9) } }, *session, [&](const QJsonObject &) { answered = true; });
+        waitUntil([&] { return !session && !toQuestion::open(); }, 10);
+        wait(300);
+        expect("agent stopped", asked.size() == 1 && !session && !answered && !toQuestion::open() && source() == "5",
+               QString("%1 asked, session %2, question open %3, in the database %4").arg(asked.size()).arg(session ? "there" : "gone").arg(!!toQuestion::open()).arg(source()));
+
+        toConnection *other = nullptr;
+        QString why;
+        try
+        {
+            toConnectionOptions same = m_connection->connectionOptions();
+            same.schema = same.schema.isEmpty() ? m_connection->user().toUpper() : QString();
+            other = new toConnection(same);
+            toConnectionRegistrySing::Instance().addConnection(other);
+        }
+        catch (const QString &error)
+        {
+            why = error;
+        }
+        if (other)
+        {
+            waitQuiet(15);
+            toAssistantPermissions production;
+            production.type = toAssistantContext::Production;
+            production.store(*other);
+            session = new toAssistantSession(*other, nullptr);
+            asked.clear();
+            QJsonObject told;
+            meanwhile = [&]() { toConnectionRegistrySing::Instance().removeConnection(other); };
+            toAssistantTools::find("compile_object")->run(QJsonObject { { "sql", text(10) } }, *session, [&](const QJsonObject &given) { told = given; });
+            waitUntil([&] { return !told.isEmpty() && !toQuestion::open(); }, 20);
+            wait(300);
+            expect("connection closed", asked.size() == 1 && !toQuestion::open() && source() == "5"
+                   && told.value("compiled").toArray().at(0).toObject().value("error").toString().contains("closed"),
+                   QString("%1 asked, question open %2, in the database %3, told %4").arg(asked.size()).arg(!!toQuestion::open())
+                   .arg(source(), QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact))));
+            delete session.data();
+        }
+        else
+            expect("a second connection", false, why);
+    }
+    step("Assistant, compile_object: the agent stopped, and the connection closed, while its question is open: the question goes and nothing is compiled",
+         wrong.isEmpty(), wrong.join(" || "));
+
+    answers.stop();
+    otherSession(drop);
+    unset();
+    if (typeBefore.known)
+    {
+        toAssistantPermissions back = typeBefore;
+        back.store(*m_connection);
+    }
     m_answersOwn = false;
 }
 
