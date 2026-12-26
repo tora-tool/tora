@@ -743,13 +743,14 @@ void toWorksheetTrace::complete()
         release();
         if (closing)
         {
-            closing = false;
-            QTimer::singleShot(0, &sheet, [tab = &sheet] {
+            QTimer::singleShot(0, &sheet, [tab = QPointer<toWorksheet>(&sheet)] {
                 auto &workspace = toWorkSpaceSingle::Instance();
                 if (workspace.toolWindowList().contains(tab))
                     workspace.closeToolWidget(tab);
                 else
                     tab->slotClose();
+                if (tab)
+                    tab->Trace->closing = false;
             });
             return;
         }

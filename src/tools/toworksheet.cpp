@@ -996,12 +996,12 @@ void toWorksheet::setup(bool autoLoad)
     m_debugCheck.setSingleShot(true);
     m_debugCheck.setInterval(200);
     connect(&m_debugCheck, &QTimer::timeout, this, &toWorksheet::updateDebugAct);
-    connect(Editor, &QsciScintilla::cursorPositionChanged, this, [this] { m_debugCheck.start(); });
-    connect(Editor, &QsciScintilla::selectionChanged, this, [this] { m_debugCheck.start(); });
+    connect(Editor, &QsciScintilla::cursorPositionChanged, this, [this] { DiscardedAtClose = false; m_debugCheck.start(); });
+    connect(Editor, &QsciScintilla::selectionChanged, this, [this] { DiscardedAtClose = false; m_debugCheck.start(); });
     // Text put in by a tool or the assistant can leave the cursor where it
     // was; the statements found anew decide again too
-    connect(Editor, &QsciScintilla::textChanged, this, [this] { m_debugCheck.start(); });
-    connect(Editor, &toSqlText::statementsFound, this, [this] { m_debugCheck.start(); });
+    connect(Editor, &QsciScintilla::textChanged, this, [this] { DiscardedAtClose = false; m_debugCheck.start(); });
+    connect(Editor, &toSqlText::statementsFound, this, [this] { DiscardedAtClose = false; m_debugCheck.start(); });
     connect(this, qOverload<>(&toWorksheet::connectionChange), this, &toWorksheet::updateDebugAct);
     updateDebugAct();
 
@@ -1261,13 +1261,14 @@ bool toWorksheet::slotClose()
     dropPending();
     // closing the window comes back here through its close event
     const bool outer = !Closing;
-    if (outer)
+    if (outer && !(Trace && Trace->closingTab()))
         DiscardedAtClose = false;
     if (!checkSave())
         return false;
     if (Trace && !Trace->closeAfterStop())
     {
-        DiscardedAtClose = false;
+        if (!Trace->closingTab())
+            DiscardedAtClose = false;
         return false;
     }
 

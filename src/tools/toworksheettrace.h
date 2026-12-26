@@ -37,6 +37,7 @@ public:
     bool busy() const;
     bool recording() const;
     bool closeAfterStop();
+    bool closingTab() const { return closing; }
     void updateStop();
     QToolButton *createToolbarStop(QWidget *parent);
 

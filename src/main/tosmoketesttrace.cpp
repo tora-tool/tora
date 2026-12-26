@@ -382,10 +382,33 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
     step("SQL Trace restart uses a different session", sheet->work().session != lostIds);
     QPointer<toWorksheet> tab = sheet;
     const QWeakPointer<toConnectionSubLoan> last = sheet->LockedConnection;
+    sheet->editor()->setText("select 1 from dual");
+    sheet->editor()->setModified(true);
+    QTimer discard;
+    int questions = 0;
+    connect(&discard, &QTimer::timeout, this, [&] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box)
+            box = qobject_cast<QMessageBox *>(toQuestion::open());
+        if (!box || !box->isVisible())
+            return;
+        if (auto *button = box->button(QMessageBox::Discard))
+        {
+            ++questions;
+            button->click();
+        }
+        else
+            box->reject();
+    });
+    m_answersOwn = true;
+    discard.start(20);
     toTestBarrier::arm("trace.read");
     const bool deferred = !toWorkSpaceSingle::Instance().closeToolWidget(sheet);
     const bool closed = waitUntil([&] { return (!tab && last.isNull()) || toTestBarrier::reached("trace.read"); }, 45)
         && !tab && last.isNull();
     toTestBarrier::open("trace.read");
+    discard.stop();
+    m_answersOwn = false;
+    step("SQL Trace deferred close asks about unsaved text once", questions == 1, QString::number(questions));
     step("SQL Trace close waits for Stop, closes the tab and releases its session", deferred && closed);
 }
