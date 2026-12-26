@@ -131,7 +131,8 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   a copy of the old source. On PostgreSQL it does not ask while the change
   still waits for your Commit. A script is one question that lists those
   statements. What a called procedure or a trigger does is not seen.
-  Production asks before every change, as before.
+  Production asks before every change, as before. TOra also asks when it
+  cannot read which schema the tab is in.
 
 Fixed:
 

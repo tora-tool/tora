@@ -945,6 +945,44 @@ void toSmokeTest::assistantLossTest()
         done("code is asked about when it replaces a source that TOra has no copy of, and not when it is new");
     }
 
+    // ---- the schema the tab is in cannot be read: no other one is looked at in its place
+    if (!m_pg)
+    {
+        const QString code3 = name("code3"), own = otherSession(m_oracle ? "select user from dual" : "select database()") + ".";
+        const auto creates = [&](const QString &what)
+        {
+            return m_oracle ? "begin\n  execute immediate 'create or replace procedure " + what + " is begin null; end;';\nend;" : "create or replace view " + what + " as select 1 as gives";
+        };
+        const auto drop = [&]() { if (there(code3)) make((m_oracle ? "drop procedure " : "drop view ") + code3); };
+        const QString notFound = "TOra could not find out whether there is one now.";
+        autoCommit(false);
+        drop();
+        QJsonObject told = execute(creates(code3));
+        expect("new code", asked.isEmpty() && there(code3), heard() + " " + json(told));
+        calm();
+        drop();
+        qputenv("TORA_TEST_ASSISTANT_SCHEMA_FAILS", "1");
+        const AtEnd again { [] { qunsetenv("TORA_TEST_ASSISTANT_SCHEMA_FAILS"); } };
+        told = execute(creates(code3), "Don't run");
+        question("code, the schema not known", statementTitle, notFound, "Don't run");
+        expect("code, the schema not known, no", declined(told) && !there(code3), json(told));
+        told = execute(creates(own + code3));
+        expect("code, the schema written", asked.isEmpty() && there(code3), heard() + " " + json(told));
+        calm();
+        drop();
+        if (m_mysql)
+        {
+            const QString changes = " set name = 'changed' where id = 1";
+            told = execute("update " + rows + changes, "Don't run");
+            question("rows, the schema not known", statementTitle, "could not find out whether " + rows + " supports transactions", "Don't run");
+            expect("rows, the schema not known, no", declined(told) && !sheet->hasTransaction(), json(told));
+            told = execute("update " + own + rows + changes);
+            expect("rows, the schema written", asked.isEmpty() && told.value("ran").toBool() && sheet->hasTransaction() && holds(rows) == full, heard() + " " + json(told));
+            calm();
+        }
+        done("where the schema of the tab cannot be read, a name without one counts as not found out, and is asked about");
+    }
+
     // ---- Execute, chosen for the user
     {
         QString id;

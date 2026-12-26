@@ -875,17 +875,19 @@ static const int MostLines = 12;
 void toAssistantSession::lookUp(const QList<toAssistantLoss::Wanted> &wanted, std::function<void(const toAssistantLoss::Answers &)> then)
 {
     const auto answers = std::make_shared<toAssistantLoss::Answers>();
-    const auto schema = std::make_shared<QString>(dialect() == Postgres ? QString() : currentSchema());
     const Dialect on = dialect();
     // A name without a schema is one of the schema the session of the
-    // worksheet is in, which a USE or ALTER SESSION may have changed
-    if (on != Postgres && std::any_of(wanted.begin(), wanted.end(), [](const toAssistantLoss::Wanted &one) { return one.schema.isEmpty(); }))
+    // worksheet is in, which a USE or ALTER SESSION may have changed; without
+    // a worksheet in front, one of the login's. Where the worksheet's cannot be
+    // read, it stays empty and is not known.
+    toWorksheet *const sheet = worksheet();
+    const auto schema = std::make_shared<QString>(on == Postgres || sheet ? QString() : currentSchema());
+    if (on != Postgres && sheet && std::any_of(wanted.begin(), wanted.end(), [](const toAssistantLoss::Wanted &one) { return one.schema.isEmpty(); }))
     {
         Job where;
         try
         {
-            if (toWorksheet *sheet = worksheet())
-                where.loan = sheet->assistantLoan();
+            where.loan = sheet->assistantLoan();
         }
         catch (...)
         {
@@ -893,6 +895,9 @@ void toAssistantSession::lookUp(const QList<toAssistantLoss::Wanted> &wanted, st
         if (where.loan)
         {
             where.sql = on == MySql ? "select database()" : "select sys_context('userenv', 'current_schema') from dual";
+            // the smoke test can have this fail
+            if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_ASSISTANT_SCHEMA_FAILS"))
+                where.sql = "tora_test_fails";
             where.maxRows = 1;
             where.done = [schema](const Rows &rows)
             {
@@ -910,6 +915,9 @@ void toAssistantSession::lookUp(const QList<toAssistantLoss::Wanted> &wanted, st
             toAssistantLoss::Wanted full = one;
             if (full.schema.isEmpty())
                 full.schema = *schema;
+            // a database is in no schema; PostgreSQL looks in all of them
+            if (full.schema.isEmpty() && on != Postgres && full.type != "DATABASE" && full.type != "SCHEMA")
+                continue; // not known
             const QString query = full.query(on);
             if (query.isEmpty())
                 continue; // not known
