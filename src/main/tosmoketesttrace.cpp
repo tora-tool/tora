@@ -234,6 +234,11 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
         toTestBarrier::arm(point);
         page->bannerStop->click();
         const bool waiting = waitUntil([&] { return toTestBarrier::reached(point); }, 15);
+        sheet->RefreshSeconds = 60;
+        sheet->slotRefresh();
+        step("SQL Trace keeps timed refresh scheduled during " + point, waiting && sheet->RefreshTimer.isActive());
+        sheet->RefreshTimer.stop();
+        sheet->RefreshSeconds = 0;
         const bool kept = waiting && (read || (closeWith(false) && tab && page->state == State::Stopping));
         const bool detached = kept && (read ? workspace.closeToolWidget(sheet) : closeWith(true))
             && !tab && !pending.isNull();

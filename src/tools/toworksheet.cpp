@@ -1614,9 +1614,7 @@ void toWorksheet::slotChangeResult(int index)
 
 void toWorksheet::slotRefresh(void)
 {
-    if (Trace && Trace->busy())
-        return;
-    if (!m_lastQuery.sql.isEmpty())
+    if (!(Trace && Trace->busy()) && !m_lastQuery.sql.isEmpty())
         query(m_lastQuery, Normal, DontSelectQueryEnum);
     if (RefreshSeconds > 0)
     {
