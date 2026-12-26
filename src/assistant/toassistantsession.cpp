@@ -315,12 +315,13 @@ QString toAssistantSession::error() const
     return m_server.error();
 }
 
-void toAssistantSession::run(const toAssistantStatement &, const QString &statementText, const QStringList &binds,
+void toAssistantSession::run(const toAssistantStatement &statement, const QString &statementText, const QStringList &binds,
                              int maxRows, std::function<void(const Rows &)> done)
 {
     Job job;
     job.sql = toAssistantTools::positionalBinds(statementText, binds, job.values);
     job.maxRows = maxRows;
+    job.one = statement.one;
     job.done = std::move(done);
     m_jobs << job;
     if (!m_running)
@@ -394,6 +395,8 @@ void toAssistantSession::next()
         for (const QString &value : job.values)
             params << value;
         toEventQuery *query = new toEventQuery(this, loan, job.sql, params, toEventQuery::READ_ALL);
+        if (job.one)
+            query->setOneStatement();
         auto values = std::make_shared<QStringList>();
         // Reading ends at the limit of rows when there is a row more, or
         // at the row that would take the text kept past its limit: the
@@ -817,6 +820,7 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
     };
     query.unless = refused;
     query.sql = statement;
+    query.one = true;
     query.maxRows = maxRows;
     query.timeoutSeconds = timeoutSeconds;
     query.done = [result](const Rows &rows)
@@ -868,17 +872,19 @@ static const int MostLines = 12;
 void toAssistantSession::lookUp(const QList<toAssistantLoss::Wanted> &wanted, std::function<void(const toAssistantLoss::Answers &)> then)
 {
     const auto answers = std::make_shared<toAssistantLoss::Answers>();
-    const auto schema = std::make_shared<QString>(dialect() == Postgres ? QString() : currentSchema());
     const Dialect on = dialect();
     // A name without a schema is one of the schema the session of the
-    // worksheet is in, which a USE or ALTER SESSION may have changed
-    if (on != Postgres && std::any_of(wanted.begin(), wanted.end(), [](const toAssistantLoss::Wanted &one) { return one.schema.isEmpty(); }))
+    // worksheet is in, which a USE or ALTER SESSION may have changed; without
+    // a worksheet in front, one of the login's. Where the worksheet's cannot be
+    // read, it stays empty and is not known.
+    toWorksheet *const sheet = worksheet();
+    const auto schema = std::make_shared<QString>(on == Postgres || sheet ? QString() : currentSchema());
+    if (on != Postgres && sheet && std::any_of(wanted.begin(), wanted.end(), [](const toAssistantLoss::Wanted &one) { return one.schema.isEmpty(); }))
     {
         Job where;
         try
         {
-            if (toWorksheet *sheet = worksheet())
-                where.loan = sheet->assistantLoan();
+            where.loan = sheet->assistantLoan();
         }
         catch (...)
         {
@@ -886,6 +892,9 @@ void toAssistantSession::lookUp(const QList<toAssistantLoss::Wanted> &wanted, st
         if (where.loan)
         {
             where.sql = on == MySql ? "select database()" : "select sys_context('userenv', 'current_schema') from dual";
+            // the smoke test can have this fail
+            if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_ASSISTANT_SCHEMA_FAILS"))
+                where.sql = "tora_test_fails";
             where.maxRows = 1;
             where.done = [schema](const Rows &rows)
             {
@@ -903,6 +912,9 @@ void toAssistantSession::lookUp(const QList<toAssistantLoss::Wanted> &wanted, st
             toAssistantLoss::Wanted full = one;
             if (full.schema.isEmpty())
                 full.schema = *schema;
+            // a database is in no schema; PostgreSQL looks in all of them
+            if (full.schema.isEmpty() && on != Postgres && full.type != "DATABASE" && full.type != "SCHEMA")
+                continue; // not known
             const QString query = full.query(on);
             if (query.isEmpty())
                 continue; // not known
@@ -2449,6 +2461,7 @@ void toAssistantSession::runScriptJudged(const QStringList &statements, const QS
         Job each;
         each.loan = loan;
         each.sql = statement;
+        each.one = true;
         each.maxRows = ScriptRows;
         each.done = [this, result, failed, statement, shown](const Rows &rows)
         {
@@ -2742,7 +2755,7 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
             *said << text.simplified();
     });
     auto ran = std::make_shared<bool>(false);
-    QTimer::singleShot(0, this, [guarded, on, ran]()
+    QTimer::singleShot(0, this, [this, guarded, on, ran]()
     {
         // a tool it opens is made for the main window's connection: the
         // assistant's, not one the user picked there for something else
@@ -2753,6 +2766,7 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
             // (first: an action that opens a dialog returns only when the
             // dialog closes, long after the answer below is given)
             *ran = true;
+            const toWorksheet::OfAssistant whose(qobject_cast<toWorksheet*>(toWorkSpaceSingle::Instance().currentTool()));
             guarded->trigger();
         }
     });

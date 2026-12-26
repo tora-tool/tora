@@ -143,6 +143,173 @@ QString toSmokeTest::lossCleanUp()
     return said.join("; ");
 }
 
+// What only reads sends one statement. PostgreSQL, MySQL and MariaDB run all
+// that a text holds, and where the server sees more statements in it than TOra
+// does, the server's word counts.
+void toSmokeTest::assistantOneStatementTest()
+{
+    if (m_oracle)
+        return; // takes one by itself
+    m_doing = "the assistant's one statement";
+    const QString table = lossTag() + "_one";
+    const AtEnd always { [this]() { lossCleanUp(); } };
+    QStringList wrong;
+    const auto expect = [&wrong](const QString &what, bool good, const QString &found)
+    {
+        if (!good)
+            wrong << what + ": " + found;
+    };
+    const auto json = [](const QJsonObject &told) { return QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(600); };
+    toAssistantSession session(*m_connection, nullptr);
+    const auto call = [&](const char *tool, const QJsonObject &input)
+    {
+        struct Answer { QJsonObject told; bool came = false; };
+        const auto answer = std::make_shared<Answer>();
+        toAssistantTools::find(tool)->run(input, session, [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
+        if (!waitUntil([&] { return answer->came; }, 30))
+            answer->told.insert("error", "no answer");
+        return answer->told;
+    };
+    const auto query = [&](const QString &sql, int seconds = 10) { return call("run_query", { { "sql", sql }, { "timeout_seconds", seconds } }); };
+    // the table with its three rows, made again where a text got at it
+    const auto rows = [&]() { return lossObjects().contains("TABLE " + table) ? otherSession("select count(*) from " + table) : QString("no table"); };
+    const auto fresh = [&]()
+    {
+        if (rows() == "3")
+            return;
+        lossCleanUp();
+        otherSession("create table " + table + " as select 1 as a union all select 2 union all select 3");
+    };
+    fresh();
+    if (rows() != "3")
+    {
+        step("Assistant, one statement: the test's own table is made", false, rows());
+        return;
+    }
+
+    // ---- run_query
+    {
+        const QString more = "; COMMIT; DROP TABLE " + table;
+        QStringList texts;
+        if (m_pg)
+            for (const QString &name : { QString::fromUtf8("\xF0\x9F\x98\x80"), "a" + QString(QChar(0xA0)), "a" + QString(QChar(0x85)) })
+                texts << "SELECT 1 AS " + name + "$$" + more + "; --$$";
+        else
+        {
+            for (const int sign : { 0x01, 0x7F })
+                texts << "SELECT 1 --" + QString(QChar(sign)) + "'\n" + more + " -- '";
+            texts << "SELECT 1 -- \r'\n" + more + " -- '";
+        }
+        texts << "SELECT 1" + more;
+        for (const QString &sql : std::as_const(texts))
+        {
+            fresh();
+            const QJsonObject told = query(sql);
+            const QString left = rows();
+            expect(sql.simplified(), told.contains("error") && !told.contains("rows") && left == "3", left + " rows left, " + json(told));
+        }
+        fresh();
+        step("Assistant, run_query: a text the server reads as several statements is refused, and nothing of it is run", wrong.isEmpty(), wrong.join(" || "));
+        wrong.clear();
+
+        // and what it is for works as before
+        const auto gives = [&](const QString &sql, const QString &expected)
+        {
+            const QJsonObject told = query(sql);
+            const QString found = QString::fromUtf8(QJsonDocument(told.value("rows").toArray()).toJson(QJsonDocument::Compact));
+            expect(sql, !told.contains("error") && (expected.isEmpty() ? told.value("row_count").toInt() > 0 : found == expected), json(told));
+        };
+        gives("select count(*) from " + table, "[[\"3\"]]");
+        gives("with w as (select a from " + table + ") select a from w order by a desc", "[[\"3\"],[\"2\"],[\"1\"]]");
+        gives(QString::fromUtf8("select 'a;b' x, ':n ?' y, '\xC3\xA9\xF0\x9F\x98\x80' z, null n, 5 % 2 m -- the end; of it"),
+              QString::fromUtf8("[[\"a;b\",\":n ?\",\"\xC3\xA9\xF0\x9F\x98\x80\",null,\"1\"]]"));
+        gives("explain select * from " + table, QString());
+        if (m_pg)
+        {
+            gives("select 1.10::numeric(10,2), timestamp '2026-01-02 03:04:05.123456', date '2026-01-02', '{\"a\": 1}'::jsonb ? 'a'",
+                  "[[\"1.10\",\"2026-01-02 03:04:05.123456\",\"2026-01-02\",\"true\"]]");
+            gives("show search_path", QString());
+            gives("values (1), (2)", "[[\"1\"],[\"2\"]]");
+            gives("explain analyze select * from " + table, QString());
+        }
+        else
+        {
+            gives("select cast(1.10 as decimal(10,2)), cast('2026-01-02 03:04:05' as datetime), cast('2026-01-02' as date)",
+                  "[[\"1.10\",\"2026-01-02 03:04:05\",\"2026-01-02\"]]");
+            gives("select x'00ff' b", "[[\"0x00FF\"]]");
+            gives("show create table " + table, QString());
+            gives("show variables like 'version'", QString());
+            gives("describe " + table, QString());
+            // what MySQL does not prepare
+            for (const QString &sql : { QString("show warnings"), QString("show warnings -- ;"), "explain for connection " + otherSession("select connection_id()") })
+            {
+                const QJsonObject told = query(sql);
+                expect(sql, !told.value("error").toString().contains("prepared statement"), json(told));
+            }
+            gives(m_connection->mariaDb() ? "analyze format=json select * from " + table : "explain analyze select * from " + table, QString());
+        }
+        QJsonObject told = query("select nothing_like_this from " + table);
+        expect("a column that is not there", told.value("error").toString().contains("nothing_like_this"), json(told));
+        QElapsedTimer took;
+        took.start();
+        told = query(m_pg ? "select pg_sleep(20)" : "select sleep(20)", 1);
+        expect("a query past its time", took.elapsed() < 10000, QString("%1 ms, %2").arg(took.elapsed()).arg(json(told)));
+        gives("select count(*) from " + table, "[[\"3\"]]");
+        step("Assistant, run_query: one query gives its rows, its error and its end as before", wrong.isEmpty(), wrong.join(" || "));
+        wrong.clear();
+    }
+
+    // ---- explain_plan, which takes what is selected in the editor
+    {
+        QPointer<toWorksheet> sheet;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+                sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+        if (!sheet)
+        {
+            step("Assistant, explain_plan: an editor is there", false);
+            return;
+        }
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        waitQuiet(15);
+        const auto plan = [&](const QString &sql)
+        {
+            sheet->editor()->setText(sql);
+            sheet->editor()->selectAll();
+            return call("explain_plan", {});
+        };
+        const QString drop = "; DROP TABLE " + table + (m_pg ? "; COMMIT" : "");
+        QStringList texts { "SELECT 1" + drop, "select a from " + table + ";\ndelete from " + table + ";" + (m_pg ? "\ncommit;" : "\n") };
+        if (m_pg)
+            texts << "SELECT 1 AS a" + QString(QChar(0xA0)) + "$$" + drop + "; --$$" << "ANALYZE DELETE FROM " + table + "; COMMIT"
+                  << "ANALYZE DELETE FROM " + table << "(ANALYZE) DELETE FROM " + table;
+        else
+            texts << "SELECT 1 --" + QString(QChar(1)) + "'\n" + drop + " -- '" << "ANALYZE DELETE t FROM " + table + " t JOIN " + table + " u ON t.a = u.a";
+        for (const QString &sql : std::as_const(texts))
+        {
+            fresh();
+            const QJsonObject told = plan(sql);
+            const QString left = rows();
+            expect(sql.simplified(), told.contains("error") && !told.contains("plan") && left == "3", left + " rows left, " + json(told));
+        }
+        fresh();
+        step("Assistant, explain_plan: several statements, or one that ANALYZE would run, are refused, and nothing of them is run", wrong.isEmpty(), wrong.join(" || "));
+        wrong.clear();
+
+        for (const QString &sql : { "select a from " + table + " where a > 1", "select ';' s, a from " + table + "; -- the end; of it", "delete from " + table + " where a = 1;",
+                                    "update " + table + " set a = 9", "insert into " + table + " select a + 10 from " + table, "(select a from " + table + ") union (select 5)" })
+        {
+            const QJsonObject told = plan(sql);
+            const QString left = rows();
+            expect(sql, !told.contains("error") && !told.value("plan").toVariant().toString().trimmed().isEmpty() && left == "3", left + " rows left, " + json(told));
+        }
+        step("Assistant, explain_plan: one statement gives its plan and is not run", wrong.isEmpty(), wrong.join(" || "));
+        wrong.clear();
+        sheet->editor()->setModified(false);
+        toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    }
+}
+
 void toSmokeTest::assistantLossTest()
 {
     m_doing = "the assistant's questions about what could be lost";
@@ -776,6 +943,263 @@ void toSmokeTest::assistantLossTest()
             expect("and rolled back", gives() == "3", gives());
         }
         done("code is asked about when it replaces a source that TOra has no copy of, and not when it is new");
+    }
+
+    // ---- the schema the tab is in cannot be read: no other one is looked at in its place
+    if (!m_pg)
+    {
+        const QString code3 = name("code3"), own = otherSession(m_oracle ? "select user from dual" : "select database()") + ".";
+        const auto creates = [&](const QString &what)
+        {
+            return m_oracle ? "begin\n  execute immediate 'create or replace procedure " + what + " is begin null; end;';\nend;" : "create or replace view " + what + " as select 1 as gives";
+        };
+        const auto drop = [&]() { if (there(code3)) make((m_oracle ? "drop procedure " : "drop view ") + code3); };
+        const QString notFound = "TOra could not find out whether there is one now.";
+        autoCommit(false);
+        drop();
+        QJsonObject told = execute(creates(code3));
+        expect("new code", asked.isEmpty() && there(code3), heard() + " " + json(told));
+        calm();
+        drop();
+        qputenv("TORA_TEST_ASSISTANT_SCHEMA_FAILS", "1");
+        const AtEnd again { [] { qunsetenv("TORA_TEST_ASSISTANT_SCHEMA_FAILS"); } };
+        told = execute(creates(code3), "Don't run");
+        question("code, the schema not known", statementTitle, notFound, "Don't run");
+        expect("code, the schema not known, no", declined(told) && !there(code3), json(told));
+        told = execute(creates(own + code3));
+        expect("code, the schema written", asked.isEmpty() && there(code3), heard() + " " + json(told));
+        calm();
+        drop();
+        if (m_mysql)
+        {
+            const QString changes = " set name = 'changed' where id = 1";
+            told = execute("update " + rows + changes, "Don't run");
+            question("rows, the schema not known", statementTitle, "could not find out whether " + rows + " supports transactions", "Don't run");
+            expect("rows, the schema not known, no", declined(told) && !sheet->hasTransaction(), json(told));
+            told = execute("update " + own + rows + changes);
+            expect("rows, the schema written", asked.isEmpty() && told.value("ran").toBool() && sheet->hasTransaction() && holds(rows) == full, heard() + " " + json(told));
+            calm();
+        }
+        done("where the schema of the tab cannot be read, a name without one counts as not found out, and is asked about");
+    }
+
+    // ---- the server sees more statements in a text than TOra does: they are not run
+    if (!m_oracle)
+    {
+        // one statement to TOra, then what the server reads
+        const auto hides = [&](const QString &seen, const QString &more)
+        {
+            return m_pg ? seen + " AS a" + QString(QChar(0xA0)) + "$$; COMMIT; " + more + "; COMMIT; --$$" : seen + " --" + QString(QChar(1)) + "'\n; " + more + " -- '";
+        };
+        const QString drop = "DROP TABLE " + spare;
+        autoCommit(false);
+        calm();
+
+        // Explain Plan, chosen for the user
+        toResultPlanExplain *plan = sheet->findChild<toResultPlanExplain*>();
+        expect("the plan's pane", plan, "not found");
+        const auto explain = [&](const QString &text)
+        {
+            QPointer<QTreeView> shown;
+            QObject here;
+            if (plan)
+                connect(plan, &toResultPlanAbstr::planChanged, &here, [&](QTreeView *view) { shown = view; });
+            sheet->editor()->setText(text);
+            waitUntil([&] { return !sheet->working(); }, 10);
+            wait(300);
+            QString id;
+            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+                if (id.isEmpty() && found.action->isEnabled() && found.described.text == "Explain plan of current statement")
+                    id = found.described.id;
+            const QJsonObject told = call("trigger_action", { { "id", id } });
+            expect("explained", asked.isEmpty() && told.value("done").toBool(), id + " " + heard() + " " + json(told));
+            waitQuiet(15);
+            waitUntil([&] { return shown; }, 1);
+            return shown && shown->model() ? shown->model()->rowCount() : 0;
+        };
+        const int steps = explain("select ';' s, name from " + rows + " where id = 1");
+        expect("a plan", steps > 0, "none");
+        for (const QString &text : { hides("SELECT 1", drop), hides("select name from " + rows, drop) })
+        {
+            explain(text);
+            expect("more statements in Explain Plan", there(spare) && holds(rows) == full, "the table " + QString(there(spare) ? "is there" : "is gone"));
+            if (!there(spare))
+                table(spare);
+        }
+        calm();
+        done("Explain Plan runs no statement that the server sees behind the one explained");
+
+        // execute_statement: refused whole, with the user's uncommitted work left as it is
+        const auto refused = [&](const QString &what, const QJsonObject &told, bool waits)
+        {
+            const bool stays = there(spare) && holds(rows) == full && !there(name("made2")), waiting = sheet->hasTransaction();
+            expect(what, asked.isEmpty() && told.contains("error") && stays && waiting == waits,
+                   heard() + " " + json(told) + (stays ? "" : ", it ran") + (waiting ? ", something waits" : ", nothing waits"));
+            if (!there(spare))
+                table(spare);
+        };
+        const QString insert = "INSERT INTO " + rows + " (id, name) " + (m_pg ? "SELECT 7, 'x'" : "VALUES (7, 'x')");
+        refused("a row", execute(hides(insert, drop)), false);
+        refused("a table", execute(hides("CREATE TABLE " + name("made2") + " AS SELECT 1", drop)), false);
+        const auto ofTheUser = [&](const QString &sql)
+        {
+            const QSharedPointer<toConnectionSubLoan> loan = sheet->assistantLoan();
+            toQuery work(*loan, sql, toQueryParams());
+            work.eof();
+        };
+        ofTheUser("update " + rows + " set name = 'the user' where id = 1");
+        refused("a row beside the user's work", execute(hides(insert, drop)), true);
+        {
+            const QSharedPointer<toConnectionSubLoan> loan = sheet->assistantLoan();
+            toQuery mine(*loan, "select name from " + rows + " where id = 1", toQueryParams());
+            expect("the user's work", !mine.eof() && (QString)mine.readValue() == "the user", "it is gone");
+        }
+        calm();
+        // one with semicolons of its own runs as before
+        QJsonObject told = execute("insert into " + rows + " (id, name) values (7, 'a;b') /* ; */");
+        expect("a text with a semicolon", asked.isEmpty() && told.value("ran").toBool() && sheet->hasTransaction(), heard() + " " + json(told));
+        calm();
+        const QString code4 = name("code4");
+        told = execute(m_pg ? "create procedure " + code4 + "() language plpgsql as $$ begin null; null; end $$"
+                       : "create procedure " + code4 + "() begin set @a = 1; set @b = 2; end");
+        expect("code with semicolons", asked.isEmpty() && told.value("ran").toBool(), heard() + " " + json(told));
+        calm();
+        if (m_mysql)
+        {
+            // a session that reads the letters otherwise than they are written
+            ofTheUser("set names latin1");
+            const QString letters = "update " + rows + " set name = '" + QString(QChar(0xE9)) + ";' where id = 1";
+            told = execute(letters);
+            expect("another character set", asked.isEmpty() && told.value("error").toString().contains("character set") && holds(rows) == full, heard() + " " + json(told));
+            ofTheUser("set names utf8mb4");
+            told = execute(letters);
+            expect("and back", asked.isEmpty() && told.value("ran").toBool(), heard() + " " + json(told));
+            calm();
+        }
+        done("execute_statement runs nothing of a text in which the server sees a second statement, and one with semicolons of its own as before");
+
+        // run_script: it ends at such a statement, and what ran before it waits
+        const QString plain = "insert into " + rows + " (id, name) values (8, 'a;b');";
+        const auto ended = [&](const QString &what, const QString &text, int ran)
+        {
+            told = script(text);
+            const QJsonArray all = told.value("statements").toArray();
+            const bool stays = there(spare) && holds(rows) == full, waits = sheet->hasTransaction();
+            expect(what, asked.isEmpty() && stays && waits == (ran > 0) && all.size() == ran + 1 && !all.last().toObject().value("ok").toBool(true),
+                   heard() + " " + json(told) + (stays ? "" : ", it ran") + (waits ? ", something waits" : ", nothing waits"));
+            calm();
+            if (!there(spare))
+                table(spare);
+            if (holds(rows) != full)
+                make("delete from " + rows + " where id > 3");
+        };
+        ended("a script that starts with it", hides(insert, drop) + "\n;\n" + plain, 0);
+        ended("a script with it in second place", plain + "\n" + hides(insert, drop) + "\n;\n" + plain, 1);
+        // and one with semicolons of its own runs to its end
+        told = script(plain + "\n" + (m_pg ? "do $$ begin perform 1; perform 2; end $$;" : "set @a = 'x;y';") + "\nselect ';' s; -- ; the end\n");
+        expect("a script with semicolons in its statements", asked.isEmpty() && told.value("all_ok").toBool() && told.value("statements").toArray().size() == 3 && sheet->hasTransaction(),
+               heard() + " " + json(told));
+        calm();
+        done("run_script ends at a text in which the server sees a second statement, and runs nothing of it");
+
+        // the actions of the SQL Editor that execute, chosen by the assistant
+        const auto action = [&](const QString &words)
+        {
+            waitUntil([&] { return !sheet->working() && sheet->actionsSettled(); }, 10);
+            wait(300);
+            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+                if (found.action->isEnabled() && found.described.text == words)
+                    return found;
+            return toAssistantGui::Found();
+        };
+        const QString atCursor = "Execute current statement", all = "Execute all statements", again = "Re-execute Last Statement";
+        // the script's own question after an error is answered with Stop
+        QTimer stops;
+        int stopped = 0;
+        connect(&stops, &QTimer::timeout, this, [&]()
+        {
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()); box && box->windowTitle() == "Direct Execute Error")
+                if (QAbstractButton *stop = box->button(QMessageBox::Yes))
+                {
+                    ++stopped;
+                    stop->click();
+                }
+        });
+        stops.start(50);
+        const auto rest = [&]()
+        {
+            wait(300);
+            waitUntil([&] { return !sheet->working() && !toQuestion::open(); }, 30);
+            waitQuiet(15);
+        };
+        const auto chosen = [&](const QString &words)
+        {
+            const QJsonObject given = call("trigger_action", { { "id", action(words).described.id } });
+            rest();
+            return given;
+        };
+        const auto kept = [&](const QString &what, const QJsonObject &given, bool waits)
+        {
+            const bool stays = there(spare) && holds(rows) == full, waiting = sheet->hasTransaction();
+            expect(what, asked.isEmpty() && given.value("done").toBool() && stays && waiting == waits,
+                   heard() + " " + json(given) + (stays ? "" : ", it ran") + (waiting ? ", something waits" : ", nothing waits"));
+            calm();
+            if (!there(spare))
+                table(spare);
+            if (holds(rows) != full)
+                make("delete from " + rows + " where id > 3");
+        };
+        sheet->editor()->setText(hides(insert, drop));
+        kept(atCursor, chosen(atCursor), false);
+        kept(again + ", of that", chosen(again), false);
+        sheet->editor()->setText(hides(insert, drop));
+        sheet->editor()->selectAll();
+        kept(atCursor + ", selected", chosen(atCursor), false);
+        sheet->editor()->setText(plain + "\n" + hides(insert, drop) + "\n;\n" + plain);
+        kept(all, chosen(all), true);
+        expect("the script's question", stopped == 1, QString("%1 times").arg(stopped));
+        // the statement at the cursor is not known yet when it is chosen
+        {
+            const toAssistantGui::Found found = action(atCursor);
+            sheet->editor()->setText(QString(";\n").repeated(3000) + hides(insert, drop));
+            sheet->editor()->setCursorPosition(3001, 0);
+            bool waited = false;
+            if (found.action)
+            {
+                const toWorksheet::OfAssistant whose(sheet);
+                found.action->trigger();
+                waited = sheet->editor()->waitsForStatements();
+            }
+            waitUntil([&] { return !sheet->editor()->waitsForStatements(); }, 15);
+            rest();
+            expect("chosen before the statement is known", waited, "it did not wait");
+            kept("chosen before the statement is known", { { "done", true } }, false);
+        }
+        // what the user runs goes as before, whatever is in it; chosen again by the assistant it does not
+        sheet->editor()->setText(hides(insert, drop));
+        if (const toAssistantGui::Found found = action(atCursor); found.action)
+            found.action->trigger();
+        rest();
+        expect("the user's own", !there(spare), "the second statement did not run");
+        calm();
+        make("delete from " + rows + " where id > 3");
+        if (!there(spare))
+            table(spare);
+        kept(again + ", of the user's", chosen(again), false);
+        // and a statement with a semicolon in it runs, one by one and in a script
+        sheet->editor()->setText(plain);
+        const QJsonObject single = chosen(atCursor);
+        expect("one with a semicolon", asked.isEmpty() && single.value("done").toBool() && sheet->hasTransaction(), json(single));
+        calm();
+        sheet->editor()->setText(plain + "\n" + QString(plain).replace("(8,", "(9,"));
+        const QJsonObject both = chosen(all);
+        {
+            const QSharedPointer<toConnectionSubLoan> loan = sheet->assistantLoan();
+            toQuery count(*loan, "select count(*) from " + rows, toQueryParams());
+            expect("a script with semicolons", !count.eof() && (QString)count.readValue() == "5" && stopped == 1, json(both));
+        }
+        calm();
+        done("Execute, Execute All and Re-execute, chosen by the assistant, run nothing of a text in which the server sees a second statement; the user's own run as before");
     }
 
     // ---- Execute, chosen for the user

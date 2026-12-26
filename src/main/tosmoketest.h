@@ -97,6 +97,7 @@ class toSmokeTest : public QObject
         void connectionTypeTest();
         void assistantCopyTest();
         void assistantQueryTest();
+        void assistantOneStatementTest();
         void assistantStopTest();
         void assistantLossTest();
         QStringList lossObjects();

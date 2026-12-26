@@ -131,7 +131,8 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   a copy of the old source. On PostgreSQL it does not ask while the change
   still waits for your Commit. A script is one question that lists those
   statements. What a called procedure or a trigger does is not seen.
-  Production asks before every change, as before.
+  Production asks before every change, as before. TOra also asks when it
+  cannot read which schema the tab is in.
 
 Fixed:
 
@@ -156,6 +157,22 @@ Fixed:
   stopped and nothing of it stays. On PostgreSQL a query that ends another
   session or reloads the server's settings is not run. Not stopped on
   Oracle: a function whose own code first switches commits back on.
+- The assistant's queries on PostgreSQL, MySQL and MariaDB could change data
+  through a second statement hidden in the text of the first, on Production
+  too. The server is now asked whether the text is one statement; if it is
+  not, nothing of it is run.
+- The assistant's `explain_plan` on PostgreSQL, MySQL and MariaDB ran what
+  followed the first statement when several were selected in the editor, and a
+  statement that began with `ANALYZE`. Such a selection is now refused, and
+  nothing of it is run.
+- Explain Plan on PostgreSQL, MySQL and MariaDB ran a second statement where
+  the server saw one in the text and TOra did not. The server is asked here
+  too, and nothing is run.
+- A statement the assistant runs with `execute_statement`, in a script, or by
+  choosing Execute, Execute All or Re-execute in the SQL Editor, is refused
+  as well on PostgreSQL, MySQL and MariaDB where the server sees more
+  statements in it. TOra's question names only what TOra sees. What you
+  execute yourself runs as before.
 - TOra no longer crashes when the agent is stopped, or ends, while TOra asks
   you something for it. The question goes away and nothing is run. Stop in
   the chat window takes the question back as well; it stayed open before.

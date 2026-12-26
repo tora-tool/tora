@@ -198,6 +198,7 @@ toEventQueryWorker::toEventQueryWorker(toEventQuery *c
     TLOG(7, toDecorator, __HERE__) << "toEventQueryWorker created" << std::endl;
     connect(this, &toEventQueryWorker::readRequested, this, &toEventQueryWorker::slotRead);
     Query.setKept(c->Kept);
+    Query.setOneStatement(c->OneStatement);
     Query.moveToThread(c->Thread);
 }
 

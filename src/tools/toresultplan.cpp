@@ -647,6 +647,8 @@ void toResultPlanAbstr::queryJsonPlan(const QString &explain, const QString &sch
 	                                                                         : new toConnectionSubLoan(conn, schema));
 	mysqlPlan.clear();
 	explainQuery = new toEventQuery(this, LockedConnection, explain, toQueryParams(), toEventQuery::READ_ALL);
+	// one behind it would be run, not explained
+	explainQuery->setOneStatement();
 	connect(explainQuery.data(), &toEventQuery::dataAvailable, this, &toResultPlanAbstr::explainData);
 	connect(explainQuery.data(), &toEventQuery::done, this, &toResultPlanAbstr::explainDone);
 	connect(explainQuery.data(), &toEventQuery::error, this, &toResultPlanAbstr::queryError);

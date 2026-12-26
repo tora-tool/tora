@@ -72,8 +72,15 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         {
             ErrorsToOwner = owner;
         }
+        /** From now on a statement is not run where the server sees more
+         *  than one in it (toEventQuery::setOneStatement) */
+        void setOneStatement(bool one)
+        {
+            OneStatement = one;
+        }
     protected:
         bool ErrorsToOwner = false;
+        bool OneStatement = false;
     public:
         /** A line under the rows tells how the background reading of a
          * kept result stands (the SQL Editor's grid). */

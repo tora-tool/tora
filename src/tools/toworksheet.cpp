@@ -1766,6 +1766,20 @@ void toWorksheet::assistantRan()
     }
 }
 
+toWorksheet::OfAssistant::OfAssistant(toWorksheet *sheet, bool on)
+    : Sheet(sheet)
+{
+    if (Sheet)
+        Before = std::exchange(Sheet->m_ofAssistant, on);
+}
+
+toWorksheet::OfAssistant::~OfAssistant()
+{
+    // (what was started may have closed the worksheet)
+    if (Sheet)
+        Sheet->m_ofAssistant = Before;
+}
+
 void toWorksheet::runForAssistant(const QString &sql, toSyntaxAnalyzer::statementClassEnum type,
                                   std::function<void(bool, const QString &)> done)
 {
@@ -1777,6 +1791,7 @@ void toWorksheet::runForAssistant(const QString &sql, toSyntaxAnalyzer::statemen
     statement.firstWord = sql.trimmed().section(QRegularExpression("\\s"), 0, 0).toUpper();
     statement.statementType = type;
     statement.posFrom = statement.posTo = 0;
+    statement.one = true;
     if (sql.trimmed().isEmpty())
     {
         done(true, tr("there is no statement"));
@@ -1910,6 +1925,8 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
         return;
     // its kind may be corrected below
     toSyntaxAnalyzer::statement statement = given;
+    if (m_ofAssistant)
+        statement.one = true;
     // nothing else runs in this worksheet while its script does: the session
     // is the script's (an action triggered by the assistant is no key or
     // click, and came through)
@@ -2057,13 +2074,14 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                         // stays responsive and Cancel can interrupt the server call.
                         const QSharedPointer<toConnectionSubLoan> loan = LockedConnection;
                         const QString sql = statement.sql;
+                        const bool one = statement.one;
                         QString failure;
                         bool failed = false;
                         QString written;    // for Script Output
                         QThread *worker = QThread::create([&] {
                             try
                             {
-                                toQuery query(*loan, sql, toQueryParams());
+                                toQuery query(*loan, sql, toQueryParams(), one);
                                 bool end = query.eof();
                                 const int columns = int(query.columns());
                                 if (columns > 0)
@@ -2152,7 +2170,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                     }
                     else
                     {
-                        toQuery query(*LockedConnection, statement.sql, toQueryParams());
+                        toQuery query(*LockedConnection, statement.sql, toQueryParams(), statement.one);
                         // a toQuery runs its statement on the first read: without
                         // one, a script's INSERT, UPDATE or DELETE never ran at all
                         query.eof();
@@ -2295,6 +2313,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                 {
                     saveHistory();
                     Result->removeSQL();
+                    Result->setOneStatement(m_lastQuery.one);
                     if (LockedConnection)
                         Result->querySub(LockedConnection, m_lastQuery.sql, param);
                     else
@@ -2871,11 +2890,13 @@ int toWorksheet::atCursorRun()
 void toWorksheet::atCursor(std::function<void()> then)
 {
     const int target = m_target;
-    Editor->whenStatementsKnown([this, target, then]()
+    const bool ofAssistant = m_ofAssistant;
+    Editor->whenStatementsKnown([this, target, ofAssistant, then]()
     {
         if (target != m_target)
             return;
         AtCursorRun.ref();
+        const OfAssistant whose(this, ofAssistant);
         then();
     });
 }

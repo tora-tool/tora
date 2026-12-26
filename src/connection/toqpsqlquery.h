@@ -117,6 +117,8 @@ class psqlQuery : public queryImpl
         // one row at a time, with bind values or without
         std::unique_ptr<toPgRows> Pg;
         void keptExecute(const QString &sql);
+        // why the server does not take the text as one statement; empty if it does
+        QString notOne(const QString &sql);
         QString saidKept();
         QString stripBinds(const QString &in);
         /** The value of the current column as the server sent it, where Qt

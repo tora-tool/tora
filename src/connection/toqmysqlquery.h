@@ -90,4 +90,6 @@ class mysqlQuery : public qsqlQuery
         // bound: the query's own binds apply. A statement given as text
         // (schema switch, reset, init strings) has none of them.
         QSqlQuery *createQuery(const QString &query, bool bound);
+        // whether the server finds one statement in the text; if not, its error is asked's, or why it could not be asked
+        bool isOne(QSqlQuery *asked, const QString &sql, QString &unsure);
 };

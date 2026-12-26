@@ -148,6 +148,16 @@ class toQueryAbstr : public QObject
         {
             return m_Kept;
         }
+        /** The text is one statement or it is not run: the server is asked,
+         * whose reading counts (toEventQuery::setOneStatement). */
+        void setOneStatement(bool on)
+        {
+            m_OneStatement = on;
+        }
+        bool oneStatement() const
+        {
+            return m_OneStatement;
+        }
         /** Whether the statement is read one row at a time for keeping. */
         bool streams()
         {
@@ -218,6 +228,7 @@ class toQueryAbstr : public QObject
         quint64 m_Statement;   // toConnectionSub::started() of this one
         bool m_eof;
         bool m_Kept = false;
+        bool m_OneStatement = false;
         unsigned long m_rowsProcessed;
 
         queryImpl *m_Query;
@@ -233,9 +244,11 @@ public:
 	    init();
 	}
 
-	toQuery(toConnectionSubLoan &conn, QString const& sql, toQueryParams const& params)
+	/** @param oneStatement see setOneStatement(), which comes too late here: this runs it */
+	toQuery(toConnectionSubLoan &conn, QString const& sql, toQueryParams const& params, bool oneStatement = false)
 		: toQueryAbstr(conn, sql, params)
 	{
+		setOneStatement(oneStatement);
 		init();
 	}
 

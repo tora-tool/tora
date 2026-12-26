@@ -103,7 +103,7 @@ anew.
   and columns, code, dependencies, statistics, plans, the busiest
   statements, sessions and locks, the grid on screen, and screenshots of
   TOra.
-- **Query**: run queries, which it runs in a read-only transaction. On
+- **Query**: run queries, one at a time, in a read-only transaction. On
   Oracle a function called by the query cannot commit or run DDL in a
   transaction of its own either, unless its code first switches that back
   on (`ALTER SESSION ENABLE COMMIT IN PROCEDURE`). On PostgreSQL, functions
