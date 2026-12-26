@@ -911,7 +911,20 @@ void toWorksheetTrace::release()
         sheet.showKept();
         sheet.setNeedCommit(false);
     }
+    if (run->reserved && run->loan == sheet.LockedConnection)
+        kept = run->loan;
     retire(std::move(run->loan));
+}
+
+void toWorksheetTrace::retireKeptSession()
+{
+    // A later Commit or Unlock can be the last owner of a traced session.
+    // Closing that physical connection can take a network round trip.
+    if (sheet.LockedConnection && sheet.LockedConnection == kept.toStrongRef())
+    {
+        kept.clear();
+        retire(std::move(sheet.LockedConnection));
+    }
 }
 
 void toWorksheetTrace::loadFile()

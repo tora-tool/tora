@@ -1419,7 +1419,11 @@ void toSmokeTest::run()
                 {
                     step("SQL Trace Run Script includes first SELECT", first);
                     step("SQL Trace savepoint survives Stop", savepoint(true));
+                    toTestBarrier::arm("session.return");
                     QMetaObject::invokeMethod(sheet, "slotLockConnection", Q_ARG(bool, false));
+                    const bool background = waitUntil([] { return toTestBarrier::reached("session.return"); }, 5);
+                    toTestBarrier::open("session.return");
+                    step("SQL Trace retained session returns off the UI thread", background && !sheet->LockedConnection);
                 }
             }
             sheet->editor()->setModified(false);

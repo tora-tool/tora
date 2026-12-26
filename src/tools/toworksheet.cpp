@@ -4202,6 +4202,8 @@ void toWorksheet::unlockConnection()
     // Release connection from child toOutputWidget 1st
     outputAct->setChecked(false);
 
+    if (Trace)
+        Trace->retireKeptSession();
     this->LockedConnection.clear();
     lockConnectionActClicked = false;
     showKept();

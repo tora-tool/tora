@@ -14,6 +14,7 @@
 #include <memory>
 
 class toWorksheet;
+class toConnectionSubLoan;
 class QComboBox;
 class QCheckBox;
 class QFrame;
@@ -39,6 +40,7 @@ public:
     bool blocksCommand() const;
     bool recording() const;
     bool closeAfterStop();
+    void retireKeptSession();
     bool closingTab() const { return closing; }
     void updateStop();
     QToolButton *createToolbarStop(QWidget *parent);
@@ -51,6 +53,7 @@ private:
     State state = State::Ready;
     toWorksheet &sheet;
     std::shared_ptr<TraceRun> run;
+    QWeakPointer<toConnectionSubLoan> kept;
     quint64 generation = 0;
     bool closing = false;
     QElapsedTimer elapsed;
