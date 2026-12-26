@@ -1,0 +1,25 @@
+*** SESSION ID:(184.7312)
+PARSING IN CURSOR #900 len=228 dep=0 uid=7 oct=3 sqlid='9usnwhxk592q3'
+SELECT d.department_name,
+       COUNT(*) AS people, SUM(e.salary) AS payroll
+  FROM employees e
+  JOIN departments d ON d.department_id = e.department_id
+ WHERE e.salary > 5000
+ GROUP BY d.department_name
+ ORDER BY payroll DESC
+END OF STMT
+PARSE #900:c=4000,e=6000,p=0,cr=0,cu=0,mis=0,r=0,dep=0
+EXEC #900:c=8000,e=12000,p=0,cr=0,cu=0,mis=0,r=0,dep=0
+WAIT #900: nam='db file sequential read' ela= 22000 p1=0 p2=0 p3=0
+FETCH #900:c=86000,e=412000,p=49,cr=6209,cu=0,mis=0,r=6,dep=0
+FETCH #900:c=86000,e=412000,p=48,cr=6209,cu=0,mis=0,r=5,dep=0
+STAT #900: id=1 cnt=11 pid=0 pos=1 obj=0 op='SORT ORDER BY (cr=0 pr=0 pw=0 time=824000 us starts=1)'
+STAT #900: id=2 cnt=11 pid=1 pos=1 obj=0 op='HASH GROUP BY (cr=0 pr=0 pw=0 time=811000 us starts=1)'
+STAT #900: id=3 cnt=65 pid=2 pos=1 obj=0 op='HASH JOIN (cr=0 pr=0 pw=0 time=784000 us starts=1)'
+STAT #900: id=4 cnt=27 pid=3 pos=1 obj=0 op='TABLE ACCESS FULL  DEPARTMENTS (cr=0 pr=0 pw=0 time=81000 us starts=1)'
+STAT #900: id=5 cnt=65 pid=3 pos=1 obj=0 op='TABLE ACCESS FULL  EMPLOYEES (cr=0 pr=0 pw=0 time=657000 us starts=1)'
+CLOSE #900:c=0,e=1,dep=0,type=0
+WAIT #0: nam='SQL*Net message from client' ela= 16400000 driver id=0 #bytes=1 p3=0
+FETCH #900:c=4,e=bad
+PARSING IN CURSOR #901 len=84 dep=0 uid=7 oct=3 sqlid='0a6up2jn1ah9z'
+SELECT job_id, COUNT(*) AS people

@@ -1,0 +1,173 @@
+*** SESSION ID:(184.7312)
+PARSING IN CURSOR #900 len=228 dep=0 uid=7 oct=3 sqlid='9usnwhxk592q3'
+SELECT d.department_name,
+       COUNT(*) AS people, SUM(e.salary) AS payroll
+  FROM employees e
+  JOIN departments d ON d.department_id = e.department_id
+ WHERE e.salary > 5000
+ GROUP BY d.department_name
+ ORDER BY payroll DESC
+END OF STMT
+PARSE #900:c=4000,e=6000,p=0,cr=0,cu=0,mis=0,r=0,dep=0
+EXEC #900:c=8000,e=12000,p=0,cr=0,cu=0,mis=0,r=0,dep=0
+WAIT #900: nam='db file sequential read' ela= 22000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 6000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file sequential read' ela= 5000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file scattered read' ela= 30000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file scattered read' ela= 15000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file scattered read' ela= 15000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file scattered read' ela= 15000 p1=0 p2=0 p3=0
+WAIT #900: nam='db file scattered read' ela= 15000 p1=0 p2=0 p3=0
+WAIT #900: nam='latch: cache buffers chains' ela= 7000 p1=0 p2=0 p3=0
+WAIT #900: nam='latch: cache buffers chains' ela= 3000 p1=0 p2=0 p3=0
+WAIT #900: nam='latch: cache buffers chains' ela= 2000 p1=0 p2=0 p3=0
+FETCH #900:c=86000,e=412000,p=49,cr=6209,cu=0,mis=0,r=6,dep=0
+FETCH #900:c=86000,e=412000,p=48,cr=6209,cu=0,mis=0,r=5,dep=0
+STAT #900: id=1 cnt=11 pid=0 pos=1 obj=0 op='SORT ORDER BY (cr=0 pr=0 pw=0 time=824000 us starts=1)'
+STAT #900: id=2 cnt=11 pid=1 pos=1 obj=0 op='HASH GROUP BY (cr=0 pr=0 pw=0 time=811000 us starts=1)'
+STAT #900: id=3 cnt=65 pid=2 pos=1 obj=0 op='HASH JOIN (cr=0 pr=0 pw=0 time=784000 us starts=1)'
+STAT #900: id=4 cnt=27 pid=3 pos=1 obj=0 op='TABLE ACCESS FULL  DEPARTMENTS (cr=0 pr=0 pw=0 time=81000 us starts=1)'
+STAT #900: id=5 cnt=65 pid=3 pos=1 obj=0 op='TABLE ACCESS FULL  EMPLOYEES (cr=0 pr=0 pw=0 time=657000 us starts=1)'
+CLOSE #900:c=0,e=1,dep=0,type=0
+WAIT #0: nam='SQL*Net message from client' ela= 16400000 driver id=0 #bytes=1 p3=0
+PARSING IN CURSOR #901 len=89 dep=0 uid=7 oct=3 sqlid='0a6up2jn1ah9z'
+SELECT job_id, COUNT(*) AS people
+  FROM employees
+ GROUP BY job_id
+ ORDER BY people DESC
+END OF STMT
+PARSE #901:c=3000,e=4000,p=0,cr=0,cu=0,mis=0,r=0,dep=0
+EXEC #901:c=4000,e=6000,p=0,cr=0,cu=0,mis=0,r=0,dep=0
+WAIT #901: nam='db file sequential read' ela= 17000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 8000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 8000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 7000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 7000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 7000 p1=0 p2=0 p3=0
+WAIT #901: nam='library cache lock' ela= 1000 p1=0 p2=0 p3=0
+FETCH #901:c=12000,e=33000,p=3,cr=410,cu=0,mis=0,r=10,dep=0
+FETCH #901:c=12000,e=33000,p=3,cr=410,cu=0,mis=0,r=10,dep=0
+STAT #901: id=1 cnt=19 pid=0 pos=1 obj=0 op='SORT ORDER BY (cr=0 pr=0 pw=0 time=66000 us starts=1)'
+STAT #901: id=2 cnt=19 pid=1 pos=1 obj=0 op='HASH GROUP BY (cr=0 pr=0 pw=0 time=61000 us starts=1)'
+STAT #901: id=3 cnt=107 pid=2 pos=1 obj=0 op='TABLE ACCESS FULL  EMPLOYEES (cr=0 pr=0 pw=0 time=52000 us starts=1)'
+EXEC #901:c=3000,e=6000,p=0,cr=0,cu=0,mis=0,r=0,dep=0
+WAIT #901: nam='db file sequential read' ela= 8000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 8000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 7000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 7000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 7000 p1=0 p2=0 p3=0
+FETCH #901:c=11000,e=33000,p=3,cr=410,cu=0,mis=0,r=10,dep=0
+FETCH #901:c=11000,e=32000,p=3,cr=410,cu=0,mis=0,r=9,dep=0
+EXEC #901:c=3000,e=5000,p=0,cr=0,cu=0,mis=0,r=0,dep=0
+WAIT #901: nam='db file sequential read' ela= 8000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 8000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 7000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 7000 p1=0 p2=0 p3=0
+WAIT #901: nam='db file sequential read' ela= 7000 p1=0 p2=0 p3=0
+FETCH #901:c=11000,e=32000,p=2,cr=410,cu=0,mis=0,r=9,dep=0
+FETCH #901:c=11000,e=32000,p=2,cr=410,cu=0,mis=0,r=9,dep=0
+CLOSE #901:c=0,e=1,dep=0,type=0
+PARSING IN CURSOR #902 len=112 dep=0 uid=7 oct=3 sqlid='1c1twvmsvudkk'
+SELECT department_id, department_name
+  FROM departments
+ WHERE manager_id IS NOT NULL
+ ORDER BY department_name
+END OF STMT
+PARSE #902:c=2000,e=3000,p=0,cr=0,cu=0,mis=0,r=0,dep=0
+EXEC #902:c=5000,e=6000,p=0,cr=0,cu=0,mis=0,r=0,dep=0
+WAIT #902: nam='db file sequential read' ela= 8000 p1=0 p2=0 p3=0
+WAIT #902: nam='db file sequential read' ela= 2000 p1=0 p2=0 p3=0
+FETCH #902:c=8000,e=13000,p=1,cr=62,cu=0,mis=0,r=6,dep=0
+FETCH #902:c=7000,e=12000,p=1,cr=62,cu=0,mis=0,r=5,dep=0
+STAT #902: id=1 cnt=11 pid=0 pos=1 obj=0 op='SORT ORDER BY (cr=0 pr=0 pw=0 time=25000 us starts=1)'
+STAT #902: id=2 cnt=11 pid=1 pos=1 obj=0 op='TABLE ACCESS FULL  DEPARTMENTS (cr=0 pr=0 pw=0 time=22000 us starts=1)'
+CLOSE #902:c=0,e=1,dep=0,type=0

@@ -937,3 +937,10 @@ target_link_libraries(terminalviewtest PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
 set_target_properties(terminalviewtest PROPERTIES AUTOMOC ON AUTOUIC OFF AUTORCC OFF)
 add_test(NAME terminalview COMMAND terminalviewtest)
 set_tests_properties(terminalview PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
+
+# Exercise the offline trace reader without an Oracle client or a live connection.
+add_executable(sqltracedump sqltracedump.cpp ${PROJECT_SOURCE_DIR}/src/core/tosqltrace.cpp)
+target_include_directories(sqltracedump PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(sqltracedump PRIVATE Qt6::Core)
+set_target_properties(sqltracedump PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME sqltrace.reader COMMAND sqltracedump --test ${CMAKE_CURRENT_SOURCE_DIR}/sqltrace)
