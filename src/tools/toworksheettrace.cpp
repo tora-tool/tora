@@ -711,9 +711,8 @@ bool toWorksheetTrace::closeAfterStop()
     {
         const auto pending = run;
         const State phase = state;
-        // A question runs an event loop. A late reply must not close the
-        // parent of the question while it is still on the stack.
-        closing = false;
+        // Cancel declines only the forced close. deliver() waits for
+        // this question before continuing any earlier close request.
         if (phase != State::Reading || pending->preserve.load())
         {
             const QString reason = tr("Oracle is still working. Close this tab and end its session when the call returns? "

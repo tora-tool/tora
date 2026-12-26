@@ -681,6 +681,31 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         return finish();
     }
 
+    if (scenario == "twice" || scenario == "latecancel")
+    {
+        delay(3);
+        const bool first = !workspace.closeToolWidget(sheet) && sleeping();
+        bool canceled = false;
+        QTimer timer;
+        QElapsedTimer elapsed;
+        elapsed.start();
+        connect(&timer, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
+            if (!box)
+                return;
+            if (scenario == "latecancel" && elapsed.elapsed() < 3800)
+                return;
+            const bool timing = returned->load() == (scenario == "latecancel");
+            canceled = answer(box, "Cancel") && timing;
+        });
+        timer.start(30);
+        const bool second = first && !workspace.closeToolWidget(sheet);
+        timer.stop();
+        const bool gone = waitUntil([&] { return !traced && loan.isNull(); }, 15);
+        step("SQL Trace Cancel on the second close preserves the first", second && canceled && gone);
+        return finish();
+    }
+
     step("SQL Trace known close scenario", false);
     finish();
 }
