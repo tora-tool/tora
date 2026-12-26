@@ -51,6 +51,14 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
         step("SQL Trace assistant schema lookup gets the traced session",
              schemaLoan && schemaLoan.data() == sheet->LockedConnection.data() && page->occupied());
     }
+    for (auto *action : {sheet->commitAct, sheet->rollbackAct})
+    {
+        sheet->setNeedCommit(true);
+        action->trigger();
+        step("SQL Trace clears transaction controls after " + action->text(),
+             !sheet->commitAct->isEnabled() && !sheet->rollbackAct->isEnabled()
+             && sheet->LockedConnection && page->state == State::Recording);
+    }
     toTestBarrier::arm("ping.done");
     QMetaObject::invokeMethod(m_connection, "keepAliveNow");
     const bool ping = waitUntil([] { return toTestBarrier::reached("ping.done"); }, 15);

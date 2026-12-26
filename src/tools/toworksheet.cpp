@@ -1552,7 +1552,7 @@ void toWorksheet::commitChanges()
     if (endWhenFetched(EndAsked::Commit))
         return;
     (*LockedConnection)->commit();
-    if (!lockConnectionActClicked)
+    if (!lockConnectionActClicked && !(Trace && Trace->holds()))
         unlockConnection();
     else
         setNeedCommit(this->hasTransaction());
@@ -1571,7 +1571,7 @@ void toWorksheet::rollbackChanges()
     if (endWhenFetched(EndAsked::Rollback))
         return;
     (*LockedConnection)->rollback();
-    if (!lockConnectionActClicked)
+    if (!lockConnectionActClicked && !(Trace && Trace->holds()))
         unlockConnection();
     else
         setNeedCommit(this->hasTransaction());
