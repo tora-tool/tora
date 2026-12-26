@@ -470,6 +470,14 @@ bool toWorksheetTrace::busy() const
     return state == State::Starting || state == State::Stopping || state == State::Reading;
 }
 
+bool toWorksheetTrace::blocksCommand() const
+{
+    if (!busy())
+        return false;
+    Utils::toStatusMessage(tr("SQL Trace is using this session. Wait for it to finish, then try again."), false, false);
+    return true;
+}
+
 bool toWorksheetTrace::recording() const
 {
     return state == State::Recording || state == State::Pending || state == State::Unconfirmed;

@@ -35,6 +35,7 @@ public:
     void connectionChanged();
     bool holds() const;
     bool busy() const;
+    bool blocksCommand() const;
     bool recording() const;
     bool closeAfterStop();
     bool closingTab() const { return closing; }

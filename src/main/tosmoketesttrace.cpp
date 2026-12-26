@@ -234,6 +234,7 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
         toTestBarrier::arm(point);
         page->bannerStop->click();
         const bool waiting = waitUntil([&] { return toTestBarrier::reached(point); }, 15);
+        step("SQL Trace reports why commands are blocked during " + point, page->blocksCommand());
         sheet->RefreshSeconds = 60;
         sheet->slotRefresh();
         step("SQL Trace keeps timed refresh scheduled during " + point, waiting && sheet->RefreshTimer.isActive());

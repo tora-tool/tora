@@ -1539,7 +1539,7 @@ bool toWorksheet::endWhenFetched(EndAsked asked)
 
 void toWorksheet::commitChanges()
 {
-    if (Trace && Trace->busy())
+    if (Trace && Trace->blocksCommand())
         return;
     // a worksheet that has run nothing has no session of its own: nothing to
     // commit (asked for anyway, it took TOra down)
@@ -1561,7 +1561,7 @@ void toWorksheet::commitChanges()
 
 void toWorksheet::rollbackChanges()
 {
-    if (Trace && Trace->busy())
+    if (Trace && Trace->blocksCommand())
         return;
     if (!LockedConnection)
     {
@@ -1897,7 +1897,7 @@ void toWorksheet::query(QString const& text, execTypeEnum execType)
 
 void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum execType, selectionModeEnum selectMode)
 {
-    if (Trace && Trace->busy())
+    if (Trace && Trace->blocksCommand())
         return;
     if (given.none)
     {
@@ -2890,7 +2890,7 @@ void toWorksheet::dropPending()
 
 void toWorksheet::slotExecute()
 {
-    if (Trace && Trace->busy())
+    if (Trace && Trace->blocksCommand())
         return;
     if (Editor->waitsForStatements())
         return;
@@ -3030,7 +3030,7 @@ void toWorksheet::debugText(const QString &text)
 
 void toWorksheet::slotExplainPlan()
 {
-    if (Trace && Trace->busy())
+    if (Trace && Trace->blocksCommand())
         return;
     if (Editor->waitsForStatements())
         return;
@@ -3052,7 +3052,7 @@ void toWorksheet::slotExplainPlan()
 // to the next, so that the step after runs that one (it ran the same again)
 void toWorksheet::slotExecuteStep()
 {
-    if (Trace && Trace->busy())
+    if (Trace && Trace->blocksCommand())
         return;
     atCursor([this]() { executeStep(); });
 }
@@ -3188,7 +3188,7 @@ bool toWorksheet::resultGivesWay()
 // blank lines instead.
 void toWorksheet::slotExecuteAll()
 {
-    if (Trace && Trace->busy())
+    if (Trace && Trace->blocksCommand())
         return;
     if (Editor->waitsForStatements())
         return;
@@ -3215,7 +3215,7 @@ void toWorksheet::slotExecuteAll()
 // prompting.
 int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
 {
-    if (Trace && Trace->busy())
+    if (Trace && Trace->blocksCommand())
         return 0;
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
     QList<toScriptSplit::Statement> statements = toScriptSplit::split(text, dialect, textModes());
@@ -3381,7 +3381,7 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
 // and one that was not checked at all looked the same.
 void toWorksheet::slotParse()
 {
-    if (Trace && Trace->busy())
+    if (Trace && Trace->blocksCommand())
         return;
     atCursor([this]() { parseAtCursor(); });
 }
