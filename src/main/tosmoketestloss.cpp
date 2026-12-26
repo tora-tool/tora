@@ -1101,6 +1101,105 @@ void toSmokeTest::assistantLossTest()
                heard() + " " + json(told));
         calm();
         done("run_script ends at a text in which the server sees a second statement, and runs nothing of it");
+
+        // the actions of the SQL Editor that execute, chosen by the assistant
+        const auto action = [&](const QString &words)
+        {
+            waitUntil([&] { return !sheet->working() && sheet->actionsSettled(); }, 10);
+            wait(300);
+            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+                if (found.action->isEnabled() && found.described.text == words)
+                    return found;
+            return toAssistantGui::Found();
+        };
+        const QString atCursor = "Execute current statement", all = "Execute all statements", again = "Re-execute Last Statement";
+        // the script's own question after an error is answered with Stop
+        QTimer stops;
+        int stopped = 0;
+        connect(&stops, &QTimer::timeout, this, [&]()
+        {
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()); box && box->windowTitle() == "Direct Execute Error")
+                if (QAbstractButton *stop = box->button(QMessageBox::Yes))
+                {
+                    ++stopped;
+                    stop->click();
+                }
+        });
+        stops.start(50);
+        const auto rest = [&]()
+        {
+            wait(300);
+            waitUntil([&] { return !sheet->working() && !toQuestion::open(); }, 30);
+            waitQuiet(15);
+        };
+        const auto chosen = [&](const QString &words)
+        {
+            const QJsonObject given = call("trigger_action", { { "id", action(words).described.id } });
+            rest();
+            return given;
+        };
+        const auto kept = [&](const QString &what, const QJsonObject &given, bool waits)
+        {
+            const bool stays = there(spare) && holds(rows) == full, waiting = sheet->hasTransaction();
+            expect(what, asked.isEmpty() && given.value("done").toBool() && stays && waiting == waits,
+                   heard() + " " + json(given) + (stays ? "" : ", it ran") + (waiting ? ", something waits" : ", nothing waits"));
+            calm();
+            if (!there(spare))
+                table(spare);
+            if (holds(rows) != full)
+                make("delete from " + rows + " where id > 3");
+        };
+        sheet->editor()->setText(hides(insert, drop));
+        kept(atCursor, chosen(atCursor), false);
+        kept(again + ", of that", chosen(again), false);
+        sheet->editor()->setText(hides(insert, drop));
+        sheet->editor()->selectAll();
+        kept(atCursor + ", selected", chosen(atCursor), false);
+        sheet->editor()->setText(plain + "\n" + hides(insert, drop) + "\n;\n" + plain);
+        kept(all, chosen(all), true);
+        expect("the script's question", stopped == 1, QString("%1 times").arg(stopped));
+        // the statement at the cursor is not known yet when it is chosen
+        {
+            const toAssistantGui::Found found = action(atCursor);
+            sheet->editor()->setText(QString(";\n").repeated(3000) + hides(insert, drop));
+            sheet->editor()->setCursorPosition(3001, 0);
+            bool waited = false;
+            if (found.action)
+            {
+                const toWorksheet::OfAssistant whose(sheet);
+                found.action->trigger();
+                waited = sheet->editor()->waitsForStatements();
+            }
+            waitUntil([&] { return !sheet->editor()->waitsForStatements(); }, 15);
+            rest();
+            expect("chosen before the statement is known", waited, "it did not wait");
+            kept("chosen before the statement is known", { { "done", true } }, false);
+        }
+        // what the user runs goes as before, whatever is in it; chosen again by the assistant it does not
+        sheet->editor()->setText(hides(insert, drop));
+        if (const toAssistantGui::Found found = action(atCursor); found.action)
+            found.action->trigger();
+        rest();
+        expect("the user's own", !there(spare), "the second statement did not run");
+        calm();
+        make("delete from " + rows + " where id > 3");
+        if (!there(spare))
+            table(spare);
+        kept(again + ", of the user's", chosen(again), false);
+        // and a statement with a semicolon in it runs, one by one and in a script
+        sheet->editor()->setText(plain);
+        const QJsonObject single = chosen(atCursor);
+        expect("one with a semicolon", asked.isEmpty() && single.value("done").toBool() && sheet->hasTransaction(), json(single));
+        calm();
+        sheet->editor()->setText(plain + "\n" + QString(plain).replace("(8,", "(9,"));
+        const QJsonObject both = chosen(all);
+        {
+            const QSharedPointer<toConnectionSubLoan> loan = sheet->assistantLoan();
+            toQuery count(*loan, "select count(*) from " + rows, toQueryParams());
+            expect("a script with semicolons", !count.eof() && (QString)count.readValue() == "5" && stopped == 1, json(both));
+        }
+        calm();
+        done("Execute, Execute All and Re-execute, chosen by the assistant, run nothing of a text in which the server sees a second statement; the user's own run as before");
     }
 
     // ---- Execute, chosen for the user

@@ -145,6 +145,20 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
          * @param done error: it failed; message: what the database said */
         void runForAssistant(const QString &sql, toSyntaxAnalyzer::statementClassEnum type,
                              std::function<void(bool error, const QString &message)> done);
+        /** While it lives, what is started in the worksheet is the assistant's
+         *  doing: an action it chose for the user. Its statements are run
+         *  where the server sees one in each, as those of runForAssistant. */
+        class OfAssistant
+        {
+            public:
+                explicit OfAssistant(toWorksheet *sheet, bool on = true);
+                ~OfAssistant();
+                OfAssistant(const OfAssistant &) = delete;
+                OfAssistant &operator=(const OfAssistant &) = delete;
+            private:
+                QPointer<toWorksheet> Sheet;
+                bool Before = false;
+        };
         /** A statement the assistant ran in this worksheet's session, outside the
          *  editor: a line in Messages, so that the user sees what was done here. */
         void assistantRan(const QString &statement, const QString &result);
@@ -219,6 +233,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         /** Whatever waits for the statements of the text is not to run:
          * where it would run has changed */
         void dropPending();
+        bool m_ofAssistant = false; // OfAssistant
         int m_target = 0; // counted up whenever the connection, the schema or the window changes
         bool m_stopBeforeWait = false; // Stop as it stood before an action began to wait
         void parseAtCursor();

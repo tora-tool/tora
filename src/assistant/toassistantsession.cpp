@@ -2755,7 +2755,7 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
             *said << text.simplified();
     });
     auto ran = std::make_shared<bool>(false);
-    QTimer::singleShot(0, this, [guarded, on, ran]()
+    QTimer::singleShot(0, this, [this, guarded, on, ran]()
     {
         // a tool it opens is made for the main window's connection: the
         // assistant's, not one the user picked there for something else
@@ -2766,6 +2766,7 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
             // (first: an action that opens a dialog returns only when the
             // dialog closes, long after the answer below is given)
             *ran = true;
+            const toWorksheet::OfAssistant whose(qobject_cast<toWorksheet*>(toWorkSpaceSingle::Instance().currentTool()));
             guarded->trigger();
         }
     });

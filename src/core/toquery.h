@@ -244,9 +244,11 @@ public:
 	    init();
 	}
 
-	toQuery(toConnectionSubLoan &conn, QString const& sql, toQueryParams const& params)
+	/** @param oneStatement see setOneStatement(), which comes too late here: this runs it */
+	toQuery(toConnectionSubLoan &conn, QString const& sql, toQueryParams const& params, bool oneStatement = false)
 		: toQueryAbstr(conn, sql, params)
 	{
+		setOneStatement(oneStatement);
 		init();
 	}
 
