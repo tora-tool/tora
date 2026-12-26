@@ -580,15 +580,6 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
     }
     workspace.setCurrentTool(sheet);
     page->pageAction->trigger();
-    page->start->click();
-    const bool recording = waitUntil([&] { return !page->busy(); }, 60)
-        && page->state == State::Recording && sheet->work().session.size() >= 2;
-    step("SQL Trace start " + scenario, recording);
-    if (!recording)
-        return finish();
-    const QWeakPointer<toConnectionSubLoan> loan = sheet->LockedConnection;
-    const auto ids = sheet->work().session;
-    m_answersOwn = true;
     auto returned = std::make_shared<std::atomic_bool>(false);
     const auto delay = [&](int seconds) {
         page->beforeTraceCall = [held = sheet->LockedConnection, seconds, returned] {
@@ -596,6 +587,27 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
             *returned = true;
         };
     };
+    const bool starting = scenario == "startbusy";
+    if (starting)
+    {
+        QMetaObject::invokeMethod(sheet, "slotLockConnection", Q_ARG(bool, true));
+        if (!sheet->LockedConnection)
+        {
+            step("SQL Trace retained session for Start", false);
+            return finish();
+        }
+        delay(5);
+    }
+    page->start->click();
+    const bool started = starting ? page->state == State::Starting
+        : waitUntil([&] { return !page->busy(); }, 60) && page->state == State::Recording;
+    const bool valid = started && sheet->work().session.size() >= 2;
+    step("SQL Trace start " + scenario, valid);
+    if (!valid)
+        return finish();
+    const QWeakPointer<toConnectionSubLoan> loan = sheet->LockedConnection;
+    const auto ids = sheet->work().session;
+    m_answersOwn = true;
     // Observe the actual server wait on this SID and serial, not just a
     // worker reaching the line before it sends its call.
     const auto sleeping = [&] {
@@ -736,7 +748,7 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
              && !page->status->text().contains("uncommitted work in it was lost"));
         return finish();
     }
-    const bool tabOnly = scenario == "clob";
+    const bool tabOnly = starting || scenario == "clob";
     const bool disconnect = scenario == "disconnect";
     const bool slowExit = scenario == "exitbusy";
     const bool dirtyExit = scenario == "exitwork";
@@ -753,7 +765,9 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         if (!working)
             return finish();
     }
-    if (stalled)
+    if (starting && !sleeping())
+        return finish();
+    if (stalled && !starting)
     {
         const bool result = execute(sheet, "select to_clob('one') from dual") && sheet->Result->model()
             && sheet->Result->model()->rowCount() == 1

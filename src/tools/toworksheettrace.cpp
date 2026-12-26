@@ -740,8 +740,10 @@ bool toWorksheetTrace::closeAfterStop()
             pending->retiredRows.swap(model->getRawData());
         sheet.LockedConnection.clear();
         sheet.Output->setConnection(sheet.LockedConnection);
-        transition(State::Ready, {});
+        // Start can still be writing the session identifiers. Do not
+        // let transition inspect them while it updates the controls.
         run.reset();
+        transition(State::Ready, {});
         return true;
     }
     if (!occupied())
