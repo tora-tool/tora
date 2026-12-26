@@ -34,6 +34,7 @@
 #include "core/topolicy.h"
 #include "main/toconnectionexport.h"
 #include "core/toglobalconfiguration.h"
+#include "core/tographviz.h"
 #include "core/toeditortheme.h"
 #include <cmath>
 #include <QToolBar>
@@ -187,6 +188,7 @@
 #include <thread>
 #include <atomic>
 #include "dotgraph.h"
+#include <QtCore/QTemporaryFile>
 #include "graphexporter.h"
 #include <QtCore/QTemporaryDir>
 #include <QtWidgets/QPushButton>

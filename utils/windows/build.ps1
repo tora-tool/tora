@@ -147,6 +147,8 @@ Run 'Database drivers' { & "$PSScriptRoot\sqldrivers.ps1" -Qt $Qt -Vcpkg $vcpkg 
 if (-not (Get-ChildItem "$package\tora\bin" -Filter 'libcrypto-*.dll')) { throw 'the package lacks OpenSSL''s libcrypto' }
 if (-not (Test-Path "$package\tora\bin\xlsxwriter.dll")) { throw 'the package lacks libxlsxwriter' }
 Copy-Item "$keychain\qtkeychain-license.txt" "$package\tora\licenses\qtkeychain.txt"
+# Graphviz's dot, for the Query Model and the diagrams
+& "$PSScriptRoot\graphviz.ps1" -Work "$Tools\graphviz" -Package "$package\tora"
 Copy-Item "$Source\README.md", "$Source\TESTING.md", "$Source\LICENSING-NOTES.md", "$Source\COPYING", "$Source\COPYING.GPL2", "$Source\COPYING.ORACLE-EXCEPTION" "$package\tora\"
 if (Get-ChildItem -Recurse $package -Include oci.dll, oraociei*.dll, orannzsbb*.dll, oraons.dll)
 {

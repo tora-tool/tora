@@ -35,6 +35,7 @@
 #include "main/tosmoketest.h"
 #include "core/tolook.h"
 #include "core/toeditortheme.h"
+#include "core/tographviz.h"
 #include "core/tooracleclientorder.h"
 #include "core/topasswordkeychain.h"
 #include "core/tosavedpasswords.h"
@@ -515,7 +516,9 @@ int main(int argc, char **argv)
         // a build for testers may carry a tunnel to its test database: started here, stopped with TOra
         toTunnelProcess::instance().startIfBundled();
 
-        DotGraph::setLayoutCommandPath(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::GraphvizHomeDirectory).toString());
+        const QString graphviz = toGraphviz::folderFor(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::GraphvizHomeDirectory).toString());
+        // the copy inside TOra has its plugins beside it, not where it was built for
+        DotGraph::setLayoutCommandPath(graphviz, graphviz == toGraphviz::bundledFolder() ? graphviz : QString());
 
         try
         {

@@ -313,9 +313,27 @@ with TOra's GPL 3. The MIT question is not pursued further.
 | QTermWidget 2.4 (Linux and macOS, optional) | GPL-2.0-or-later | linked; the terminal of the assistant dock |
 | trotl (`extlibs/trotl`) | BSD-style | built and loaded by the Oracle plugin |
 | Oracle client libraries | proprietary | loaded at run time, covered by TOra's exception |
-| Graphviz `dot` | EPL and others | run as a separate program by the QueryModel panel |
+| Graphviz `dot` | EPL-2.0 | run as a separate program, never linked; see "Graphviz" below |
 
 Loki, dtl, Boost, the ANTLR 3 runtime and the ANTLR 3 grammars are no longer used or in the tree.
+
+## Graphviz
+
+TOra starts Graphviz's `dot` as a program of its own to lay out the Query
+Model and the diagrams. The Linux packages use the distribution's. The Windows
+packages and `TOra.app` carry `dot` with the libraries and plugins it needs, in
+the folder `graphviz`, unchanged except that on macOS the paths by which the
+files find each other are relative.
+
+| Component | License | From |
+|---|---|---|
+| Graphviz (`dot`, its libraries, the core, dot layout and GDI+ or Quartz plugins) | EPL-2.0 | Windows: Graphviz's own release, pinned in `utils/windows/graphviz.ps1`. macOS: Homebrew `graphviz`. Source: https://gitlab.com/graphviz/graphviz, the tag of the version `dot -V` prints |
+| Expat (Windows) | MIT | with Graphviz's release |
+| zlib (Windows) | Zlib | with Graphviz's release |
+| libltdl (macOS) | LGPL-2.0-or-later | Homebrew `libtool`; source: https://ftp.gnu.org/gnu/libtool/ |
+
+Their texts are in the `licenses` folder of the Windows packages and in
+`TOra.app/Contents/Resources/licenses`.
 
 ## Saved passwords: QtKeychain and OpenSSL
 

@@ -2161,6 +2161,46 @@ void toSmokeTest::lookTest()
              drawn && emptied && redrawn && closedGone, model && said && (sheet || redrawn) ? seen : QString("not found: model %1, its text %2, a SQL Editor %3, the rail %4").arg(model != nullptr).arg(said != nullptr).arg(sheet != nullptr).arg(rail != nullptr));
     }
 
+    // ---- Graphviz lays a drawing out. A Windows or macOS package carries its own copy:
+    //      there the step fails without it, and with another one in its place.
+    {
+#if defined(Q_OS_WIN32)
+        const bool package = QFileInfo::exists(QCoreApplication::applicationDirPath() + "/Qt6Core.dll");
+#elif defined(Q_OS_MACOS)
+        const bool package = QFileInfo::exists(QCoreApplication::applicationDirPath() + "/../Frameworks/QtCore.framework");
+#else
+        const bool package = false;
+#endif
+        const QString folder = toGraphviz::folderFor(toConfigurationNewSingle::Instance().option(ToConfiguration::Global::GraphvizHomeDirectory).toString());
+        if (!package && !DotGraph::hasValidPath())
+            printf("SKIP  Graphviz: dot is not installed where TOra looks for it\n");
+        else
+        {
+            int laidOut = 0;
+            if (DotGraph::hasValidPath())
+            {
+                QTemporaryFile source;
+                if (source.open())
+                {
+                    source.write("digraph g { a [label=\"Two words\"]; a -> b }\n");
+                    source.close();
+                    DotGraph graph;
+                    graph.parseDot(source.fileName());
+                    waitUntil([&]
+                    {
+                        laidOut = 0;
+                        for (const GraphNode *node : graph.nodes())
+                            laidOut += !node->renderOperations().isEmpty();
+                        return laidOut == 2;
+                    }, 20);
+                }
+            }
+            step(package ? "Graphviz: the copy inside this package lays a drawing out" : "Graphviz: a drawing is laid out",
+                 laidOut == 2 && (!package || folder == toGraphviz::bundledFolder()),
+                 QString("%1 of 2 nodes placed, dot from %2").arg(laidOut).arg(folder.isEmpty() ? QString("nowhere") : folder));
+        }
+    }
+
     // ---- a grid taller than its first rows reads on until the page is full: it has no scroll bar
     //      that could ask for the rest
     {

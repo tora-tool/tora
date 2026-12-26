@@ -312,6 +312,15 @@ if(APPLE)
     if(NOT EXISTS ${_qt_plugins}/sqldrivers/libqsqlpsql.dylib)
       message(STATUS "TOra.app will have no PostgreSQL driver: Qt has none (Homebrew: qt-postgresql)")
     endif()
+    # Graphviz's dot lays out the Query Model and the diagrams
+    find_program(GRAPHVIZ_DOT dot)
+    set(_bundle_graphviz "")
+    if(GRAPHVIZ_DOT)
+      set(_bundle_graphviz COMMAND ${PROJECT_SOURCE_DIR}/utils/mac/graphviz.sh $<TARGET_BUNDLE_DIR:tora> ${GRAPHVIZ_DOT})
+      message(STATUS "TOra.app will carry Graphviz's dot from ${GRAPHVIZ_DOT}")
+    else()
+      message(STATUS "TOra.app will have no Graphviz: there is no dot (Homebrew: graphviz)")
+    endif()
     add_custom_target(macdeploy
       ${_terminal_data}
       COMMAND ${CMAKE_COMMAND} -E rm -rf $<TARGET_BUNDLE_CONTENT_DIR:tora>/PlugIns/mariadb
@@ -326,6 +335,7 @@ if(APPLE)
       COMMAND ${PROJECT_SOURCE_DIR}/utils/mac/licenses.sh $<TARGET_BUNDLE_DIR:tora>
               ${_qt_plugins}/sqldrivers/libqsqlmysql.dylib ${_qt_plugins}/sqldrivers/libqsqlpsql.dylib ${_mariadb_plugins}
               +$<TARGET_FILE:Qt6Keychain::Qt6Keychain> +${OPENSSL_CRYPTO_LIBRARY} $<$<BOOL:${XLSXWRITER_LIBRARY}>:+${XLSXWRITER_LIBRARY}>
+      ${_bundle_graphviz}
       ${_bundle_client}
       ${_bundle_tunnel}
       COMMAND ${PROJECT_SOURCE_DIR}/utils/mac/sign-bundle.sh $<TARGET_BUNDLE_DIR:tora> ${TORA_MAC_SIGN_IDENTITY}

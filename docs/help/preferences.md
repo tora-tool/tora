@@ -24,7 +24,7 @@ Some settings take effect only at the next start; their labels say so.
 | **ORACLE_HOME** | The Oracle client to use; see [The Oracle client](newconnection.html#client). |
 | **TNS_ADMIN** | The folder of `tnsnames.ora`; see [tnsnames.ora](newconnection.html#tnsnames). Programs started from the desktop do not get your shell's variables, so set it here if TOra misses your `tnsnames.ora`. |
 | **MySQL Path**, **PgSQL Path** | Where the MySQL and PostgreSQL client programs are. |
-| **GraphViz Path** | Where Graphviz is, for diagrams. |
+| **GraphViz Path** | The folder of the Graphviz that draws the Query Model and the diagrams. Set by itself: the one that comes with TOra on Windows and macOS, the system's on Linux. A change shows at the next start. |
 
 ### Options {#options}
 

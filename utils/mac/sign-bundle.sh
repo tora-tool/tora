@@ -43,7 +43,7 @@ find "$app/Contents" -type f \( -name '*.dylib' -o -name '*.so' \) ! -path '*/Re
     sign "$file"
 done
 # what else can be run, apart from the program itself
-find "$app/Contents/MacOS" "$app/Contents/PlugIns" -type f -perm -u+x ! -name '*.dylib' ! -name '*.so' 2>/dev/null | while read -r file; do
+find "$app/Contents/MacOS" "$app/Contents/PlugIns" "$app/Contents/Resources/graphviz" -type f -perm -u+x ! -name '*.dylib' ! -name '*.so' 2>/dev/null | while read -r file; do
     [ "$file" = "$app/Contents/MacOS/TOra" ] || sign "$file"
 done
 # frameworks, each as a whole

@@ -69,7 +69,7 @@ object list filter** (**Ctrl+Shift+H**) shows everything again.
 | **Statistics** | The history of the table's statistics (needs DBA rights). |
 | **Partitions** | The partitions of a partitioned table. |
 | **Extents** | Where the table is stored (needs DBA rights); see [Extents](#extents). |
-| **Diagram** | The table and its related tables, drawn with Graphviz when it is installed. |
+| **Diagram** | The table and its related tables, drawn with Graphviz (on Linux, when it is installed). |
 
 With PostgreSQL, **Information** shows the table's owner, kind,
 tablespace, estimated rows, sizes, its numbers of indexes and triggers,

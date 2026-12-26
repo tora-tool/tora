@@ -25,7 +25,9 @@ next start).
 
 **Database > Report > ER Schema** draws the tables of the connection's
 schema as a diagram, with an arrow for each foreign key. Press **Draw the
-schema** to draw it. It needs Graphviz, set under
+schema** to draw it. It is drawn with Graphviz,
+which comes with TOra on Windows and macOS and is a package of the
+distribution on Linux. To use another one, set its folder under
 **Preferences > Global Settings**, **GraphViz Path**.
 
 The diagram covers the schema you logged in to; choosing another schema is

@@ -274,6 +274,8 @@ jobs:
           if (-not (Get-ChildItem package\tora\bin -Filter 'libcrypto-*.dll')) { throw 'the package lacks OpenSSL''s libcrypto' }
           if (-not (Test-Path package\tora\bin\xlsxwriter.dll)) { throw 'the package lacks libxlsxwriter' }
           Copy-Item qtkeychain\install\qtkeychain-license.txt package\tora\licenses\qtkeychain.txt
+          # Graphviz's dot, for the Query Model and the diagrams
+          utils\windows\graphviz.ps1 -Work "$env:RUNNER_TEMP\graphviz" -Package package\tora
 
       - name: Save the MySQL driver
         if: steps.sqldrivers.outputs.cache-hit != 'true'
@@ -489,7 +491,7 @@ jobs:
       - name: Packages
         run: |
           brew update --quiet
-          brew install ninja qt qt-mariadb qt-postgresql qscintilla2 qtkeychain openssl antlr antlr4-cpp-runtime libxlsxwriter
+          brew install ninja qt qt-mariadb qt-postgresql qscintilla2 qtkeychain openssl antlr antlr4-cpp-runtime libxlsxwriter graphviz
 
       # QTermWidget, the terminal of the assistant dock: Homebrew has none,
       # so it is built from its source, with the build tools of LXQt it needs.
@@ -557,7 +559,7 @@ jobs:
       - name: Start the packaged program
         run: |
           app=package/TOra.app
-          for binary in "$app"/Contents/MacOS/TOra "$app"/Contents/PlugIns/libporacle.so "$app"/Contents/PlugIns/libtrotl.dylib "$app"/Contents/Frameworks/*.dylib "$app"/Contents/PlugIns/sqldrivers/*.dylib "$app"/Contents/PlugIns/mariadb/*.so; do
+          for binary in "$app"/Contents/MacOS/TOra "$app"/Contents/PlugIns/libporacle.so "$app"/Contents/PlugIns/libtrotl.dylib "$app"/Contents/Frameworks/*.dylib "$app"/Contents/PlugIns/sqldrivers/*.dylib "$app"/Contents/PlugIns/mariadb/*.so "$app"/Contents/Resources/graphviz/dot "$app"/Contents/Resources/graphviz/*.dylib; do
             if otool -L "$binary" | tail -n +2 | grep -E '/opt/homebrew|/usr/local/(Cellar|opt)'; then
               echo "$binary still names a library of the build machine"; exit 1
             fi

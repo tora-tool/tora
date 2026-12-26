@@ -552,6 +552,12 @@ set_target_properties(ownlibrarytest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC 
 add_test(NAME ownlibrary COMMAND ownlibrarytest)
 
 # The order in which the Oracle clients found on a machine are tried
+add_executable(graphviztest graphviztest.cpp)
+target_include_directories(graphviztest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(graphviztest PRIVATE Qt6::Core)
+set_target_properties(graphviztest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME graphviz COMMAND graphviztest)
+
 add_executable(oracleclientordertest oracleclientordertest.cpp)
 target_include_directories(oracleclientordertest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(oracleclientordertest PRIVATE Qt6::Core)

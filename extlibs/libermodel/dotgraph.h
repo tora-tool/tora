@@ -117,7 +117,9 @@ public:
   inline bool useLibrary() {return m_useLibrary;}
 #endif
 
-  static void setLayoutCommandPath(QString const&p);
+  /** The folder of Graphviz's programs, empty for PATH. pluginFolder: where its
+   * plugins and their list are, when that is not the place it was built for. */
+  static void setLayoutCommandPath(QString const&p, QString const&pluginFolder = QString());
   static bool hasValidPath();
 
   void loadXDotText(QString const&t);
@@ -158,6 +160,7 @@ private:
   bool m_strict;
   QString m_layoutCommand;
   static QString s_layoutCommandPath;
+  static QString s_pluginFolder;
   
   unsigned int m_horizCellFactor, m_vertCellFactor;
   QVector< QSet< GraphNode* > > m_cells;

@@ -42,6 +42,7 @@
 #include <QtCore/QPair>
 #include <QtCore/QByteArray>
 #include <QtCore/QProcess>
+#include <QtCore/QProcessEnvironment>
 #include <QtCore/QMutexLocker>
 #include <QtCore/QUuid>
 #include <QMessageBox>
@@ -199,6 +200,12 @@ bool DotGraph::parseDot(const QString& str)
     const QString found = QStandardPaths::findExecutable(m_layoutCommand);
     if (!found.isEmpty())
       program = found;
+  }
+  if (!s_pluginFolder.isEmpty())
+  {
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("GVBINDIR", QDir::toNativeSeparators(s_pluginFolder));
+    m_dot->setProcessEnvironment(environment);
   }
   m_dot->start(program, options);
   ///kDebug() << "process started";
@@ -976,8 +983,9 @@ void DotGraph::addNewEdge(QString src, QString tgt, QMap<QString,QString> attrib
 
 ///}
 
-void DotGraph::setLayoutCommandPath(QString const&p)
+void DotGraph::setLayoutCommandPath(QString const&p, QString const&pluginFolder)
 {
+	s_pluginFolder = pluginFolder;
 	QFileInfo path(p);
 	if (path.isExecutable() && path.isDir())
 		s_layoutCommandPath = p + QDir::separator();
@@ -1003,5 +1011,6 @@ bool DotGraph::hasValidPath()
 }
 
 QString DotGraph::s_layoutCommandPath;
+QString DotGraph::s_pluginFolder;
 
 ///#include "dotgraph.moc"

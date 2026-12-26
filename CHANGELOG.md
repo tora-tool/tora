@@ -112,7 +112,15 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ## Not released yet
 
+- Windows and macOS: Graphviz comes with TOra, so the Query Model, ER Schema
+  and the diagrams draw with nothing to install. A Graphviz of your own is
+  used when its folder is set in Preferences, Global Settings, GraphViz Path.
+- Debian and Ubuntu: installing the package brings Graphviz along.
+
 Fixed:
+
+- A GraphViz Path in Preferences that no longer holds Graphviz does not turn
+  the drawings off; TOra takes the one it finds itself.
 
 - Oracle 19.3 without patches: a query with an inline function and bind
   variables failed with ORA-00600 [15216] (the assistant's `get_ddl`, and any

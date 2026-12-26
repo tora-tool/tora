@@ -42,6 +42,7 @@
 #include <QtCore/QDate>
 
 #include "core/toconf.h"
+#include "core/tographviz.h"
 #include "core/utils.h"
 
 #include "core/tomemory.h"
@@ -88,48 +89,7 @@ QVariant ToConfiguration::Global::defaultValue(int option) const
         case PgsqlHomeDirectory:
             return QVariant(QString(""));
         case GraphvizHomeDirectory:
-		{
-			QString defaultGvHome;
-			{
-#if defined(Q_OS_WIN32)
-				QFileInfo GvDir("C:/Program Files/Graphviz 2.38/bin");
-				// where today's installer puts it (it adds nothing to PATH unless asked)
-				for (const QString &root : { qEnvironmentVariable("ProgramFiles"), qEnvironmentVariable("ProgramFiles(x86)") })
-					if (!root.isEmpty() && QFileInfo(root + "/Graphviz/bin/dot.exe").isFile())
-					{
-						GvDir.setFile(root + "/Graphviz/bin");
-						break;
-					}
-#elif defined(Q_OS_WIN64)
-				QFileInfo GvDir("C:/Program Files(x86)/Graphviz 2.38/bin");
-#elif defined(Q_OS_MACOS)
-				// Homebrew (Apple silicon, Intel) and MacPorts; an application
-				// started from the Finder has none of them on its PATH
-				QFileInfo GvDir("/usr/bin");
-				for (const char *folder : { "/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin" })
-					if (QFileInfo(QString::fromLatin1(folder) + "/dot").isExecutable())
-					{
-						GvDir.setFile(QString::fromLatin1(folder));
-						break;
-					}
-#else
-				QFileInfo GvDir("/usr/bin");
-#endif
-				if (GvDir.isDir() && GvDir.exists())
-					defaultGvHome = GvDir.absoluteFilePath();
-			}
-
-#if defined(Q_OS_WIN32)
-			{
-				// Check whether dot was embedded inside .msi
-				QFileInfo GvToraDir(QCoreApplication::applicationDirPath() + QDir::separator() + "Graphviz2.38" + QDir::separator() + "bin");
-				QString p = GvToraDir.absoluteFilePath();
-				if (defaultGvHome.isEmpty() && GvToraDir.isDir() && GvToraDir.exists())
-					defaultGvHome = GvToraDir.absoluteFilePath();
-			}
-#endif
-                return QVariant(defaultGvHome);
-            }
+            return QVariant(toGraphviz::standardFolder());
             // Options: (1st column)
         case ChangeConnectionBool:
             return QVariant((bool)true);
