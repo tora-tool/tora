@@ -547,6 +547,7 @@ set(TORA_SOURCES
   main/tosmoketestlife.cpp
   main/tosmoketestimport.cpp
   main/tosmoketestloss.cpp
+  main/tosmoketesttrace.cpp
   main/tosmoketeststop.cpp
   main/tosmoketestexpired.cpp
   main/tosmoketeststore.cpp

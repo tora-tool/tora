@@ -473,6 +473,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QString m_failedSql, m_failedWith;
 
         friend class toWorksheetTrace;
+        friend class toSmokeTest;
         void newTraceTab();
         toWorksheetTrace *Trace = nullptr;
         QWeakPointer<toConnectionSubLoan> assistantUse;

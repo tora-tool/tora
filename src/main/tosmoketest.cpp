@@ -1393,6 +1393,8 @@ void toSmokeTest::run()
                      && page->other->topLevelItemCount() == 1 && page->summary->text().contains("77%"));
                 picture("report");
             }
+            if (page->state == Phase::Ready && qEnvironmentVariableIsSet("TORA_TEST_TRACE_EDGES"))
+                sqlTraceEdges(sheet);
         }
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);

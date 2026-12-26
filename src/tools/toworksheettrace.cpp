@@ -169,6 +169,7 @@ struct TraceRun
 
     void disable()
     {
+        toTestBarrier::failAt("trace.stop");
         loan->execute(capture.stopSql());
         uncertain = false;
         ended = QDateTime::currentDateTime().toString(Qt::ISODate);
