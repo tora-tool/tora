@@ -11,6 +11,7 @@
 #include "tools/toresulttableview.h"
 #include "core/toconnectionsub.h"
 #include "core/toconnectionsubloan.h"
+#include "core/tolooktokens.h"
 #include "core/toquery.h"
 #include "core/utils.h"
 #include "widgets/tooutput.h"
@@ -25,6 +26,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileDialog>
+#include <QFrame>
 #include <QScrollArea>
 #include <QGridLayout>
 #include <QFontDatabase>
@@ -213,6 +215,25 @@ struct TraceRun
 
 namespace
 {
+// The toolbar creates its own button for the same action. Give both
+// locations the recording colors without changing Stop execution.
+void styleTraceStop(QToolButton *button)
+{
+    const bool dark = toLook::dark();
+    button->setObjectName("traceStop");
+    button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    button->setStyleSheet(QStringLiteral(
+        "QToolButton#traceStop { background: %1; color: %2; border: 2px solid %1;"
+        " border-radius: 4px; font-weight: 600; padding: 4px 10px; }"
+        "QToolButton#traceStop:hover { background: %3; }"
+        "QToolButton#traceStop:pressed { background: %4; }"
+        "QToolButton#traceStop:focus { border-color: %2; }"
+        "QToolButton#traceStop:disabled { background: transparent; color: %5; border-color: %5; }")
+        .arg(dark ? "#ff9588" : "#b3261e", dark ? "#32110e" : "#ffffff",
+             dark ? "#ffb4aa" : "#971f18", dark ? "#ff786a" : "#791812",
+             dark ? "#daa29c" : "#8a4540"));
+}
+
 QLabel *label(const QString &text)
 {
     auto *item = new QLabel(text);
@@ -245,11 +266,14 @@ toWorksheetTrace::toWorksheetTrace(toWorksheet &owner) : QWidget(owner.ResultTab
     auto *bar = sheet.m_worksheetToolbar;
     pageAction = new QAction(style()->standardIcon(QStyle::SP_MediaPlay), tr("SQL Trace"), this);
     pageAction->setObjectName("worksheet.sql_trace");
+    pageAction->setProperty("barRole", "sqlTrace");
     bar->insertAction(sheet.lockConnectionAct, pageAction);
     if (auto *button = qobject_cast<QToolButton *>(bar->widgetForAction(pageAction)))
         button->setToolButtonStyle(Qt::ToolButtonTextOnly);
     connect(pageAction, &QAction::triggered, this, &toWorksheetTrace::showPage);
-    stop = new QAction(style()->standardIcon(QStyle::SP_MediaStop), tr("Stop trace"), this);
+    QPixmap square(8, 8);
+    square.fill(toLook::dark() ? QColor("#32110e") : QColor(Qt::white));
+    stop = new QAction(QIcon(square), tr("Stop trace"), this);
     stop->setObjectName("worksheet.stop_trace");
     connect(stop, &QAction::triggered, this, &toWorksheetTrace::requestStop);
     auto *column = new QVBoxLayout(this);
@@ -261,10 +285,6 @@ toWorksheetTrace::toWorksheetTrace(toWorksheet &owner) : QWidget(owner.ResultTab
     heading.setBold(true);
     identity->setFont(heading);
     top->addWidget(identity, 1);
-    banner = new QToolButton;
-    banner->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    banner->setDefaultAction(stop);
-    top->addWidget(banner);
     newTab = new QPushButton(tr("New SQL Editor"));
     top->addWidget(newTab);
     connect(newTab, &QPushButton::clicked, &sheet, &toWorksheet::newTraceTab);
@@ -283,7 +303,16 @@ toWorksheetTrace::toWorksheetTrace(toWorksheet &owner) : QWidget(owner.ResultTab
     top->addWidget(start);
     status = label({});
     status->setObjectName("traceStatus");
-    column->addWidget(status);
+    statusStrip = new QFrame;
+    statusStrip->setObjectName("traceBanner");
+    auto *strip = new QHBoxLayout(statusStrip);
+    strip->setContentsMargins(0, 0, 0, 0);
+    strip->addWidget(status, 1);
+    bannerStop = new QToolButton;
+    bannerStop->setDefaultAction(stop);
+    styleTraceStop(bannerStop);
+    strip->addWidget(bannerStop);
+    column->addWidget(statusStrip);
     auto *scroll = new QScrollArea;
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
@@ -429,28 +458,54 @@ bool toWorksheetTrace::recording() const
     return state == State::Recording || state == State::Pending || state == State::Unconfirmed;
 }
 
+QToolButton *toWorksheetTrace::createToolbarStop(QWidget *parent)
+{
+    auto *button = new QToolButton(parent);
+    button->setDefaultAction(stop);
+    styleTraceStop(button);
+    button->setVisible(sheet.m_worksheetToolbar->actions().contains(stop));
+    connect(this, &toWorksheetTrace::stopOnToolbar, button, &QWidget::setVisible);
+    return button;
+}
+
 void toWorksheetTrace::updateStop()
 {
     auto *bar = sheet.m_worksheetToolbar;
     const bool here = isVisible() && sheet.EditSplitter->sizes().value(1) > 0;
-    banner->setVisible(recording() && here);
+    bannerStop->setVisible(recording() && here);
     if (recording() && !here)
     {
         if (!bar->actions().contains(stop))
         {
             bar->insertAction(bar->actions().value(0), stop);
             if (auto *button = qobject_cast<QToolButton *>(bar->widgetForAction(stop)))
-                button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+                styleTraceStop(button);
+            emit stopOnToolbar(true);
         }
     }
     else if (bar->actions().contains(stop))
+    {
         bar->removeAction(stop);
+        emit stopOnToolbar(false);
+    }
 }
 
 void toWorksheetTrace::transition(State next, const QString &message)
 {
     const bool wasBusy = busy();
+    const bool wasRecording = recording();
     state = next;
+    if (wasRecording != recording())
+    {
+        const bool dark = toLook::dark();
+        statusStrip->layout()->setContentsMargins(recording() ? QMargins(14, 7, 10, 7) : QMargins());
+        statusStrip->setStyleSheet(recording() ? QStringLiteral(
+            "QFrame#traceBanner { background: %1; border: 1px solid %2; border-left: 4px solid %3;"
+            " border-radius: 4px; }"
+            "QLabel#traceStatus { background: transparent; color: %3; font-weight: 600; }")
+            .arg(dark ? "#462023" : "#ffe9e7", dark ? "#944343" : "#ec9d96",
+                 dark ? "#ffaba0" : "#a01c16") : QString());
+    }
     if (wasBusy != busy())
     {
         sheet.Output->traceBusy = busy();

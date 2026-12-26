@@ -16,6 +16,7 @@
 class toWorksheet;
 class QComboBox;
 class QCheckBox;
+class QFrame;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
@@ -37,6 +38,10 @@ public:
     bool recording() const;
     bool closeAfterStop();
     void updateStop();
+    QToolButton *createToolbarStop(QWidget *parent);
+
+signals:
+    void stopOnToolbar(bool visible);
 
 private:
     enum class State { Ready, Starting, Recording, Pending, Stopping, Reading, Unconfirmed, Local };
@@ -48,7 +53,8 @@ private:
     QElapsedTimer elapsed;
     QTimer *timer;
     QAction *stop;
-    QToolButton *banner;
+    QFrame *statusStrip;
+    QToolButton *bannerStop;
     QLabel *identity, *status, *summary, *recordingHint;
     QWidget *options, *reportPane;
     QCheckBox *waits, *binds;

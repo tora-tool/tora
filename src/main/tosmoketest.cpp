@@ -1297,6 +1297,12 @@ void toSmokeTest::run()
                 });
                 return waitUntil([&] { return result->load() != 0; }, 30) && result->load() == 1;
             };
+            const auto toolbarStop = [&]() -> QToolButton * {
+                for (auto *button : sheet->findChildren<QToolButton *>("traceStop"))
+                    if (button != page->bannerStop && button->isVisible() && button->defaultAction() == page->stop)
+                        return button;
+                return nullptr;
+            };
             picture("start");
             using Phase = toWorksheetTrace::State;
             for (bool locked : {false, true})
@@ -1321,22 +1327,37 @@ void toSmokeTest::run()
                 const auto ids = sheet->work().session;
                 if (!locked)
                     picture("tracing");
-                step("SQL Trace uses worksheet session", (!locked || prior == ids) && page->banner->isVisible());
+                step("SQL Trace uses worksheet session", !locked || prior == ids);
+                step("SQL Trace Stop is on the banner only", page->bannerStop->isVisible()
+                     && page->bannerStop->defaultAction() == page->stop && !toolbarStop());
                 const QString sampleSql = "select level as tora_trace_sample from dual connect by level <= 3";
                 sheet->editor()->setText(locked ? "select 42 as tora_trace_first from dual;\n" + sampleSql + ";" : sampleSql);
                 sheet->editor()->selectAll();
                 QMetaObject::invokeMethod(sheet, locked ? "slotExecuteAll" : "slotExecute");
                 if (locked)
-                    page->stop->trigger();
+                {
+                    page->pageAction->trigger();
+                    page->bannerStop->click();
+                }
                 bool ended = waitRan(sheet, 25);
                 if (!locked)
                 {
-                    step("SQL Trace Stop moved to toolbar", !page->banner->isVisible()
-                         && sheet->work().session == ids && page->stop->isEnabled());
-                    page->stop->trigger();
+                    auto *button = toolbarStop();
+                    step("SQL Trace Stop moved to toolbar", !page->bannerStop->isVisible()
+                         && sheet->work().session == ids && page->stop->isEnabled()
+                         && button && button->isVisible() && button->defaultAction() == page->stop);
+                    if (button)
+                    {
+                        if (!folder.isEmpty())
+                            button->grab().save(QDir(folder).filePath("toolbar-stop.png"));
+                        button->click();
+                    }
+                    else
+                        page->stop->trigger();
                 }
                 bool ready = waitUntil([&] { return page->state == Phase::Ready; }, 40);
-                step("SQL Trace stopped", ended && ready && page->isVisible(), diagnostic());
+                step("SQL Trace stopped", ended && ready && page->isVisible()
+                     && !page->bannerStop->isVisible() && !toolbarStop(), diagnostic());
                 if (!ready)
                     break;
                 bool found = false, first = false;

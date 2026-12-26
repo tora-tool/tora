@@ -8,6 +8,7 @@
 #include "flow/toflowsheetbar.h"
 
 #include "flow/toflowicons.h"
+#include "tools/toworksheettrace.h"
 #include "core/tolooktokens.h"
 
 #include <QtGui/QResizeEvent>
@@ -224,6 +225,15 @@ toFlowSheetBar::toFlowSheetBar(QToolBar *toolbar, QWidget *parent)
     }
     else
     {
+        // Flow hides the native toolbar. Keep the same Stop action ahead
+        // of optional commands, and out of More even in a narrow window.
+        if (auto *trace = tool->findChild<toWorksheetTrace *>())
+        {
+            auto *button = trace->createToolbarStop(this);
+            row->addWidget(button);
+            Placed << button->defaultAction();
+            connect(trace, &toWorksheetTrace::stopOnToolbar, this, &toFlowSheetBar::fit);
+        }
         place("run", "run", tr("Run"), toFlowBarButton::Primary);
         row->addSpacing(4);
         place("debug", "bug", tr("Debug"), toFlowBarButton::Outlined);
@@ -233,6 +243,7 @@ toFlowSheetBar::toFlowSheetBar(QToolBar *toolbar, QWidget *parent)
         transaction();
         rule();
         place("focus", "focus", tr("Focus"), toFlowBarButton::Plain);
+        place("sqlTrace", {}, tr("SQL Trace"), toFlowBarButton::Plain);
     }
     if (!ThisTab)
         transaction();
