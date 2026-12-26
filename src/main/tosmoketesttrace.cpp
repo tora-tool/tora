@@ -46,12 +46,22 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
     };
     if (!start("assistant and Stop retry"))
         return;
-    const QStringList ids = sheet->work().session;
     {
         const auto schemaLoan = sheet->assistantLoan();
         step("SQL Trace assistant schema lookup gets the traced session",
              schemaLoan && schemaLoan.data() == sheet->LockedConnection.data() && page->occupied());
     }
+    toTestBarrier::arm("ping.done");
+    QMetaObject::invokeMethod(m_connection, "keepAliveNow");
+    const bool ping = waitUntil([] { return toTestBarrier::reached("ping.done"); }, 15);
+    page->bannerStop->click();
+    const bool pendingPing = page->state == State::Pending;
+    toTestBarrier::open("ping.done");
+    step("SQL Trace Stop waits for Firewall Mode on the recording session",
+         ping && pendingPing && waitUntil([&] { return page->state == State::Ready; }, 45));
+    if (!start("assistant after ping"))
+        return;
+    const QStringList ids = sheet->work().session;
     const auto original = toAssistantPermissions::of(*m_connection);
     {
         toAssistantSession session(*m_connection, nullptr);

@@ -652,6 +652,14 @@ void toWorksheetTrace::tick()
     if (!run || !run->loan)
         return;
     const bool idle = !occupied();
+    // Reserve only across trace calls. An in-flight keep-alive owns the
+    // session until it returns, so retry on the next tick without waiting.
+    if (idle && !run->reserved)
+    {
+        run->reserved = run->loan->reserveForTrace();
+        if (!run->reserved)
+            return;
+    }
     if (idle && (*run->loan)->isBroken())
     {
         closing = false;
@@ -666,7 +674,12 @@ void toWorksheetTrace::tick()
         transition(State::Stopping, tr("Stopping SQL Trace…"));
         dispatch();
     }
-    else if (state == State::Recording)
+    else if (run->reserved)
+    {
+        run->loan->releaseTrace();
+        run->reserved = false;
+    }
+    if (state == State::Recording)
         status->setText(run->warning + tr("● Tracing · %1 s · Waits %2 · Binds %3 · %4")
                         .arg(elapsed.elapsed() / 1000).arg(run->waits ? tr("on") : tr("off"),
                          run->binds ? tr("on") : tr("off"), plans->currentText()));
@@ -753,6 +766,11 @@ void toWorksheetTrace::complete()
                    (run->uncertain ? tr("Stop unconfirmed. ") : tr("Could not start SQL Trace. ")) + run->error);
         if (!retry)
             release();
+        else if (run->reserved)
+        {
+            run->loan->releaseTrace();
+            run->reserved = false;
+        }
         showPage();
         return;
     }
