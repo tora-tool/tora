@@ -313,6 +313,8 @@ void DotGraphParsingHelper::createedges()
     }
 //     kDebug() << ge->id();
 //     kDebug() << "num before=" << graph->edges().size();
+    // TOra: of two edges given one id the later one stays
+    delete graph->edges().take(ge->id());
     graph->edges().insert(ge->id(), ge);
 //     kDebug() << "num after=" << graph->edges().size();
 

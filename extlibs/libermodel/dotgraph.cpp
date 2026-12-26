@@ -16,6 +16,7 @@
    02110-1301, USA
 */
 
+#include <QSet>
 #include "dotgraph.h"
 #include "dotgrammar.h"
 #include "graphexporter.h"
@@ -110,6 +111,25 @@ DotGraph::~DotGraph()
   for (; ite != ite_end; ite++)
   {
     delete (*ite);
+  }
+
+  // TOra: a subgraph holds the nodes and subgraphs listed in it; one that the
+  // graph's own map names too is not deleted twice
+  QSet<GraphElement*> gone;
+  for (GraphNode* node : std::as_const(m_nodesMap))
+    gone.insert(node);
+  QList<GraphElement*> left;
+  for (GraphSubgraph* subgraph : std::as_const(m_subgraphsMap))
+    left.append(subgraph);
+  while (!left.isEmpty())
+  {
+    GraphElement* element = left.takeLast();
+    if (gone.contains(element))
+      continue;
+    gone.insert(element);
+    if (GraphSubgraph* subgraph = dynamic_cast<GraphSubgraph*>(element))
+      left.append(subgraph->content());
+    delete element;
   }
 }
 

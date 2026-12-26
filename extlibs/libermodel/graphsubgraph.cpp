@@ -87,7 +87,9 @@ void GraphSubgraph::updateWithSubgraph(const GraphSubgraph& subgraph)
       }
       else if (dynamic_cast<GraphSubgraph*>(updatingge) != 0)
       {
-        GraphSubgraph* newsg = new GraphSubgraph(*dynamic_cast<GraphSubgraph*>(updatingge));
+        // TOra: a copy with its own content, not one sharing the other's elements
+        GraphSubgraph* newsg = new GraphSubgraph();
+        newsg->updateWithSubgraph(*dynamic_cast<GraphSubgraph*>(updatingge));
         content().push_back(newsg);
       }
     }
