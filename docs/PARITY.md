@@ -9,7 +9,6 @@ second).
 
 Status as of 2026-12-26: version 4.0.0-alpha.15. This file is updated in
 the same commit as any change it describes.
-What has to be done before the beta is in [BETA-CHECKLIST.md](BETA-CHECKLIST.md).
 
 What the status words mean:
 

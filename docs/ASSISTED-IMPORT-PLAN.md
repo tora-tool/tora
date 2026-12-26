@@ -50,7 +50,7 @@ Read this first if you do not know TOra.
   - TOra's own questions to the user carry a mark that makes them
     unanswerable by the agent.
   - The agent's own file tools work in one project folder.
-- **Import Table Data** (`docs/IMPORT-PLAN.md`, built 2026-12-10): one
+- **Import Table Data** (built 2026-12-10): one
   window that loads a CSV file, an `.xlsx` workbook or the clipboard into
   one table. Streaming readers, a checker that tests every value against
   the table's columns, Insert/Update/Merge/Delete with bind variables, an

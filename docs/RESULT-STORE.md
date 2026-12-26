@@ -1,8 +1,11 @@
 # PostgreSQL results fetched in the background
 
-Design note, third draft, after two rounds of review; the decisions are
-listed at its end. Nothing of it is built. It is to be reviewed once more
-before code is written.
+Design note, third draft, with the decisions listed at its end. Stages 1 and
+2 are built and in TOra since 4.0.0-alpha.13: the store, the reading in the
+background with its limits, and exports from the store. Stage 3, a grid that
+reads from the store, is not built. Most of the note was written before the
+code; the parts marked "as built" say what was made of it, and count where
+the two differ.
 
 What changed from the first draft: the store keeps the whole result until
 the result closes (it was a queue that forgot what was read); at the limit

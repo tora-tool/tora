@@ -30,8 +30,7 @@ that tag with these files:
   - a defect of an earlier published release: an entry when a user could
     see it;
   - a defect made and fixed since the last release, refactoring and test
-    corrections: no entry (git history, the beta checklist and the review
-    notes hold them, with their severity and their tests);
+    corrections: no entry (git history holds them, with their tests);
   - several corrections of one behavior: one entry; small ones together
     in a line such as "various smaller corrections in ...";
   - a known problem that is not fixed: under "Known limitations".
@@ -145,9 +144,8 @@ a Mac, each Linux package in a fresh container of its system
 ([utils/linux/test-package.sh](utils/linux/test-package.sh) installs one
 and runs the smoke test from it; `-i` sets up Instant Client as a user
 would). Which file gets the full suites and which the shorter packaging
-check is set by the release test rule in
-[docs/BETA-CHECKLIST.md](docs/BETA-CHECKLIST.md), where each release
-records what it ran. From the installed copy, not from a build tree, run
+check is set by the release test rule below, where each release records
+what it ran. From the installed copy, not from a build tree, run
 the smoke test against Oracle, MySQL, MariaDB and PostgreSQL:
 
 ```sh
@@ -162,6 +160,35 @@ file of the zip in place; a library that went back a version was once
 lost there), the signatures of the Windows files (`Get-AuthenticodeSignature`) and, on
 the Mac, a copy unpacked from a downloaded zip, which carries the
 quarantine attribute.
+
+What only a person can judge on the screen is listed in
+[docs/HAND-CHECKS.md](docs/HAND-CHECKS.md).
+
+### The release test rule
+
+Every file to be published is installed the way a
+user installs it (a fresh container of its system for a Linux package)
+and run from the installed copy, never from a build tree. Each one gets
+one of two checks:
+
+- **Full suites:** the whole smoke test against Oracle, MySQL, MariaDB and
+  PostgreSQL. A package gets them when its Qt version, or a database
+  client library it links (libpq, the MariaDB or MySQL client), differs
+  from every package already given the full suites in this release. The
+  all-users Windows installer and the Mac download always get them.
+- **Packaging check:** TOra starts, connects to each database, runs a
+  query, exports a result, logs in with a saved password, and is installed
+  as an upgrade over the release before. Every other file gets this.
+
+Rotation: a file that got only the packaging check in one release gets
+the full suites in the next.
+
+Each release adds its row below: which files got which check, and the
+versions that decided it.
+
+| Release | Full suites | Packaging check | Deciding versions |
+|---|---|---|---|
+| alpha.13 | every file: six Linux packages (MySQL, MariaDB and PostgreSQL in full, Oracle with the debugger steps), both Windows installers and the zip, the Mac download | none (the rule came after) | |
 
 ## 7. Release candidate (betas and 4.0.0)
 

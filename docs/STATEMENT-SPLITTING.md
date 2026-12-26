@@ -1,17 +1,19 @@
 # Where a statement ends
 
-Design note. Nothing here is built yet; it is written to be reviewed before
-any code.
+Design note. It is built: TOra cuts statements this way since 4.0.0-alpha.13,
+and the cutter is frozen (see "Frozen"). The sections up to "Order of work"
+were written before the code and say what was planned; the sections named "as
+built" say what was made of it, and count where the two differ.
 
 Execute (F9), Step, Explain, Format, the statement margin, Run Script (F5)
 and the assistant's `run_script` all need the same answer to one question:
-where does the statement at this place begin and end. Today the answer
-comes from `src/parsing/toscriptsplit.cpp`, a scanner written by hand that
-reads the text character by character and knows, for three databases, what
-a string, a quoted name and a comment look like. Each review round found
+where does the statement at this place begin and end. Up to alpha.12 the
+answer came from a scanner written by hand that read the text character by
+character and knew, for three databases, what a string, a quoted name and a
+comment look like. Each review round found
 another form it read wrongly (a `q'[...]'` text, `#` comments, nested
 comments, `NO_BACKSLASH_ESCAPES`, executable comments), and its rule for
-the end of a PL/SQL block counts `BEGIN`, `CASE` and `END`, which fails on
+the end of a PL/SQL block counted `BEGIN`, `CASE` and `END`, which failed on
 text that is half typed.
 
 This note moves the question onto the lexers of the three grammars TOra

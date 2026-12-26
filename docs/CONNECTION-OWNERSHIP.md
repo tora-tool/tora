@@ -1,6 +1,6 @@
 # Closing a connection that is still in use
 
-Design note for beta checklist item A5, fourth version after three review rounds, with what the
+Design note, fourth version after three review rounds, with what the
 implementation changed marked "As built".
 
 ## The defect
@@ -302,13 +302,12 @@ an unreachable idle session (C1b).
 - Workers still read traits and cache of a closed connection. Safe now, not
   tidy; a session-owned executor is on the list for after the beta.
 - The import window waits for its worker when it is closed. That is a delay
-  of the tool, not of the registry; it gets its own checklist row.
-- Checklist items A9 and A15 are separate.
+  of the tool, not of the registry, and a piece of work of its own.
 
 ## Alternative considered
 
 A pool core held by `std::shared_ptr` from the connection and each loan
-(the checklist's first wording). It keeps the pool alive but not what
+(the first wording of this work). It keeps the pool alive but not what
 workers reach through `ParentConnection`, and a task that has not borrowed
 holds no loan. Keeping the whole object gives the guarantee with a change
 confined to `toConnection`, the registry and the thread starts.
