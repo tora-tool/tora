@@ -13,6 +13,7 @@
 #include "core/toconnectionsubloan.h"
 #include "core/tolooktokens.h"
 #include "core/toquery.h"
+#include "core/toquestion.h"
 #include "core/utils.h"
 #include "widgets/tooutput.h"
 #include "widgets/toworkspace.h"
@@ -24,6 +25,7 @@
 #include <QApplication>
 #include <QLocale>
 #include <functional>
+#include <utility>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -807,12 +809,15 @@ void toWorksheetTrace::dispatch()
                 : tr("Still waiting for Oracle. This session is reserved until the call returns."));
     });
     QPointer<toWorksheetTrace> target(this);
-    QThreadPool::globalInstance()->start([task, phase, serial, target, use, &database, token = cancel.get_token()] {
+    QThreadPool::globalInstance()->start([task, phase, serial, target, use, &database,
+                                         before = std::exchange(beforeTraceCall, {}), token = cancel.get_token()] {
         task->error.clear();
         try
         {
             if (!use.held())
                 throw tr("The connection is closing.");
+            if (before)
+                before();
             if (phase == State::Starting)
                 task->begin(database);
             else if (phase == State::Checking)
@@ -836,7 +841,7 @@ void toWorksheetTrace::dispatch()
         task->lost = task->reserved && (*task->loan)->isBroken();
         QMetaObject::invokeMethod(qApp, [target, serial, task] {
             if (target && target->generation == serial && target->run == task)
-                target->complete();
+                target->deliver(serial);
         }, Qt::QueuedConnection);
     });
 }
@@ -849,17 +854,39 @@ void toWorksheetTrace::finishClose()
     sheet.LockedConnection.clear();
     sheet.Output->setConnection(sheet.LockedConnection);
     run.reset();
-    QTimer::singleShot(0, &sheet, [tab = QPointer<toWorksheet>(&sheet)] {
-        auto &workspace = toWorkSpaceSingle::Instance();
-        if (workspace.toolWindowList().contains(tab))
-            workspace.closeToolWidget(tab);
-        else
-            tab->slotClose();
-        if (tab)
-            tab->Trace->closing = false;
-    });
+    QTimer::singleShot(0, this, &toWorksheetTrace::closeWhenFree);
 }
 
+// A question runs its own event loop. Neither start a transaction
+// question inside it nor change tabs behind its owner's back.
+void toWorksheetTrace::deliver(quint64 serial)
+{
+    if (serial != generation || !run)
+        return;
+    if (toQuestion::waiting() || QApplication::activeModalWidget())
+    {
+        QTimer::singleShot(50, this, [this, serial] { deliver(serial); });
+        return;
+    }
+    complete();
+}
+
+void toWorksheetTrace::closeWhenFree()
+{
+    if (toQuestion::waiting() || QApplication::activeModalWidget())
+    {
+        QTimer::singleShot(50, this, &toWorksheetTrace::closeWhenFree);
+        return;
+    }
+    QPointer<toWorksheet> tab(&sheet);
+    auto &workspace = toWorkSpaceSingle::Instance();
+    if (workspace.toolWindowList().contains(tab))
+        workspace.closeToolWidget(tab);
+    else
+        tab->slotClose();
+    if (tab)
+        tab->Trace->closing = false;
+}
 
 void toWorksheetTrace::complete()
 {

@@ -104,6 +104,7 @@ class toSmokeTest : public QObject
         QString lossCleanUp();
         void expiredPasswordTest();
         void sqlTraceEdges(class toWorksheet *sheet);
+        void sqlTraceClose(class toWorksheet *sheet, const QString &scenario);
         bool panelsApart(bool apart);
         void everyLookViewsTest();
         void auditTools();

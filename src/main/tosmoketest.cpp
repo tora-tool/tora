@@ -1249,6 +1249,12 @@ void toSmokeTest::run()
         {
             m_window->resize(1920, 1200);
             waitQuiet(10);
+            const QString scenario = qEnvironmentVariable("TORA_TEST_TRACE_CLOSE");
+            if (!scenario.isEmpty())
+            {
+                sqlTraceClose(sheet, scenario);
+                return;
+            }
             page->pageAction->trigger();
             auto *split = sheet->EditSplitter;
             if (split)

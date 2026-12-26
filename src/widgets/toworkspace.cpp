@@ -34,6 +34,7 @@
 
 #include "core/toconnectionlabel.h"
 #include "widgets/toworkspace.h"
+#include <QPointer>
 #include "core/tosingletonimpl.h"
 #include "widgets/totoolwidget.h"
 #include "core/totool.h"
@@ -189,14 +190,26 @@ void toWorkSpace::slotTabMoved(int from, int to)
     toGlobalEventSingle::Instance().toolWidgetsReordered();
 }
 
+// A dialog in close() can let another tab close or move before this one.
+static int currentTabIndex(QTabBar *bar, toToolWidget *tool)
+{
+    for (int index = 0; index < bar->count(); ++index)
+        if (bar->tabData(index).value<QWidget*>() == tool)
+            return index;
+    return -1;
+}
+
 void toWorkSpace::slotTabCloseRequested(int idx)
 {
     toToolWidget *w = dynamic_cast<toToolWidget*>(m_tabBar->tabData(idx).value<QWidget*>());
     Q_ASSERT_X(w != NULL, qPrintable(__QHERE__), "Trying to close non-existing tab");
 
     m_tabBar->setCurrentIndex(idx); // show tab before showing Save dialog
+    QPointer<toToolWidget> alive(w);
     if (w->close())
     {
+        if (!alive || (idx = currentTabIndex(m_tabBar, w)) < 0)
+            return;
         m_lastWidget = NULL;
         m_stackedWidget->removeWidget(w);
         m_tabBar->removeTab(idx);            // this may emit currentChanged => m_lastWidget will be overwritten
@@ -368,8 +381,11 @@ bool toWorkSpace::closeToolWidget(toToolWidget* tool)
 
     ToolIndex i = m_toolsRegistry.value(tool);
     m_tabBar->setCurrentIndex(idx); // show tab before showing Save dialog
+    QPointer<toToolWidget> alive(tool);
     if (tool->close())
     {
+        if (!alive || (idx = currentTabIndex(m_tabBar, tool)) < 0)
+            return true;
         // before the tab goes: removing it makes the next tab current, and
         // that one is the last widget then (as in slotTabCloseRequested)
         m_lastWidget = NULL;

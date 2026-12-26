@@ -458,8 +458,14 @@ bool toConnection::closeWidgets(void)
     CloseAsks.removeIf([](const auto &each) { return !each.first; });
 
     //for (QList<QPointer<QWidget> >::iterator i = Widgets.begin(); i != Widgets.end();  i++)
-    for (const auto widgets = Widgets; QWidget*widget : widgets)
+    QList<QPointer<QWidget>> widgets;
+    for (auto *widget : std::as_const(Widgets))
+        widgets.append(widget);
+    for (const auto &guard : widgets)
     {
+        QWidget *widget = guard.data();
+        if (!widget || !Widgets.contains(widget))
+            continue;
         if (toToolWidget *toolWidget = dynamic_cast<toToolWidget*>(widget))
         {
             bool retval = toWorkSpaceSingle::Instance().closeToolWidget(toolWidget);

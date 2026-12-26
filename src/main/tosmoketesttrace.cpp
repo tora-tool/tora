@@ -15,6 +15,7 @@
 #include <QThreadPool>
 #include <QUuid>
 #include <QToolButton>
+#include <QTabBar>
 
 // Only the dedicated SQL Trace smoke mode calls this. Each case starts
 // with an idle tab and no other owner of its physical session.
@@ -517,4 +518,169 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
     m_answersOwn = false;
     step("SQL Trace deferred close asks about unsaved text once", questions == 1, QString::number(questions));
     step("SQL Trace close waits for Stop, closes the tab and releases its session", deferred && closed);
+}
+
+// Run each close scenario in its own process. In particular, Exit must
+// traverse the main window and return through the application's event loop.
+void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
+{
+    using State = toWorksheetTrace::State;
+    auto &workspace = toWorkSpaceSingle::Instance();
+    QPointer<toWorksheet> traced(sheet);
+    QPointer<toConnection> database(m_connection);
+    auto *page = sheet->Trace;
+    const auto finish = [this] {
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        leave(m_failed ? 1 : 0);
+    };
+    const auto execute = [&](toWorksheet *tab, const QString &sql) {
+        workspace.setCurrentTool(tab);
+        tab->editor()->setText(sql);
+        tab->editor()->selectAll();
+        QMetaObject::invokeMethod(tab, "slotExecute");
+        const bool done = waitRan(tab, 30);
+        tab->editor()->setModified(false);
+        return done;
+    };
+    const auto transaction = [&](toWorksheet *tab) {
+        return execute(tab, "declare id varchar2(128); begin id := dbms_transaction.local_transaction_id(true); end;")
+            && tab->commitAct->isEnabled();
+    };
+    const auto answer = [](QMessageBox *box, const QString &choice) {
+        for (auto *button : box->buttons())
+            if (button->text().remove('&') == choice)
+            {
+                button->click();
+                return true;
+            }
+        box->reject();
+        return false;
+    };
+    const bool neighbor = scenario == "save" || scenario == "transaction";
+    QPointer<toWorksheet> right, last;
+    if (neighbor)
+    {
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+            {
+                right = qobject_cast<toWorksheet *>(tool->createWindow());
+                last = qobject_cast<toWorksheet *>(tool->createWindow());
+                break;
+            }
+        if (!right || !last || (scenario == "transaction" && !transaction(right)))
+        {
+            step("SQL Trace prepare neighboring tabs", false);
+            return finish();
+        }
+        if (scenario == "save")
+        {
+            right->editor()->setText("select 42 from dual");
+            right->editor()->setModified(true);
+        }
+    }
+    workspace.setCurrentTool(sheet);
+    page->pageAction->trigger();
+    page->start->click();
+    const bool recording = waitUntil([&] { return !page->busy(); }, 60)
+        && page->state == State::Recording && sheet->work().session.size() >= 2;
+    step("SQL Trace start " + scenario, recording);
+    if (!recording)
+        return finish();
+    const QWeakPointer<toConnectionSubLoan> loan = sheet->LockedConnection;
+    const auto ids = sheet->work().session;
+    m_answersOwn = true;
+    auto returned = std::make_shared<std::atomic_bool>(false);
+    const auto delay = [&](int seconds) {
+        page->beforeTraceCall = [held = sheet->LockedConnection, seconds, returned] {
+            held->execute(QStringLiteral("begin dbms_session.sleep(%1); end;").arg(seconds));
+            *returned = true;
+        };
+    };
+    // Observe the actual server wait on this SID and serial, not just a
+    // worker reaching the line before it sends its call.
+    const auto sleeping = [&] {
+        auto seen = std::make_shared<std::atomic_int>(0);
+        QThreadPool::globalInstance()->start([db = m_connection, use = toConnectionUse::ifOpen(*m_connection), ids, seen, returned] {
+            try
+            {
+                if (use.held())
+                {
+                    toConnectionSubLoan monitor(*db);
+                    for (int n = 0; n < 50 && !returned->load(); ++n)
+                    {
+                        toQuery query(monitor, QStringLiteral(
+                            "select 1 from v$session where sid=to_number(:s<char[32]>) and serial#=to_number(:n<char[32]>) "
+                            "and username=sys_context('USERENV','SESSION_USER') "
+                            "and event='PL/SQL lock timer' and state='WAITING'"), toQueryParams() << ids[0] << ids[1]);
+                        if (!query.eof())
+                        {
+                            *seen = 1;
+                            return;
+                        }
+                        QThread::msleep(30);
+                    }
+                }
+            }
+            catch (...) {}
+            *seen = -1;
+        });
+        const bool waiting = waitUntil([&] { return seen->load() != 0; }, 15) && *seen == 1 && !returned->load();
+        step("SQL Trace observed the session waiting in Oracle", waiting);
+        return waiting;
+    };
+
+    if (neighbor)
+    {
+        auto *bar = workspace.findChild<QTabBar *>("ToolWidgetArea");
+        const int count = bar ? bar->count() : 0;
+        delay(3);
+        const bool deferred = !workspace.closeToolWidget(sheet);
+        step("SQL Trace first close is deferred", deferred);
+        if (!deferred || !sleeping())
+            return finish();
+        bool overlapped = false, held = false, answered = false;
+        QElapsedTimer elapsed;
+        elapsed.start();
+        QTimer timer;
+        connect(&timer, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
+            if (!box)
+                return;
+            if (!returned->load() && elapsed.elapsed() < 10000)
+            {
+                overlapped = true;
+                return;
+            }
+            if (traced && page->busy() && elapsed.elapsed() < 4500)
+                return;
+            held = returned->load() && traced && right && last && workspace.currentTool() == right
+                && bar && bar->count() == count;
+            answered = answer(box, scenario == "save" ? "Discard" : "Cancel");
+        });
+        timer.start(25);
+        // Exercise both entry points that remove tabs after a dialog.
+        bool closedRight;
+        if (scenario == "save" && bar)
+        {
+            workspace.setCurrentTool(right);
+            bar->tabCloseRequested(bar->currentIndex());
+            closedRight = !right;
+        }
+        else
+            closedRight = workspace.closeToolWidget(right);
+        timer.stop();
+        const bool gone = waitUntil([&] { return traced.isNull() && loan.isNull(); }, 20);
+        step("SQL Trace waits behind the neighboring question " + scenario, overlapped && held && answered);
+        step("SQL Trace closes the correct tab after " + scenario,
+             gone && last && closedRight == (scenario == "save") && right.isNull() == closedRight
+             && bar && bar->count() == count - 1 - int(closedRight)
+             && workspace.toolWindowList().contains(last)
+             && (!right || (right->commitAct->isEnabled() && workspace.toolWindowList().contains(right))));
+        if (right)
+            right->rollbackChanges();
+        return finish();
+    }
+
+    step("SQL Trace known close scenario", false);
+    finish();
 }

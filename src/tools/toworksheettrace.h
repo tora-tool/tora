@@ -12,6 +12,7 @@
 #include <QElapsedTimer>
 #include <QWidget>
 #include <memory>
+#include <functional>
 
 class toWorksheet;
 class toConnectionSubLoan;
@@ -58,6 +59,8 @@ private:
     bool closing = false;
     State closeFrom = State::Recording;
     void finishClose();
+    void closeWhenFree();
+    void deliver(quint64 serial);
     QElapsedTimer elapsed;
     QTimer *timer;
     QAction *stop;
@@ -86,6 +89,8 @@ private:
     void complete();
     void release();
     friend class toSmokeTest;
+    // One-shot database call injected by the close test on this worker.
+    std::function<void()> beforeTraceCall;
     void loadFile();
     void readLocalFile(const QString &file);
     void showReport(toSqlTrace::Report result);
