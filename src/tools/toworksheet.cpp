@@ -1739,7 +1739,7 @@ void toWorksheet::mySQLBeforeCreate(QString &chk)
 
 QSharedPointer<toConnectionSubLoan> toWorksheet::assistantLoan()
 {
-    if (working() || (Trace && Trace->holds()))
+    if (working() || (Trace && Trace->holds() && !Trace->recording()))
         return {};
     lockConnection();
     if (!LockedConnection || !connection().providerIs("Oracle"))

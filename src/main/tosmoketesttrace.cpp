@@ -47,6 +47,11 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
     if (!start("assistant and Stop retry"))
         return;
     const QStringList ids = sheet->work().session;
+    {
+        const auto schemaLoan = sheet->assistantLoan();
+        step("SQL Trace assistant schema lookup gets the traced session",
+             schemaLoan && schemaLoan.data() == sheet->LockedConnection.data() && page->occupied());
+    }
     const auto original = toAssistantPermissions::of(*m_connection);
     {
         toAssistantSession session(*m_connection, nullptr);
