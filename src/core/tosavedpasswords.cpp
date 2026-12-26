@@ -252,6 +252,29 @@ bool toSavedPasswords::possible(QString *why)
     return toPasswordStore::instance().available(why);
 }
 
+void toSavedPasswords::renew(const QString &key, const QString &password)
+{
+    if (!possible())
+        return;
+    const auto problem = [](const QString &error)
+    {
+        Utils::toStatusMessage(QCoreApplication::translate("toSavedPasswords",
+                               "The keychain still has the old password: %1").arg(error));
+    };
+    toPasswordStore::instance().read(key, [key, password, problem](const toPasswordStore::Outcome &old)
+    {
+        if (old.missing)
+            return;
+        if (!old.ok)
+            return problem(old.error);
+        toPasswordStore::instance().write(key, password, [problem](const toPasswordStore::Outcome &written)
+        {
+            if (!written.ok)
+                problem(written.error);
+        });
+    });
+}
+
 int toSavedPasswords::waiting(QSettings &settings)
 {
     return waitingIn(settings).size();

@@ -160,8 +160,9 @@ class toConnection : public QObject
         }
 
         /** Get password of connection.  */
-        inline QString const& password() const
+        QString password() const
         {
+            QMutexLocker lock(&PasswordLock);
             return Password;
         }
 
@@ -259,8 +260,16 @@ class toConnection : public QObject
         /** Change password of connection. */
         inline void setPassword(QString const& pwd)
         {
+            QMutexLocker lock(&PasswordLock);
             Password = pwd;
+            ConnectionOptions.password = pwd;
         }
+
+        /** The user's password was changed at the server, on the interface
+         * thread: new sessions log in with it, those of other open
+         * connections of the same login too, and where the keychain holds
+         * the old one it gets the new one. */
+        void passwordChanged(const QString &fresh);
 
         /** Set connection's current (default) schema. */
         void setDefaultSchema(QString const & schema);
@@ -487,6 +496,7 @@ class toConnection : public QObject
         QString Provider;
         QString User;
         QString Password;
+        mutable QMutex PasswordLock;    // read by the threads that open a session
         QString Host;
         QString Database;
         QString Schema;

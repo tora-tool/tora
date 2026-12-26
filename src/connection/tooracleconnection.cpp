@@ -43,6 +43,7 @@
 #include "connection/tooracleconnection.h"
 #include "connection/tooraclequery.h"
 
+#include "core/toconnectionlife.h"
 #include "core/topasswordmask.h"
 #include "core/toconf.h"       // TOAPPNAME
 #include "core/toconfiguration.h"
@@ -54,6 +55,8 @@
 #include "trotl_convertor.h"
 #include "trotl_describe.h"
 
+#include <QtCore/QScopedValueRollback>
+#include <QtCore/QThread>
 #include <QtCore/QVariant>
 #include <QInputDialog>
 #include <QLineEdit>
@@ -98,20 +101,119 @@ toOracleConnectionImpl::toOracleConnectionImpl(toConnection &conn, ::trotl::OciE
 {
 }
 
+namespace
+{
+    // Without SQL*Net the login finds its database by ORACLE_SID
+    class toOracleSid
+    {
+        public:
+            explicit toOracleSid(const toConnection &connection)
+                : _set(!connection.options().contains("SQL*Net"))
+            {
+                if (!_set)
+                    return;
+                _before = qgetenv("ORACLE_SID");
+                qputenv("ORACLE_SID", connection.database().toLatin1());
+            }
+            ~toOracleSid()
+            {
+                if (_set)
+                    qputenv("ORACLE_SID", _before);
+            }
+            toOracleSid(const toOracleSid &) = delete;
+            toOracleSid &operator=(const toOracleSid &) = delete;
+        private:
+            bool _set;
+            QByteArray _before;
+    };
+}
+
+bool toOracleConnectionImpl::changeExpiredPassword(const QString &expired, unsigned mode)
+{
+    Q_ASSERT(QThread::currentThread() == qApp->thread());
+    // a statement started while the question is open
+    if (_asks)
+        throw qApp->translate("toOracleConnection", "The password of %1 has expired. Answer TOra's question for a new one, then do this again.")
+        .arg(parentConnection().user());
+    const QScopedValueRollback<bool> asks(_asks, true);
+
+    bool ok = false;
+    const QString newpass = QInputDialog::getText(
+                                Utils::toQMainWindow(),
+                                qApp->translate("toOracleConnection", "Password expired"),
+                                qApp->translate("toOracleConnection", "Enter new password"),
+                                QLineEdit::Password,
+                                QString(),
+                                &ok);
+    if (!ok)
+        return false;
+
+    const QString newpass2 = QInputDialog::getText(
+                                 Utils::toQMainWindow(),
+                                 qApp->translate("toOracleConnection", "Password expired"),
+                                 qApp->translate("toOracleConnection", "Enter password again for confirmation"),
+                                 QLineEdit::Password,
+                                 QString(),
+                                 &ok);
+    if (!ok)
+        return false;
+
+    if (newpass2 != newpass)
+        throw qApp->translate("toOracleConnection", "The two passwords doesn't match");
+
+    // this login only changes the password: the version is not read in it
+    const toOracleSid sid(parentConnection());
+    delete new ::trotl::OciLogin(_env,
+                                 ::trotl::LoginAndPChangePara(
+                                     parentConnection().user().toUtf8().constData(),
+                                     expired.toUtf8().constData(),
+                                     newpass.toUtf8().constData(),
+                                     parentConnection().database().toUtf8().constData()
+                                 ),
+                                 (ub4) mode);
+    parentConnection().passwordChanged(newpass);
+    return true;
+}
+
+void toOracleConnectionImpl::askLater(const QString &expired, unsigned mode)
+{
+    const toConnectionUse use = toConnectionUse::ifOpen(parentConnection());
+    if (!use.held())
+        return;
+    // (use: this belongs to the connection)
+    toConnectionDispatch::post([this, use, expired, mode]
+    {
+        // open already, or answered since that session failed
+        if (_asks || parentConnection().password() != expired)
+            return;
+        QString problem;
+        try
+        {
+            if (changeExpiredPassword(expired, mode))
+                Utils::toStatusMessage(qApp->translate("toOracleConnection", "The password was changed. What needed it can be done again."), false, false);
+        }
+        catch (const ::trotl::OciException &exc)
+        {
+            problem = QString::fromUtf8(exc.get_mesg());
+        }
+        catch (const QString &text)
+        {
+            problem = text;
+        }
+        if (!problem.isEmpty())
+            TOMessageBox::information(Utils::toQMainWindow(), qApp->translate("toOracleConnection", "Password expired"),
+                                      qApp->translate("toOracleConnection", "The password was not changed.") + "\n" + problem);
+    });
+}
+
 toConnectionSub* toOracleConnectionImpl::createConnection(void)
 {
     ::trotl::OciConnection *conn = NULL;
     ::trotl::OciLogin *login = NULL;
-    QString oldSid;
 
     QSet<QString> options = parentConnection().options();
 
-    bool sqlNet = (options.find("SQL*Net") != options.end());
-    if (!sqlNet)
-    {
-        oldSid = qgetenv("ORACLE_SID");
-        qputenv("ORACLE_SID", parentConnection().database().toLatin1());
-    }
+    const toOracleSid sid(parentConnection());
     try
     {
         int session_mode = OCI_DEFAULT;
@@ -162,73 +264,25 @@ toConnectionSub* toOracleConnectionImpl::createConnection(void)
             {
                 TLOG(5, toDecorator, __HERE__) << "TODO: catch" << std::endl << __HERE__ << std::endl;
 
-                if (/*toThread::mainThread() &&*/ exc.get_code() == 28001)
-                {
-                    bool ok = false;
-                    QString newpass = QInputDialog::getText(
-                                          Utils::toQMainWindow(),
-                                          qApp->translate("toOracleConnection", "Password expired"),
-                                          qApp->translate("toOracleConnection", "Enter new password"),
-                                          QLineEdit::Password,
-                                          QString(),
-                                          &ok);
-                    if (!ok)
-                        throw exc;
-
-                    QString newpass2 = QInputDialog::getText(
-                                           Utils::toQMainWindow(),
-                                           qApp->translate("toOracleConnection", "Password expired"),
-                                           qApp->translate("toOracleConnection", "Enter password again for confirmation"),
-                                           QLineEdit::Password,
-                                           QString(),
-                                           &ok);
-
-                    if (!ok)
-                        throw exc;
-
-                    if (newpass2 != newpass)
-                        throw qApp->translate("toOracleConnection", "The two passwords doesn't match");
-                    // this login only changes the password: the version is
-                    // not read in it. The next turn logs in as always.
-                    delete new ::trotl::OciLogin(_env,
-                                                 ::trotl::LoginAndPChangePara(
-                                                     user.isEmpty() ? "" : user.toUtf8().constData(),
-                                                     pass.isEmpty() ? "" : pass.toUtf8().constData(),
-                                                     newpass.isEmpty() ? "" : newpass.toUtf8().constData(),
-                                                     parentConnection().database().toUtf8().constData()
-                                                 ),
-                                                 (ub4) session_mode);
-
-                    parentConnection().setPassword(newpass);
-                }
-                else
-                {
+                if (exc.get_code() != 28001)
                     throw exc;
-                } //  (toThread::mainThread() && exc.get_code() == 28001)
+                if (QThread::currentThread() != qApp->thread())
+                {
+                    askLater(pass, session_mode);
+                    throw qApp->translate("toOracleConnection", "The password of %1 has expired, and this needed a new session. Nothing was done. "
+                                          "Give TOra a new password when it asks, then do this again.").arg(user);
+                }
+                if (!changeExpiredPassword(pass, session_mode))
+                    throw exc;
+                // the next turn logs in with the new one
             } // catch (const ::trotl::OciException &exc)
         }
         while (!conn);
     }
     catch (const ::trotl::OciException &exc)
     {
-        if (!sqlNet)
-        {
-            if (oldSid.isNull())
-                qputenv("ORACLE_SID", "");
-            else
-                qputenv("ORACLE_SID", oldSid.toLatin1());
-        }
         delete conn;
         ReThrowException(exc);
-    }
-    if (!sqlNet)
-    {
-        if (oldSid.isNull())
-            qputenv("ORACLE_SID", "");
-        else
-        {
-            qputenv("ORACLE_SID", oldSid.toLatin1());
-        }
     }
 
     try

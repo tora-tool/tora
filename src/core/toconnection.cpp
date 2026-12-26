@@ -51,6 +51,8 @@
 
 #include <QtCore/QCoreApplication>
 #include "core/toconnectionlife.h"
+#include "core/toconnectionregistry.h"
+#include "core/tosavedpasswords.h"
 #include <QtCore/QThread>
 #include <QMenu>
 
@@ -129,6 +131,23 @@ toConnection::toConnection(const toConnectionOptions &opts)
         ////Version = connSub->version();
 
     }
+}
+
+void toConnection::passwordChanged(const QString &fresh)
+{
+    Q_ASSERT(QThread::currentThread() == thread());
+    QSet<QString> saved { ConnectionOptions.savedAs };
+    for (const auto connections = toConnectionRegistrySing::Instance().connections(); toConnection *each : connections)
+        if (each != this && each->Provider == Provider && each->Host == Host && each->Database == Database
+                && each->User.compare(User, Qt::CaseInsensitive) == 0)
+        {
+            each->setPassword(fresh);
+            saved << each->ConnectionOptions.savedAs;
+        }
+    setPassword(fresh);
+    saved.remove(QString());
+    for (const QString &key : std::as_const(saved))
+        toSavedPasswords::renew(key, fresh);
 }
 
 toConnectionSub* toConnection::addConnection()

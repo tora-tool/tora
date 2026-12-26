@@ -67,6 +67,7 @@ toConnectionOptions::toConnectionOptions(toConnectionOptions const& other)
     , schema   (other.schema)
     , color    (other.color)
     , name     (other.name)
+    , savedAs  (other.savedAs)
     , port     (other.port)
     , options  (other.options)
     , enabled  (other.enabled)
@@ -83,6 +84,7 @@ toConnectionOptions& toConnectionOptions::operator=(const toConnectionOptions &o
     schema   = other.schema;
     color    = other.color;
     name     = other.name;
+    savedAs  = other.savedAs;
     port     = other.port;
     options  = other.options;
     enabled  = other.enabled;

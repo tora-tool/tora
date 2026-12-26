@@ -1175,6 +1175,7 @@ toConnectionOptions toNewConnection::makeConnectionOtions(bool test) const
                              , port
                              , options);
     opts.name = ConnectionName->text().simplified();
+    opts.savedAs = passwordKey();
     return opts;
 }
 

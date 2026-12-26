@@ -153,6 +153,11 @@ Fixed:
 - Oracle: after a login that asked for a new password because the old one had
   expired, most tools failed with "Tried to get unknown SQL" until you
   connected again *(long-standing)*.
+- Oracle: a password that expired while you were connected could crash TOra,
+  when work in the background asked for the new one *(long-standing)*. Such
+  work now stops and says so, rows you were editing stay as they are, and
+  TOra asks once. The saved password in the keychain is replaced by the new
+  one; it kept the old one before.
 - Oracle, Data tab: a row that was duplicated, and a cell that was edited,
   lost the carriage returns in its text without a word *(long-standing)*.
   Text typed inside quotes in the SQL Editor still loses them on Oracle;

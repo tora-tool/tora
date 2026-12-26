@@ -96,6 +96,11 @@ Passwords are never written to TOra's settings file.
   you to unlock the keychain first.
 - A password is saved after a login that worked, or by **Save**. **Test**
   saves nothing, and a password the database refused is not kept.
+- When your Oracle password has expired, TOra asks for a new one, at the
+  login or later when it needs another session. A saved password is
+  replaced by the new one then, also after **Test**. What needed the
+  session may have to be done again; TOra says so, and rows you were
+  editing stay as they are.
 - Deleting a saved connection removes its password from the keychain.
 - With **Remember passwords** unchecked, the password of the login you make
   is not saved. Passwords already in the keychain stay there.

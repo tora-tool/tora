@@ -89,6 +89,10 @@ in, saves the password typed as it is, as it always did. When a saved connection
 removed. When "Remember passwords" is unticked, the entries of the saved
 connections are removed, after a question that names how many.
 
+A password that is changed because Oracle says it has expired replaces the
+one in the entry of that connection, whether or not "Remember passwords" is
+ticked; no entry is made where there was none.
+
 The settings no longer get a `password` key from any code path.
 
 ### Migration

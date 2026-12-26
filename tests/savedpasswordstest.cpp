@@ -33,6 +33,13 @@ namespace Utils
             return stored;
         return QString::fromUtf8(QByteArray::fromHex(stored.mid(1).toLatin1()));
     }
+
+    // what the status line would say
+    static QString Said;
+    void toStatusMessage(const QString &text, bool, bool)
+    {
+        Said = text;
+    }
 }
 static QString stored(const QString &password)
 {
@@ -286,6 +293,33 @@ int main(int argc, char **argv)
         settings.clear();
         result = rename(settings);
         check(result.moved == 0 && result.left == 0 && !toSavedPasswords::renamePending(settings), "nothing saved: nothing to do, and noted");
+    }
+
+    // a password that was changed at the server
+    {
+        const auto renew = [](const QString &key, const QString &password)
+        {
+            Utils::Said.clear();
+            toSavedPasswords::renew(key, password);
+            QEventLoop loop;
+            QTimer::singleShot(200, &loop, &QEventLoop::quit);
+            loop.exec();
+        };
+        memory->entries = { { "a login", "old" }, { "another", "its own" } };
+        renew("a login", "new");
+        check(memory->entries.value("a login") == "new" && memory->entries.value("another") == "its own" && Utils::Said.isEmpty(),
+              "a changed password replaces the one saved, and no other");
+        renew("not saved", "new");
+        check(!memory->entries.contains("not saved") && memory->entries.size() == 2 && Utils::Said.isEmpty(), "none is saved where none was");
+        memory->failWrites = "The keychain is locked.";
+        renew("a login", "newer");
+        check(memory->entries.value("a login") == "new" && Utils::Said.contains("The keychain is locked.") && !Utils::Said.contains("newer"),
+              "a keychain that refuses: said with its reason, without the password", Utils::Said);
+        memory->failWrites.clear();
+        memory->unavailable = "No keychain here.";
+        renew("a login", "newer");
+        check(memory->entries.value("a login") == "new" && Utils::Said.isEmpty(), "no keychain: nothing is tried");
+        memory->unavailable.clear();
     }
 
     delete toPasswordStore::use(nullptr);
