@@ -448,6 +448,7 @@ class toConnection : public QObject
         // Under ConnectionLock a session is in exactly one of Connections,
         // LentConnections, PingedIdle, ReturnedWhilePinging, ToReturn, ToEnd,
         // or counted in InTransit. Pinging marks lent sessions being pinged.
+        QSet<toConnectionSub*> Tracing;
         QSet<toConnectionSub*> Pinging, PingedIdle, ReturnedWhilePinging, ToReturn, ToEnd;
         int InTransit = 0;
         bool Sealed = false;
@@ -477,7 +478,7 @@ class toConnection : public QObject
                 }
         };
 
-        toConnectionSub* borrowSub();
+        toConnectionSub* borrowSub(bool fresh = false);
         void putBackSub(toConnectionSub*);
         friend class toConnectionSubLoan;
 

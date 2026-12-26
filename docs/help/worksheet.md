@@ -247,6 +247,7 @@ used several times in a statement is asked for once, and `SET ESCAPE`,
 | **Information** | Oracle's figures for the last statement (from `V$SQLAREA`) and its long operations. |
 | **Statistics** | Session statistics of each run, while **Gather session statistic of execution** is on. |
 | **Messages** | Every statement run: its SQL, what it did or its error, time and duration. |
+| **SQL Trace** | On Oracle, record the session of this editor or read a local trace file. |
 | **Output** | `DBMS_OUTPUT` of PL/SQL; see [SQL Output](output.html). |
 
 To use **Flow**, choose **Preferences > Global Settings > Theme > Flow**.
@@ -365,6 +366,36 @@ The **Log** tab, the last of the group, shows the program's own log: which
 Oracle client was loaded, how the schema lists were read, and the PL/SQL
 debugger's lines when **Log the PL/SQL debugger** is checked there. The
 **Logging** panel (**View | Logging**) shows the same.
+
+## SQL Trace on Oracle {#sqltrace}
+
+Choose **Session > SQL Trace** in an idle SQL Editor. Review **Wait events**
+and **Row source statistics**. Choose **Start trace**, run the statements
+you want to measure, then choose **Stop trace**. Starting leaves the editor
+text alone. SQL text may contain private values. **Bind values** also
+records actual parameters on the server and requires confirmation each time.
+
+The trace follows one session, including TOra's own calls. If TOra cannot
+check its trace state in `V$SESSION`, it uses a fresh session for the tab.
+If the tab already has a session to keep, open another SQL Editor instead.
+An existing trace is left alone.
+
+**Stop trace** is on the page while you are looking at it and on the
+worksheet toolbar otherwise. It waits for the current operation, including
+fetching rows. Finish or close a paused result first. Stopping a trace
+leaves your transaction and any manual session lock in place.
+
+TOra looks for this capture in the server trace file. If the file cannot be
+read or the capture cannot be verified, use **Copy details** to request the
+file from the administrator. **Open local trace** reads the whole file.
+It can include earlier activity. Treat it as sensitive.
+
+Select a statement to inspect its SQL, calls, recorded row counts, times
+and waits. The same SQL ID can appear more than once. The summary compares
+elapsed time for top-level calls and excludes idle and unclassified waits.
+A partial report flags skipped lines or a detected cutoff and omits the
+ranking. A file ending cleanly between records can still be incomplete.
+A missing plan or time means the trace did not supply it.
 
 ## Debugging a block {#debug}
 <!-- index: Debug, SQL Editor; F11, SQL Editor -->

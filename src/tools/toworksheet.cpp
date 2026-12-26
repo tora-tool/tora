@@ -81,6 +81,7 @@
 #include "tools/toplanflow.h"
 #include "tools/toresultstats.h"
 #include "tools/toresulttableview.h"
+#include "tools/toworksheettrace.h"
 #include "tools/toresultview.h"
 #include "widgets/toresultschema.h"
 #include "widgets/toresultitem.h"
@@ -963,6 +964,7 @@ void toWorksheet::setup(bool autoLoad)
     toLogPane *log = new toLogPane(ResultTab);
     log->setObjectName("worksheetLog");
     ResultTab->addTab(log, tr("Log"));
+    Trace = new toWorksheetTrace(*this);
     toResultFlow::attach(ResultTab, Result);
 
     connect(ResultTab, &QTabWidget::currentChanged,
@@ -1263,6 +1265,11 @@ bool toWorksheet::slotClose()
         DiscardedAtClose = false;
     if (!checkSave())
         return false;
+    if (Trace && !Trace->closeAfterStop())
+    {
+        DiscardedAtClose = false;
+        return false;
+    }
 
     // rows being skipped belong to a statement whose changes the user chose
     // to keep: the tab does not undo them on its way out
@@ -1307,6 +1314,8 @@ bool toWorksheet::slotClose()
 
 void toWorksheet::slotSchemaChanged(const QString &)
 {
+    if (Trace && Trace->busy())
+        return;
     dropPending();
     if (LockedConnection)
     {
@@ -1400,7 +1409,7 @@ bool toWorksheet::working() const
     // an Execute that waits for the statements of the text has begun too
     // a result waiting for a choice, skipping, or reading a changing
     // statement holds the session as a running statement does
-    return m_scriptProgress || Editor->waitsForStatements() || (stopAct->isEnabled() && !m_FirstDataReceived)
+    return (Trace && Trace->busy()) || m_scriptProgress || Editor->waitsForStatements() || (stopAct->isEnabled() && !m_FirstDataReceived)
            || !resultHeld().isEmpty();
 }
 
@@ -1529,6 +1538,8 @@ bool toWorksheet::endWhenFetched(EndAsked asked)
 
 void toWorksheet::commitChanges()
 {
+    if (Trace && Trace->busy())
+        return;
     // a worksheet that has run nothing has no session of its own: nothing to
     // commit (asked for anyway, it took TOra down)
     if (!LockedConnection)
@@ -1549,6 +1560,8 @@ void toWorksheet::commitChanges()
 
 void toWorksheet::rollbackChanges()
 {
+    if (Trace && Trace->busy())
+        return;
     if (!LockedConnection)
     {
         Utils::toStatusMessage(tr("This worksheet has nothing to roll back"), false, false);
@@ -1601,6 +1614,8 @@ void toWorksheet::slotChangeResult(int index)
 
 void toWorksheet::slotRefresh(void)
 {
+    if (Trace && Trace->busy())
+        return;
     if (!m_lastQuery.sql.isEmpty())
         query(m_lastQuery, Normal, DontSelectQueryEnum);
     if (RefreshSeconds > 0)
@@ -1724,10 +1739,19 @@ void toWorksheet::mySQLBeforeCreate(QString &chk)
 
 QSharedPointer<toConnectionSubLoan> toWorksheet::assistantLoan()
 {
-    if (working())
+    if (working() || (Trace && Trace->holds()))
         return {};
     lockConnection();
-    return LockedConnection;
+    if (!LockedConnection || !connection().providerIs("Oracle"))
+        return LockedConnection;
+    if (!assistantUse.isNull())
+        return {};
+    // The assistant can have more calls queued even between queries.
+    // Track its lease separately from the worksheet's own reference.
+    QSharedPointer<toConnectionSubLoan> lease(LockedConnection.data(),
+        [held = LockedConnection](toConnectionSubLoan *) mutable { held.clear(); });
+    assistantUse = lease;
+    return lease;
 }
 
 void toWorksheet::assistantRan()
@@ -1872,6 +1896,8 @@ void toWorksheet::query(QString const& text, execTypeEnum execType)
 
 void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum execType, selectionModeEnum selectMode)
 {
+    if (Trace && Trace->busy())
+        return;
     if (given.none)
     {
         Utils::toStatusMessage(given.refused ? (given.why.isEmpty() ? modeUnread() : given.why) : tr("Nothing to run at the cursor: only comments or blank lines"), false, false);
@@ -2863,6 +2889,8 @@ void toWorksheet::dropPending()
 
 void toWorksheet::slotExecute()
 {
+    if (Trace && Trace->busy())
+        return;
     if (Editor->waitsForStatements())
         return;
     if (Editor->hasSelectedText())
@@ -3001,6 +3029,8 @@ void toWorksheet::debugText(const QString &text)
 
 void toWorksheet::slotExplainPlan()
 {
+    if (Trace && Trace->busy())
+        return;
     if (Editor->waitsForStatements())
         return;
     // Explain a single selected statement directly. For multiple statements,
@@ -3021,6 +3051,8 @@ void toWorksheet::slotExplainPlan()
 // to the next, so that the step after runs that one (it ran the same again)
 void toWorksheet::slotExecuteStep()
 {
+    if (Trace && Trace->busy())
+        return;
     atCursor([this]() { executeStep(); });
 }
 
@@ -3155,6 +3187,8 @@ bool toWorksheet::resultGivesWay()
 // blank lines instead.
 void toWorksheet::slotExecuteAll()
 {
+    if (Trace && Trace->busy())
+        return;
     if (Editor->waitsForStatements())
         return;
     // the script runs in the worksheet's session, which a query still
@@ -3180,6 +3214,8 @@ void toWorksheet::slotExecuteAll()
 // prompting.
 int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
 {
+    if (Trace && Trace->busy())
+        return 0;
     const toScriptSplit::Dialect dialect = scriptDialect(connection());
     QList<toScriptSplit::Statement> statements = toScriptSplit::split(text, dialect, textModes());
     // nothing of a script runs where the user has not said where a statement ends
@@ -3344,6 +3380,8 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
 // and one that was not checked at all looked the same.
 void toWorksheet::slotParse()
 {
+    if (Trace && Trace->busy())
+        return;
     atCursor([this]() { parseAtCursor(); });
 }
 
@@ -3417,6 +3455,8 @@ void toWorksheet::slotEraseLogButton()
 
 void toWorksheet::slotQueryDone(void)
 {
+    if (Trace && Trace->busy())
+        return;
     // the Information page was asked when the statement was sent: the database
     // did not know the statement yet, so its figures are read now
     if (CurrentTab == ResourceSplitter && !m_lastQuery.sql.isEmpty())
@@ -3930,6 +3970,8 @@ void toWorksheet::slotSetCaption(void)
     name += (Editor->isModified() ?
              QString(" - *") :
              QString(" - ")) + filename;
+    if (Trace && Trace->recording())
+        name += tr("  ● Tracing");
     toToolWidget::setCaption(name);
 }
 
@@ -3944,6 +3986,8 @@ toToolWidget* toWorksheet::fileWorksheet(const QString &file)
 
 void toWorksheet::slotReexecute(void)
 {
+    if (Trace && Trace->busy())
+        return;
     if (m_lastQuery.sql.isEmpty())
     {
         Utils::toStatusMessage(tr("No statement has been executed in this worksheet yet"));
@@ -4018,8 +4062,31 @@ void toWorksheet::stoppedWaiting(void)
     slotQueryDone();
 }
 
+QAction *toWorksheet::traceAction() const
+{
+    return Trace ? Trace->pageAction : nullptr;
+}
+
+void toWorksheet::newTraceTab()
+{
+    if (auto *tab = qobject_cast<toWorksheet *>(WorksheetTool.createWindow()))
+        tab->traceAction()->trigger();
+}
+
+void toWorksheet::setConnection(toConnection &conn)
+{
+    if (Trace && Trace->holds())
+    {
+        Utils::toStatusMessage(tr("Stop SQL Trace before switching this editor to another connection."));
+        return;
+    }
+    toToolWidget::setConnection(conn);
+}
+
 void toWorksheet::slotChangeConnection(void)
 {
+    if (Trace)
+        Trace->connectionChanged();
     Editor->setPostgreSqlHighlighting(connection().providerIs("QPSQL"));
     dropPending();
     if (!lockConnectionActClicked)
@@ -4029,6 +4096,19 @@ void toWorksheet::slotChangeConnection(void)
 
 void toWorksheet::slotLockConnection(bool enabled)
 {
+    if (Trace && Trace->holds())
+    {
+        if (enabled && Trace->recording())
+        {
+            lockConnectionActClicked = true;
+            showKept();
+            return;
+        }
+        QSignalBlocker block(lockConnectionAct);
+        lockConnectionAct->setChecked(lockConnectionActClicked);
+        Utils::toStatusMessage(tr("Stop SQL Trace before changing the session lock."));
+        return;
+    }
     if (enabled)
     {
         lockConnection();
@@ -4041,6 +4121,8 @@ void toWorksheet::slotLockConnection(bool enabled)
 
 void toWorksheet::slotEnableOutput(bool enabled)
 {
+    if (Trace && Trace->busy())
+        return;
     if(enabled)
     {   // DDBMS_OUTPUT works with locked connection only
         lockConnectionAct->setChecked(true); // this emits signal to slotLockConnection see @ref unlockConnection for opposite action
@@ -4103,6 +4185,8 @@ void toWorksheet::lockConnection()
 
 void toWorksheet::unlockConnection()
 {
+    if (Trace && Trace->holds())
+        return;
     // If User refused to unlock
     if (!checkUnlockConnection())
     {

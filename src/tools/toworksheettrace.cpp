@@ -1,0 +1,836 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+#include "tools/toworksheettrace.h"
+#include "tools/toworksheet.h"
+#include "tools/toresulttableview.h"
+#include "core/toconnectionsub.h"
+#include "core/toconnectionsubloan.h"
+#include "core/toquery.h"
+#include "core/utils.h"
+#include "widgets/tooutput.h"
+#include "widgets/toworkspace.h"
+#include "widgets/toresultschema.h"
+#include "widgets/totabwidget.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QClipboard>
+#include <QComboBox>
+#include <QDateTime>
+#include <QFile>
+#include <QFileDialog>
+#include <QScrollArea>
+#include <QGridLayout>
+#include <QFontDatabase>
+#include <QHeaderView>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPointer>
+#include <QPushButton>
+#include <QSplitter>
+#include <QStyle>
+#include <QThreadPool>
+#include <QTimer>
+#include <QToolBar>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <QUuid>
+#include <QVBoxLayout>
+
+namespace
+{
+using namespace toSqlTrace;
+
+QString ms(double us)
+{
+    QString text = QString::number(us / 1000, 'f', 3);
+    while (text.endsWith('0'))
+        text.chop(1);
+    if (text.endsWith('.'))
+        text.chop(1);
+    return text;
+}
+
+QString errorText()
+{
+    try { throw; }
+    catch (const QString &message) { return message; }
+    catch (...) { return QObject::tr("An unexpected database or file error occurred."); }
+}
+
+QString value(toQuery &query)
+{
+    return static_cast<QString>(query.readValue());
+}
+
+void retire(QSharedPointer<toConnectionSubLoan> loan)
+{
+    if (loan)
+        QThreadPool::globalInstance()->start([held = std::move(loan)]() mutable { held.clear(); });
+}
+}
+
+// Only the worker touches the run during a database call. The reply transfers
+// it back to the worksheet. An orphaned loan is always returned off-thread.
+struct TraceRun
+{
+    QSharedPointer<toConnectionSubLoan> loan;
+    Capture capture;
+    Report result;
+    QString schema, location, plan, error, path, warning, started, ended;
+    QStringList ids;
+    bool waits = true, binds = false, fresh = false, needsTab = false;
+    bool uncertain = false, preserve = true, lost = false, reserved = false;
+
+    ~TraceRun() { retire(std::move(loan)); }
+
+    QString details() const
+    {
+        return QObject::tr("%1 · SID %2 · Serial %3\n%4 — %5\nWaits %6 · Binds %7 · %8\n%9")
+            .arg(location, ids.value(0), ids.value(1), started, ended,
+                 waits ? "on" : "off", binds ? "on" : "off", plan, path);
+    }
+
+    void begin(toConnection &database)
+    {
+        fresh = !loan;
+        if (fresh)
+        {
+            loan.reset(new toConnectionSubLoan(database, schema, toConnectionSubLoan::Source::Fresh));
+            (*loan)->setAltered();
+        }
+        reserved = loan->reserveForTrace();
+        if (!reserved)
+            throw QObject::tr("This session is still being checked. Try again when the check finishes.");
+        for (const toQValue &id : (*loan)->sessionId())
+            ids << id.displayData();
+        {
+            toQuery info(*loan, QStringLiteral(
+                "select sys_context('USERENV','DB_NAME'), sys_context('USERENV','INSTANCE_NAME'), "
+                "sys_context('USERENV','CON_NAME'), sys_context('USERENV','CURRENT_SCHEMA') from dual"), {});
+            for (int i = 0; i < 4; ++i)
+                location += (i ? " / " : "") + value(info);
+        }
+        try
+        {
+            toQuery check(*loan, QStringLiteral(
+                "select sql_trace, sql_trace_waits, sql_trace_binds from v$session "
+                "where sid=to_number(sys_context('USERENV','SID'))"), {});
+            if (check.eof())
+                throw QObject::tr("Oracle did not identify this session.");
+            if (value(check) != "DISABLED")
+            {
+                const QString w = value(check);
+                throw QObject::tr("Already tracing. Waits %1 · Binds %2. The existing trace was left alone.")
+                    .arg(w, value(check));
+            }
+        }
+        catch (const QString &problem)
+        {
+            if (!problem.contains("ORA-00942") && !problem.contains("ORA-01031"))
+                throw;
+            if (!fresh)
+            {
+                needsTab = true;
+                throw QObject::tr("Cannot read V$SESSION. This tab has a session to keep. Open a new SQL Editor to trace a fresh session.");
+            }
+            warning = QObject::tr("Cannot read V$SESSION. Tracing a fresh session for this tab. ");
+        }
+        (*loan)->setAltered();
+        if (fresh)
+            loan->execute(QStringLiteral("alter session set tracefile_identifier='TORA_%1'")
+                          .arg(QUuid::createUuid().toString(QUuid::Id128).left(16)));
+        uncertain = true;
+        try
+        {
+            loan->execute(QStringLiteral("begin dbms_session.session_trace_enable(waits=>%1, binds=>%2, plan_stat=>'%3'); end;")
+                          .arg(waits ? "true" : "false", binds ? "true" : "false", plan));
+            toQuery marker(*loan, capture.startSql(), {});
+            if (marker.eof() || value(marker) != "1")
+                throw QObject::tr("The trace start marker failed.");
+            started = QDateTime::currentDateTime().toString(Qt::ISODate);
+        }
+        catch (...)
+        {
+            const QString problem = errorText();
+            disable();
+            throw problem;
+        }
+    }
+
+    void disable()
+    {
+        loan->execute(capture.stopSql());
+        uncertain = false;
+        ended = QDateTime::currentDateTime().toString(Qt::ISODate);
+    }
+
+    void readServer(std::stop_token token)
+    {
+        preserve = (*loan)->hasTransaction();
+        QString home;
+        {
+            toQuery info(*loan, QStringLiteral("select name, value from v$diag_info "
+                                               "where name in ('Default Trace File','ADR Home')"), {});
+            while (!info.eof())
+            {
+                const QString key = value(info);
+                (key == "ADR Home" ? home : path) = value(info);
+            }
+        }
+        const QString file = QString(path).replace('\\', '/').section('/', -1);
+        if (home.isEmpty() || file.isEmpty())
+            throw QObject::tr("Oracle did not supply a trace file location.");
+        toQuery rows(*loan, QStringLiteral(
+            "select line_number, case when session_id=to_number(sys_context('USERENV','SID')) "
+            "then 1 else 0 end, payload from v$diag_trace_file_contents "
+            "where trace_filename=:fn<char[1024]> and adr_home=:home<char[2048]> order by line_number"),
+            toQueryParams() << file << home);
+        while (!token.stop_requested() && !capture.finished() && !rows.eof())
+        {
+            bool valid;
+            const auto number = value(rows).toLongLong(&valid);
+            const bool own = value(rows) == "1";
+            // PAYLOAD includes the line terminator on some servers. Strip
+            // just that terminator, preserving SQL indentation and spaces.
+            auto payload = value(rows);
+            if (payload.endsWith('\n'))
+                payload.chop(1);
+            if (payload.endsWith('\r'))
+                payload.chop(1);
+            capture.append(valid ? number : -1, own, payload);
+        }
+        result = capture.report(token);
+    }
+};
+
+namespace
+{
+QLabel *label(const QString &text)
+{
+    auto *item = new QLabel(text);
+    item->setTextFormat(Qt::PlainText);
+    item->setWordWrap(true);
+    return item;
+}
+
+QTreeWidget *grid(const QStringList &titles)
+{
+    auto *tree = new QTreeWidget;
+    tree->setHeaderLabels(titles);
+    tree->setRootIsDecorated(false);
+    tree->setUniformRowHeights(true);
+    tree->setAlternatingRowColors(true);
+    tree->header()->setStretchLastSection(false);
+    tree->header()->setSectionResizeMode(QHeaderView::Interactive);
+    tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    tree->header()->setMinimumSectionSize(64);
+    tree->header()->setDefaultSectionSize(85);
+    tree->setMinimumHeight(95);
+    tree->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
+    return tree;
+}
+}
+
+toWorksheetTrace::toWorksheetTrace(toWorksheet &owner) : QWidget(owner.ResultTab), sheet(owner)
+{
+    setObjectName("sqlTrace");
+    auto *bar = sheet.m_worksheetToolbar;
+    pageAction = new QAction(style()->standardIcon(QStyle::SP_MediaPlay), tr("SQL Trace"), this);
+    pageAction->setObjectName("worksheet.sql_trace");
+    bar->insertAction(sheet.lockConnectionAct, pageAction);
+    if (auto *button = qobject_cast<QToolButton *>(bar->widgetForAction(pageAction)))
+        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    connect(pageAction, &QAction::triggered, this, &toWorksheetTrace::showPage);
+    stop = new QAction(style()->standardIcon(QStyle::SP_MediaStop), tr("Stop trace"), this);
+    stop->setObjectName("worksheet.stop_trace");
+    connect(stop, &QAction::triggered, this, &toWorksheetTrace::requestStop);
+    auto *column = new QVBoxLayout(this);
+    column->setContentsMargins(8, 4, 8, 4);
+    auto *top = new QHBoxLayout;
+    column->addLayout(top);
+    identity = label({});
+    auto heading = identity->font();
+    heading.setBold(true);
+    identity->setFont(heading);
+    top->addWidget(identity, 1);
+    banner = new QToolButton;
+    banner->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    banner->setDefaultAction(stop);
+    top->addWidget(banner);
+    newTab = new QPushButton(tr("New SQL Editor"));
+    top->addWidget(newTab);
+    connect(newTab, &QPushButton::clicked, &sheet, &toWorksheet::newTraceTab);
+    copy = new QPushButton(tr("Copy details"));
+    top->addWidget(copy);
+    connect(copy, &QPushButton::clicked, this, [this] {
+        if (run && !busy())
+            QApplication::clipboard()->setText(run->details());
+    });
+    open = new QPushButton(tr("Open local trace…"));
+    connect(open, &QPushButton::clicked, this, &toWorksheetTrace::loadFile);
+    top->addWidget(open);
+    start = new QPushButton(tr("Start trace"));
+    start->setObjectName("traceStart");
+    connect(start, &QPushButton::clicked, this, &toWorksheetTrace::begin);
+    top->addWidget(start);
+    status = label({});
+    status->setObjectName("traceStatus");
+    column->addWidget(status);
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    column->addWidget(scroll, 1);
+    auto *body = new QWidget;
+    scroll->setWidget(body);
+    auto *layout = new QVBoxLayout(body);
+    layout->setContentsMargins(0, 0, 0, 0);
+    options = new QWidget;
+    auto *form = new QVBoxLayout(options);
+    form->setAlignment(Qt::AlignTop);
+    waits = new QCheckBox(tr("Wait events"));
+    waits->setChecked(true);
+    binds = new QCheckBox(tr("Bind values"));
+    form->addWidget(waits);
+    form->addWidget(binds);
+    form->addWidget(label(tr("SQL text can contain private values. Recording binds also writes actual parameter values on the server.")));
+    auto *row = new QHBoxLayout;
+    row->addWidget(label(tr("Row source statistics")));
+    plans = new QComboBox;
+    plans->addItem(tr("First execution"), "FIRST_EXECUTION");
+    plans->addItem(tr("Never"), "NEVER");
+    plans->addItem(tr("Every execution"), "ALL_EXECUTIONS");
+    row->addWidget(plans);
+    row->addStretch();
+    form->addLayout(row);
+    auto *volume = label(tr("Every execution can generate a large trace file."));
+    form->addWidget(volume);
+    volume->hide();
+    connect(plans, &QComboBox::currentIndexChanged, volume, [volume](int i) { volume->setVisible(i == 2); });
+    form->addWidget(label(tr("Start reserves this editor’s session. Run statements as usual, then choose Stop trace. "
+                             "The trace includes TOra’s own SQL in that session.")));
+    layout->addWidget(options);
+    recordingHint = label(tr("Run SQL in this tab. Stop trace waits for the current operation to finish and opens the report here. "
+                             "If a result is paused, finish reading it or close it first."));
+    recordingHint->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    layout->addWidget(recordingHint, 1);
+    reportPane = new QWidget;
+    auto *detail = new QGridLayout(reportPane);
+    detail->setContentsMargins(0, 0, 0, 0);
+    summary = label({});
+    summary->setObjectName("traceSummary");
+    detail->addWidget(summary, 0, 0, 1, 2);
+    statements = grid({tr("First line of SQL"), tr("SQL ID"), tr("Execs"), tr("Elapsed ms ↓"), tr("CPU ms"),
+                       tr("Wait ms"), tr("Buffer gets"), tr("Reads"), tr("Rows")});
+    statements->setObjectName("traceStatements");
+    statements->setColumnWidth(1, 142);
+    statements->setColumnWidth(3, 112);
+    statements->setColumnWidth(6, 100);
+    statements->setMinimumWidth(920);
+    detail->addWidget(statements, 1, 0, 1, 2);
+    connect(statements, &QTreeWidget::currentItemChanged, this, &toWorksheetTrace::selectStatement);
+    sql = new QPlainTextEdit;
+    sql->setReadOnly(true);
+    sql->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    sql->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
+    sql->setMinimumHeight(100);
+    operations = grid({tr("Execution plan · Operation"), tr("Rows"), tr("Time ms")});
+    operations->setObjectName("tracePlan");
+    operations->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    detail->addWidget(sql, 2, 0);
+    detail->addWidget(operations, 2, 1);
+    calls = grid({tr("Database calls"), tr("Count"), tr("Elapsed ms"), tr("CPU ms"), tr("Rows")});
+    events = grid({tr("Non-idle waits"), tr("Count"), tr("Total ms"), tr("Avg ms"), tr("Max ms")});
+    calls->setColumnWidth(2, 105);
+    detail->addWidget(calls, 3, 0);
+    detail->addWidget(events, 3, 1);
+    other = grid({tr("Excluded from summary"), tr("Count"), tr("Total ms"), tr("Avg ms"), tr("Max ms")});
+    other->setMinimumHeight(58);
+    detail->addWidget(other, 4, 0, 1, 2);
+    for (auto *tree : {statements, calls, events, operations, other})
+        connect(tree->model(), &QAbstractItemModel::rowsInserted, tree, [this, tree](const QModelIndex &, int first, int last) {
+            for (int row = first; row <= last; ++row)
+                for (int col = tree == statements ? 2 : 1; col < tree->columnCount(); ++col)
+                    tree->topLevelItem(row)->setTextAlignment(col, Qt::AlignRight | Qt::AlignVCenter);
+        });
+    for (int i = 1; i <= 4; ++i)
+        detail->setRowStretch(i, i == 2 ? 4 : i == 4 ? 1 : 3);
+    detail->setColumnStretch(0, 1);
+    detail->setColumnStretch(1, 1);
+    layout->addWidget(reportPane);
+    reportPane->hide();
+    sheet.ResultTab->addTab(this, tr("SQL Trace"));
+    timer = new QTimer(this);
+    timer->setInterval(250);
+    connect(timer, &QTimer::timeout, this, &toWorksheetTrace::tick);
+    connect(sheet.EditSplitter, &QSplitter::splitterMoved, this, &toWorksheetTrace::updateStop);
+    connectionChanged();
+}
+
+toWorksheetTrace::~toWorksheetTrace()
+{
+    cancel.request_stop();
+}
+
+void toWorksheetTrace::connectionChanged()
+{
+    const bool oracle = sheet.connection().providerIs("Oracle");
+    pageAction->setVisible(oracle);
+    sheet.ResultTab->setTabVisible(sheet.ResultTab->indexOf(this), oracle);
+    ++generation;
+    run.reset();
+    reportPane->hide();
+    identity->setText(tr("SQL Trace · %1 · %2").arg(sheet.connection().label(), sheet.schema()));
+    transition(State::Ready, tr("Start records this session without running the editor text."));
+}
+
+void toWorksheetTrace::showPage()
+{
+    sheet.slotUnhideResults();
+    sheet.ResultTab->setCurrentWidget(this);
+    if (sheet.EditSplitter->sizes().value(1) < 240)
+        sheet.EditSplitter->setSizes({2, 3});
+    updateStop();
+}
+
+void toWorksheetTrace::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    if (state == State::Ready && reportPane->isHidden())
+        identity->setText(tr("SQL Trace · %1 · %2 · %3").arg(sheet.connection().label(), sheet.schema(), sheet.windowTitle()));
+    updateStop();
+}
+
+void toWorksheetTrace::hideEvent(QHideEvent *event)
+{
+    QWidget::hideEvent(event);
+    updateStop();
+}
+
+bool toWorksheetTrace::holds() const
+{
+    return state != State::Ready && state != State::Local;
+}
+
+bool toWorksheetTrace::busy() const
+{
+    return state == State::Starting || state == State::Stopping || state == State::Reading;
+}
+
+bool toWorksheetTrace::recording() const
+{
+    return state == State::Recording || state == State::Pending || state == State::Unconfirmed;
+}
+
+void toWorksheetTrace::updateStop()
+{
+    auto *bar = sheet.m_worksheetToolbar;
+    const bool here = isVisible() && sheet.EditSplitter->sizes().value(1) > 0;
+    banner->setVisible(recording() && here);
+    if (recording() && !here)
+    {
+        if (!bar->actions().contains(stop))
+        {
+            bar->insertAction(bar->actions().value(0), stop);
+            if (auto *button = qobject_cast<QToolButton *>(bar->widgetForAction(stop)))
+                button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        }
+    }
+    else if (bar->actions().contains(stop))
+        bar->removeAction(stop);
+}
+
+void toWorksheetTrace::transition(State next, const QString &message)
+{
+    const bool wasBusy = busy();
+    state = next;
+    if (wasBusy != busy())
+    {
+        sheet.Output->traceBusy = busy();
+        sheet.Schema->setEnabled(!busy());
+        sheet.outputAct->setEnabled(!busy());
+        sheet.lockConnectionAct->setEnabled(!busy());
+    }
+    start->setVisible(state == State::Ready);
+    start->setText(reportPane->isHidden() ? tr("Start trace") : tr("New trace…"));
+    open->setVisible(state == State::Ready);
+    copy->setVisible(run && !busy() && !run->ids.isEmpty());
+    newTab->setVisible(run && !busy() && run->needsTab);
+    options->setVisible(state == State::Ready && reportPane->isHidden());
+    recordingHint->setVisible(state == State::Recording);
+    status->setText(message);
+    stop->setEnabled(state == State::Recording || state == State::Unconfirmed);
+    stop->setText(state == State::Pending ? tr("Stopping after this operation")
+                  : state == State::Unconfirmed ? tr("Retry Stop trace") : tr("Stop trace"));
+    updateStop();
+    if (sheet.Trace)
+        sheet.slotSetCaption();
+    if (recording())
+        timer->start();
+    else
+        timer->stop();
+}
+
+bool toWorksheetTrace::occupied() const
+{
+    return sheet.working() || sheet.Result->running() || !sheet.assistantUse.isNull()
+        || sheet.Result->fetchState() == toEventQuery::Fetch::Reading
+        || (sheet.LockedConnection && (*sheet.LockedConnection)->query());
+}
+
+void toWorksheetTrace::begin()
+{
+    if (state != State::Ready || closing)
+        return;
+    if (!reportPane->isHidden())
+    {
+        reportPane->hide();
+        connectionChanged();
+        identity->setText(tr("SQL Trace · %1 · %2").arg(sheet.connection().label(), sheet.schema()));
+        return;
+    }
+    if (binds->isChecked() && QMessageBox::warning(this, tr("Record bind values?"),
+            tr("Actual parameter values, including sensitive data, may be written to the server trace file. Record binds for this trace?"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return;
+    if (occupied() || sheet.Closing)
+    {
+        status->setText(tr("Finish the current operation or close the result before starting SQL Trace."));
+        return;
+    }
+    run = std::make_shared<TraceRun>();
+    run->loan = sheet.LockedConnection;
+    run->schema = sheet.schema();
+    run->plan = plans->currentData().toString();
+    run->waits = waits->isChecked();
+    run->binds = binds->isChecked();
+    binds->setChecked(false);
+    transition(State::Starting, tr("Checking this session and starting SQL Trace…"));
+    dispatch();
+}
+
+void toWorksheetTrace::requestStop()
+{
+    if (state != State::Recording && state != State::Unconfirmed)
+        return;
+    transition(State::Pending, tr("Stopping after this operation. Finish reading or close any paused result."));
+    tick();
+}
+
+bool toWorksheetTrace::closeAfterStop()
+{
+    if (!holds())
+        return true;
+    if (!busy() && !occupied() && sheet.checkUnlockConnection())
+    {
+        closing = true;
+        requestStop();
+    }
+    else
+        Utils::toStatusMessage(tr("SQL Trace is still active. Finish the current operation before closing this tab."));
+    return false;
+}
+
+void toWorksheetTrace::tick()
+{
+    if (!run || !run->loan)
+        return;
+    const bool idle = !occupied();
+    if (idle && (*run->loan)->isBroken())
+    {
+        closing = false;
+        run->lost = true;
+        transition(State::Ready, tr("Stop unconfirmed. The original session was lost. Open a local trace if available."));
+        release();
+        showPage();
+        return;
+    }
+    if (state == State::Pending && idle)
+    {
+        transition(State::Stopping, tr("Stopping SQL Trace…"));
+        dispatch();
+    }
+    else if (state == State::Recording)
+        status->setText(run->warning + tr("● Tracing · %1 s · Waits %2 · Binds %3 · %4")
+                        .arg(elapsed.elapsed() / 1000).arg(run->waits ? tr("on") : tr("off"),
+                         run->binds ? tr("on") : tr("off"), plans->currentText()));
+}
+
+// One call at a time, with a connection use acquired before scheduling.
+// Workers never dereference a widget, even to test whether it is still alive.
+void toWorksheetTrace::dispatch()
+{
+    auto &database = sheet.connection();
+    auto use = toConnectionUse::ifOpen(database);
+    auto task = run;
+    const auto serial = ++generation;
+    const auto phase = state;
+    QTimer::singleShot(30000, this, [this, serial] {
+        if (generation == serial && busy())
+            status->setText(state == State::Reading
+                ? tr("Trace stopped. Oracle is still reading the file. Other tabs remain available.")
+                : tr("Still waiting for Oracle. This session is reserved until the call returns."));
+    });
+    QPointer<toWorksheetTrace> target(this);
+    QThreadPool::globalInstance()->start([task, phase, serial, target, use, &database, token = cancel.get_token()] {
+        task->error.clear();
+        try
+        {
+            if (!use.held())
+                throw tr("The connection is closing.");
+            if (phase == State::Starting)
+                task->begin(database);
+            else if (phase == State::Stopping)
+                task->disable();
+            else
+                task->readServer(token);
+        }
+        catch (...)
+        {
+            task->error = errorText();
+        }
+        task->lost = task->reserved && (*task->loan)->isBroken();
+        QMetaObject::invokeMethod(qApp, [target, serial, task] {
+            if (target && target->generation == serial && target->run == task)
+                target->complete();
+        }, Qt::QueuedConnection);
+    });
+}
+
+void toWorksheetTrace::complete()
+{
+    if (state == State::Starting && run->loan && run->uncertain)
+    {
+        sheet.LockedConnection = run->loan;
+        sheet.m_sessionIds = run->ids;
+        identity->setText(tr("SQL Trace · %1 · SID %2 / %3").arg(run->location, run->ids.value(0), run->ids.value(1)));
+    }
+    if (state == State::Reading)
+    {
+        transition(State::Ready, tr("Trace stopped. %1").arg(run->error));
+        release();
+        if (closing)
+        {
+            closing = false;
+            QTimer::singleShot(0, &sheet, [tab = &sheet] {
+                auto &workspace = toWorkSpaceSingle::Instance();
+                if (workspace.toolWindowList().contains(tab))
+                    workspace.closeToolWidget(tab);
+                else
+                    tab->slotClose();
+            });
+            return;
+        }
+        if (run->error.isEmpty())
+            showReport(std::move(run->result));
+        else
+            status->setText(tr("Trace stopped. %1 Open a local trace file.").arg(run->error));
+        return;
+    }
+    if (run->lost || !run->error.isEmpty())
+    {
+        closing = false;
+        const bool retry = run->uncertain && !run->lost;
+        transition(retry ? State::Unconfirmed : State::Ready,
+                   (run->uncertain ? tr("Stop unconfirmed. ") : tr("Could not start SQL Trace. ")) + run->error);
+        if (!retry)
+            release();
+        showPage();
+        return;
+    }
+    if (state == State::Starting)
+    {
+        elapsed.start();
+        transition(State::Recording, {});
+        tick();
+        return;
+    }
+    transition(State::Reading, tr("Trace stopped. Reading trace…"));
+    showPage();
+    dispatch();
+}
+
+void toWorksheetTrace::release()
+{
+    if (run->reserved)
+        run->loan->releaseTrace();
+    if (run->loan && run->loan == sheet.LockedConnection
+        && (run->lost || (!run->preserve && !sheet.lockConnectionActClicked && !sheet.outputAct->isChecked())))
+    {
+        sheet.LockedConnection.clear();
+        sheet.m_sessionIds.clear();
+        sheet.lockConnectionActClicked = false;
+        QSignalBlocker block(sheet.lockConnectionAct);
+        sheet.lockConnectionAct->setChecked(false);
+        sheet.showKept();
+        sheet.setNeedCommit(false);
+    }
+    retire(std::move(run->loan));
+}
+
+void toWorksheetTrace::loadFile()
+{
+    if (state != State::Ready || closing)
+        return;
+    const QString file = QFileDialog::getOpenFileName(this, tr("Open local SQL trace"), {}, tr("Oracle trace (*.trc *.TRC);;All files (*)"));
+    if (file.isEmpty() || state != State::Ready)
+        return;
+    readLocalFile(file);
+}
+
+void toWorksheetTrace::readLocalFile(const QString &file)
+{
+    reportPane->hide();
+    run.reset();
+    identity->setText(tr("Local trace · %1").arg(QFileInfo(file).fileName()));
+    transition(State::Local, tr("Reading trace…"));
+    QPointer<toWorksheetTrace> target(this);
+    QThreadPool::globalInstance()->start([file, target, serial = ++generation, token = cancel.get_token()] {
+        QFile input(file);
+        Report result;
+        if (input.open(QIODevice::ReadOnly))
+            result = toSqlTrace::read(input, token);
+        else
+            result.error = input.errorString();
+        QMetaObject::invokeMethod(qApp, [target, serial, result = std::move(result)]() mutable {
+            if (target && target->generation == serial)
+                target->showReport(std::move(result));
+        }, Qt::QueuedConnection);
+    });
+}
+
+namespace
+{
+QString idOf(const Statement &statement)
+{
+    return statement.sqlId.isEmpty() ? QObject::tr("Unknown") : statement.sqlId;
+}
+
+QString summaryOf(const Report &report)
+{
+    if (report.partial())
+    {
+        QStringList parts{QObject::tr("Partial report")};
+        if (report.truncated)
+            parts << QObject::tr("Trace cut off");
+        if (report.skipped)
+            parts << QObject::tr("Lines skipped %1 (first at %2)").arg(report.skipped).arg(report.firstSkipped);
+        if (!report.error.isEmpty())
+            parts << report.error;
+        parts << QObject::tr("%1 ms recorded. Ranking withheld.").arg(ms(report.elapsed));
+        return parts.join(" · ");
+    }
+    if (!report.elapsed || report.statements.isEmpty())
+        return QObject::tr("No measured top-level statement time.");
+    const auto &lead = report.statements.first();
+    QString result = QObject::tr("%1 took %2 of %3 ms (%4%).")
+        .arg(idOf(lead), ms(lead.total.elapsed), ms(report.elapsed))
+        .arg(qRound(100.0 * lead.total.elapsed / report.elapsed));
+    QString name;
+    qint64 longest = 0;
+    for (auto i = lead.waits.cbegin(); i != lead.waits.cend(); ++i)
+        if (i->total > longest)
+        {
+            name = i.key();
+            longest = i->total;
+        }
+    if (longest)
+        result += QObject::tr(" Largest non-idle wait for this SQL was %1 at %2 ms.").arg(name, ms(longest));
+    return result;
+}
+
+void fillWaits(QTreeWidget *tree, const QMap<QString, Wait> &list, const QString &prefix = {})
+{
+    auto names = list.keys();
+    std::stable_sort(names.begin(), names.end(), [&](const auto &a, const auto &b) {
+        return list[a].total > list[b].total;
+    });
+    for (const QString &name : names)
+    {
+        const auto w = list[name];
+        new QTreeWidgetItem(tree, {prefix + name, QString::number(w.count), ms(w.total),
+                                   ms(double(w.total) / w.count), ms(w.maximum)});
+    }
+}
+}
+
+void toWorksheetTrace::showReport(Report result)
+{
+    report = std::move(result);
+    const QString source = run ? tr("Trace stopped · Server trace") : tr("Local file");
+    if (report.statements.isEmpty())
+    {
+        transition(State::Ready, source + " · " + (report.partial() ? summaryOf(report) : tr("No complete SQL found.")));
+        return;
+    }
+    reportPane->show();
+    if (run)
+        identity->setText(tr("Trace report · %1 · SID %2 / %3 · %4 – %5")
+                          .arg(run->location, run->ids.value(0), run->ids.value(1),
+                               run->started.section('T', 1), run->ended.section('T', 1)));
+    transition(State::Ready, source + tr(" · Plan times include child operations. Waits may overlap elapsed time."));
+    const auto unnamed = std::count_if(report.statements.cbegin(), report.statements.cend(),
+                                      [](const Statement &s) { return s.sql.isEmpty(); });
+    summary->setText(summaryOf(report) + (unnamed ? tr(" SQL text unavailable for %1 cursor(s).").arg(unnamed) : QString()));
+    other->clear();
+    fillWaits(other, report.idle, tr("Idle · "));
+    fillWaits(other, report.unclassified, tr("Unclassified · "));
+    other->setVisible(other->topLevelItemCount() > 0);
+    statements->clear();
+    for (const Statement &s : report.statements)
+    {
+        double waited = 0;
+        for (const auto &event : s.waits)
+            waited += event.total;
+        auto *row = new QTreeWidgetItem(statements, {
+            s.sql.isEmpty() ? tr("SQL text unavailable") : s.sql.trimmed().section('\n', 0, 0).left(4096), idOf(s), QString::number(s.calls[Execute].count),
+            ms(s.total.elapsed), ms(s.total.cpu), s.waits.isEmpty() ? QStringLiteral("—") : ms(waited),
+            QString::number(s.total.gets), QString::number(s.total.reads), QString::number(s.total.rows)});
+        row->setToolTip(0, tr("Lines %1–%2 · Depth %3").arg(s.firstLine).arg(s.lastLine).arg(s.depth));
+    }
+    statements->setCurrentItem(statements->topLevelItem(0));
+}
+
+void toWorksheetTrace::selectStatement()
+{
+    const int index = statements->indexOfTopLevelItem(statements->currentItem());
+    if (index < 0 || index >= report.statements.size())
+        return;
+    const auto &s = report.statements[index];
+    sql->setPlainText(s.sql.isEmpty() ? tr("The trace supplied no SQL text for this cursor.") : s.sql);
+    calls->clear();
+    const QStringList phases{tr("Parse"), tr("Execute"), tr("Fetch")};
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto &c = s.calls[i];
+        new QTreeWidgetItem(calls, {phases[i], QString::number(c.count), ms(c.elapsed), ms(c.cpu), QString::number(c.rows)});
+    }
+    events->clear();
+    fillWaits(events, s.waits);
+    if (s.waits.isEmpty())
+        new QTreeWidgetItem(events, QStringList{run && !run->waits ? tr("Wait events were off") : tr("No non-idle waits recorded")});
+    operations->clear();
+    if (s.plans.isEmpty())
+        new QTreeWidgetItem(operations, QStringList{run && run->plan == "NEVER" ? tr("Row statistics were off") : tr("No plan recorded")});
+    int n = 0;
+    for (const Plan &plan : s.plans)
+    {
+        if (s.plans.size() > 1)
+            new QTreeWidgetItem(operations, QStringList{tr("Plan %1").arg(++n)});
+        QHash<qint64, int> depths;
+        for (const auto &op : plan.operations)
+        {
+            const int depth = qMin(32, depths.value(op.parent, -1) + 1);
+            depths[op.id] = depth;
+            new QTreeWidgetItem(operations, {QString(2 * depth, ' ') + QString::number(op.id) + "  " + op.operation,
+                                          QString::number(op.rows), op.elapsed < 0 ? QStringLiteral("—") : ms(op.elapsed)});
+        }
+    }
+}

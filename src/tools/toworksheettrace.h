@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+#pragma once
+
+#include "core/tosqltrace.h"
+#include <QElapsedTimer>
+#include <QWidget>
+#include <memory>
+
+class toWorksheet;
+class QComboBox;
+class QCheckBox;
+class QLabel;
+class QPlainTextEdit;
+class QPushButton;
+class QToolButton;
+class QTreeWidget;
+class QTimer;
+struct TraceRun;
+
+class toWorksheetTrace final : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit toWorksheetTrace(toWorksheet &sheet);
+    ~toWorksheetTrace() override;
+    QAction *pageAction;
+    void connectionChanged();
+    bool holds() const;
+    bool busy() const;
+    bool recording() const;
+    bool closeAfterStop();
+    void updateStop();
+
+private:
+    enum class State { Ready, Starting, Recording, Pending, Stopping, Reading, Unconfirmed, Local };
+    State state = State::Ready;
+    toWorksheet &sheet;
+    std::shared_ptr<TraceRun> run;
+    quint64 generation = 0;
+    bool closing = false;
+    QElapsedTimer elapsed;
+    QTimer *timer;
+    QAction *stop;
+    QToolButton *banner;
+    QLabel *identity, *status, *summary, *recordingHint;
+    QWidget *options, *reportPane;
+    QCheckBox *waits, *binds;
+    QComboBox *plans;
+    QPushButton *start, *open, *copy, *newTab;
+    QTreeWidget *statements, *calls, *events, *operations, *other;
+    QPlainTextEdit *sql;
+    toSqlTrace::Report report;
+    std::stop_source cancel;
+
+    void showEvent(QShowEvent *) override;
+    void hideEvent(QHideEvent *) override;
+    void showPage();
+    void transition(State next, const QString &message);
+    void begin();
+    bool occupied() const;
+    void requestStop();
+    void tick();
+    void dispatch();
+    void complete();
+    void release();
+    friend class toSmokeTest;
+    void loadFile();
+    void readLocalFile(const QString &file);
+    void showReport(toSqlTrace::Report result);
+    void selectStatement();
+};

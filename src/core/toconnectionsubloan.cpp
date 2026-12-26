@@ -45,12 +45,12 @@ toConnectionSubLoan::toConnectionSubLoan(toConnection &con)
     , ConnectionSub(con.borrowSub())
 {}
 
-toConnectionSubLoan::toConnectionSubLoan(toConnection &con, QString const & schema)
+toConnectionSubLoan::toConnectionSubLoan(toConnection &con, QString const & schema, Source source)
     : ParentConnection(con)
     , Use(con)
     , SchemaInitialized(false)
     , Schema(schema)
-    , ConnectionSub(con.borrowSub())
+    , ConnectionSub(con.borrowSub(source == Source::Fresh))
 {
     Q_ASSERT_X(!schema.isEmpty(), qPrintable(__QHERE__), "schema is empty");
     SchemaInitialized = ConnectionSub->schema() == schema;
@@ -97,4 +97,21 @@ void toConnectionSubLoan::delInit(const QString &key)
 QList<QString> toConnectionSubLoan::initStrings() const
 {
     return InitStrings.values();
+}
+
+bool toConnectionSubLoan::reserveForTrace()
+{
+    auto &pool = const_cast<toConnection &>(ParentConnection);
+    QMutexLocker guard(&pool.ConnectionLock);
+    if (pool.Pinging.contains(ConnectionSub) || pool.Tracing.contains(ConnectionSub))
+        return false;
+    pool.Tracing.insert(ConnectionSub);
+    return true;
+}
+
+void toConnectionSubLoan::releaseTrace()
+{
+    auto &pool = const_cast<toConnection &>(ParentConnection);
+    QMutexLocker guard(&pool.ConnectionLock);
+    pool.Tracing.remove(ConnectionSub);
 }

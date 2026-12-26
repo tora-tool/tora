@@ -68,6 +68,7 @@ class QMdiSubWindow;
 class QProgressDialog;
 namespace toScriptSplit { struct Statement; }
 class QPlainTextEdit;
+class toWorksheetTrace;
 class toWorksheetText;
 class toWorksheetEditor;
 class toHighlightedEditor;
@@ -130,6 +131,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
 
         toWorksheet(QWidget *parent, toConnection &connection, bool autoLoad = true);
         virtual ~toWorksheet();
+        QAction *traceAction() const;
+        void setConnection(toConnection &conn) override;
 
         bool hasTransaction() const override;
 
@@ -469,6 +472,10 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         // the statement that failed last, and what the database said
         QString m_failedSql, m_failedWith;
 
+        friend class toWorksheetTrace;
+        void newTraceTab();
+        toWorksheetTrace *Trace = nullptr;
+        QWeakPointer<toConnectionSubLoan> assistantUse;
         QSharedPointer<toConnectionSubLoan> LockedConnection;
         bool DiscardedAtClose = false;
         bool m_resultOfScript = false;  // slotFirstResult() is told of a script's statement or a local command

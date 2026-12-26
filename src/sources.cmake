@@ -310,6 +310,8 @@ set(TORA_HEADERS
   tools/tounittest.h
   tools/towaitevents.h
   tools/toworksheet.h
+  tools/toworksheettrace.h
+  core/tosqltrace.h
   tools/toworksheetstatistic.h
   ts_log/toostream.h
   ts_log/tologgingwidget.h
@@ -670,6 +672,8 @@ set(TORA_SOURCES
   tools/tounittest.cpp
   tools/towaitevents.cpp
   tools/toworksheet.cpp
+  tools/toworksheettrace.cpp
+  core/tosqltrace.cpp
   tools/toworksheetstatistic.cpp
   views/tobindsview.cpp
   views/toplaintextview.cpp

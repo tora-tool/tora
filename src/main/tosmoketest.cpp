@@ -11,6 +11,11 @@
 #include <QtCore/QAbstractListModel>
 #include <QtCore/QElapsedTimer>
 #include "main/tosmoketestparts.h"
+#include "tools/toworksheettrace.h"
+#include "core/toconnectionsubloan.h"
+#include <QThreadPool>
+#include <QSplitter>
+#include <QToolButton>
 #include <QtCore/QDateTime>
 
 toSmokeTest::toSmokeTest(QMainWindow *window)
@@ -370,7 +375,14 @@ void toSmokeTest::run()
     }
     if (m_oracle && !dsn.startsWith("//"))
         dsn.prepend("//");
-    printf("smoke test as %s on %s\n", qPrintable(user), qPrintable(dsn));
+    const bool traceOnly = qEnvironmentVariable("TORA_SMOKE_ONLY") == "sqltrace";
+    if (traceOnly && !m_oracle)
+    {
+        leave(77);
+        return;
+    }
+    if (!traceOnly)
+        printf("smoke test as %s on %s\n", qPrintable(user), qPrintable(dsn));
     fflush(stdout);
 
     // a window of an ordinary size, so that what fits in a toolbar does not
@@ -411,6 +423,7 @@ void toSmokeTest::run()
     }
 
     // ---- saved passwords: what is stored reads back
+    if (!traceOnly)
     {
         // some thousand passwords: about one in 120 compresses to a text
         // with the byte 0xff, which was stored as 00 and came back empty
@@ -600,6 +613,7 @@ void toSmokeTest::run()
     // settings: saved from the connection dialog, read back when the saved
     // connection is chosen, gone with it. By the store the program was
     // given: in memory, or the real keychain with TORA_TEST_KEYCHAIN.
+    if (!traceOnly)
     {
         const QString doingBefore = m_doing;
         m_doing = "saved passwords";
@@ -1216,6 +1230,155 @@ void toSmokeTest::run()
         printf("%d of %d steps failed\n", m_failed, m_steps);
         leave(1);
     }
+
+    if (traceOnly)
+    {
+        toWorksheet *sheet = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+            {
+                sheet = qobject_cast<toWorksheet *>(tool->createWindow());
+                break;
+            }
+        auto *page = sheet ? sheet->findChild<toWorksheetTrace *>() : nullptr;
+        step("SQL Trace page", page && page->pageAction->isVisible());
+        if (page)
+        {
+            m_window->resize(1760, 1100);
+            waitQuiet(10);
+            page->pageAction->trigger();
+            auto *split = sheet->findChild<QSplitter *>();
+            if (split)
+                split->setSizes({260, 700});
+            const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
+            const auto picture = [&](QString name)
+            {
+                if (folder.isEmpty())
+                    return;
+                const QString saved = page->identity->text();
+                page->identity->setText("SQL Trace · HR@FREEPDB1 · SQL Editor");
+                page->grab().save(QDir(folder).filePath(name + ".png"));
+                page->identity->setText(saved);
+            };
+            const auto diagnostic = [&] {
+                const QString text = page->status->text();
+                const auto match = QRegularExpression("ORA-[0-9]+").match(text);
+                return match.hasMatch() ? match.captured()
+                     : text.contains("boundaries") ? QString("unverified boundaries")
+                     : text.contains("No complete SQL") ? QString("no statements")
+                     : QString("state %1").arg(int(page->state));
+            };
+            // Only the new smoke worksheet uses this savepoint. No rows or
+            // objects are needed to detect a commit or a lost transaction.
+            const auto savepoint = [&](bool verify)
+            {
+                auto loan = sheet->assistantLoan();
+                if (!loan)
+                    return false;
+                auto result = std::make_shared<std::atomic<int>>(0);
+                QThreadPool::globalInstance()->start([loan = std::move(loan), result, verify]() mutable {
+                    bool ok = true;
+                    try
+                    {
+                        loan->execute(verify ? QStringLiteral("rollback to tora_trace_guard")
+                                             : QStringLiteral("savepoint tora_trace_guard"));
+                    }
+                    catch (...)
+                    {
+                        ok = false;
+                    }
+                    if (verify)
+                    {
+                        try { (*loan)->rollback(); }
+                        catch (...) { ok = false; }
+                    }
+                    loan.clear();
+                    result->store(ok ? 1 : -1);
+                });
+                return waitUntil([&] { return result->load() != 0; }, 30) && result->load() == 1;
+            };
+            picture("start");
+            using Phase = toWorksheetTrace::State;
+            for (bool locked : {false, true})
+            {
+                if (locked)
+                {
+                    if (page->state != Phase::Ready)
+                        break;
+                    if (!page->reportPane->isHidden())
+                        page->start->click();
+                    QMetaObject::invokeMethod(sheet, "slotLockConnection", Q_ARG(bool, true));
+                    step("SQL Trace test savepoint", savepoint(false));
+                    page->pageAction->trigger();
+                }
+                const auto prior = sheet->work().session;
+                page->start->click();
+                waitUntil([&] { return !page->busy(); }, 90);
+                bool started = page->state == Phase::Recording && !sheet->work().session.isEmpty();
+                step("SQL Trace start", started, diagnostic());
+                if (!started)
+                    break;
+                const auto ids = sheet->work().session;
+                if (!locked)
+                    picture("tracing");
+                step("SQL Trace uses worksheet session", (!locked || prior == ids) && page->banner->isVisible());
+                const QString sampleSql = "select level as tora_trace_sample from dual connect by level <= 3";
+                sheet->editor()->setText(locked ? "select 42 as tora_trace_first from dual;\n" + sampleSql + ";" : sampleSql);
+                sheet->editor()->selectAll();
+                QMetaObject::invokeMethod(sheet, locked ? "slotExecuteAll" : "slotExecute");
+                if (locked)
+                    page->stop->trigger();
+                bool ended = waitRan(sheet, 25);
+                if (!locked)
+                {
+                    step("SQL Trace Stop moved to toolbar", !page->banner->isVisible()
+                         && sheet->work().session == ids && page->stop->isEnabled());
+                    page->stop->trigger();
+                }
+                bool ready = waitUntil([&] { return page->state == Phase::Ready; }, 40);
+                step("SQL Trace stopped", ended && ready && page->isVisible(), diagnostic());
+                if (!ready)
+                    break;
+                bool found = false, first = false;
+                for (const auto &s : page->report.statements)
+                {
+                    if (s.sql.contains("tora_trace_first", Qt::CaseInsensitive))
+                        first = s.calls[toSqlTrace::Fetch].rows == 1;
+                    if (s.sql.contains("tora_trace_sample", Qt::CaseInsensitive))
+                        found = !s.sqlId.isEmpty() && s.calls[toSqlTrace::Fetch].rows == 3 && !s.plans.isEmpty();
+                }
+                step("SQL Trace automatic report with SQL ID, rows and plan", found && !page->report.partial() && !page->reportPane->isHidden(),
+                     diagnostic() + QString(" statements %1 skipped %2").arg(page->report.statements.size()).arg(page->report.skipped));
+                step("SQL Trace independent session lock", sheet->keepsSession() == locked
+                     && (locked ? sheet->work().session == ids : sheet->work().session.isEmpty()));
+                if (locked)
+                {
+                    step("SQL Trace Run Script includes first SELECT", first);
+                    step("SQL Trace savepoint survives Stop", savepoint(true));
+                    QMetaObject::invokeMethod(sheet, "slotLockConnection", Q_ARG(bool, false));
+                }
+            }
+            sheet->editor()->setModified(false);
+            const QString sample = qEnvironmentVariable("TORA_TEST_TRACE_SAMPLE");
+            if (page->state == Phase::Ready && !sample.isEmpty())
+            {
+                page->readLocalFile(sample);
+                waitUntil([&] { return page->state == Phase::Ready; }, 10);
+                step("SQL Trace local sample", page->events->topLevelItemCount() == 3
+                     && page->events->topLevelItem(1)->text(0) == "db file scattered read"
+                     && page->events->topLevelItem(1)->text(1) == "5"
+                     && page->events->topLevelItem(1)->text(2).toDouble() == 90
+                     && page->operations->topLevelItemCount() == 5
+                     && page->other->topLevelItemCount() == 1 && page->summary->text().contains("77%"));
+                picture("report");
+            }
+        }
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
+
 
     // Exercise the actual editors in isolation. The only DDL is in pg_temp.
     if (m_pg && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("pgdisplay"))

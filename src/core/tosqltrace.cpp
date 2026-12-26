@@ -9,6 +9,8 @@
 #include "core/tosqltrace.h"
 
 #include <QHash>
+#include <QBuffer>
+#include <QUuid>
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
@@ -213,6 +215,26 @@ struct Reader
             event.maximum = std::max(event.maximum, elapsed);
             return;
         }
+        // A cached cursor can be parsed after CLOSE without another SQL
+        // header. Keep its measurements under a new, unidentified cursor.
+        // A reused handle alone does not establish the SQL or SQL ID.
+        if (!st && type == "PARSE")
+        {
+            const Fields fields(body);
+            if (fields["dep"] < 0 || fields["e"] < 0 || fields["c"] < 0
+                || fields["p"] < 0 || fields["r"] < 0 || !fits(fields["cr"], fields["cu"]))
+                return skip();
+            if (report.statements.size() >= 100000)
+            {
+                report.error = "Cursor limit reached";
+                return;
+            }
+            cursors.insert(cursor, report.statements.size());
+            report.statements.append(Statement{});
+            st = &report.statements.last();
+            st->firstLine = st->lastLine = line;
+            st->depth = fields["dep"];
+        }
         if (!st)
             return skip();
         if (type == "STAT")
@@ -297,4 +319,100 @@ toSqlTrace::Report toSqlTrace::read(QIODevice &source, std::stop_token stop)
         return a.total.elapsed > b.total.elapsed;
     });
     return std::move(result);
+}
+
+
+namespace toSqlTrace
+{
+Capture::Capture() : marker(QUuid::createUuid().toString(QUuid::Id128))
+{
+}
+
+QString Capture::startSql() const
+{
+    return QStringLiteral("select /* %1_START */ 1 from dual").arg(marker);
+}
+
+QString Capture::stopSql() const
+{
+    return QStringLiteral("begin /* %1_STOP */ dbms_session.session_trace_disable; end;").arg(marker);
+}
+
+void Capture::append(qint64 number, bool ownSession, const QString &payload)
+{
+    if (finished())
+        return;
+    const bool parsing = payload.startsWith("PARSING IN CURSOR #");
+    if (!started)
+    {
+        if (payload == startSql() && !header.isEmpty() && headerOwned && ownSession)
+        {
+            started = true;
+            closePrefix = "CLOSE #" + header.section('#', 1).section(' ', 0, 0) + ":";
+            last = number;
+            header.clear();
+            return;
+        }
+        header = parsing ? payload : QString();
+        headerOwned = ownSession;
+        return;
+    }
+    // 19c can give a FETCH and its STAT the same number. Their relative
+    // order is immaterial only for that same cursor and those two records.
+    const auto pair = [](const QString &fetch, const QString &stat)
+    {
+        return fetch.startsWith("FETCH #") && stat.startsWith("STAT #")
+            && fetch.section('#', 1).section(':', 0, 0) == stat.section('#', 1).section(' ', 0, 0);
+    };
+    if (!ownSession || number < 0 || number < last || payload.toUtf8().size() >= 4000
+        || (number == last && !pair(previous, payload) && !pair(payload, previous)))
+    {
+        invalid = true;
+        return;
+    }
+    last = number;
+    previous = payload;
+    if (!closePrefix.isEmpty())
+    {
+        if (payload.startsWith(closePrefix))
+            closePrefix.clear();
+        else if (parsing)
+            invalid = true;
+        return;
+    }
+    if (!header.isEmpty())
+    {
+        if (payload == stopSql())
+        {
+            done = true;
+            return;
+        }
+        data += header.toUtf8() + '\n';
+        header.clear();
+    }
+    if (parsing)
+        header = payload;
+    else
+        data += payload.toUtf8() + '\n';
+    if (data.size() > 32 * 1024 * 1024)
+        invalid = true;
+}
+
+Report Capture::report(std::stop_token stop)
+{
+    if (!done || invalid)
+    {
+        Report missing;
+        missing.error = QStringLiteral("The trace boundaries or record order could not be verified.");
+        return missing;
+    }
+    QBuffer input(&data);
+    if (!input.open(QIODevice::ReadOnly))
+    {
+        Report failure;
+        failure.error = input.errorString();
+        return failure;
+    }
+    return read(input, stop);
+}
 }

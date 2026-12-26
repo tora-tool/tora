@@ -152,7 +152,7 @@ static toSQL SQLLines("toOutputWidget:Poll",
 
 void toOutputWidget::poll()
 {
-    if (!LockedConnection)
+    if (traceBusy || !LockedConnection)
         return;
     // PostgreSQL: the notices the session kept (RAISE NOTICE ...)
     if (QSharedPointer<toConnectionSubLoan> loan = LockedConnection.toStrongRef();

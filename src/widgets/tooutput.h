@@ -59,6 +59,8 @@ public:
 
     void closeEvent(QCloseEvent *event) override;
 
+    bool traceBusy = false;
+
 protected slots:
     void poll(void);
     void refresh(void);

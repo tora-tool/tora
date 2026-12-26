@@ -907,6 +907,9 @@ void toMain::updateConnectionsMenu(void)
     connectionsMenu->addSeparator();
     connectionsMenu->addAction(fileMenu.commitAct);
     connectionsMenu->addAction(fileMenu.rollbackAct);
+    if (auto *sheet = qobject_cast<toWorksheet *>(Workspace.currentTool()))
+        if (auto *action = sheet->traceAction(); action && action->isVisible())
+            connectionsMenu->addAction(action);
     connectionsMenu->addSeparator();
 
     QMenu *switchTo = connectionsMenu->addMenu(tr("&Go to connection"));

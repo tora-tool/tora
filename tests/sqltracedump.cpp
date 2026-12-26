@@ -155,6 +155,13 @@ int test(const QString &dir)
     CHECK(parse(head + "*** DUMP FILE SIZE IS LIMITED TO 1024 BYTES ***\n").truncated);
     CHECK(parse(head + "PARSING IN CURSOR #9 dep=0\nselect 1\n").truncated);
     CHECK(parse(head + "CLOSE #9:c=1,e=2\n" + call).skipped == 1);
+    const auto cached = parse(head + "CLOSE #9:c=0,e=1\n"
+                              "PARSE #9:c=1,e=2,p=0,cr=0,cu=0,r=0,dep=0\n"
+                              "WAIT #9: nam='db file scattered read' ela= 4\n" + call);
+    CHECK(!cached.partial() && cached.elapsed == 10 && cached.statements.size() == 2);
+    CHECK(cached.statements.first().sqlId.isEmpty() && cached.statements.first().sql.isEmpty());
+    CHECK(cached.statements.first().calls[Execute].rows == 1 && cached.statements.first().waits.size() == 1);
+    CHECK(cached.statements.last().total.count == 0);
     const auto idleOnly = parse(head + call + "WAIT #9: nam='SQL*Net message from client' ela= 90100\n");
     CHECK(!summary(idleOnly).contains("largestNonIdleWait"));
     CHECK(summary(parse(head + call + "bad record\n"))["linesSkipped"].toInteger() == 1);
@@ -167,6 +174,31 @@ int test(const QString &dir)
     std::stop_source cancel;
     cancel.request_stop();
     CHECK(parse(head, cancel.get_token()).canceled);
+    Capture capture;
+    capture.append(1, false, "PARSING IN CURSOR #8 dep=0");
+    capture.append(2, false, "previous session");
+    capture.append(3, true, "PARSING IN CURSOR #10 dep=0");
+    capture.append(4, true, capture.startSql());
+    capture.append(5, true, "END OF STMT");
+    capture.append(6, true, "CLOSE #10:c=0,e=0");
+    capture.append(7, true, "PARSING IN CURSOR #9 dep=0");
+    capture.append(8, true, "select 1 from dual");
+    capture.append(9, true, "END OF STMT");
+    capture.append(10, true, "FETCH #9:c=1,e=10,p=0,cr=0,cu=0,r=1,dep=0");
+    CHECK(!capture.report().error.isEmpty());
+    Capture mixed = capture, ambiguous = capture;
+    mixed.append(11, false, "CLOSE #9:c=0,e=1");
+    CHECK(mixed.finished() && !mixed.report().error.isEmpty());
+    ambiguous.append(10, true, "CLOSE #9:c=0,e=1");
+    CHECK(ambiguous.finished() && !ambiguous.report().error.isEmpty());
+    capture.append(10, true, "STAT #9 id=1 cnt=1 pid=0 op='FAST DUAL (cr=0 time=3 us)'");
+    capture.append(11, true, "PARSING IN CURSOR #10 dep=0");
+    capture.append(12, true, capture.stopSql());
+    capture.append(13, false, "unrelated session");
+    const auto bounded = capture.report();
+    CHECK(capture.finished() && !bounded.partial() && bounded.statements.size() == 1);
+    CHECK(bounded.elapsed == 10 && bounded.statements.first().plans.size() == 1);
+
     return 0;
 }
 }

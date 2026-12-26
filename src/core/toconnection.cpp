@@ -662,13 +662,13 @@ toConnection& toConnection::currentConnection(QObject *cur)
     throw qApp->translate("toConnection::currentConnection", "Couldn't find parent connection. Internal error.");
 }
 
-toConnectionSub* toConnection::borrowSub()
+toConnectionSub* toConnection::borrowSub(bool fresh)
 {
     {
         QMutexLocker clock(&ConnectionLock);
         if (Sealed)
             throw qApp->translate("toConnection", "This connection is closed.");
-        if (!Connections.empty())
+        if (!fresh && !Connections.empty())
         {
             toConnectionSub* retval = *(Connections.begin());
             Connections.remove(retval);
@@ -723,6 +723,7 @@ void toConnection::putBackSub(toConnectionSub *conn)
         QMutexLocker clock(&ConnectionLock);
         Q_ASSERT_X( !Connections.contains(conn) , qPrintable(__QHERE__), "Invalid use of toConnectionSubLoan");
         LoanCnt.deref();
+        Tracing.remove(conn);
         bool removed = LentConnections.remove(conn);
         Q_ASSERT_X(removed, qPrintable(__QHERE__), "Lent connection not found");
         Q_ASSERT_X(LoanCnt.loadAcquire() == LentConnections.size(), qPrintable(__QHERE__), "Invalid number of lent toConnectionSub(s)");
@@ -851,7 +852,7 @@ void toConnection::keepAliveNow()
         PingedIdle.unite(Connections);
         Connections.clear();
         for (toConnectionSub *conn : std::as_const(LentConnections))
-            if (!conn->query())
+            if (!conn->query() && !Tracing.contains(conn))
                 lent << conn;
         for (toConnectionSub *conn : std::as_const(lent))
             Pinging.insert(conn);

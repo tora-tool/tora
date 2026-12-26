@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QIODevice>
 #include <QMap>
 #include <QList>
@@ -66,4 +67,26 @@ namespace toSqlTrace
     // A separate entry for each cursor generation avoids merging different
     // plans or recursive executions that happen to have the same SQL ID.
     Report read(QIODevice &source, std::stop_token stop = {});
+}
+
+namespace toSqlTrace
+{
+    // Decode only the records bracketed by this capture. Diagnostic files
+    // can contain previous uses of the same server process.
+    class Capture
+    {
+    public:
+        Capture();
+        QString startSql() const;
+        QString stopSql() const;
+        void append(qint64 line, bool ownSession, const QString &payload);
+        bool finished() const { return done || invalid; }
+        Report report(std::stop_token stop = {});
+
+    private:
+        QString marker, header, closePrefix, previous;
+        QByteArray data;
+        qint64 last = -1;
+        bool started = false, done = false, invalid = false, headerOwned = false;
+    };
 }

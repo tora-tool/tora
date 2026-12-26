@@ -21,12 +21,17 @@ class toConnectionSubLoan
 
         toConnectionSubLoan(toConnection &con);
 
-        toConnectionSubLoan(toConnection &con, QString const& schema);
+        enum class Source { Pool, Fresh };
+        toConnectionSubLoan(toConnection &con, QString const& schema, Source source = Source::Pool);
 
         /** This special kind of constructor is used by @ref toQuery while testing the connections*/
         toConnectionSubLoan(toConnection &con, int*);
 
         ~toConnectionSubLoan();
+
+        // Reserve this session against background pings across the whole capture.
+        bool reserveForTrace();
+        void releaseTrace();
 
         /** return pointer onto wrapped type @ref toConnectionSub*/
         inline const toConnectionSub* operator -> () const

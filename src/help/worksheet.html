@@ -91,6 +91,7 @@ where department_id = 30</pre>
 <tr><td><b>Information</b></td><td>Oracle&#x27;s figures for the last statement (from <code>V$SQLAREA</code>) and its long operations.</td></tr>
 <tr><td><b>Statistics</b></td><td>Session statistics of each run, while <b>Gather session statistic of execution</b> is on.</td></tr>
 <tr><td><b>Messages</b></td><td>Every statement run: its SQL, what it did or its error, time and duration.</td></tr>
+<tr><td><b>SQL Trace</b></td><td>On Oracle, record the session of this editor or read a local trace file.</td></tr>
 <tr><td><b>Output</b></td><td><code>DBMS_OUTPUT</code> of PL/SQL; see <a href="output.html">SQL Output</a>.</td></tr>
 </table>
 <p>To use <b>Flow</b>, choose <b>Preferences &gt; Global Settings &gt; Theme &gt; Flow</b>. The SQL Editor toolbar shows the current shortcuts for <b>Run</b>, <b>Run script</b> and <b>Explain</b>. After running a query, open <b>Flow</b> beside <b>Result</b>. Choose a <b>Label</b> and a numeric <b>Value</b>. Use the arrows to page through the rows already loaded in the grid. Opening the chart leaves the query and the grid alone.</p>
@@ -124,6 +125,12 @@ where department_id = 30</pre>
 <h3><a name="log"></a>The log</h3>
 <p>The <b>Messages</b> tab (called Logging in earlier versions of TOra) is the history of what you ran. Click an entry to select that statement in the editor, or to insert it if it is no longer there. <b>Previous log entry</b> and <b>Next log entry</b> step through it; <b>Clear execution log</b> empties it.</p>
 <p>The <b>Log</b> tab, the last of the group, shows the program&#x27;s own log: which Oracle client was loaded, how the schema lists were read, and the PL/SQL debugger&#x27;s lines when <b>Log the PL/SQL debugger</b> is checked there. The <b>Logging</b> panel (<b>View | Logging</b>) shows the same.</p>
+<h2><a name="sqltrace"></a>SQL Trace on Oracle</h2>
+<p>Choose <b>Session &gt; SQL Trace</b> in an idle SQL Editor. Review <b>Wait events</b> and <b>Row source statistics</b>. Choose <b>Start trace</b>, run the statements you want to measure, then choose <b>Stop trace</b>. Starting leaves the editor text alone. SQL text may contain private values. <b>Bind values</b> also records actual parameters on the server and requires confirmation each time.</p>
+<p>The trace follows one session, including TOra&#x27;s own calls. If TOra cannot check its trace state in <code>V$SESSION</code>, it uses a fresh session for the tab. If the tab already has a session to keep, open another SQL Editor instead. An existing trace is left alone.</p>
+<p><b>Stop trace</b> is on the page while you are looking at it and on the worksheet toolbar otherwise. It waits for the current operation, including fetching rows. Finish or close a paused result first. Stopping a trace leaves your transaction and any manual session lock in place.</p>
+<p>TOra looks for this capture in the server trace file. If the file cannot be read or the capture cannot be verified, use <b>Copy details</b> to request the file from the administrator. <b>Open local trace</b> reads the whole file. It can include earlier activity. Treat it as sensitive.</p>
+<p>Select a statement to inspect its SQL, calls, recorded row counts, times and waits. The same SQL ID can appear more than once. The summary compares elapsed time for top-level calls and excludes idle and unclassified waits. A partial report flags skipped lines or a detected cutoff and omits the ranking. A file ending cleanly between records can still be incomplete. A missing plan or time means the trace did not supply it.</p>
 <h2><a name="debug"></a>Debugging a block</h2>
 <p>With the <a href="debugger.html">PL/SQL Debugger</a> switched on (Preferences, Global settings), <b>Debug</b> (F11, on the toolbar after <b>Execute</b> and on the context menu) runs the PL/SQL block or <code>CALL</code> at the cursor, or the selection, in the debugger and halts in the stored code it calls. It is offered on Oracle connections only and is grey on other statements. How it works and what it does before the run: <a href="debugger.html#block">A block from the SQL Editor</a>.</p>
 <h2><a name="errors"></a>Errors</h2>
