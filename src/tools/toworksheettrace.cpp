@@ -640,6 +640,7 @@ bool toWorksheetTrace::closeAfterStop()
     {
         closing = true;
         requestStop();
+        Utils::toStatusMessage(tr("Closing this tab after SQL Trace stops. If disconnecting or exiting, try again once the tab closes."), false, false);
     }
     else
         Utils::toStatusMessage(tr("SQL Trace is still active. Finish the current operation before closing this tab."));
