@@ -966,7 +966,11 @@ void toWorksheetTrace::complete()
     {
         closing = false;
         const bool retry = run->uncertain && !run->lost;
-        const QString loss = run->lost ? tr("The session was lost. Any uncommitted work in it was lost. ") : QString();
+        QString loss;
+        if (run->lost)
+            loss = state == State::Committing
+                 ? tr("The session was lost during Commit. The outcome is unknown. Verify the changes before repeating them. ")
+                 : tr("The session was lost. Any uncommitted work in it was lost. ");
         transition(retry ? State::Unconfirmed : State::Ready,
                    (run->uncertain ? tr("Stop unconfirmed. ") : tr("Could not start SQL Trace. ")) + loss + run->error);
         if (!retry)

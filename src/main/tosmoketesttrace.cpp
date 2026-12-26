@@ -706,6 +706,36 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         return finish();
     }
 
+    if (scenario == "commitloss")
+    {
+        if (!transaction(sheet))
+        {
+            step("SQL Trace prepare Commit", false);
+            return finish();
+        }
+        bool choseCommit = false;
+        QTimer timer;
+        connect(&timer, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
+            if (!box || box->windowTitle() != "Uncommitted changes")
+                return;
+            // Simulate losing the reply to Commit. The real disconnect
+            // case covers the provider's handling of a server-ended session.
+            page->beforeTraceCall = [held = sheet->LockedConnection] {
+                (*held)->setBroken();
+                throw QStringLiteral("Commit reply unavailable.");
+            };
+            choseCommit = answer(box, "Commit");
+        });
+        timer.start(30);
+        workspace.closeToolWidget(sheet);
+        const bool settled = waitUntil([&] { return !traced || (page->state == State::Ready && loan.isNull()); }, 30);
+        timer.stop();
+        step("SQL Trace lost Commit reports an unknown outcome",
+             settled && traced && choseCommit && page->status->text().contains("outcome is unknown")
+             && !page->status->text().contains("uncommitted work in it was lost"));
+        return finish();
+    }
     const bool tabOnly = scenario == "clob";
     const bool disconnect = scenario == "disconnect";
     const bool slowExit = scenario == "exitbusy";
