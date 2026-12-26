@@ -168,6 +168,9 @@ Fixed:
 - Explain Plan on PostgreSQL, MySQL and MariaDB ran a second statement where
   the server saw one in the text and TOra did not. The server is asked here
   too, and nothing is run.
+- A statement the assistant runs with `execute_statement` on PostgreSQL,
+  MySQL or MariaDB is refused as well where the server sees more statements
+  in it. TOra's question names only what TOra sees.
 - TOra no longer crashes when the agent is stopped, or ends, while TOra asks
   you something for it. The question goes away and nothing is run. Stop in
   the chat window takes the question back as well; it stayed open before.

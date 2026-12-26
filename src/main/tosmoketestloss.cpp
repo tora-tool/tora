@@ -1028,6 +1028,55 @@ void toSmokeTest::assistantLossTest()
         }
         calm();
         done("Explain Plan runs no statement that the server sees behind the one explained");
+
+        // execute_statement: refused whole, with the user's uncommitted work left as it is
+        const auto refused = [&](const QString &what, const QJsonObject &told, bool waits)
+        {
+            const bool stays = there(spare) && holds(rows) == full && !there(name("made2")), waiting = sheet->hasTransaction();
+            expect(what, asked.isEmpty() && told.contains("error") && stays && waiting == waits,
+                   heard() + " " + json(told) + (stays ? "" : ", it ran") + (waiting ? ", something waits" : ", nothing waits"));
+            if (!there(spare))
+                table(spare);
+        };
+        const QString insert = "INSERT INTO " + rows + " (id, name) " + (m_pg ? "SELECT 7, 'x'" : "VALUES (7, 'x')");
+        refused("a row", execute(hides(insert, drop)), false);
+        refused("a table", execute(hides("CREATE TABLE " + name("made2") + " AS SELECT 1", drop)), false);
+        const auto ofTheUser = [&](const QString &sql)
+        {
+            const QSharedPointer<toConnectionSubLoan> loan = sheet->assistantLoan();
+            toQuery work(*loan, sql, toQueryParams());
+            work.eof();
+        };
+        ofTheUser("update " + rows + " set name = 'the user' where id = 1");
+        refused("a row beside the user's work", execute(hides(insert, drop)), true);
+        {
+            const QSharedPointer<toConnectionSubLoan> loan = sheet->assistantLoan();
+            toQuery mine(*loan, "select name from " + rows + " where id = 1", toQueryParams());
+            expect("the user's work", !mine.eof() && (QString)mine.readValue() == "the user", "it is gone");
+        }
+        calm();
+        // one with semicolons of its own runs as before
+        QJsonObject told = execute("insert into " + rows + " (id, name) values (7, 'a;b') /* ; */");
+        expect("a text with a semicolon", asked.isEmpty() && told.value("ran").toBool() && sheet->hasTransaction(), heard() + " " + json(told));
+        calm();
+        const QString code4 = name("code4");
+        told = execute(m_pg ? "create procedure " + code4 + "() language plpgsql as $$ begin null; null; end $$"
+                       : "create procedure " + code4 + "() begin set @a = 1; set @b = 2; end");
+        expect("code with semicolons", asked.isEmpty() && told.value("ran").toBool(), heard() + " " + json(told));
+        calm();
+        if (m_mysql)
+        {
+            // a session that reads the letters otherwise than they are written
+            ofTheUser("set names latin1");
+            const QString letters = "update " + rows + " set name = '" + QString(QChar(0xE9)) + ";' where id = 1";
+            told = execute(letters);
+            expect("another character set", asked.isEmpty() && told.value("error").toString().contains("character set") && holds(rows) == full, heard() + " " + json(told));
+            ofTheUser("set names utf8mb4");
+            told = execute(letters);
+            expect("and back", asked.isEmpty() && told.value("ran").toBool(), heard() + " " + json(told));
+            calm();
+        }
+        done("execute_statement runs nothing of a text in which the server sees a second statement, and one with semicolons of its own as before");
     }
 
     // ---- Execute, chosen for the user

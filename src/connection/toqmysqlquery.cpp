@@ -73,12 +73,21 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql)
 
 QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
 {
-    const toQMySqlConnectionSub::Noted before = Connection->noted();
-    Connection->noteStatement(sql);
     QSqlQuery *ret = new QSqlQuery(Connection->Connection);
     ret->setForwardOnly(true);
     // DECIMAL as written, not rounded through a double
     ret->setNumericalPrecisionPolicy(QSql::HighPrecision);
+    // before it is noted: nothing of a refused text runs or changes anything
+    // (with binds it is prepared below, which takes one statement only)
+    if (QString unsure; bound && query()->oneStatement() && query()->params().empty() && !isOne(ret, sql, unsure))
+    {
+        if (unsure.isEmpty())
+            return ret;
+        delete ret;
+        throw toConnection::exception(unsure);
+    }
+    const toQMySqlConnectionSub::Noted before = Connection->noted();
+    Connection->noteStatement(sql);
     bool executed;
     if (bound && !query()->params().empty())
     {
@@ -86,17 +95,6 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
         bool prepared = ret->prepare(s);
         bindParam(ret, query()->params());
         executed = ret->exec();
-    }
-    else if (bound && query()->oneStatement())
-    {
-        QString unsure;
-        executed = isOne(ret, sql, unsure) && ret->exec(sql);
-        if (!unsure.isEmpty())
-        {
-            Connection->statementFailed(before);
-            delete ret;
-            throw toConnection::exception(unsure);
-        }
     }
     else
     {

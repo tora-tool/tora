@@ -1752,6 +1752,7 @@ void toWorksheet::runForAssistant(const QString &sql, toSyntaxAnalyzer::statemen
     statement.firstWord = sql.trimmed().section(QRegularExpression("\\s"), 0, 0).toUpper();
     statement.statementType = type;
     statement.posFrom = statement.posTo = 0;
+    statement.one = true;
     if (sql.trimmed().isEmpty())
     {
         done(true, tr("there is no statement"));
@@ -2268,6 +2269,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                 {
                     saveHistory();
                     Result->removeSQL();
+                    Result->setOneStatement(m_lastQuery.one);
                     if (LockedConnection)
                         Result->querySub(LockedConnection, m_lastQuery.sql, param);
                     else

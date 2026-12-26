@@ -174,6 +174,9 @@ class toSyntaxAnalyzer : public QObject
                 /** A blank line (from 1) that stood in its code where no
                  *  blank line ends a statement; 0 for none */
                 int blankInside = 0;
+                /** The assistant's: not run where the server sees more than
+                 * one statement in it (toEventQuery::setOneStatement) */
+                bool one = false;
                 statement();
                 statement(unsigned lf, unsigned lt);
                 statement& operator=(statement const& other);

@@ -249,6 +249,13 @@ void psqlQuery::keptExecute(const QString &sql)
     LockingPtr<QSqlDatabase> ptr(Connection->Connection, Connection->Lock);
     Connection->beforeStatement(*ptr, sql);
     Statement = Connection->statement();
+    // (with bind values the text goes in a form that takes one only)
+    if (query()->oneStatement() && query()->params().empty())
+        if (const QString why = notOne(sql); !why.isEmpty())
+        {
+            Connection->afterStatement(*ptr, true, sql);
+            throw toConnection::exception(why);
+        }
     QString text = sql;
     QVector<QByteArray> values;
     if (!query()->params().empty())
