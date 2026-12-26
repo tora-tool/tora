@@ -251,19 +251,24 @@ void toSmokeTest::runPart4()
                 if (!sessions && tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Sessions" && tool->canHandle(*m_connection))
                     sessions = tool->createWindow();
             QString listed;
+            bool nullCell = false;
             if (sessions)
             {
                 toWorkSpaceSingle::Instance().setCurrentTool(sessions);
                 waitUntil([&] {
-                    listed = QString::fromUtf8(QJsonDocument(call("read_results", QJsonObject { { "max_rows", 20 } }).value("rows").toArray())
-                                               .toJson(QJsonDocument::Compact));
-                    return listed.contains("null");
+                    const QJsonArray rows = call("read_results", QJsonObject { { "max_rows", 20 } }).value("rows").toArray();
+                    listed = QString::fromUtf8(QJsonDocument(rows).toJson(QJsonDocument::Compact));
+                    for (const QJsonValue &row : rows)
+                        for (const QJsonValue &cell : row.toArray())
+                            if (cell.isNull())
+                                nullCell = true;
+                    return nullCell;
                 }, 15);
                 toWorkSpaceSingle::Instance().closeToolWidget(sessions);
                 toWorkSpaceSingle::Instance().setCurrentTool(sheet);
             }
             step("Assistant: read_results gives a NULL of a tool's list as null too (Sessions)",
-                 listed.contains("null"), listed.left(260));
+                 nullCell, listed.left(260));
         }
         delete session.data();
         sheet->editor()->setModified(false);
