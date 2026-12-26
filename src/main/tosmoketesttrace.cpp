@@ -706,6 +706,107 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         return finish();
     }
 
-    step("SQL Trace known close scenario", false);
-    finish();
+    const bool tabOnly = scenario == "clob";
+    const bool disconnect = scenario == "disconnect";
+    const bool slowExit = scenario == "exitbusy";
+    const bool dirtyExit = scenario == "exitwork";
+    const bool stalled = tabOnly || disconnect || slowExit;
+    if (!stalled && !dirtyExit && scenario != "exit")
+    {
+        step("SQL Trace known close scenario", false);
+        return finish();
+    }
+    if (dirtyExit)
+    {
+        const bool working = transaction(sheet);
+        step("SQL Trace uncommitted work before Exit", working);
+        if (!working)
+            return finish();
+    }
+    if (stalled)
+    {
+        const bool result = execute(sheet, "select to_clob('one') from dual") && sheet->Result->model()
+            && sheet->Result->model()->rowCount() == 1
+            && sheet->Result->model()->columnCount() > 1
+            && sheet->Result->model()->getRawData().first().at(1).isComplexType();
+        step("SQL Trace temporary CLOB in grid", result);
+        if (!result)
+            return finish();
+        page->pageAction->trigger();
+        delay(slowExit ? 13 : disconnect ? 8 : 5);
+        page->bannerStop->click();
+        if (!sleeping())
+            return finish();
+    }
+    int prompts = 0;
+    QTimer timer;
+    connect(&timer, &QTimer::timeout, this, [&] {
+        auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
+        if (!box || !box->isVisible())
+            return;
+        if (stalled && box->windowTitle() == "End traced session?")
+            prompts += answer(box, "End session");
+        else if (dirtyExit && box->windowTitle() == "Uncommitted changes")
+            prompts += answer(box, "Rollback");
+        else
+            box->reject();
+    });
+    timer.start(30);
+    QElapsedTimer spent;
+    spent.start();
+    if (tabOnly || disconnect)
+    {
+        bool closed = false;
+        if (disconnect)
+            QMetaObject::invokeMethod(m_window, "delCurrentConnection", Q_RETURN_ARG(bool, closed));
+        else
+            closed = workspace.closeToolWidget(sheet);
+        timer.stop();
+        step("SQL Trace " + scenario + " returns during Oracle wait",
+             closed && !traced && prompts == 1 && !returned->load() && !loan.isNull(),
+             QString("%1 ms").arg(spent.elapsed()));
+        const bool released = waitUntil([&] { return loan.isNull() && (!disconnect || !database); }, 30);
+        step("SQL Trace " + scenario + " drains the worker and session", released && returned->load());
+        return finish();
+    }
+
+    // A normal deferred close explicitly asks the user to retry Exit.
+    // A forced close instead lets the main window watch outstanding work.
+    const bool immediate = m_window->close();
+    if (slowExit)
+        step("SQL Trace Exit stays responsive during Oracle wait",
+             !immediate && !traced && prompts == 1 && !returned->load() && !loan.isNull(),
+             QString("%1 ms").arg(spent.elapsed()));
+    else
+    {
+        const bool gone = waitUntil([&] { return !traced; }, 40);
+        step("SQL Trace first Exit finishes the tab " + scenario,
+             !immediate && gone && prompts == int(dirtyExit));
+        if (!gone)
+            return finish();
+    }
+    timer.stop();
+    auto waiting = std::make_shared<bool>(false);
+    auto *watch = new QTimer(this);
+    connect(watch, &QTimer::timeout, this, [returned, waiting] {
+        for (auto *window : QApplication::topLevelWidgets())
+            if (!returned->load() && window->isVisible() && window->objectName() == "exitWaitQuestion")
+                *waiting = true;
+    });
+    watch->start(100);
+    connect(qApp, &QCoreApplication::aboutToQuit, this, [this, database, loan, returned, waiting, slowExit] {
+        if (slowExit)
+            step("SQL Trace Exit showed the waiting question before Oracle returned", *waiting && returned->load());
+        step("SQL Trace aboutToQuit after session release", !database && loan.isNull());
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        if (m_failed)
+            leave(1);
+    });
+    QTimer::singleShot(45000, this, [this] {
+        step("SQL Trace Exit completed", false);
+        leave(1);
+    });
+    if (!slowExit)
+        QTimer::singleShot(0, m_window, &QWidget::close);
 }

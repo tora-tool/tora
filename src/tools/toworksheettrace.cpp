@@ -85,10 +85,14 @@ QString value(toQuery &query)
     return static_cast<QString>(query.readValue());
 }
 
-void retire(QSharedPointer<toConnectionSubLoan> loan)
+void retire(QSharedPointer<toConnectionSubLoan> loan, toQueryAbstr::RowList rows = {})
 {
-    if (loan)
-        QThreadPool::globalInstance()->start([held = std::move(loan)]() mutable { held.clear(); });
+    if (loan || !rows.isEmpty())
+        QThreadPool::globalInstance()->start([held = std::move(loan), rows = std::move(rows)]() mutable {
+            // Destruction can free temporary LOBs through the session.
+            rows.clear();
+            held.clear();
+        });
 }
 }
 
@@ -106,7 +110,10 @@ struct TraceRun
     // Until the reader has checked, a forced close must assume pending work.
     std::atomic_bool preserve{true};
 
-    ~TraceRun() { retire(std::move(loan)); }
+    // Written only by the closing tab. Destruction waits for both the
+    // worker and the tab to drop their references to this run.
+    toQueryAbstr::RowList retiredRows;
+    ~TraceRun() { retire(std::move(loan), std::move(retiredRows)); }
 
     QString details() const
     {
@@ -729,6 +736,8 @@ bool toWorksheetTrace::closeAfterStop()
         // its reply without reading mutable fields or touching its session.
         ++generation;
         cancel.request_stop();
+        if (auto *model = sheet.Result->model())
+            pending->retiredRows.swap(model->getRawData());
         sheet.LockedConnection.clear();
         sheet.Output->setConnection(sheet.LockedConnection);
         transition(State::Ready, {});
