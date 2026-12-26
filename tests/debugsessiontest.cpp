@@ -529,6 +529,10 @@ int main(int argc, char **argv)
     closingNeverHangs();
     logOffByDefault();
 
+    // the sessions' threads are deleted by events posted to this thread
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+
     if (failures == 0)
         std::cout << "debugsessiontest: all passed\n";
     return failures == 0 ? 0 : 1;
