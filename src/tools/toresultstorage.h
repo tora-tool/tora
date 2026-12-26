@@ -38,6 +38,8 @@
 
 #include "toresultview.h"
 
+#include <QtCore/QElapsedTimer>
+
 // Complete types for the signatures moc generates code for
 Q_MOC_INCLUDE("core/toeventquery.h")
 
@@ -57,6 +59,7 @@ class toResultStorage : public toResultView
         bool AvailableGraph;
         QStringList TablespaceValues;
         QStringList FileValues;
+        QElapsedTimer Since;    // the reading began
 
         QString CurrentSpace;
         QString CurrentFile;
@@ -97,6 +100,12 @@ class toResultStorage : public toResultView
         virtual bool canHandle(const toConnection &conn);
 
         virtual void query(const QString &sql, toQueryParams const& param);
+
+        /** What the empty list says: that it is being read, once that takes a moment; else nothing */
+        QString waiting() const;
+
+    protected:
+        void paintEvent(QPaintEvent *event) override;
 
     private slots:
         void receiveFilesData(toEventQuery*);

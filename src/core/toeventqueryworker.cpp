@@ -164,6 +164,7 @@ void toEventQueryWorker::toQueryPriv::init()
         }
 #endif
         toTestBarrier::failAt("query.start");
+        toTestBarrier::at("query.started");
         m_Query = m_ConnectionSubLoan->createQuery(this);
         m_ConnectionSubLoan->setQuery(this);
         m_Query->execute();

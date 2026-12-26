@@ -38,6 +38,31 @@ void toSmokeTest::runPart6()
         else
         {
             toWorkSpaceSingle::Instance().setCurrentTool(storage);
+            // held before the server is asked, as by one that takes minutes
+            if (toResultStorage *list = storage->findChild<toResultStorage*>())
+            {
+                waitQuiet();
+                toTestBarrier::arm("query.started");
+                QMetaObject::invokeMethod(storage, "refresh");
+                const bool held = waitUntil([] { return toTestBarrier::reached("query.started"); }, 10);
+                const QString atOnce = list->waiting();
+                const bool told = waitUntil([&] { return !list->waiting().isEmpty(); }, 5);
+                const QImage saying = list->viewport()->grab().toImage();
+                const int rows = list->topLevelItemCount();
+                toTestBarrier::open("query.started");
+                const bool came = waitUntil([&] { return list->topLevelItemCount() > 0; }, 60);
+                const QString after = list->waiting();
+                const QRect middle = QRect(0, saying.height() / 2 - 8, saying.width(), 16) & saying.rect();
+                bool written = false;
+                for (int y = middle.top(); y <= middle.bottom() && !written; ++y)
+                    for (int x = middle.left() + 1; x <= middle.right() && !written; ++x)
+                        written = saying.pixel(x, y) != saying.pixel(middle.left(), y);
+                step("Storage Manager: the empty list says that it is being read when that takes a moment",
+                     held && atOnce.isEmpty() && told && !rows && written && came && after.isEmpty(),
+                     QString("held %1, at once \"%2\", then said %3 and drawn %4 with %5 rows; rows came %6, said after \"%7\"")
+                     .arg(held).arg(atOnce).arg(told).arg(written).arg(rows).arg(came).arg(after));
+                waitQuiet();
+            }
             QMetaObject::invokeMethod(storage, "refresh");
             // each tablespace with its files under it: rows of both kinds
             toAssistantContext::Grid grid;

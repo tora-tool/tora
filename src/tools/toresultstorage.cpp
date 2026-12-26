@@ -34,6 +34,7 @@
 
 #include "tools/toresultstorage.h"
 #include <QtCore/QRegularExpression>
+#include <QtCore/QTimer>
 #include "core/utils.h"
 #include "core/toeventquery.h"
 #include "core/toconfiguration.h"
@@ -45,6 +46,8 @@
 
 
 // columns count
+static constexpr int WaitingAfter = 500;    // ms: a list that comes at once says nothing
+
 #define FILECOLUMNS 15
 #define COLUMNS (FILECOLUMNS-2)
 // order of the result columns
@@ -495,8 +498,28 @@ void toResultStorage::query(const QString &sql, toQueryParams const& param)
         connect(Files, &toEventQuery::dataAvailable, this, &toResultStorage::receiveFilesData);
         connect(Files, &toEventQuery::done, this, &toResultStorage::slotDoneFiles);
         Files->start();
+        Since.start();
+        // a server without statistics of its dictionary takes minutes for these two
+        QTimer::singleShot(WaitingAfter, viewport(), [this] { viewport()->update(); });
     }
     TOCATCH
+}
+
+QString toResultStorage::waiting() const
+{
+    return (Tablespaces || Files) && !topLevelItemCount() && Since.isValid() && Since.elapsed() >= WaitingAfter
+           ? tr("Reading the tablespaces and their files...") : QString();
+}
+
+void toResultStorage::paintEvent(QPaintEvent *event)
+{
+    toResultView::paintEvent(event);
+    const QString said = waiting();
+    if (said.isEmpty())
+        return;
+    QPainter painter(viewport());
+    painter.setPen(palette().color(QPalette::PlaceholderText));
+    painter.drawText(viewport()->rect().adjusted(8, 8, -8, -8), Qt::AlignCenter | Qt::TextWordWrap, said);
 }
 
 void toResultStorage::updateList(void)
@@ -630,7 +653,10 @@ void toResultStorage::slotDoneTablespaces(void)
     Tablespaces = NULL;
 
     if (Tablespaces == NULL && Files == NULL)
+    {
         updateList();
+        viewport()->update();   // no row may have come
+    }
 } // doneTablespaces
 
 void toResultStorage::receiveFilesData(toEventQuery*)
@@ -661,7 +687,10 @@ void toResultStorage::slotDoneFiles(void)
     Files = NULL;
 
     if (Tablespaces == NULL && Files == NULL)
+    {
         updateList();
+        viewport()->update();   // no row may have come
+    }
 } // pollFiles
 
 QString toResultStorage::currentTablespace(void)
