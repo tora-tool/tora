@@ -2414,9 +2414,13 @@ void toSmokeTest::lookTest()
         {
             if (!main || !main->menuBar())
                 return -1;
+            // macOS draws the menu bar itself, outside the window
+            if (main->menuBar()->isNativeMenuBar())
+                return 255;
             const QImage drawn = main->menuBar()->grab().toImage();
             return drawn.isNull() ? -1 : QColor(drawn.pixel(drawn.width() - 4, drawn.height() / 2)).lightness();
         };
+        const bool nativeBar = main && main->menuBar() && main->menuBar()->isNativeMenuBar();
         const int barDark = barLightness();
         choose(toLook::Appearance::Light);
         int lightCovers = 0;
@@ -2447,7 +2451,7 @@ void toSmokeTest::lookTest()
         if (front)
             toWorkSpaceSingle::Instance().setCurrentTool(front);
         step("Light after Dark in Preferences: an open window, the empty result panes and the menu bar turn light",
-             darkFirst && followed && !covers.isEmpty() && barDark >= 0 && barDark < 128, seen);
+             darkFirst && followed && !covers.isEmpty() && (nativeBar || (barDark >= 0 && barDark < 128)), seen);
     }
 }
 
