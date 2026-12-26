@@ -60,6 +60,9 @@ change it. You can also choose it in the New Connection dialog, under
 The first time you start the agent on a connection without a type, TOra
 asks you what kind of database it is. **Not Now** leaves it not set.
 
+If you stop the agent, or its turn, while TOra asks you something for it,
+the question goes away and nothing is run.
+
 ## What the agent can do {#tools}
 <!-- index: assistant tools; MCP -->
 

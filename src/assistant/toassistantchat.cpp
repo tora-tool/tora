@@ -490,6 +490,7 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
         }
         clearPermission();
         m_acp->cancel();
+        emit stopped();
     });
 
     // the agent's lines in, TOra's lines out

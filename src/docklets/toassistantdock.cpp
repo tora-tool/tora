@@ -492,7 +492,9 @@ void toAssistantDock::askType(toConnection &connection)
         button->setMinimumWidth(button->sizeHint().width());
     }
     const QPointer<toConnection> there(&connection);
+    m_asksType = true;
     toQuestion::exec(&box);
+    m_asksType = false;
     if (!there)
         return;
     toAssistantPermissions::noteAsked(*there);
@@ -607,6 +609,8 @@ void toAssistantDock::toggleForm()
 
 toAssistantDock::~toAssistantDock()
 {
+    if (m_session)
+        m_session->end(true);
 }
 
 QIcon toAssistantDock::icon() const
@@ -778,10 +782,8 @@ void toAssistantDock::stop(bool now)
     m_openTerminal = nullptr;
     // the session holds sessions borrowed from the connection: given back
     // at once when the connection is closing, it must still be there
-    if (m_session && now)
-        delete m_session.data();
-    else if (m_session)
-        m_session->deleteLater();
+    if (m_session)
+        m_session->end(now);
     m_session.clear();
     m_files.reset();
     m_activity->clear();
@@ -886,6 +888,12 @@ void toAssistantDock::setupCustom()
 
 void toAssistantDock::start()
 {
+    // the start before this one still asks for the type of the connection
+    if (m_asksType)
+    {
+        m_resume = false;
+        return;
+    }
     stop();
     const toAssistantAgent agent = toAssistantAgent::find(m_agentId);
     const QString again = startText();
@@ -1165,6 +1173,11 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
             };
         }
         connect(m_chat, &toAssistantChat::terminalWanted, this, &toAssistantDock::toggleForm);
+        connect(m_chat, &toAssistantChat::stopped, this, [this]()
+        {
+            if (m_session)
+                m_session->withdrawQuestions();
+        });
         m_pages->setCurrentIndex(1);
         showRunning(true);
         m_dark->setVisible(false);

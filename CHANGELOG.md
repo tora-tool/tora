@@ -147,8 +147,9 @@ Fixed:
   stopped and nothing of it stays. On PostgreSQL a query that ends another
   session or reloads the server's settings is not run. Not stopped on
   Oracle: a function whose own code first switches commits back on.
-- TOra no longer crashes when the agent is stopped while the assistant's
-  question about a compile is open.
+- TOra no longer crashes when the agent is stopped, or ends, while TOra asks
+  you something for it. The question goes away and nothing is run. Stop in
+  the chat window takes the question back as well; it stayed open before.
 - Oracle, Data tab: a row that was duplicated, and a cell that was edited,
   lost the carriage returns in its text without a word *(long-standing)*.
   Text typed inside quotes in the SQL Editor still loses them on Oracle;

@@ -20,6 +20,8 @@
 
 #include <memory>
 
+class QDialog;
+class QMessageBox;
 class QWidget;
 class toConnection;
 class toConnectionOptions;
@@ -96,6 +98,15 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
          * that call is refused until it has read get_context. */
         void follow(toConnection &connection);
 
+        /** The agent is stopped. Questions still open are taken back, what
+         * runs is canceled and nobody is told anything more. The session
+         * deletes itself: at once when the connection is closing (now), but
+         * never before the code that waits for a question has returned. */
+        void end(bool now = false);
+        /** The turn is stopped: what the agent asks is answered with no.
+         * @param all the user's own question about Undo as well */
+        void withdrawQuestions(bool all = false);
+
         /** Start the MCP server. False if that failed; error() says why. */
         bool listen();
         QString socketName() const;
@@ -163,6 +174,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         const toMetadataIndex *index() const override;
 
         // toAssistantToolWatcher
+        std::shared_ptr<void> stay() override;
         QJsonObject intercept(const QString &name) override;
         QJsonObject amend(const QString &name, const QJsonObject &result) override;
         void toolCalled(const QString &name, const QJsonObject &input) override;
@@ -213,6 +225,12 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
             std::function<void(const Rows &)> done;
         };
         void next();
+        void dropWork();
+        /** Ask the user. False: the session ended meanwhile, or its
+         * connection closed; then there is nobody to answer and nothing of
+         * the connection may be touched.
+         * @param agents asked for the agent, not for the user's own doing */
+        bool askUser(QMessageBox &box, bool agents = true);
         void releaseOwnSession();
         toWorksheet *worksheet() const;
         class toPLSQLEditor *plsqlEditor() const;
@@ -237,8 +255,17 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         // the last compile: what it replaced, to put back, and where
         Unit m_lastUnit;
         QPointer<toConnection> m_lastUnitConnection;
-        // the connection is going: nothing more is run
+        // the connection is going, or the session has ended: nothing more is run
         bool m_closing = false;
+        bool m_ended = false;
+        // how many wait on the stack for a tool or a question to return
+        int m_stays = 0;
+        struct Question
+        {
+            QPointer<QDialog> box;
+            bool agents;
+        };
+        QList<Question> m_questions; // open now, the last on top
         // the last statement of a script run in the worksheet's session
         QString m_lastScriptStatement;
         QDateTime m_lastScriptAt;

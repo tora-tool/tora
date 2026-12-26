@@ -114,15 +114,8 @@ void toAssistantSession::connectTo(toConnection &connection)
     {
         m_closing = true;
         const QList<Job> waiting = m_jobs;
-        m_jobs.clear();
-        m_stopScriptAt.reset();
-        for (toEventQuery *query : findChildren<toEventQuery*>())
-        {
-            disconnect(query, nullptr, this, nullptr);
-            delete query;
-        }
-        m_loan.reset();
-        m_running = false;
+        dropWork();
+        withdrawQuestions(true);
         Rows gone;
         gone.ok = false;
         gone.error = "the connection was closed";
@@ -130,6 +123,66 @@ void toAssistantSession::connectTo(toConnection &connection)
             job.done(gone);
         emit connectionClosing();
     });
+}
+
+void toAssistantSession::dropWork()
+{
+    m_jobs.clear();
+    m_stopScriptAt.reset();
+    for (toEventQuery *query : findChildren<toEventQuery*>())
+    {
+        disconnect(query, nullptr, this, nullptr);
+        delete query;
+    }
+    m_loan.reset();
+    m_running = false;
+}
+
+void toAssistantSession::end(bool now)
+{
+    if (m_ended)
+        return;
+    m_ended = true;
+    m_closing = true;
+    disconnect(this, nullptr, nullptr, nullptr);
+    setParent(nullptr);
+    m_server.close();
+    dropWork();
+    withdrawQuestions(true);
+    if (m_stays)
+        return; // the last one to return sees to it
+    if (now)
+        delete this;
+    else
+        deleteLater();
+}
+
+void toAssistantSession::withdrawQuestions(bool all)
+{
+    const QList<Question> open = m_questions;
+    for (auto each = open.crbegin(); each != open.crend(); ++each)
+        if (each->box && (all || each->agents))
+            each->box->reject();
+}
+
+std::shared_ptr<void> toAssistantSession::stay()
+{
+    ++m_stays;
+    return std::shared_ptr<void>(nullptr, [here = QPointer<toAssistantSession>(this)](void *)
+    {
+        // (from here the event loop deletes it once this code has returned)
+        if (here && --here->m_stays == 0 && here->m_ended)
+            here->deleteLater();
+    });
+}
+
+bool toAssistantSession::askUser(QMessageBox &box, bool agents)
+{
+    const std::shared_ptr<void> here = stay();
+    m_questions << Question { &box, agents };
+    toQuestion::exec(&box);
+    m_questions.removeIf([&box](const Question &each) { return !each.box || each.box == &box; });
+    return !m_closing;
 }
 
 bool toAssistantSession::busy() const
@@ -880,7 +933,8 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
             box.setDefaultButton(no);
             box.setEscapeButton(no);
             emit activity(tr("Waiting for your answer about creating %1 ...").arg(object));
-            toQuestion::exec(&box);
+            if (!askUser(box))
+                return;
             outcome.askedUser = true;
             if (box.clickedButton() != yes)
             {
@@ -950,7 +1004,8 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         box.setDefaultButton(no);
         box.setEscapeButton(no);
         emit activity(tr("Waiting for your answer about a statement ..."));
-        toQuestion::exec(&box);
+        if (!askUser(box))
+            return;
         if (box.clickedButton() != run)
         {
             outcome.declined = true;
@@ -1535,7 +1590,7 @@ void toAssistantSession::endSession(const QString &id, std::function<void(const 
         // after this answer: a question may not open inside the reading of a result
         QTimer::singleShot(0, self.data(), [self, done, asked, kill, on, development, kind, row, working, ours]()
         {
-            if (!self)
+            if (!self || self->m_closing)
                 return;
             const QString described = QString("%1 (%2, %3, from %4)").arg(asked, row.value(0).isEmpty() ? QString("no user") : row.value(0),
                                                                           row.value(1).isEmpty() ? QString("no program named") : row.value(1), row.value(2));
@@ -1553,8 +1608,7 @@ void toAssistantSession::endSession(const QString &id, std::function<void(const 
                 box.setDefaultButton(no);
                 box.setEscapeButton(no);
                 emit self->activity(tr("Waiting for your answer about ending session %1 ...").arg(asked));
-                toQuestion::exec(&box);
-                if (!self)
+                if (!self->askUser(box))
                     return;
                 if (box.clickedButton() != yes)
                 {
@@ -1784,7 +1838,6 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         }
         if (noCopy || (permissions.type != Development && !(permissions.type == Test && m_agreed.contains(agreed))))
         {
-            const QPointer<toAssistantSession> self(this);
             const QString on = m_connection->description(false);
             QMessageBox box(permissions.production() ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to compile"),
                             permissions.production() ? tr("The assistant wants to compile %1 on %2, %3.").arg(what, on, permissions.whyProduction())
@@ -1806,17 +1859,15 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
             QPushButton *no = box.addButton(tr("Don't compile"), QMessageBox::RejectRole);
             box.setDefaultButton(no);
             box.setEscapeButton(no);
-            connect(m_connection, &toConnection::closing, &box, &QDialog::reject);
-            connect(this, &QObject::destroyed, &box, &QDialog::reject);
             emit activity(tr("Waiting for your answer about compiling %1 ...").arg(what));
-            toQuestion::exec(&box);
+            const bool there = askUser(box);
             const bool agrees = box.clickedButton() == yes;
             if (!agrees && !before->savedAs.isEmpty())
                 QFile::remove(before->savedAs);
             result->askedUser = true;
             result->declined = !agrees;
             *skip = !agrees;
-            if (!self || m_closing)
+            if (!there)
                 return;
             if (!agrees)
             {
@@ -1945,7 +1996,9 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
                     tr("Put back the source %1 had before the assistant's last compile?").arg(what), QMessageBox::Yes | QMessageBox::No);
     box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
     box.setDetailedText(source);
-    if (toQuestion::exec(&box) != QMessageBox::Yes)
+    if (!askUser(box, false))
+        return;
+    if (box.standardButton(box.clickedButton()) != QMessageBox::Yes)
     {
         done(QString());
         return;
@@ -2057,7 +2110,8 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
         box.setDefaultButton(no);
         box.setEscapeButton(no);
         emit activity(tr("Waiting for your answer about a script ..."));
-        toQuestion::exec(&box);
+        if (!askUser(box))
+            return;
         if (box.clickedButton() != run)
         {
             outcome.declined = true;
@@ -2224,7 +2278,7 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
     auto look = std::make_shared<std::function<void()>>();
     *look = [self, id, runs, ask, done, left, look]()
     {
-        if (!self)
+        if (!self || self->m_closing)
             return;
         bool settled = true;
         if (QObject *tool = toWorkSpaceSingle::Instance().currentTool();
@@ -2328,7 +2382,8 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
         box.setDefaultButton(no);
         box.setEscapeButton(no);
         emit activity(tr("Waiting for your answer about \"%1\" ...").arg(what));
-        toQuestion::exec(&box);
+        if (!askUser(box))
+            return;
         asked = box.text() + " " + what;
         if (box.clickedButton() != yes)
         {
@@ -2680,6 +2735,8 @@ toAssistantContext::Grid toAssistantSession::readResults(int maxRows, const QStr
 void toAssistantSession::editGridRow(const QJsonObject &input, std::function<void(const QJsonObject &)> done)
 {
     const auto refuse = [&done](const QString &why) { done(QJsonObject { { "error", why } }); };
+    if (m_closing)
+        return refuse("the connection was closed");
     toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
     toResultTableData *data = nullptr;
     if (front)
@@ -2846,7 +2903,9 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
             return held;
         };
         const QStringList rowThen = add ? QStringList() : rowAsHeld(model, row);
-        const bool yesClicked = (toQuestion::exec(&box), box.clickedButton() == yes);
+        if (!askUser(box))
+            return;
+        const bool yesClicked = box.clickedButton() == yes;
         asked = true;
         if (!yesClicked)
             return done(QJsonObject { { "declined_by_user", true }, { "user_was_asked", true },
@@ -3066,7 +3125,8 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
             box.setDefaultButton(no);
             box.setEscapeButton(no);
             emit activity(tr("Waiting for your answer about loading into %1 ...").arg(table));
-            toQuestion::exec(&box);
+            if (!askUser(box))
+                return;
             if (box.clickedButton() != yes)
             {
                 emit activity(tr("You declined the load into %1.").arg(table));
