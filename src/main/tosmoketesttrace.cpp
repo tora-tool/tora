@@ -184,6 +184,30 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
         return;
 
 
+    // Hold the worker at the database boundary until AFTER the tab
+    // disappears. Neither path may touch its loan in the GUI thread.
+    for (bool read : {false, true})
+    {
+        const QString point = read ? "trace.read" : "trace.disable";
+        if (!start(point))
+            return;
+        const QWeakPointer<toConnectionSubLoan> pending = sheet->LockedConnection;
+        QPointer<toWorksheet> tab = sheet;
+        toTestBarrier::arm(point);
+        page->bannerStop->click();
+        const bool waiting = waitUntil([&] { return toTestBarrier::reached(point); }, 15);
+        const bool kept = waiting && (read || (closeWith(false) && tab && page->state == State::Stopping));
+        const bool detached = kept && (read ? workspace.closeToolWidget(sheet) : closeWith(true))
+            && !tab && !pending.isNull();
+        toTestBarrier::open(point);
+        step("SQL Trace closes while Oracle is held at " + point, detached);
+        step("SQL Trace worker retires the session after " + point,
+             waitUntil([&] { return pending.isNull(); }, 15));
+        if (!detached || !nextTab())
+            return;
+    }
+
+
     if (!start("disconnect"))
         return;
     const QWeakPointer<toConnectionSubLoan> lost = sheet->LockedConnection;
@@ -196,7 +220,10 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
         return;
     QPointer<toWorksheet> tab = sheet;
     const QWeakPointer<toConnectionSubLoan> last = sheet->LockedConnection;
+    toTestBarrier::arm("trace.read");
     const bool deferred = !toWorkSpaceSingle::Instance().closeToolWidget(sheet);
-    const bool closed = waitUntil([&] { return !tab && last.isNull(); }, 45);
+    const bool closed = waitUntil([&] { return (!tab && last.isNull()) || toTestBarrier::reached("trace.read"); }, 45)
+        && !tab && last.isNull();
+    toTestBarrier::open("trace.read");
     step("SQL Trace close waits for Stop, closes the tab and releases its session", deferred && closed);
 }

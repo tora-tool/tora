@@ -89,7 +89,9 @@ struct TraceRun
     QString schema, location, plan, error, path, warning, started, ended;
     QStringList ids;
     bool waits = true, binds = false, fresh = false, needsTab = false;
-    bool uncertain = false, preserve = true, lost = false, reserved = false;
+    bool uncertain = false, lost = false, reserved = false;
+    // Until the reader has checked, a forced close must assume pending work.
+    std::atomic_bool preserve{true};
 
     ~TraceRun() { retire(std::move(loan)); }
 
@@ -181,6 +183,7 @@ struct TraceRun
 
     void disable()
     {
+        toTestBarrier::at("trace.disable");
         toTestBarrier::failAt("trace.stop");
         loan->execute(capture.stopSql());
         uncertain = false;
@@ -190,6 +193,7 @@ struct TraceRun
     void readServer(std::stop_token token)
     {
         preserve = (*loan)->hasTransaction();
+        toTestBarrier::at("trace.read");
         QString home;
         {
             toQuery info(*loan, QStringLiteral("select name, value from v$diag_info "
@@ -573,6 +577,7 @@ void toWorksheetTrace::begin()
         status->setText(tr("Finish the current operation or close the result before starting SQL Trace."));
         return;
     }
+    cancel = {};
     run = std::make_shared<TraceRun>();
     run->loan = sheet.LockedConnection;
     run->schema = sheet.schema();
@@ -596,27 +601,43 @@ bool toWorksheetTrace::closeAfterStop()
 {
     if (!holds())
         return true;
-    if (!busy() && !occupied() && sheet.checkUnlockConnection())
+
+    if (busy() || state == State::Unconfirmed)
     {
-        if (state == State::Unconfirmed)
+        const auto pending = run;
+        const State phase = state;
+        // A question runs an event loop. A late reply must not close the
+        // parent of the question while it is still on the stack.
+        closing = false;
+        if (phase == State::Unconfirmed && (occupied() || !sheet.checkUnlockConnection()))
+            return false;
+        if (phase != State::Reading || pending->preserve.load())
         {
-            if (Utils::toAskUser(this, QMessageBox::Warning, tr("End traced session?"),
-                                 tr("Oracle did not confirm Stop. End this session and close the tab? "
-                                    "Cancel keeps the session open for another Stop attempt."),
+            const QString reason = phase == State::Unconfirmed
+                ? tr("Oracle did not confirm Stop. End this session and close the tab? "
+                     "Cancel keeps the session open for another Stop attempt.")
+                : tr("Oracle is still working. Close this tab and end its session when the call returns? "
+                     "Any uncommitted changes will be rolled back. Cancel to wait and keep your work.");
+            if (Utils::toAskUser(this, QMessageBox::Warning, tr("End traced session?"), reason,
                                  {tr("End session"), tr("Cancel")}, 1, 1) != 0)
                 return false;
-            if (!holds())
-                return true;
-            if (state != State::Unconfirmed || occupied())
-                return false;
-            // Ending this altered session is the last way to stop tracing.
-            // Drop Output's weak reference without another call to Oracle.
-            sheet.LockedConnection.clear();
-            sheet.Output->setConnection(sheet.LockedConnection);
-            transition(State::Ready, {});
-            run.reset();
-            return true;
         }
+        if (!holds())
+            return true;
+        if (pending != run || (!busy() && occupied()))
+            return false;
+        // The worker owns its reference until the call returns. Invalidate
+        // its reply without reading mutable fields or touching its session.
+        ++generation;
+        cancel.request_stop();
+        sheet.LockedConnection.clear();
+        sheet.Output->setConnection(sheet.LockedConnection);
+        transition(State::Ready, {});
+        run.reset();
+        return true;
+    }
+    if (!occupied() && sheet.checkUnlockConnection())
+    {
         closing = true;
         requestStop();
     }
@@ -624,6 +645,7 @@ bool toWorksheetTrace::closeAfterStop()
         Utils::toStatusMessage(tr("SQL Trace is still active. Finish the current operation before closing this tab."));
     return false;
 }
+
 
 void toWorksheetTrace::tick()
 {
@@ -699,9 +721,11 @@ void toWorksheetTrace::complete()
         sheet.m_sessionIds = run->ids;
         identity->setText(tr("SQL Trace · %1 · SID %2 / %3").arg(run->location, run->ids.value(0), run->ids.value(1)));
     }
-    if (state == State::Reading)
+    if (state == State::Reading || (closing && state == State::Stopping && run->error.isEmpty() && !run->lost))
     {
         transition(State::Ready, tr("Trace stopped. %1").arg(run->error));
+        if (closing)
+            run->preserve = false;
         release();
         if (closing)
         {
