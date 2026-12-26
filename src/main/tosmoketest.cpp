@@ -1279,6 +1279,8 @@ void toSmokeTest::run()
                 display("HR");
                 if (auto *tree = m_window->findChild<QTreeWidget *>("flowConnectionsTree"))
                     tree->collapseAll();
+                // Background indexing can put the real schema in the status line.
+                m_window->statusBar()->clearMessage();
                 m_window->grab().save(QDir(folder).filePath(name + ".png"));
                 display(prior);
                 sheet->Schema->setItemText(index, schema);
