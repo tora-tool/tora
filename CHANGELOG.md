@@ -110,6 +110,18 @@ Behavior TOra had before 4.0, corrected in 4.0:
 
 Fixes marked *(long-standing)* correct behavior older than 4.0.
 
+## Not released yet
+
+Fixed:
+
+- Oracle 19.3 without patches: a query with an inline function and bind
+  variables failed with ORA-00600 [15216] (the assistant's `get_ddl`, and any
+  such query of your own). TOra now asks for a query's columns after its
+  binds are supplied.
+- A failing query's own error is shown, not ORA-24338 in its place.
+- Memory no longer lost for each Query Model drawing with subgraphs and for
+  each connection's list of databases.
+
 ## 4.0.0-alpha.15 (2026-12-26)
 
 Storage Manager:

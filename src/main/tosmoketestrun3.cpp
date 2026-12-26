@@ -1204,6 +1204,32 @@ void toSmokeTest::runPart3()
         sheet->editor()->setModified(false);
         step("Assistant: its reading tools on the database", failed.isEmpty(),
              failed.isEmpty() ? seen.join(", ") : failed.join(" | "));
+        // a query with an inline function and binds: Oracle 19.3 without patches ends its
+        // describe with ORA-00600 [15216] when that is asked before the binds are there
+        // (each bind once: the same server ends the session over a bind used twice here)
+        if (m_oracle)
+        {
+            QString got, problem;
+            int width = 0;
+            try
+            {
+                toConnectionSubLoan loan(*m_connection);
+                toQuery bound(loan, QString("with function tora_smoke_f(n varchar2) return varchar2 is begin return n || '!'; end;\n"
+                                            "select tora_smoke_f(:a<char[100]>) as first, :b<char[100]> as second from dual"),
+                              toQueryParams() << QString("one") << QString("two"));
+                width = bound.columns();
+                QStringList row;
+                while (!bound.eof())
+                    row << (QString)bound.readValue();
+                got = row.join(",");
+            }
+            catch (const QString &said)
+            {
+                problem = said;
+            }
+            step("Oracle: a query with an inline function and bind variables runs, its columns known after the binds",
+                 problem.isEmpty() && width == 2 && got == "one!,two", QString("%1 columns, row [%2] %3").arg(width).arg(got, problem.left(160)));
+        }
         alive = look("assistant tools");
     }
 

@@ -98,7 +98,10 @@ SqlStatement::SqlStatement(OciConnection& conn, const tstring& stmt, ub4 lang, i
 // 					     ).arg(get_bindpar_count()).arg(parser._bindvars.size())
 // 		);
 
-	if(get_stmt_type() == STMT_SELECT)
+	// A query with binds is described by its execution, which comes after the
+	// binds: some servers (19.3 without patches) end a describe of a query that
+	// has an inline function and a bind not yet supplied with ORA-00600 [15216]
+	if(get_stmt_type() == STMT_SELECT && get_bindpar_count() == 0)
 	{
 		execute_describe();
 	}
@@ -539,7 +542,9 @@ bool SqlStatement::execute_internal(ub4 rows, ub4 mode)
 
 	_state |= EXECUTED;
 	_last_row = _last_buff_row = 0;
-	if(get_stmt_type() == STMT_SELECT)
+	// (a statement that failed has no columns to define: asking for them
+	// would put another error in place of its own)
+	if(get_stmt_type() == STMT_SELECT && res != OCI_ERROR && res != OCI_INVALID_HANDLE)
 	{
 		if((_state & DEFINED) == 0)
 		{
