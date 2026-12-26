@@ -601,7 +601,10 @@ QVariant toResultModel::data(const QModelIndex &index, int role) const
 
     try
     {
-        return present(Rows.at(index.row()), index.column(), role, Headers);
+        const auto &row = Rows.at(index.row());
+        if (index.column() < row.size() && row.at(index.column()).isComplexType() && property("traceBusy").toBool())
+            return role == Qt::DisplayRole ? QVariant(tr("Waiting for SQL Trace…")) : QVariant();
+        return present(row, index.column(), role, Headers);
     }
     TOCATCH
 

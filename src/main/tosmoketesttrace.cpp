@@ -229,11 +229,20 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
         const QString point = read ? "trace.read" : "trace.disable";
         if (!start(point))
             return;
+        sheet->editor()->setText("select to_clob('trace sample') from dual");
+        sheet->editor()->selectAll();
+        QMetaObject::invokeMethod(sheet, "slotExecute");
+        sheet->editor()->setModified(false);
+        waitRan(sheet, 20);
+        page->pageAction->trigger();
         const QWeakPointer<toConnectionSubLoan> pending = sheet->LockedConnection;
         QPointer<toWorksheet> tab = sheet;
         toTestBarrier::arm(point);
         page->bannerStop->click();
         const bool waiting = waitUntil([&] { return toTestBarrier::reached(point); }, 15);
+        const auto cell = sheet->Result->model() ? sheet->Result->model()->index(0, 1) : QModelIndex();
+        step("SQL Trace blocks LOB access during " + point, waiting && cell.isValid() && !sheet->Result->isEnabled()
+             && !cell.data(Qt::EditRole).isValid() && cell.data().toString().contains("Waiting for SQL Trace"));
         step("SQL Trace reports why commands are blocked during " + point, page->blocksCommand());
         sheet->RefreshSeconds = 60;
         sheet->slotRefresh();

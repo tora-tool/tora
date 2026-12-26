@@ -17,6 +17,7 @@
 #include "widgets/tooutput.h"
 #include "widgets/toworkspace.h"
 #include "widgets/toresultschema.h"
+#include "widgets/toresultmodel.h"
 #include "widgets/totabwidget.h"
 
 #include <QAbstractTableModel>
@@ -615,6 +616,13 @@ void toWorksheetTrace::transition(State next, const QString &message)
     if (wasBusy != busy())
     {
         sheet.Output->traceBusy = busy();
+        // Painting, copying or opening a LOB can read its locator through
+        // the same session, even after the last fetch has finished.
+        if (auto *model = sheet.Result->model())
+            model->setProperty("traceBusy", busy());
+        sheet.Result->setEnabled(!busy());
+        if (!busy())
+            sheet.Result->viewport()->update();
         sheet.Schema->setEnabled(!busy());
         sheet.outputAct->setEnabled(!busy());
         sheet.lockConnectionAct->setEnabled(!busy());
