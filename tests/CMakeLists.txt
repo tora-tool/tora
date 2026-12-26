@@ -457,6 +457,18 @@ target_link_libraries(assistanttoolstest PRIVATE Qt6::Core Qt6::Sql mysqlgrammar
 set_target_properties(assistanttoolstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME assistanttools COMMAND assistanttoolstest)
 
+# What a statement of the assistant's could lose for good: what is asked
+# about on Development and Test connections, and what is not.
+add_executable(assistantlosstest assistantlosstest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistantloss.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/topgnames.cpp ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp
+  ${PROJECT_SOURCE_DIR}/src/core/topgstatement.cpp
+  ${PROJECT_SOURCE_DIR}/src/parsing/tosqlwrites.cpp)
+target_include_directories(assistantlosstest PRIVATE ${PROJECT_SOURCE_DIR}/src)
+target_link_libraries(assistantlosstest PRIVATE Qt6::Core Qt6::Sql mysqlgrammar pggrammar plsqlgrammar)
+set_target_properties(assistantlosstest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME assistantloss COMMAND assistantlosstest)
+
 # TOra's tools as a Model Context Protocol server, for whatever agent
 # program the user has: the messages, and the same over the local socket.
 qt_wrap_cpp(_mcp_moc ${PROJECT_SOURCE_DIR}/src/assistant/toassistantmcp.h)

@@ -164,8 +164,8 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     QMenu *types = new QMenu(m_badge);
     static const char *const typeNames[] =
     {
-        QT_TR_NOOP("Development: TOra asks nothing"),
-        QT_TR_NOOP("Test: TOra asks once for each object the assistant compiles"),
+        QT_TR_NOOP("Development: TOra asks before what could lose data or code for good"),
+        QT_TR_NOOP("Test: the same, and once for each object the assistant compiles"),
         QT_TR_NOOP("Production: TOra shows you every change before it runs"),
     };
     for (int type = 0; type < 3; ++type)
@@ -477,8 +477,8 @@ void toAssistantDock::askType(toConnection &connection)
         return;
     QMessageBox box(QMessageBox::Question, tr("Connection type"), tr("What kind of database is %1?").arg(connection.description(false)), QMessageBox::NoButton, this);
     box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
-    box.setInformativeText(tr("The type decides what TOra asks you before the assistant changes something: nothing on a development database, "
-                              "once for each object compiled on a test database, every change on a production database. "
+    box.setInformativeText(tr("The type decides what TOra asks you before the assistant changes something: on a development database only what could lose data or code "
+                              "for good, on a test database also each object it compiles, once, and on a production database every change. "
                               "Until you choose, it is treated as production. The badge at the top of the Assistant panel changes it."));
     const QPushButton *const types[] = { box.addButton(tr("Development"), QMessageBox::ActionRole), box.addButton(tr("Test"), QMessageBox::ActionRole),
                                          box.addButton(tr("Production"), QMessageBox::ActionRole) };
@@ -554,8 +554,8 @@ void toAssistantDock::showConnection()
     m_badge->setStyleSheet(QString("QToolButton { background-color: %1; color: white; font-weight: bold; border: none; border-radius: 7px;"
                                    " padding: 0px 7px; } QToolButton::menu-indicator { image: none; }").arg(QLatin1String(permissions.known ? colors[type] : "#5f6b76")));
     m_badge->setToolTip((!permissions.known ? tr("You have not said what %1 is, so TOra treats it as production: it shows you every change before it runs. Click to set it.")
-                         : type == toAssistantContext::Development ? tr("%1 is a development connection: TOra itself asks you nothing before the assistant changes something. Click to change.")
-                         : type == toAssistantContext::Test ? tr("%1 is a test connection: TOra asks you once for each object the assistant compiles. Click to change.")
+                         : type == toAssistantContext::Development ? tr("%1 is a development connection: TOra asks you only before the assistant does something that could lose data or code for good. Click to change.")
+                         : type == toAssistantContext::Test ? tr("%1 is a test connection: TOra asks you once for each object the assistant compiles, and before what could lose data or code for good. Click to change.")
                          : tr("%1 is a production connection: TOra shows you every change before it runs. Click to change."))
                         .arg(connection.description(false)));
     m_badge->show();
@@ -670,8 +670,8 @@ void toAssistantDock::editPermissions()
     QVBoxLayout *layout = new QVBoxLayout(&dialog);
     layout->addWidget(new QLabel(tr("%1 is a").arg(connection.description(false)), &dialog));
     QComboBox *type = new QComboBox(&dialog);
-    type->addItem(tr("Development connection: TOra asks nothing"));
-    type->addItem(tr("Test connection: TOra asks once for each object the assistant compiles"));
+    type->addItem(tr("Development connection: TOra asks before what could lose data or code for good"));
+    type->addItem(tr("Test connection: the same, and once for each object the assistant compiles"));
     type->addItem(tr("Production connection: TOra shows you every change before it runs"));
     type->setPlaceholderText(tr("Not set: treated as Production"));
     type->setCurrentIndex(permissions.known ? permissions.type : -1);

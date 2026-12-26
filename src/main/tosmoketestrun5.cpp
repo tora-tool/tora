@@ -2613,8 +2613,20 @@ void toSmokeTest::runPart5()
                 QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
                 const toAssistantTool *tool = toAssistantTools::find("execute_statement");
                 QStringList wrong;
+                // the user agrees to what TOra asks about: a change that auto commit commits, a DROP
+                QTimer agrees;
+                connect(&agrees, &QTimer::timeout, this, [this]()
+                {
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (QMessageBox *box = qobject_cast<QMessageBox*>(top); m_answersOwn && box && box->isVisible() && box->property("assistantGate").toBool())
+                            for (QAbstractButton *button : box->buttons())
+                                if (box->buttonRole(button) == QMessageBox::ActionRole && button->text().remove('&') == "Run it")
+                                    return button->click();
+                });
+                agrees.start(50);
                 const auto execute = [&](const QString &sql)
                 {
+                    const QScopedValueRollback<bool> own(m_answersOwn, true);
                     QJsonObject result;
                     bool answered = false;
                     if (tool)

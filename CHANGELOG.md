@@ -123,6 +123,15 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   Choose the type in the New Connection dialog, under **This database is**, at
   the assistant's first start on the connection, or with the badge at the top
   of the Assistant panel.
+- On Development and Test connections TOra asks before the assistant runs
+  something that could lose data or code for good: `DROP`, `TRUNCATE`, a
+  dropped column, a new column type that can cut values, rows changed while
+  auto commit is on or in a table without transactions, a block with one of
+  these or with dynamic SQL that TOra cannot read, and code replaced without
+  a copy of the old source. On PostgreSQL it does not ask while the change
+  still waits for your Commit. A script is one question that lists those
+  statements. What a called procedure or a trigger does is not seen.
+  Production asks before every change, as before.
 
 Fixed:
 

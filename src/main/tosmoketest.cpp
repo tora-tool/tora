@@ -1258,6 +1258,32 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=loss: the questions about what the assistant could lose,
+    // alone. losscleanup: drops what a run of it that was ended left behind,
+    // the objects named after TORA_TEST_LOSS_TAG
+    if (const QString only = qEnvironmentVariable("TORA_SMOKE_ONLY"); only == QLatin1String("loss") || only == QLatin1String("losscleanup"))
+    {
+        if (only == QLatin1String("loss"))
+            assistantLossTest();
+        else
+        {
+            QStringList there;
+            try
+            {
+                there = lossObjects();
+            }
+            catch (const QString &)
+            {
+                // the clean-up says why
+            }
+            const QString left = lossCleanUp();
+            step("what the ended run left behind is dropped", left.isEmpty(), left.isEmpty() ? QString("%1: %2").arg(there.size()).arg(there.join(", ")) : left);
+        }
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // what a new profile looks like, and the ways back and forth
     lookTest();
     connectionsPanelTest();
@@ -1267,6 +1293,7 @@ void toSmokeTest::run()
         assistantCopyTest();
     assistantQueryTest();
     assistantStopTest();
+    assistantLossTest();
     if (m_oracle)
         expiredPasswordTest();
     everyLookViewsTest();

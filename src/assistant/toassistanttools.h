@@ -35,7 +35,8 @@ class toMetadataIndex;
  * One thing TOra holds to whatever the agent's mode: the type of the
  * connection. On a Production connection every change goes through a
  * dialog of TOra's; on a Test connection a compile asks once for each
- * object; on a Development connection TOra asks nothing.
+ * object; and on Test and Development TOra asks before what could lose
+ * data or code for good, and only then (toassistantloss.h).
  *
  * The tools that take SQL the agent wrote, each with its own guard:
  * - run_query runs one query, and only a query (see classify), in a
@@ -478,12 +479,15 @@ class toAssistantContext
             bool transactionEnded = false;
             /** The connection's type when the user was asked */
             int connectionType = Development;
+            /** The user was asked first (and agreed: a "no" is declined) */
+            bool askedUser = false;
         };
         /** Run these statements - each exactly as it is given, none read
          * from anywhere else - in the user's session, one after the other,
          * stopping at the first that fails, with what each wrote with
          * DBMS_OUTPUT. Nothing is committed. On a Production connection
-         * the user is shown all of them first. */
+         * the user is shown all of them first; elsewhere they are asked
+         * once when something in them could be lost for good. */
         virtual void runScript(const QStringList &statements, const QString &reason, std::function<void(const Script &)> done)
         {
             Q_UNUSED(statements);
@@ -531,8 +535,10 @@ class toAssistantContext
         /** A statement the agent wrote that changes data or objects: run it
          * in the user's own session. It is never committed for them. On a
          * Production connection TOra shows it to the user first, with what
-         * kind of statement it is, and runs it only if they say so;
-         * elsewhere whether to ask is the agent's own business.
+         * kind of statement it is, and runs it only if they say so; on
+         * Development and Test a statement that could lose data or code
+         * for good (toassistantloss.h). For the rest whether to ask is the
+         * agent's own business.
          * @param kind from toAssistantTools::classify */
         virtual void runWithConsent(const QString &sql, int kind, const QString &reason, std::function<void(const Outcome &)> done)
         {

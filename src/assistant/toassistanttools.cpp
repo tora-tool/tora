@@ -1623,9 +1623,12 @@ QList<toAssistantTool> makeTools()
             { "connection_type", QString::fromLatin1(types[type]) },
             { "tora_version", context.programVersion() },
             { "ceiling", type == toAssistantContext::Development
-              ? "Development: TOra itself asks the user nothing. Your own permission mode decides what you ask them."
+              ? "Development: TOra asks the user only before what could lose data or code for good: DROP, TRUNCATE, an ALTER that removes or can cut data, a change of "
+                "rows that cannot be rolled back (auto commit is on, or the table has no transactions), a block with one of these or with dynamic SQL that cannot be read, "
+                "code replaced without a copy, a session ended. For the rest your own permission mode decides what you ask them."
               : type == toAssistantContext::Test
-              ? "Test: TOra asks the user once for each object you compile or create as code (a procedure, function, trigger, view, by compile_object "
+              ? "Test: TOra asks the user before what could lose data or code for good, as on Development (DROP, TRUNCATE, rows changed beyond rollback, dynamic SQL that "
+                "cannot be read ...), once for each object you compile or create as code (a procedure, function, trigger, view, by compile_object "
                 "or by a CREATE through execute_statement), before a load of imported rows, and before an action that starts a run or works on many "
                 "objects. For the rest your own permission mode decides."
               : "Production: TOra shows the user every change - statement, script, compile - and runs it only if they agree, whatever your own mode." },
@@ -1937,7 +1940,7 @@ QList<toAssistantTool> makeTools()
         "you are told that it is open: read_dialog shows it, answer_dialog may back out of it, filling it in is the user's. Refused whatever your mode: commit, rollback, closing a connection "
         "or TOra, dropping objects, killing sessions, and what changes how TOra connects. An action marked destructive in list_actions executes "
         "what is in the editor: the text there is held to the rules of execute_statement and run_script first, so DDL and COMMIT in it are refused. "
-        "On a Production connection the user is asked first.",
+        "On a Production connection the user is asked first, elsewhere when what would run could lose data or code for good.",
         inputSchema({ { "id!", "string", "The id of the action, from list_actions." } }),
         true, {},
         [](const QJsonObject &input, toAssistantContext &context, const Done &done)
@@ -2261,7 +2264,7 @@ QList<toAssistantTool> makeTools()
         "Type values into one row of the Data tab that shows in the tool in front (the Schema Browser's Data tab of a table), as the user does, and "
         "post the row. Posting sends it in the Data tab's own session; it is never committed by you: Commit and Rollback on that tab are the "
         "user's. Columns are named by their headings; a value is text as it would be typed, or null. read_results shows the rows and their "
-        "numbers. On a connection marked Production TOra asks the user first.",
+        "numbers. On a connection marked Production TOra asks the user first, elsewhere before a row is changed in a table without transactions.",
         inputSchema({ { "values!", "object", "Column heading to value: text as typed into the cell, or null for NULL. Only the columns named are changed." },
                       { "row", "integer", "The row's number in the grid's first column (1 is the first row read). Leave out with add." },
                       { "key", "object", "Column heading to value, the columns of the table's key: the row that holds them is the one changed, wherever it "
@@ -2989,7 +2992,8 @@ QList<toAssistantTool> makeTools()
         "It runs in the user's own session and is NOT committed. A statement the database commits at once (DDL on Oracle and MySQL) is "
         "refused while that session has uncommitted work: it would commit the user's work with it. The statement is written at the end of the editor tab in front, with the "
         "reason above it as a comment, so that the user sees what ran (not into a tab that holds the source of a PL/SQL unit); a statement "
-        "there that has no written end is ended first. On a Production connection TOra shows it to the user first, who decides. "
+        "there that has no written end is ended first. On a Production connection TOra shows it to the user first, who decides; on Development and Test it does so "
+        "for a statement that could lose data or code for good (DROP, TRUNCATE, a dropped column, rows changed where nothing can be rolled back). "
         "The result says whether it ran, was declined, or failed. COMMIT and ROLLBACK are refused: the user does those in TOra.",
         inputSchema({ { "sql!", "string", "The statement. One only." },
                       { "reason!", "string", "One or two sentences for the user: what it changes and why. Shown in the dialog." } }),
@@ -3357,7 +3361,9 @@ QList<toAssistantTool> makeTools()
         "Only what you pass is run - never what is in the editor. It runs in the user's session, statement by statement, stops at the first "
         "that fails, and returns for each its status and what it wrote with DBMS_OUTPUT. Nothing is committed. "
         "DDL is refused here: CREATE OR REPLACE of code goes through compile_object, other DDL through execute_statement, one statement at a time. "
-        "A COMMIT or ROLLBACK as a statement of its own is refused too. On a Production connection the user is shown the whole script first and decides. "
+        "A COMMIT or ROLLBACK as a statement of its own is refused too. On a Production connection the user is shown the whole script first and decides; on "
+        "Development and Test they are asked once when statements of it could lose data or code for good, with those listed. Write dynamic SQL out in the "
+        "block where you can: what is put together at run time cannot be read and is asked about. "
         "MySQL and PostgreSQL have no DBMS_OUTPUT: a SELECT in the script shows values instead; on PostgreSQL what RAISE NOTICE says is returned as output.",
         inputSchema({ { "script", "string", "The script. Statements end with a semicolon; a PL/SQL block ends with a line holding / alone." },
                       { "sql", "string", "The same as script, taken when script is left out." },
@@ -3496,6 +3502,8 @@ QList<toAssistantTool> makeTools()
                                                             : "Ignoring SQL*Plus command" } };
             if (!skipped.isEmpty())
                 result.insert("not_sent", skipped);
+            if (ran.askedUser)
+                result.insert("user_was_asked", true);
             if (ran.transactionEnded)
                 result.insert("warning", "The transaction that was open in the user's session before is gone: something in the script "
                                          "committed or rolled back (a call, or dynamic SQL). Tell the user exactly this.");
@@ -3652,8 +3660,8 @@ QList<toAssistantTool> makeTools()
         true, {}, import("set_target"));
     add("import_load",
         "Load what the import window shows into its table, as the user's Load button does, and leave the rows UNCOMMITTED in the import "
-        "window's own session: Commit and Rollback there are the user's alone. On a Test connection TOra asks the user first; on "
-        "Production it is refused. A load that would empty the table first or write a file of statements is the user's own. Answers "
+        "window's own session: Commit and Rollback there are the user's alone. On a Test connection TOra asks the user first, on Development only when rows that "
+        "are there would change in a table without transactions; on Production it is refused. A load that would empty the table first or write a file of statements is the user's own. Answers "
         "with the rows loaded and the rows left out with their reasons.",
         inputSchema({ { "good_rows_only", "boolean", "Load the rows that pass and leave out those that fail (the default). false: a failing row stops the load." } }),
         true, {}, import("load"));
@@ -3728,7 +3736,9 @@ QString toAssistantTools::instructions()
         "and which change something. Before a change, say what it will do.\n"
         "- On top of that the connection has a type, which get_context tells you, and TOra holds to it whatever your mode: "
         "on a Production connection TOra itself shows the user every change - statement, script, compile - and runs it only if they agree; "
-        "on a Test connection it asks once for each object you compile; on a Development connection it asks nothing. "
+        "on a Test connection it asks once for each object you compile; and on Test and Development it asks before what could lose data or code for "
+        "good: DROP, TRUNCATE, a dropped column, rows changed where nothing can be rolled back, dynamic SQL it cannot read, code replaced without a copy, a session ended. "
+        "TOra reads the statement, not what a procedure it calls or a trigger does: say so to the user when you know of such an effect. "
         "A no from the user is final unless they bring it up again.\n"
         "- The source an object had is saved before each compile, and the user can undo the last one.\n"
         "- You never commit and never roll back. Those are the user's, with TOra's Commit and Rollback buttons. "
