@@ -127,7 +127,9 @@ namespace toAssistantLoss
 
     /** The lines of a list that has room for so many: where there are more,
      *  those of the lowest rank first, so that no DROP is left out while
-     *  something lesser is shown.
-     *  @param numbered with the statement's number before each */
-    QStringList shown(const QList<Loss> &losses, int most, int &left, bool numbered = true);
+     *  something lesser is shown. A numbered line is cut to its length there.
+     *  @param most 0 for all of them, whole
+     *  @param numbered with the statement's number before each
+     *  @param shortened set when a line was cut */
+    QStringList shown(const QList<Loss> &losses, int most, int &left, bool numbered = true, bool *shortened = nullptr);
 }

@@ -707,7 +707,7 @@ void toSmokeTest::assistantLossTest()
                && lines.first().contains(m_oracle ? "truncate table " + rows : "drop table " + spare)
                && (!m_oracle || lines.value(1) == "Statement 13: a block with drop table " + spare + " purge") && lines.value(m_oracle ? 2 : 1).startsWith("Statement 1: "),
                lines.join(" | "));
-        // under Show Details every one of them in the script's order, then the script
+        // below it every one of them in the script's order, then the script
         const QStringList details = one.details.split('\n');
         qsizetype listed = 0, before = -1;
         for (const QString &line : details)
@@ -722,6 +722,19 @@ void toSmokeTest::assistantLossTest()
                && one.details.indexOf("-- statement 1\n") > one.details.lastIndexOf("\nStatement ") && one.details.contains(QString("-- statement %1\n").arg(total)),
                QString("%1 listed, ").arg(listed) + one.details.left(300));
         expect("a long script, no", declined(told) && there(spare) && holds(rows) == full && holds(m_oracle ? rows : old) == full, json(told) + " " + holds(rows));
+        // a list that is whole is not shown twice; one with a line cut short is
+        const QString heading = "These can lose data or code for good:";
+        for (const QString &filler : { QString(), QString(" /*" + QString(170, 'x') + "*/") })
+        {
+            const QString two = text.first() + "\n" + (m_oracle ? "begin\n  execute immediate 'drop" + filler + " table " + spare + "';\nend;\n/"
+                                                       : "prepare tora_loss from 'drop" + filler + " table " + spare + "';\nexecute tora_loss;\ndeallocate prepare tora_loss;");
+            told = script(two, "Don't run");
+            const Asked small = asked.value(0);
+            const bool cut = !filler.isEmpty();
+            expect(cut ? "a line cut short" : "a short script", asked.size() == 1 && declined(told) && there(spare) && small.inform.contains(heading) && small.inform.contains("...") == cut
+                   && small.details.startsWith(cut ? heading : QString("-- statement 1\n")) && small.details.contains(heading) == cut
+                   && small.details.section("-- statement 1\n", 0, 0).contains("table " + spare) == cut, small.inform.left(700) + " / " + small.details.left(500));
+        }
         told = script(all, "Run it");
         expect("a long script, yes", asked.size() == 1 && !told.contains("error") && told.value("user_was_asked").toBool() && !there(spare)
                && (!m_oracle || holds(rows).startsWith("0 rows")), heard().left(200) + " " + json(told) + " " + holds(rows));
@@ -730,7 +743,7 @@ void toSmokeTest::assistantLossTest()
         if (m_oracle)
             for (int id = 1; id <= 3; ++id)
                 make(QString("insert into %1 (id, name, extra) values (%2, 'row %2', 'x')").arg(rows).arg(id));
-        done("a script is asked about once; of more than ten lines the DROP and the TRUNCATE come first, and the full list stands above the script");
+        done("a script is asked about once; of more than ten lines the DROP and the TRUNCATE come first, and the full list stands above the script; a list that is whole is shown once");
     }
 
     // ---- code there is no copy of (Oracle's is a step of its own: compile_object)

@@ -962,7 +962,8 @@ toAssistantSession::Answered toAssistantSession::askLosses(const LossQuestion &q
 {
     const bool script = question.statements.size() > 1;
     int left = 0;
-    QStringList lines = toAssistantLoss::shown(question.losses, MostLosses, left, script);
+    bool shortened = false;
+    QStringList lines = toAssistantLoss::shown(question.losses, MostLosses, left, script, &shortened);
     const bool list = script || lines.size() > 1 || left;
     QString html = question.before;
     // one statement above what it does; a long one is cut here and whole below
@@ -983,10 +984,7 @@ toAssistantSession::Answered toAssistantSession::askLosses(const LossQuestion &q
             lines << tr("and %1 more").arg(left);
         html += "<ul style=\"margin-left: 16px; -qt-list-indent: 0;\">";
         for (const QString &line : lines)
-        {
-            const QString shown = script && line.size() > 160 ? line.left(157) + "..." : line;
-            html += "<li>" + (script ? shown.toHtmlEscaped() : "<b>" + shown.toHtmlEscaped() + "</b>") + "</li>";
-        }
+            html += "<li>" + (script ? line.toHtmlEscaped() : "<b>" + line.toHtmlEscaped() + "</b>") + "</li>";
         html += "</ul>";
     }
     else
@@ -1000,12 +998,14 @@ toAssistantSession::Answered toAssistantSession::askLosses(const LossQuestion &q
     box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
     box.setTextFormat(Qt::RichText);
     box.setInformativeText(html);
-    // the full list first, then what runs
+    // what runs; above it the list in full, where the one of the question is not
     if (script || left || !whole)
     {
         int none = 0;
-        QString details = tr("These can lose data or code for good:") + "\n"
-                          + toAssistantLoss::shown(question.losses, 0, none, script).join('\n') + "\n\n";
+        QString details;
+        if (left || shortened)
+            details = tr("These can lose data or code for good:") + "\n"
+                      + toAssistantLoss::shown(question.losses, 0, none, script).join('\n') + "\n\n";
         if (script)
             for (qsizetype i = 0; i < question.statements.size(); ++i)
                 details += "-- " + tr("statement %1").arg(i + 1) + "\n" + question.statements.at(i).trimmed() + "\n\n";

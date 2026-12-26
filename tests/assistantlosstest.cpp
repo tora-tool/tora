@@ -317,6 +317,21 @@ int main(int argc, char **argv)
         check(full.size() == 16 && left == 0 && full.first().startsWith("Statement 1: DELETE FROM items"), "the full list in the script's order", full.join(" | "));
         const QStringList few = shown(judge({ "delete from items", "begin not atomic drop table d1; end" }, maria, shop), 10, left);
         check(few.size() == 2 && few.first().startsWith("Statement 1: DELETE"), "a list that fits keeps the script's order", few.join(" | "));
+        // the question shows its list a second time only when a line of it is not whole, or lines are left out
+        bool cut = false;
+        shown(judge({ "delete from items", "begin not atomic drop table d1; end" }, maria, shop), 10, left, true, &cut);
+        check(!cut && left == 0, "nothing is cut of short lines");
+        QStringList names;
+        for (int i = 1; i <= 30; ++i)
+            names << QString("table_%1").arg(i);
+        const QList<Loss> wide = judge({ "delete from items", "begin not atomic drop table " + names.join(", ") + "; end" }, maria, shop);
+        const QStringList lines = shown(wide, 10, left, true, &cut);
+        check(cut && left == 0 && lines.size() == 2 && lines.at(1).size() == 160 && lines.at(1).endsWith("..."), "a long line is cut, and says so", lines.join(" | "));
+        cut = false;
+        const QStringList uncut = shown(wide, 0, left, true, &cut);
+        check(!cut && uncut.value(1).endsWith("table_30"), "in the full list it is whole", uncut.join(" | "));
+        const QStringList sentence = shown(judge({ "drop table " + names.join(", ") }, maria, shop), 10, left, false, &cut);
+        check(!cut && sentence.value(0).contains("table_30"), "the sentence about one statement is never cut", sentence.join(" | "));
     }
 
     // ---- quotes read by sql_mode

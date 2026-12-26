@@ -1414,7 +1414,10 @@ QList<Loss> toAssistantLoss::losses(const Reading &reading, const Answers &answe
     return all;
 }
 
-QStringList toAssistantLoss::shown(const QList<Loss> &losses, int most, int &left, bool numbered)
+// The longest line of a list that has room for so many
+static const int LongestLine = 160;
+
+QStringList toAssistantLoss::shown(const QList<Loss> &losses, int most, int &left, bool numbered, bool *shortened)
 {
     QList<Loss> all;
     QStringList lines;
@@ -1437,6 +1440,13 @@ QStringList toAssistantLoss::shown(const QList<Loss> &losses, int most, int &lef
         all = all.mid(0, most);
     }
     for (const Loss &loss : all)
+    {
         lines << lineOf(loss);
+        if (most <= 0 || !numbered || lines.last().size() <= LongestLine)
+            continue;
+        lines.last() = lines.last().left(LongestLine - 3) + "...";
+        if (shortened)
+            *shortened = true;
+    }
     return lines;
 }
