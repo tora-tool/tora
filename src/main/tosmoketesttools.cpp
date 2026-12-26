@@ -2111,7 +2111,9 @@ void toSmokeTest::lookTest()
         const bool paged = model && !model->widget();
         bool drawn = false, emptied = false, redrawn = false, closedGone = false;
         QString seen;
-        if (model && said && sheet && main && (!paged || rail))
+        // (the drawing is laid out by Graphviz's dot)
+        const bool laidOut = DotGraph::hasValidPath();
+        if (laidOut && model && said && sheet && main && (!paged || rail))
         {
             const QString railWas = paged ? rail->current() : QString();
             const bool shownWas = !paged && model->isVisible();
@@ -2152,6 +2154,9 @@ void toSmokeTest::lookTest()
             main->restoreState(layoutWas);
             wait(300);
         }
+        if (!laidOut)
+            printf("SKIP  QueryModel: Graphviz (dot) is not installed where TOra looks for it\n");
+        else
         step("QueryModel: a query's drawing goes when the statement in front is gone (the editor emptied, the SQL Editor closed)",
              drawn && emptied && redrawn && closedGone, model && said && (sheet || redrawn) ? seen : QString("not found: model %1, its text %2, a SQL Editor %3, the rail %4").arg(model != nullptr).arg(said != nullptr).arg(sheet != nullptr).arg(rail != nullptr));
     }
