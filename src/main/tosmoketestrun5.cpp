@@ -2789,13 +2789,22 @@ void toSmokeTest::runPart5()
                     sheet->editor()->selectAll();
                     sheet->editor()->setFocus();
                     QCoreApplication::processEvents();
+                    // taken when it is said: it stays for five seconds only, and
+                    // the line is another's to use after
+                    QString result;
+                    const QMetaObject::Connection heard = connect(main->statusBar(), &QStatusBar::messageChanged, this, [&](const QString &line)
+                    {
+                        if (line.contains("selected statements ran"))
+                            result = line.simplified();
+                    });
                     trigger(sheet, "Execute current statement");
                     wait(100);
                     waitUntil([&]() { return !toQuestion::open(); }, 20);
                     const QString said = status();
                     calm();
+                    disconnect(heard);
                     sheet->editor()->setModified(false);
-                    return said;
+                    return result.isEmpty() ? said : result;
                 };
                 const auto held = [&](const QString &ids) { return otherSession("select count(*) from " + t + " where id in (" + ids + ")"); };
                 // the last statement of Execute was a query
