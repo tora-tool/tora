@@ -315,6 +315,18 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
     if (!ready)
         return;
 
+    if (!start("close with a half-read result"))
+        return;
+    execute(sheet, "select level from dual connect by level <= 5000");
+    grid = sheet->Result;
+    const bool paused = waitUntil(waiting, 20);
+    QPointer<toWorksheet> halfRead = sheet;
+    workspace.closeToolWidget(sheet);
+    const bool closedPaused = paused && waitUntil([&] { return !halfRead; }, 15);
+    step("SQL Trace close releases a half-read result", closedPaused);
+    if (!closedPaused || !nextTab())
+        return;
+
     if (!start("disconnect"))
         return;
     sheet->outputAct->setChecked(true);

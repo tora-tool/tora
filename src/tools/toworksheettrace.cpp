@@ -610,6 +610,11 @@ bool toWorksheetTrace::closeAfterStop()
     if (!holds())
         return true;
 
+    // A close, unlike Stop trace, also closes a read-only result that
+    // has returned its first rows. Never interrupt a running statement.
+    if (!busy() && !sheet.working() && sheet.Result->running() && sheet.m_FirstDataReceived)
+        sheet.resultGivesWay();
+
     if (busy() || state == State::Unconfirmed)
     {
         const auto pending = run;
