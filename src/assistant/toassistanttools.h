@@ -64,6 +64,8 @@ struct toAssistantStatement
     const char *columns;
     /** Changes something: only the statements around EXPLAIN PLAN do, in a transaction that is rolled back */
     bool writes;
+    /** Takes a statement of the editor into its text: sent as one statement, by the server's own reading */
+    bool one = false;
 };
 
 /** What a tool needs of its surroundings */

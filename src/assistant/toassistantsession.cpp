@@ -315,12 +315,13 @@ QString toAssistantSession::error() const
     return m_server.error();
 }
 
-void toAssistantSession::run(const toAssistantStatement &, const QString &statementText, const QStringList &binds,
+void toAssistantSession::run(const toAssistantStatement &statement, const QString &statementText, const QStringList &binds,
                              int maxRows, std::function<void(const Rows &)> done)
 {
     Job job;
     job.sql = toAssistantTools::positionalBinds(statementText, binds, job.values);
     job.maxRows = maxRows;
+    job.one = statement.one;
     job.done = std::move(done);
     m_jobs << job;
     if (!m_running)

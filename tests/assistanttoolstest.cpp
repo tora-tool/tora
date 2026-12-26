@@ -407,7 +407,7 @@ int main(int argc, char **argv)
         plan.editor = "select * from t where id = 1;";
         plan.answer("plan_text", { { "Seq Scan on t  (cost=0.00..1.02 rows=1 width=4)" }, { "  Filter: (id = 1)" } });
         result = call("explain_plan", {}, plan);
-        check(plan.texts.value(0) == "explain\nselect * from t where id = 1"
+        check(plan.texts.value(0) == "explain (analyze false)\nselect * from t where id = 1"
               && result.value("plan").toString() == "Seq Scan on t  (cost=0.00..1.02 rows=1 width=4)\n  Filter: (id = 1)",
               "PostgreSQL: explain_plan gives EXPLAIN's text and rolls nothing back");
         Fake query;
@@ -546,6 +546,26 @@ int main(int argc, char **argv)
         check(older.ran == QStringList({ "plan_tree", "plan_traditional" })
               && result.value("plan").toArray().at(0).toObject().value("type").toString() == "ALL", "MySQL: else the traditional plan");
     }
+    // explain_plan: several statements in the selection are refused before anything is sent, and what is sent goes as one
+    for (const toAssistantContext::Dialect dialect : { toAssistantContext::Oracle, toAssistantContext::MySql, toAssistantContext::Postgres })
+    {
+        for (const QString &sql : { QString("select 1; drop table t"), QString("select a from t;\ndelete from t;"), QString("analyze delete from t; commit") })
+        {
+            Fake fake;
+            fake.kind = dialect;
+            fake.editor = sql;
+            check(call("explain_plan", {}, fake).value("error").toString().contains("several statements") && fake.ran.isEmpty(),
+                  "explain_plan refuses several statements: " + sql);
+        }
+        Fake fake;
+        fake.kind = dialect;
+        fake.editor = "select ';' from t; -- the end; of it";
+        check(!call("explain_plan", {}, fake).value("error").toString().contains("several statements") && !fake.ran.isEmpty(),
+              "explain_plan takes one statement with semicolons in a text and a comment");
+    }
+    for (const toAssistantContext::Dialect dialect : { toAssistantContext::MySql, toAssistantContext::Postgres })
+        for (const toAssistantStatement &statement : toAssistantTools::statements(dialect))
+            check(!QByteArray(statement.id).startsWith("plan_") || statement.one, QString("%1 is sent as one statement").arg(statement.id));
     // MySQL: what is Oracle's alone is refused with the way to take instead
     {
         Fake fake;

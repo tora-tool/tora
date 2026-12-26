@@ -258,6 +258,56 @@ void toSmokeTest::assistantOneStatementTest()
         step("Assistant, run_query: one query gives its rows, its error and its end as before", wrong.isEmpty(), wrong.join(" || "));
         wrong.clear();
     }
+
+    // ---- explain_plan, which takes what is selected in the editor
+    {
+        QPointer<toWorksheet> sheet;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+                sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+        if (!sheet)
+        {
+            step("Assistant, explain_plan: an editor is there", false);
+            return;
+        }
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        waitQuiet(15);
+        const auto plan = [&](const QString &sql)
+        {
+            sheet->editor()->setText(sql);
+            sheet->editor()->selectAll();
+            return call("explain_plan", {});
+        };
+        const QString drop = "; DROP TABLE " + table + (m_pg ? "; COMMIT" : "");
+        QStringList texts { "SELECT 1" + drop, "select a from " + table + ";\ndelete from " + table + ";" + (m_pg ? "\ncommit;" : "\n") };
+        if (m_pg)
+            texts << "SELECT 1 AS a" + QString(QChar(0xA0)) + "$$" + drop + "; --$$" << "ANALYZE DELETE FROM " + table + "; COMMIT"
+                  << "ANALYZE DELETE FROM " + table << "(ANALYZE) DELETE FROM " + table;
+        else
+            texts << "SELECT 1 --" + QString(QChar(1)) + "'\n" + drop + " -- '" << "ANALYZE DELETE t FROM " + table + " t JOIN " + table + " u ON t.a = u.a";
+        for (const QString &sql : std::as_const(texts))
+        {
+            fresh();
+            const QJsonObject told = plan(sql);
+            const QString left = rows();
+            expect(sql.simplified(), told.contains("error") && !told.contains("plan") && left == "3", left + " rows left, " + json(told));
+        }
+        fresh();
+        step("Assistant, explain_plan: several statements, or one that ANALYZE would run, are refused, and nothing of them is run", wrong.isEmpty(), wrong.join(" || "));
+        wrong.clear();
+
+        for (const QString &sql : { "select a from " + table + " where a > 1", "select ';' s, a from " + table + "; -- the end; of it", "delete from " + table + " where a = 1;",
+                                    "update " + table + " set a = 9", "insert into " + table + " select a + 10 from " + table, "(select a from " + table + ") union (select 5)" })
+        {
+            const QJsonObject told = plan(sql);
+            const QString left = rows();
+            expect(sql, !told.contains("error") && !told.value("plan").toVariant().toString().trimmed().isEmpty() && left == "3", left + " rows left, " + json(told));
+        }
+        step("Assistant, explain_plan: one statement gives its plan and is not run", wrong.isEmpty(), wrong.join(" || "));
+        wrong.clear();
+        sheet->editor()->setModified(false);
+        toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    }
 }
 
 void toSmokeTest::assistantLossTest()

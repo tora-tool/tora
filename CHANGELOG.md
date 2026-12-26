@@ -160,6 +160,10 @@ Fixed:
   through a second statement hidden in the text of the first, on Production
   too. The server is now asked whether the text is one statement; if it is
   not, nothing of it is run.
+- The assistant's `explain_plan` on PostgreSQL, MySQL and MariaDB ran what
+  followed the first statement when several were selected in the editor, and a
+  statement that began with `ANALYZE`. Such a selection is now refused, and
+  nothing of it is run.
 - TOra no longer crashes when the agent is stopped, or ends, while TOra asks
   you something for it. The question goes away and nothing is run. Stop in
   the chat window takes the question back as well; it stayed open before.

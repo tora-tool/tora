@@ -553,9 +553,10 @@ const toAssistantStatement MySqlStatements[] =
     { "sample_rows", "select * from %1.%2 limit 20", "", false },
     // SHOW CREATE TABLE, VIEW, PROCEDURE, ...: the DDL and the source
     { "show_create", "show create %1 %2", "", false },
-    // EXPLAIN reads only: nothing to roll back
-    { "plan_tree", "explain format=tree\n%1", "", false },
-    { "plan_traditional", "explain\n%1", "", false },
+    // EXPLAIN reads only: nothing to roll back. After a format no ANALYZE is
+    // taken, which would run the statement
+    { "plan_tree", "explain format=tree\n%1", "", false, true },
+    { "plan_traditional", "explain format=traditional\n%1", "", false, true },
 };
 
 // PostgreSQL's top statements: pg_stat_statements, an extension the
@@ -828,8 +829,9 @@ const toAssistantStatement PgStatements[] =
     },
     // the names are checked and quoted before they are put in
     { "sample_rows", "select * from %1.%2 limit 20", "", false },
-    // EXPLAIN without ANALYZE plans and runs nothing
-    { "plan_text", "explain\n%1", "", false },
+    // EXPLAIN without ANALYZE plans and runs nothing; after its options in
+    // brackets no ANALYZE is taken from the statement
+    { "plan_text", "explain (analyze false)\n%1", "", false, true },
     {
         // the DDL of an object: :1 its type, :2 the schema, :3 the name.
         // PostgreSQL writes it for views, functions, triggers and indexes;
@@ -1017,7 +1019,7 @@ const toAssistantStatement MariaDbStatements[] =
         " order by 1, 2",
         "schema name type", false
     },
-    { "plan_tree", "explain format=json\n%1", "", false },
+    { "plan_tree", "explain format=json\n%1", "", false, true },
 };
 
 typedef toAssistantContext::Rows Rows;
@@ -2693,7 +2695,7 @@ QList<toAssistantTool> makeTools()
 
     add("explain_plan",
         "The estimated execution plan of the statement in the editor (see read_editor), from EXPLAIN PLAN (on MySQL EXPLAIN FORMAT=TREE, on PostgreSQL EXPLAIN). "
-        "Nothing is executed. To see the plan of SQL you wrote, put it into the editor with write_editor first.",
+        "One statement; nothing is executed. To see the plan of SQL you wrote, put it into the editor with write_editor first.",
         inputSchema({}), true,
         { "plan_savepoint", "plan_explain", "plan_display", "plan_rollback_to_savepoint", "plan_rollback", "plan_tree", "plan_traditional",
           "plan_text" },
@@ -2705,6 +2707,12 @@ QList<toAssistantTool> makeTools()
         if (sql.isEmpty())
         {
             done(error("the editor has no statement at the cursor"));
+            return;
+        }
+        if (toAssistantTools::classifyEveryWay(sql, context.dialect(), context.textModes()) == toAssistantTools::Several)
+        {
+            done(error("not explained: several statements are selected in the editor. A plan is of one: have one of them selected, or the cursor "
+                       "in it and nothing selected"));
             return;
         }
         explainSql(sql, context, done);
