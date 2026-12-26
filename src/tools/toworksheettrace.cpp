@@ -720,7 +720,10 @@ bool toWorksheetTrace::closeAfterStop()
     const auto running = [this] {
         return !sheet.m_scriptProgress && sheet.assistantUse.isNull() && (sheet.working() || sheet.Result->running());
     };
-    if (busy() || running())
+    // An earlier close can still wait for a keep-alive that owns the
+    // session. The session is then ended when that call returns.
+    const bool checked = closing && state == State::Pending && !run->reserved && !occupied();
+    if (busy() || running() || checked)
     {
         const auto pending = run;
         const State phase = state;
@@ -728,7 +731,7 @@ bool toWorksheetTrace::closeAfterStop()
         // this question before continuing any earlier close request.
         if (phase != State::Reading || pending->preserve.load())
         {
-            const QString reason = busy()
+            const QString reason = busy() || checked
                 ? tr("Oracle is still working. Close this tab and end its session when the call returns? "
                      "Cancel to wait. Pending changes will be rolled back unless a commit already in progress succeeds.")
                 : tr("A statement is still running. Stop it, close this tab and end its session? "

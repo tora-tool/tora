@@ -724,6 +724,48 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         return finish();
     }
 
+    const auto serverEnded = [&] {
+        const bool ended = waitUntil([&] {
+            toConnectionSubLoan monitor(*m_connection);
+            toQuery query(monitor, QStringLiteral("select 1 from v$session where sid=to_number(:s<char[32]>) "
+                                                  "and serial#=to_number(:n<char[32]>)"), toQueryParams() << ids[0] << ids[1]);
+            return query.eof();
+        }, 15);
+        step("SQL Trace " + scenario + " ended the session on the server", ended);
+    };
+
+    if (scenario == "ping")
+    {
+        // Firewall Mode's check of the idle session has not come back.
+        toTestBarrier::arm("ping.done");
+        QMetaObject::invokeMethod(m_connection, "keepAliveNow");
+        const bool out = waitUntil([] { return toTestBarrier::reached("ping.done"); }, 15);
+        const auto closing = [&](const QString &choice) {
+            int asked = 0;
+            QTimer timer;
+            connect(&timer, &QTimer::timeout, this, [&] {
+                auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
+                if (box && box->isVisible() && box->windowTitle() == "End traced session?")
+                    asked += answer(box, choice);
+            });
+            timer.start(30);
+            workspace.closeToolWidget(sheet);
+            timer.stop();
+            return asked;
+        };
+        const bool deferred = !closing("Cancel") && traced;
+        wait(1500);
+        step("SQL Trace close waits for a session check", out && deferred && traced && page->state == State::Pending);
+        const bool kept = traced && closing("Cancel") == 1 && traced && page->state == State::Pending;
+        step("SQL Trace Cancel keeps waiting for the session check", kept);
+        const bool ended = traced && closing("End session") == 1 && !traced;
+        step("SQL Trace second close ends a session whose check is out", ended);
+        toTestBarrier::open("ping.done");
+        waitUntil([&] { return !traced && loan.isNull(); }, 15);
+        serverEnded();
+        return finish();
+    }
+
     if (scenario == "menu" || scenario == "drag")
     {
         // Oracle answers while the event loop of a context menu, or a mouse
@@ -891,15 +933,7 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         const bool released = waitUntil([&] { return loan.isNull() && (!disconnect || !database); }, 30);
         step("SQL Trace " + scenario + " drains the worker and session", released && (own || returned->load()));
         if (own)
-        {
-            const auto there = [&] {
-                toConnectionSubLoan monitor(*m_connection);
-                toQuery query(monitor, QStringLiteral("select 1 from v$session where sid=to_number(:s<char[32]>) "
-                                                      "and serial#=to_number(:n<char[32]>)"), toQueryParams() << ids[0] << ids[1]);
-                return !query.eof();
-            };
-            step("SQL Trace " + scenario + " ended the session on the server", waitUntil([&] { return !there(); }, 15));
-        }
+            serverEnded();
         return finish();
     }
 
