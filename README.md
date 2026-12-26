@@ -5,6 +5,11 @@ a schema browser, a PL/SQL editor, and tools for sessions, storage,
 security and tuning. It runs on Linux, Windows and macOS, and it is open
 source.
 
+**TOra 4 is built with AI.** The move to Qt 6 and the new features in this
+version were written with Claude Code, an AI coding agent, under a
+maintainer's direction, on top of the code TOra's contributors wrote over
+many years. The AI assistant inside TOra is separate and optional.
+
 **Testers wanted:** see [Help test TOra 4.0](https://github.com/tora-tool/tora/issues/172).
 
 ![TOra's Flow workspace in Dark: a query, its rows and its join graph](docs/images/flow-dark.png)
@@ -41,8 +46,10 @@ upgrade from an earlier TOra keeps the look you had.
   such as Claude Code, Codex, GitHub Copilot CLI or Gemini CLI, under your
   own login. TOra gives the agent tools to look up the schema, run
   queries, write and compile code, read the errors and fix them. TOra
-  takes no API key. The agent never commits, and on a connection you mark
-  as production TOra asks you before every change.
+  takes no API key. TOra refuses COMMIT and ROLLBACK from the agent, so the
+  rows it changes wait for you. DDL does not wait on Oracle, MySQL and
+  MariaDB. On a connection you mark as production, TOra asks you before
+  every change.
 - **PL/SQL debugger.** Breakpoints, stepping in, over and out, running to
   a line, the call stack, variables with their record and collection
   parts, watches, changing a value, and halting on exceptions, for stored
@@ -79,8 +86,10 @@ upgrade from an earlier TOra keeps the look you had.
 **Not a chatbot. A closed-loop agentic workbench for Oracle.**
 
 Your own AI agent writes, compiles, reads the database's errors, fixes
-and retests, inside TOra. You approve what changes, and only you commit.
-Built for Oracle; works with MySQL, MariaDB and PostgreSQL.
+and retests, inside TOra. On a connection you mark as production, TOra
+shows you each change before it runs. Elsewhere, your agent's own
+permission mode decides what it asks you. Built for Oracle; works with
+MySQL, MariaDB and PostgreSQL.
 
 ### The AI assistant is optional
 
@@ -96,9 +105,17 @@ built to be used on its own, the way TOra always has been. The assistant
 is a helper you can add, not something you need.
 
 If you do turn it on, you stay in control. The assistant works through
-the same screens and checks you do, it shows every step it takes, and it
-never commits a change to your database. Committing is always yours to
-do.
+the same screens and checks you do, and it shows every step it takes. The
+assistant cannot run COMMIT or ROLLBACK. Rows it changes wait until you
+commit or roll back, with three exceptions: DDL, a stored routine that
+commits in its own code, and TOra's auto commit setting if you turned it
+on.
+
+**DDL commits by itself on Oracle, MySQL and MariaDB.** CREATE TABLE,
+ALTER TABLE, DROP and TRUNCATE take effect at once and cannot be rolled
+back, whether you, a script or the assistant runs them. They also commit
+anything uncommitted in the same session. On PostgreSQL, most DDL waits
+for your commit.
 
 TOra gives the agent its tools over MCP (Model Context Protocol), so any
 agent that supports MCP can use them: schema lookups, queries, compiling,
@@ -433,5 +450,3 @@ More detail:
 - [LICENSING-NOTES.md](LICENSING-NOTES.md): licenses of TOra and its parts.
 - [TESTING.md](TESTING.md): how to run a test build.
 - The manual, under Help in TOra.
-
-Developed with AI assistance (Claude Code).
