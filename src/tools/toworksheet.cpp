@@ -1744,8 +1744,10 @@ QSharedPointer<toConnectionSubLoan> toWorksheet::assistantLoan()
     lockConnection();
     if (!LockedConnection || !connection().providerIs("Oracle"))
         return LockedConnection;
-    if (!assistantUse.isNull())
-        return {};
+    // Queued assistant jobs on this session share the same lease. Stop
+    // waits until the last job, including its schema lookup, lets go.
+    if (auto use = assistantUse.toStrongRef(); use && use.data() == LockedConnection.data())
+        return use;
     // The assistant can have more calls queued even between queries.
     // Track its lease separately from the worksheet's own reference.
     QSharedPointer<toConnectionSubLoan> lease(LockedConnection.data(),

@@ -129,6 +129,16 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
         QMetaObject::invokeMethod(sheet, "slotLockConnection", Q_ARG(bool, false));
     step("SQL Trace retry released the loan", waitUntil([&] { return first.isNull(); }, 10));
 
+    {
+        auto one = sheet->assistantLoan();
+        auto two = sheet->assistantLoan();
+        const bool same = one && two && one.data() == two.data();
+        one.clear();
+        const bool queued = page->occupied();
+        two.clear();
+        step("SQL Trace tracks both queued assistant leases without a trace", same && queued && !page->occupied());
+        QMetaObject::invokeMethod(sheet, "slotLockConnection", Q_ARG(bool, false));
+    }
     auto &workspace = toWorkSpaceSingle::Instance();
     const auto newSheet = [&]() -> toWorksheet * {
         for (toTool *tool : ToolsRegistrySing::Instance())
