@@ -549,7 +549,8 @@ bool toWorksheetTrace::holds() const
 
 bool toWorksheetTrace::busy() const
 {
-    return state == State::Starting || state == State::Stopping || state == State::Reading;
+    return state == State::Starting || state == State::Stopping || state == State::Reading
+        || state == State::Checking || state == State::Committing || state == State::RollingBack;
 }
 
 bool toWorksheetTrace::blocksCommand() const
@@ -704,22 +705,17 @@ bool toWorksheetTrace::closeAfterStop()
     if (!busy() && !sheet.working() && sheet.Result->running() && sheet.m_FirstDataReceived)
         sheet.resultGivesWay();
 
-    if (busy() || state == State::Unconfirmed)
+    if (busy())
     {
         const auto pending = run;
         const State phase = state;
         // A question runs an event loop. A late reply must not close the
         // parent of the question while it is still on the stack.
         closing = false;
-        if (phase == State::Unconfirmed && (occupied() || !sheet.checkUnlockConnection()))
-            return false;
         if (phase != State::Reading || pending->preserve.load())
         {
-            const QString reason = phase == State::Unconfirmed
-                ? tr("Oracle did not confirm Stop. End this session and close the tab? "
-                     "Cancel keeps the session open for another Stop attempt.")
-                : tr("Oracle is still working. Close this tab and end its session when the call returns? "
-                     "Any uncommitted changes will be rolled back. Cancel to wait and keep your work.");
+            const QString reason = tr("Oracle is still working. Close this tab and end its session when the call returns? "
+                                      "Cancel to wait. Pending changes will be rolled back unless a commit already in progress succeeds.");
             if (Utils::toAskUser(this, QMessageBox::Warning, tr("End traced session?"), reason,
                                  {tr("End session"), tr("Cancel")}, 1, 1) != 0)
                 return false;
@@ -738,10 +734,14 @@ bool toWorksheetTrace::closeAfterStop()
         run.reset();
         return true;
     }
-    if (!occupied() && sheet.checkUnlockConnection())
+    if (!occupied())
     {
         closing = true;
-        requestStop();
+        closeFrom = state == State::Unconfirmed ? State::Unconfirmed : State::Recording;
+        if (state == State::Pending)
+            tick();
+        else
+            requestStop();
         Utils::toStatusMessage(tr("Closing this tab after SQL Trace stops. If disconnecting or exiting, try again once the tab closes."), false, false);
     }
     else
@@ -774,7 +774,10 @@ void toWorksheetTrace::tick()
     }
     if (state == State::Pending && idle)
     {
-        transition(State::Stopping, tr("Stopping SQL Trace…"));
+        if (closing)
+            transition(State::Checking, tr("Checking for uncommitted changes…"));
+        else
+            transition(State::Stopping, tr("Stopping SQL Trace…"));
         dispatch();
     }
     else if (run->reserved)
@@ -812,6 +815,15 @@ void toWorksheetTrace::dispatch()
                 throw tr("The connection is closing.");
             if (phase == State::Starting)
                 task->begin(database);
+            else if (phase == State::Checking)
+            {
+                toTestBarrier::at("trace.check");
+                task->preserve = (*task->loan)->hasTransaction();
+            }
+            else if (phase == State::Committing)
+                (*task->loan)->commit();
+            else if (phase == State::RollingBack)
+                (*task->loan)->rollback();
             else if (phase == State::Stopping)
                 task->disable();
             else
@@ -829,35 +841,86 @@ void toWorksheetTrace::dispatch()
     });
 }
 
+void toWorksheetTrace::finishClose()
+{
+    // The user resolved the transaction. Even a manual lock or DBMS
+    // Output must now let the worker retire the altered session.
+    transition(State::Ready, {});
+    sheet.LockedConnection.clear();
+    sheet.Output->setConnection(sheet.LockedConnection);
+    run.reset();
+    QTimer::singleShot(0, &sheet, [tab = QPointer<toWorksheet>(&sheet)] {
+        auto &workspace = toWorkSpaceSingle::Instance();
+        if (workspace.toolWindowList().contains(tab))
+            workspace.closeToolWidget(tab);
+        else
+            tab->slotClose();
+        if (tab)
+            tab->Trace->closing = false;
+    });
+}
+
+
 void toWorksheetTrace::complete()
 {
+    if ((state == State::Checking || state == State::Committing || state == State::RollingBack) && !run->lost)
+    {
+        const auto resume = [this] {
+            closing = false;
+            run->loan->releaseTrace();
+            run->reserved = false;
+            transition(closeFrom, closeFrom == State::Unconfirmed
+                       ? tr("Stop unconfirmed. Retry Stop or close the tab to end this session.")
+                       : tr("Close canceled. SQL Trace is still active."));
+        };
+        if (!closing || !run->error.isEmpty())
+        {
+            resume();
+            if (!run->error.isEmpty())
+                Utils::toStatusMessage(run->error);
+            return;
+        }
+        if (state == State::Checking && run->preserve)
+        {
+            const int answer = Utils::toAskUser(this, QMessageBox::Warning, tr("Uncommitted changes"),
+                tr("This session has uncommitted changes.\n\nCommit saves them, Rollback discards them, Cancel leaves the session open."),
+                {tr("&Commit"), tr("&Rollback"), tr("Cancel")}, 2, 2);
+            if (answer != 0 && answer != 1)
+                return resume();
+            transition(answer == 0 ? State::Committing : State::RollingBack, tr("Finishing the transaction…"));
+            dispatch();
+            return;
+        }
+        sheet.m_transactionSeen = false;
+        sheet.setNeedCommit(false);
+        if (closeFrom != State::Unconfirmed)
+        {
+            transition(State::Stopping, tr("Stopping SQL Trace…"));
+            dispatch();
+            return;
+        }
+        if (Utils::toAskUser(this, QMessageBox::Warning, tr("End traced session?"),
+                             tr("Oracle did not confirm Stop. End this session and close the tab? "
+                                "Cancel keeps the session open for another Stop attempt."),
+                             {tr("End session"), tr("Cancel")}, 1, 1) != 0)
+            return resume();
+        finishClose();
+        return;
+    }
     if (state == State::Starting && run->loan && run->uncertain)
     {
         sheet.LockedConnection = run->loan;
         sheet.m_sessionIds = run->ids;
         identity->setText(tr("SQL Trace · %1 · SID %2 / %3").arg(run->location, run->ids.value(0), run->ids.value(1)));
     }
-    if (state == State::Reading || (closing && state == State::Stopping && run->error.isEmpty() && !run->lost))
+    if (closing && state == State::Stopping && run->error.isEmpty() && !run->lost)
+        return finishClose();
+    if (state == State::Reading)
     {
         if (run->lost)
             run->error.prepend(tr("The session was lost. Any uncommitted work in it was lost. "));
         transition(State::Ready, tr("Trace stopped. %1").arg(run->error));
-        if (closing)
-            run->preserve = false;
         release();
-        if (closing)
-        {
-            QTimer::singleShot(0, &sheet, [tab = QPointer<toWorksheet>(&sheet)] {
-                auto &workspace = toWorkSpaceSingle::Instance();
-                if (workspace.toolWindowList().contains(tab))
-                    workspace.closeToolWidget(tab);
-                else
-                    tab->slotClose();
-                if (tab)
-                    tab->Trace->closing = false;
-            });
-            return;
-        }
         if (run->error.isEmpty())
             showReport(std::move(run->result));
         else

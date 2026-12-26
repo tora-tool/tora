@@ -49,13 +49,15 @@ signals:
     void stopOnToolbar(bool visible);
 
 private:
-    enum class State { Ready, Starting, Recording, Pending, Stopping, Reading, Unconfirmed, Local };
+    enum class State { Ready, Starting, Recording, Pending, Stopping, Reading, Unconfirmed, Local, Checking, Committing, RollingBack };
     State state = State::Ready;
     toWorksheet &sheet;
     std::shared_ptr<TraceRun> run;
     QWeakPointer<toConnectionSubLoan> kept;
     quint64 generation = 0;
     bool closing = false;
+    State closeFrom = State::Recording;
+    void finishClose();
     QElapsedTimer elapsed;
     QTimer *timer;
     QAction *stop;

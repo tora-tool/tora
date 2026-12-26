@@ -194,7 +194,13 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
         });
         m_answersOwn = true;
         answers.start(20);
-        const bool closed = workspace.closeToolWidget(sheet);
+        QPointer<toWorksheet> current = sheet;
+        bool closed = workspace.closeToolWidget(sheet);
+        if (!closed && current && page->closingTab())
+        {
+            waitUntil([&] { return !current || !page->closingTab(); }, 20);
+            closed = !current;
+        }
         answers.stop();
         m_answersOwn = false;
         return prompts == 1 && closed == end;
@@ -221,6 +227,18 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
     if (!retired || !nextTab())
         return;
 
+
+    if (!start("blocked transaction check"))
+        return;
+    toTestBarrier::arm("trace.check");
+    QPointer<toWorksheet> checking = sheet;
+    const bool blocked = !workspace.closeToolWidget(sheet)
+        && waitUntil([] { return toTestBarrier::reached("trace.check"); }, 10);
+    const bool detachedCheck = blocked && closeWith(true) && !checking;
+    toTestBarrier::open("trace.check");
+    step("SQL Trace can close during a blocked transaction check", detachedCheck);
+    if (!detachedCheck || !nextTab())
+        return;
 
     // Hold the worker at the database boundary until AFTER the tab
     // disappears. Neither path may touch its loan in the GUI thread.
@@ -335,6 +353,45 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
     step("SQL Trace close releases a half-read result", closedPaused);
     if (!closedPaused || !nextTab())
         return;
+
+    if (!start("close with an open transaction"))
+        return;
+    execute(sheet, "declare id varchar2(128); begin id := dbms_transaction.local_transaction_id(true); end;");
+    const bool active = waitRan(sheet, 20) && sheet->commitAct->isEnabled();
+    sheet->editor()->setModified(false);
+    QPointer<toWorksheet> transaction = sheet;
+    const auto closeTransaction = [&](const QString &choice) {
+        int prompts = 0;
+        QTimer answers;
+        connect(&answers, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
+            if (!box || !box->isVisible())
+                return;
+            if (box->windowTitle() == "Uncommitted changes")
+            {
+                ++prompts;
+                for (auto *button : box->buttons())
+                    if (button->text().remove('&') == choice)
+                        return button->click();
+            }
+            box->reject();
+        });
+        m_answersOwn = true;
+        answers.start(20);
+        workspace.closeToolWidget(sheet);
+        const bool done = waitUntil([&] { return !transaction || !page->closingTab(); }, 20);
+        answers.stop();
+        m_answersOwn = false;
+        return done && prompts == 1;
+    };
+    const bool retained = active && closeTransaction("Cancel") && transaction
+        && page->state == State::Recording && sheet->commitAct->isEnabled();
+    step("SQL Trace cancel keeps the open transaction and recording", retained);
+    const bool rolledBack = retained && closeTransaction("Rollback") && !transaction;
+    step("SQL Trace explicit Rollback completes the close", rolledBack);
+    if (!rolledBack || !nextTab())
+        return;
+
 
     if (!start("disconnect"))
         return;
