@@ -21,6 +21,7 @@ class QLabel;
 class QPlainTextEdit;
 class QPushButton;
 class QToolButton;
+class QTreeView;
 class QTreeWidget;
 class QTimer;
 struct TraceRun;
@@ -62,7 +63,8 @@ private:
     QCheckBox *waits, *binds;
     QComboBox *plans;
     QPushButton *start, *open, *copy, *newTab;
-    QTreeWidget *statements, *calls, *events, *operations, *other;
+    QTreeView *statements, *operations;
+    QTreeWidget *calls, *events, *other;
     QPlainTextEdit *sql;
     toSqlTrace::Report report;
     std::stop_source cancel;

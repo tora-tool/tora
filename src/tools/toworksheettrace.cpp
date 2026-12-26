@@ -19,7 +19,10 @@
 #include "widgets/toresultschema.h"
 #include "widgets/totabwidget.h"
 
+#include <QAbstractTableModel>
 #include <QApplication>
+#include <QLocale>
+#include <functional>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -50,9 +53,16 @@ namespace
 {
 using namespace toSqlTrace;
 
+const QLocale reportLocale(QLocale::English, QLocale::UnitedStates);
+
+QString number(qint64 n)
+{
+    return reportLocale.toString(n);
+}
+
 QString ms(double us)
 {
-    QString text = QString::number(us / 1000, 'f', 3);
+    QString text = reportLocale.toString(us / 1000, 'f', 3);
     while (text.endsWith('0'))
         text.chop(1);
     if (text.endsWith('.'))
@@ -259,10 +269,8 @@ QLabel *label(const QString &text)
     return item;
 }
 
-QTreeWidget *grid(const QStringList &titles)
+void setupGrid(QTreeView *tree)
 {
-    auto *tree = new QTreeWidget;
-    tree->setHeaderLabels(titles);
     tree->setRootIsDecorated(false);
     tree->setUniformRowHeights(true);
     tree->setAlternatingRowColors(true);
@@ -273,6 +281,75 @@ QTreeWidget *grid(const QStringList &titles)
     tree->header()->setDefaultSectionSize(85);
     tree->setMinimumHeight(95);
     tree->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
+}
+
+// The reader can return hundreds of thousands of rows. Format only
+// visible cells. In particular, do not allocate a widget item per row.
+class TraceTable final : public QAbstractTableModel
+{
+public:
+    using Cell = std::function<QVariant(int, int, int)>;
+    TraceTable(QTreeView *view, QStringList labels, int firstNumber)
+        : QAbstractTableModel(view), labels(std::move(labels)), firstNumber(firstNumber) {}
+
+    void replace(int rows, Cell cell)
+    {
+        beginResetModel();
+        count = rows;
+        read = std::move(cell);
+        endResetModel();
+    }
+    int rowCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : count; }
+    int columnCount(const QModelIndex &parent = {}) const override { return parent.isValid() ? 0 : labels.size(); }
+    QVariant headerData(int section, Qt::Orientation orientation, int role) const override
+    {
+        if (orientation == Qt::Horizontal)
+        {
+            if (role == Qt::DisplayRole)
+                return labels.value(section);
+            if (role == Qt::TextAlignmentRole)
+                return alignment(section);
+        }
+        return {};
+    }
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        if (!index.isValid() || index.row() >= count)
+            return {};
+        if (role == Qt::TextAlignmentRole)
+            return alignment(index.column());
+        if (role == Qt::DisplayRole || role == Qt::ToolTipRole)
+            return read(index.row(), index.column(), role);
+        return {};
+    }
+
+private:
+    int alignment(int column) const
+    {
+        return (column >= firstNumber ? Qt::AlignRight : Qt::AlignLeft) | Qt::AlignVCenter;
+    }
+    QStringList labels;
+    int firstNumber;
+    int count = 0;
+    Cell read;
+};
+
+QTreeView *table(const QStringList &titles, int firstNumber)
+{
+    auto *view = new QTreeView;
+    view->setModel(new TraceTable(view, titles, firstNumber));
+    setupGrid(view);
+    return view;
+}
+
+
+QTreeWidget *grid(const QStringList &titles)
+{
+    auto *tree = new QTreeWidget;
+    tree->setHeaderLabels(titles);
+    setupGrid(tree);
+    for (int col = 1; col < tree->columnCount(); ++col)
+        tree->headerItem()->setTextAlignment(col, Qt::AlignRight | Qt::AlignVCenter);
     return tree;
 }
 }
@@ -375,41 +452,43 @@ toWorksheetTrace::toWorksheetTrace(toWorksheet &owner) : QWidget(owner.ResultTab
     summary = label({});
     summary->setObjectName("traceSummary");
     detail->addWidget(summary, 0, 0, 1, 2);
-    statements = grid({tr("First line of SQL"), tr("SQL ID"), tr("Execs"), tr("Elapsed ms ↓"), tr("CPU ms"),
-                       tr("Wait ms"), tr("Buffer gets"), tr("Reads"), tr("Rows")});
+    statements = table({tr("SQL"), tr("SQL ID"), tr("Execs"), tr("Elapsed ms ↓"), tr("CPU ms"),
+                       tr("Wait ms"), tr("Buffer gets"), tr("Reads"), tr("Rows")}, 2);
     statements->setObjectName("traceStatements");
     statements->setColumnWidth(1, 142);
     statements->setColumnWidth(3, 112);
     statements->setColumnWidth(6, 100);
     statements->setMinimumWidth(920);
     detail->addWidget(statements, 1, 0, 1, 2);
-    connect(statements, &QTreeWidget::currentItemChanged, this, &toWorksheetTrace::selectStatement);
+    connect(statements->selectionModel(), &QItemSelectionModel::currentRowChanged, this, &toWorksheetTrace::selectStatement);
     sql = new QPlainTextEdit;
     sql->setReadOnly(true);
     sql->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     sql->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
     sql->setMinimumHeight(100);
-    operations = grid({tr("Execution plan · Operation"), tr("Rows"), tr("Time ms")});
+    operations = table({tr("Execution plan · Operation"), tr("Rows"), tr("Time ms")}, 1);
     operations->setObjectName("tracePlan");
     operations->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    detail->addWidget(sql, 2, 0);
-    detail->addWidget(operations, 2, 1);
+    auto *statementDetail = new QHBoxLayout;
+    statementDetail->addWidget(sql, 4);
+    statementDetail->addWidget(operations, 6);
+    detail->addLayout(statementDetail, 2, 0, 1, 2);
     calls = grid({tr("Database calls"), tr("Count"), tr("Elapsed ms"), tr("CPU ms"), tr("Rows")});
     events = grid({tr("Non-idle waits"), tr("Count"), tr("Total ms"), tr("Avg ms"), tr("Max ms")});
     calls->setColumnWidth(2, 105);
     detail->addWidget(calls, 3, 0);
     detail->addWidget(events, 3, 1);
     other = grid({tr("Excluded from summary"), tr("Count"), tr("Total ms"), tr("Avg ms"), tr("Max ms")});
-    other->setMinimumHeight(58);
+    other->setMinimumHeight(68);
     detail->addWidget(other, 4, 0, 1, 2);
-    for (auto *tree : {statements, calls, events, operations, other})
-        connect(tree->model(), &QAbstractItemModel::rowsInserted, tree, [this, tree](const QModelIndex &, int first, int last) {
+    for (auto *tree : {calls, events, other})
+        connect(tree->model(), &QAbstractItemModel::rowsInserted, tree, [tree](const QModelIndex &, int first, int last) {
             for (int row = first; row <= last; ++row)
-                for (int col = tree == statements ? 2 : 1; col < tree->columnCount(); ++col)
+                for (int col = 1; col < tree->columnCount(); ++col)
                     tree->topLevelItem(row)->setTextAlignment(col, Qt::AlignRight | Qt::AlignVCenter);
         });
     for (int i = 1; i <= 4; ++i)
-        detail->setRowStretch(i, i == 2 ? 4 : i == 4 ? 1 : 3);
+        detail->setRowStretch(i, i == 2 ? 5 : i == 4 ? 1 : 3);
     detail->setColumnStretch(0, 1);
     detail->setColumnStretch(1, 1);
     layout->addWidget(reportPane);
@@ -873,7 +952,7 @@ QString summaryOf(const Report &report)
         if (report.truncated)
             parts << QObject::tr("Trace cut off");
         if (report.skipped)
-            parts << QObject::tr("Lines skipped %1 (first at %2)").arg(report.skipped).arg(report.firstSkipped);
+            parts << QObject::tr("Lines skipped %1 (first at %2)").arg(number(report.skipped)).arg(number(report.firstSkipped));
         if (!report.error.isEmpty())
             parts << report.error;
         parts << QObject::tr("%1 ms recorded. Ranking withheld.").arg(ms(report.elapsed));
@@ -907,7 +986,7 @@ void fillWaits(QTreeWidget *tree, const QMap<QString, Wait> &list, const QString
     for (const QString &name : names)
     {
         const auto w = list[name];
-        new QTreeWidgetItem(tree, {prefix + name, QString::number(w.count), ms(w.total),
+        new QTreeWidgetItem(tree, {prefix + name, number(w.count), ms(w.total),
                                    ms(double(w.total) / w.count), ms(w.maximum)});
     }
 }
@@ -930,59 +1009,95 @@ void toWorksheetTrace::showReport(Report result)
     transition(State::Ready, source + tr(" · Plan times include child operations. Waits may overlap elapsed time."));
     const auto unnamed = std::count_if(report.statements.cbegin(), report.statements.cend(),
                                       [](const Statement &s) { return s.sql.isEmpty(); });
-    summary->setText(summaryOf(report) + (unnamed ? tr(" SQL text unavailable for %1 cursor(s).").arg(unnamed) : QString()));
+    summary->setText(summaryOf(report) + (unnamed ? tr(" SQL text unavailable for %1 cursor(s).").arg(number(unnamed)) : QString()));
     other->clear();
     fillWaits(other, report.idle, tr("Idle · "));
     fillWaits(other, report.unclassified, tr("Unclassified · "));
     other->setVisible(other->topLevelItemCount() > 0);
-    statements->clear();
-    for (const Statement &s : report.statements)
-    {
-        double waited = 0;
-        for (const auto &event : s.waits)
-            waited += event.total;
-        auto *row = new QTreeWidgetItem(statements, {
-            s.sql.isEmpty() ? tr("SQL text unavailable") : s.sql.trimmed().section('\n', 0, 0).left(4096), idOf(s), QString::number(s.calls[Execute].count),
-            ms(s.total.elapsed), ms(s.total.cpu), s.waits.isEmpty() ? QStringLiteral("—") : ms(waited),
-            QString::number(s.total.gets), QString::number(s.total.reads), QString::number(s.total.rows)});
-        row->setToolTip(0, tr("Lines %1–%2 · Depth %3").arg(s.firstLine).arg(s.lastLine).arg(s.depth));
-    }
-    statements->setCurrentItem(statements->topLevelItem(0));
+    auto *model = static_cast<TraceTable *>(statements->model());
+    model->replace(report.statements.size(), [rows = report.statements](int i, int col, int role) -> QVariant {
+        const auto &s = rows.at(i);
+        if (role == Qt::ToolTipRole)
+        {
+            if (col == 0 && !s.sql.isEmpty())
+                return QStringLiteral("<pre>%1</pre>").arg(s.sql.toHtmlEscaped());
+            if (col == 1)
+                return tr("Lines %1–%2 · Depth %3").arg(number(s.firstLine), number(s.lastLine), number(s.depth));
+            return {};
+        }
+        switch (col)
+        {
+            case 0: return s.sql.isEmpty() ? tr("SQL text unavailable") : s.sql.simplified();
+            case 1: return idOf(s);
+            case 2: return number(s.calls[Execute].count);
+            case 3: return ms(s.total.elapsed);
+            case 4: return ms(s.total.cpu);
+            case 5:
+            {
+                double waited = 0;
+                for (const auto &event : s.waits)
+                    waited += event.total;
+                return s.waits.isEmpty() ? QStringLiteral("—") : ms(waited);
+            }
+            case 6: return number(s.total.gets);
+            case 7: return number(s.total.reads);
+            case 8: return number(s.total.rows);
+        }
+        return {};
+    });
+    statements->setCurrentIndex(model->index(0, 0));
 }
+
 
 void toWorksheetTrace::selectStatement()
 {
-    const int index = statements->indexOfTopLevelItem(statements->currentItem());
+    const int index = statements->currentIndex().row();
     if (index < 0 || index >= report.statements.size())
         return;
-    const auto &s = report.statements[index];
+    const auto &s = report.statements.at(index);
     sql->setPlainText(s.sql.isEmpty() ? tr("The trace supplied no SQL text for this cursor.") : s.sql);
     calls->clear();
     const QStringList phases{tr("Parse"), tr("Execute"), tr("Fetch")};
     for (int i = 0; i < 3; ++i)
     {
         const auto &c = s.calls[i];
-        new QTreeWidgetItem(calls, {phases[i], QString::number(c.count), ms(c.elapsed), ms(c.cpu), QString::number(c.rows)});
+        new QTreeWidgetItem(calls, {phases[i], number(c.count), ms(c.elapsed), ms(c.cpu), number(c.rows)});
     }
     events->clear();
     fillWaits(events, s.waits);
     if (s.waits.isEmpty())
         new QTreeWidgetItem(events, QStringList{run && !run->waits ? tr("Wait events were off") : tr("No non-idle waits recorded")});
-    operations->clear();
-    if (s.plans.isEmpty())
-        new QTreeWidgetItem(operations, QStringList{run && run->plan == "NEVER" ? tr("Row statistics were off") : tr("No plan recorded")});
-    int n = 0;
-    for (const Plan &plan : s.plans)
+    struct PlanRow { int plan, step, depth; };
+    QList<PlanRow> rows;
+    for (int i = 0; i < s.plans.size(); ++i)
     {
+        const auto &plan = s.plans[i];
         if (s.plans.size() > 1)
-            new QTreeWidgetItem(operations, QStringList{tr("Plan %1").arg(++n)});
+            rows.append({i, -1, 0});
         QHash<qint64, int> depths;
-        for (const auto &op : plan.operations)
+        for (int j = 0; j < plan.operations.size(); ++j)
         {
+            const auto &op = plan.operations[j];
             const int depth = qMin(32, depths.value(op.parent, -1) + 1);
             depths[op.id] = depth;
-            new QTreeWidgetItem(operations, {QString(2 * depth, ' ') + QString::number(op.id) + "  " + op.operation,
-                                          QString::number(op.rows), op.elapsed < 0 ? QStringLiteral("—") : ms(op.elapsed)});
+            rows.append({i, j, depth});
         }
     }
+    const QString missing = run && run->plan == "NEVER" ? tr("Row statistics were off") : tr("No plan recorded");
+    auto *model = static_cast<TraceTable *>(operations->model());
+    model->replace(rows.isEmpty() ? 1 : rows.size(), [rows, plans = s.plans, missing](int i, int col, int role) -> QVariant {
+        if (role != Qt::DisplayRole)
+            return {};
+        if (rows.isEmpty())
+            return col == 0 ? missing : QString();
+        const auto row = rows.at(i);
+        if (row.step < 0)
+            return col == 0 ? tr("Plan %1").arg(row.plan + 1) : QString();
+        const auto &op = plans.at(row.plan).operations.at(row.step);
+        if (col == 0)
+            return QString(2 * row.depth, ' ') + QString::number(op.id) + "  " + op.operation;
+        if (col == 1)
+            return number(op.rows);
+        return op.elapsed < 0 ? QStringLiteral("—") : ms(op.elapsed);
+    });
 }

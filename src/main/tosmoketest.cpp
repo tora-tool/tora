@@ -12,6 +12,7 @@
 #include <QtCore/QElapsedTimer>
 #include "main/tosmoketestparts.h"
 #include "tools/toworksheettrace.h"
+#include "flow/toflowshell.h"
 #include "core/toconnectionsubloan.h"
 #include <QThreadPool>
 #include <QSplitter>
@@ -1195,6 +1196,8 @@ void toSmokeTest::run()
             ? toConnectionOptions(QString::fromLatin1("QPSQL"), host, database, user, password, QString(), QString(), port ? port : 5432, QSet<QString>())
             : toConnectionOptions(QString::fromLatin1(ORACLE_PROVIDER), QString(), dsn, user, password, QString(), QString(), 0, QSet<QString>());
         m_connection = new toConnection(options);
+        if (traceOnly && qEnvironmentVariableIsSet("TORA_TEST_PICTURES"))
+            m_connection->setName("HR@FREEPDB1");
         toConnectionRegistrySing::Instance().addConnection(m_connection);
         step("connect", true, m_connection->version());
         // a development database: else every step of the assistant would wait
@@ -1244,12 +1247,12 @@ void toSmokeTest::run()
         step("SQL Trace page", page && page->pageAction->isVisible());
         if (page)
         {
-            m_window->resize(1760, 1100);
+            m_window->resize(1920, 1200);
             waitQuiet(10);
             page->pageAction->trigger();
-            auto *split = sheet->findChild<QSplitter *>();
+            auto *split = sheet->EditSplitter;
             if (split)
-                split->setSizes({260, 700});
+                split->setSizes({210, 790});
             const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
             const auto picture = [&](QString name)
             {
@@ -1257,7 +1260,28 @@ void toSmokeTest::run()
                     return;
                 const QString saved = page->identity->text();
                 page->identity->setText("SQL Trace · HR@FREEPDB1 · SQL Editor");
-                page->grab().save(QDir(folder).filePath(name + ".png"));
+                const QSignalBlocker blocked(sheet->Schema);
+                const int index = sheet->Schema->currentIndex();
+                const auto schema = sheet->Schema->currentText();
+                sheet->Schema->setItemText(index, "HR");
+                auto *box = m_window->findChild<QComboBox *>("mainSchemaBox");
+                auto *shell = m_window->findChild<toFlowShell *>();
+                const auto display = [&](const QString &text) {
+                    if (box)
+                    {
+                        const QSignalBlocker quiet(box);
+                        box->setItemText(box->currentIndex(), text);
+                    }
+                    if (shell)
+                        shell->refresh();
+                };
+                const auto prior = box ? box->currentText() : QString();
+                display("HR");
+                if (auto *tree = m_window->findChild<QTreeWidget *>("flowConnectionsTree"))
+                    tree->collapseAll();
+                m_window->grab().save(QDir(folder).filePath(name + ".png"));
+                display(prior);
+                sheet->Schema->setItemText(index, schema);
                 page->identity->setText(saved);
             };
             const auto diagnostic = [&] {
@@ -1303,6 +1327,11 @@ void toSmokeTest::run()
                         return button;
                 return nullptr;
             };
+            if (!folder.isEmpty())
+            {
+                sheet->editor()->setText("select level as tora_trace_sample\n  from dual\nconnect by level <= 3;");
+                sheet->editor()->setModified(false);
+            }
             picture("start");
             using Phase = toWorksheetTrace::State;
             const bool restricted = qEnvironmentVariableIsSet("TORA_TEST_TRACE_RESTRICTED");
@@ -1403,10 +1432,51 @@ void toSmokeTest::run()
                      && page->events->topLevelItem(1)->text(0) == "db file scattered read"
                      && page->events->topLevelItem(1)->text(1) == "5"
                      && page->events->topLevelItem(1)->text(2).toDouble() == 90
-                     && page->operations->topLevelItemCount() == 5
+                     && page->operations->model()->rowCount() == 5
                      && page->other->topLevelItemCount() == 1 && page->summary->text().contains("77%"));
+                if (!folder.isEmpty() && !page->report.statements.isEmpty())
+                {
+                    sheet->editor()->setText(page->report.statements.first().sql);
+                    sheet->editor()->setModified(false);
+                    sheet->editor()->setCursorPosition(0, 0);
+                    wait(150);
+                }
+                auto *model = page->statements->model();
+                const auto first = model->index(0, 0);
+                step("SQL Trace single-line SQL with the full text on hover",
+                     first.isValid() && !first.data().toString().contains('\n')
+                     && first.data().toString().contains("ORDER BY")
+                     && first.data(Qt::ToolTipRole).toString().contains(page->report.statements.first().sql.toHtmlEscaped()));
+                step("SQL Trace aligned numeric headings and grouped numbers",
+                     model->index(0, 6).data().toString() == "12,418"
+                     && page->other->topLevelItemCount() && page->other->topLevelItem(0)->text(2) == "16,400"
+                     && (model->headerData(6, Qt::Horizontal, Qt::TextAlignmentRole).toInt() & Qt::AlignRight)
+                     && (page->events->headerItem()->textAlignment(2) & Qt::AlignRight));
+                const auto last = page->operations->model()->index(4, 0);
+                step("SQL Trace five plan steps fit", last.isValid()
+                     && page->operations->viewport()->rect().contains(page->operations->visualRect(last)));
                 picture("report");
             }
+            if (qEnvironmentVariableIsSet("TORA_TEST_TRACE_LARGE") && page->state == Phase::Ready)
+            {
+                toSqlTrace::Report large;
+                toSqlTrace::Statement sql;
+                sql.sql = "select 1 from dual";
+                sql.sqlId = "1234567890123";
+                large.statements.fill(sql, 100000);
+                toSqlTrace::Plan plan{};
+                plan.operations.fill({1, 0, 1000, 1000, "TABLE ACCESS FULL"}, 250000);
+                large.statements.first().plans << std::move(plan);
+                QElapsedTimer elapsed;
+                elapsed.start();
+                page->showReport(std::move(large));
+                const auto rendered = elapsed.elapsed();
+                step("SQL Trace large statement list and plan",
+                     page->statements->model()->rowCount() == 100000 && page->operations->model()->rowCount() == 250000
+                     && page->operations->model()->index(249999, 0).data().toString().contains("TABLE ACCESS FULL"),
+                     QString("initial display %1 ms").arg(rendered));
+            }
+
             if (page->state == Phase::Ready && qEnvironmentVariableIsSet("TORA_TEST_TRACE_EDGES"))
                 sqlTraceEdges(sheet);
         }
