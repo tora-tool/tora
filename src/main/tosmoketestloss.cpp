@@ -241,7 +241,7 @@ void toSmokeTest::assistantOneStatementTest()
             gives("show variables like 'version'", QString());
             gives("describe " + table, QString());
             // what MySQL does not prepare
-            for (const QString &sql : { QString("show warnings"), "explain for connection " + otherSession("select connection_id()") })
+            for (const QString &sql : { QString("show warnings"), QString("show warnings -- ;"), "explain for connection " + otherSession("select connection_id()") })
             {
                 const QJsonObject told = query(sql);
                 expect(sql, !told.value("error").toString().contains("prepared statement"), json(told));
@@ -981,6 +981,53 @@ void toSmokeTest::assistantLossTest()
             calm();
         }
         done("where the schema of the tab cannot be read, a name without one counts as not found out, and is asked about");
+    }
+
+    // ---- the server sees more statements in a text than TOra does: they are not run
+    if (!m_oracle)
+    {
+        // one statement to TOra, then what the server reads
+        const auto hides = [&](const QString &seen, const QString &more)
+        {
+            return m_pg ? seen + " AS a" + QString(QChar(0xA0)) + "$$; COMMIT; " + more + "; COMMIT; --$$" : seen + " --" + QString(QChar(1)) + "'\n; " + more + " -- '";
+        };
+        const QString drop = "DROP TABLE " + spare;
+        autoCommit(false);
+        calm();
+
+        // Explain Plan, chosen for the user
+        toResultPlanExplain *plan = sheet->findChild<toResultPlanExplain*>();
+        expect("the plan's pane", plan, "not found");
+        const auto explain = [&](const QString &text)
+        {
+            QPointer<QTreeView> shown;
+            QObject here;
+            if (plan)
+                connect(plan, &toResultPlanAbstr::planChanged, &here, [&](QTreeView *view) { shown = view; });
+            sheet->editor()->setText(text);
+            waitUntil([&] { return !sheet->working(); }, 10);
+            wait(300);
+            QString id;
+            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+                if (id.isEmpty() && found.action->isEnabled() && found.described.text == "Explain plan of current statement")
+                    id = found.described.id;
+            const QJsonObject told = call("trigger_action", { { "id", id } });
+            expect("explained", asked.isEmpty() && told.value("done").toBool(), id + " " + heard() + " " + json(told));
+            waitQuiet(15);
+            waitUntil([&] { return shown; }, 1);
+            return shown && shown->model() ? shown->model()->rowCount() : 0;
+        };
+        const int steps = explain("select ';' s, name from " + rows + " where id = 1");
+        expect("a plan", steps > 0, "none");
+        for (const QString &text : { hides("SELECT 1", drop), hides("select name from " + rows, drop) })
+        {
+            explain(text);
+            expect("more statements in Explain Plan", there(spare) && holds(rows) == full, "the table " + QString(there(spare) ? "is there" : "is gone"));
+            if (!there(spare))
+                table(spare);
+        }
+        calm();
+        done("Explain Plan runs no statement that the server sees behind the one explained");
     }
 
     // ---- Execute, chosen for the user

@@ -108,6 +108,8 @@ QSqlQuery* psqlQuery::createQuery(const QString &sql, bool bound)
 // of it runs.
 QString psqlQuery::notOne(const QString &sql)
 {
+    if (!sql.contains(QLatin1Char(';')))
+        return QString();   // nothing that could end a first one
 #ifdef TORA_HAVE_LIBPQ
     if (PGconn *session = Connection->handle())
     {

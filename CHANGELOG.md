@@ -165,6 +165,9 @@ Fixed:
   followed the first statement when several were selected in the editor, and a
   statement that began with `ANALYZE`. Such a selection is now refused, and
   nothing of it is run.
+- Explain Plan on PostgreSQL, MySQL and MariaDB ran a second statement where
+  the server saw one in the text and TOra did not. The server is asked here
+  too, and nothing is run.
 - TOra no longer crashes when the agent is stopped, or ends, while TOra asks
   you something for it. The question goes away and nothing is run. Stop in
   the chat window takes the question back as well; it stayed open before.

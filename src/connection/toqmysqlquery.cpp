@@ -50,6 +50,8 @@
 #include <QtSql/QSqlField>
 #include <QtSql/QSqlError>
 
+#include <algorithm>
+
 static toSQL SQLCancel("toQSqlConnection:Cancel",
                        "KILL :f1",
                        "Cancel a connection given it's connection ID",
@@ -87,7 +89,14 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
     }
     else if (bound && query()->oneStatement())
     {
-        executed = executeOne(ret, sql);
+        QString unsure;
+        executed = isOne(ret, sql, unsure) && ret->exec(sql);
+        if (!unsure.isEmpty())
+        {
+            Connection->statementFailed(before);
+            delete ret;
+            throw toConnection::exception(unsure);
+        }
     }
     else
     {
@@ -111,18 +120,32 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
 }
 
 // Qt's driver has the server run all statements of a text. PREPARE takes one
-// only, by the server's own reading, and the prepared one is what runs. As
-// digits, the text needs no quoting that sql_mode could read otherwise.
-bool mysqlQuery::executeOne(QSqlQuery *query, const QString &sql)
+// only, by the server's own reading, and runs nothing. What cannot be prepared
+// (code, SAVEPOINT, SHOW WARNINGS) is told from a second statement by the error.
+bool mysqlQuery::isOne(QSqlQuery *asked, const QString &sql, QString &unsure)
 {
-    const bool executed = query->exec(QString::fromLatin1("set @tora_one = _utf8mb4 0x%1").arg(QString::fromLatin1(sql.toUtf8().toHex())))
-                          && query->exec(QString::fromLatin1("prepare tora_one from @tora_one"))
-                          && query->exec(QString::fromLatin1("execute tora_one"));
-    // its rows are here already: the driver reads them with the statement
+    if (!sql.contains(QLatin1Char(';')))
+        return true;    // nothing that could end a first one
+    const bool ascii = std::all_of(sql.begin(), sql.end(), [](QChar c) { return c.unicode() < 0x80; });
+    // The text is sent as UTF-8. A session that takes it for another
+    // character set reads letters, and what follows them, otherwise.
+    if (!ascii && (!asked->exec(QString::fromLatin1("select @@character_set_client, @@character_set_connection")) || !asked->next()
+                   || !asked->value(0).toString().startsWith(QLatin1String("utf8")) || !asked->value(1).toString().startsWith(QLatin1String("utf8"))))
+    {
+        unsure = QObject::tr("Not run: the session's character set is not utf8mb4 (SET NAMES), and it cannot be made sure that this is one statement.");
+        return false;
+    }
+    // as digits: sql_mode has no say in how they are read
+    const bool prepared = asked->exec(QString::fromLatin1("set @tora_one = _utf8mb4 0x%1").arg(QString::fromLatin1(sql.toUtf8().toHex())))
+                          && asked->exec(QString::fromLatin1("prepare tora_one from @tora_one"));
+    // ER_UNSUPPORTED_PS: read to its end as one, and not for PREPARE
+    if (!prepared && asked->lastError().nativeErrorCode() != QLatin1String("1295"))
+        return false;
     QSqlQuery after(Connection->Connection);
-    after.exec(QString::fromLatin1("deallocate prepare tora_one"));
+    if (prepared)
+        after.exec(QString::fromLatin1("deallocate prepare tora_one"));
     after.exec(QString::fromLatin1("set @tora_one = null"));
-    return executed;
+    return true;
 }
 
 mysqlQuery::mysqlQuery(toQueryAbstr *query, toQMySqlConnectionSub *conn)
