@@ -867,13 +867,20 @@ void toWorksheetTrace::finishClose()
     QTimer::singleShot(0, this, &toWorksheetTrace::closeWhenFree);
 }
 
-// A question runs its own event loop. Neither start a transaction
-// question inside it nor change tabs behind its owner's back.
+// A question, a menu and a drag each run their own event loop, which can
+// belong to a widget of this tab. Neither start a transaction question
+// inside one nor change tabs behind its owner's back.
+static bool interrupts()
+{
+    return toQuestion::waiting() || QApplication::activeModalWidget() || QApplication::activePopupWidget()
+        || QApplication::mouseButtons() != Qt::NoButton;
+}
+
 void toWorksheetTrace::deliver(quint64 serial)
 {
     if (serial != generation || !run)
         return;
-    if (toQuestion::waiting() || QApplication::activeModalWidget())
+    if (interrupts())
     {
         QTimer::singleShot(50, this, [this, serial] { deliver(serial); });
         return;
@@ -883,7 +890,7 @@ void toWorksheetTrace::deliver(quint64 serial)
 
 void toWorksheetTrace::closeWhenFree()
 {
-    if (toQuestion::waiting() || QApplication::activeModalWidget())
+    if (interrupts())
     {
         QTimer::singleShot(50, this, &toWorksheetTrace::closeWhenFree);
         return;

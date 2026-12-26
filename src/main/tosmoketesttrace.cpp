@@ -16,6 +16,12 @@
 #include <QUuid>
 #include <QToolButton>
 #include <QTabBar>
+#include <QContextMenuEvent>
+#include <QWindow>
+
+// Mouse input as Qt's own test library sends it.
+Q_GUI_EXPORT void qt_handleMouseEvent(QWindow *window, const QPointF &local, const QPointF &global, Qt::MouseButtons state,
+                                      Qt::MouseButton button, QEvent::Type type, Qt::KeyboardModifiers modifiers, int timestamp);
 
 // Only the dedicated SQL Trace smoke mode calls this. Each case starts
 // with an idle tab and no other owner of its physical session.
@@ -715,6 +721,47 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         timer.stop();
         const bool gone = waitUntil([&] { return !traced && loan.isNull(); }, 15);
         step("SQL Trace Cancel on the second close preserves the first", second && canceled && gone);
+        return finish();
+    }
+
+    if (scenario == "menu" || scenario == "drag")
+    {
+        // Oracle answers while the event loop of a context menu, or a mouse
+        // button that can hold a drag, still uses a widget of this tab.
+        toTestBarrier::arm("trace.disable");
+        const bool deferred = !workspace.closeToolWidget(sheet)
+            && waitUntil([] { return toTestBarrier::reached("trace.disable"); }, 15);
+        QPointer<QWidget> view = sheet->editor()->viewport();
+        const QPoint at(20, 20), global = view->mapToGlobal(at);
+        const auto mouse = [&](Qt::MouseButtons held, QEvent::Type type) {
+            qt_handleMouseEvent(m_window->windowHandle(), m_window->mapFromGlobal(global), global, held, Qt::LeftButton, type, Qt::NoModifier, 0);
+        };
+        bool inUse = false, kept = false;
+        const auto used = [&] { return QApplication::activePopupWidget() || QApplication::mouseButtons() != Qt::NoButton; };
+        QTimer::singleShot(300, this, [&] {
+            inUse = used();
+            toTestBarrier::open("trace.disable");
+        });
+        QTimer::singleShot(2300, this, [&] {
+            kept = traced && used();
+            if (auto *menu = QApplication::activePopupWidget())
+                menu->close();
+        });
+        if (scenario == "menu")
+        {
+            QContextMenuEvent event(QContextMenuEvent::Mouse, at, global);
+            QCoreApplication::sendEvent(view, &event);
+        }
+        else
+        {
+            mouse(Qt::LeftButton, QEvent::MouseButtonPress);
+            waitUntil([&] { return kept || !traced; }, 5);
+            wait(300);
+            mouse(Qt::NoButton, QEvent::MouseButtonRelease);
+        }
+        step("SQL Trace close waits for the " + scenario, deferred && inUse && kept);
+        step("SQL Trace close finishes after the " + scenario,
+             waitUntil([&] { return !traced && loan.isNull(); }, 15));
         return finish();
     }
 
