@@ -8,7 +8,9 @@ source.
 **TOra 4 is built with AI.** The move to Qt 6 and the new features in this
 version were written with Claude Code, an AI coding agent, under a
 maintainer's direction, on top of the code TOra's contributors wrote over
-many years. The AI assistant inside TOra is separate and optional.
+many years. Commits the AI wrote end with a `Co-Authored-By` line; those from
+December 15 to 25, 2026 were written the same way, but the line was left out
+of them. The AI assistant inside TOra is separate and optional.
 
 **Testers wanted:** see [Help test TOra 4.0](https://github.com/tora-tool/tora/issues/172).
 
