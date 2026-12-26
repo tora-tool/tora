@@ -1077,6 +1077,30 @@ void toSmokeTest::assistantLossTest()
             calm();
         }
         done("execute_statement runs nothing of a text in which the server sees a second statement, and one with semicolons of its own as before");
+
+        // run_script: it ends at such a statement, and what ran before it waits
+        const QString plain = "insert into " + rows + " (id, name) values (8, 'a;b');";
+        const auto ended = [&](const QString &what, const QString &text, int ran)
+        {
+            told = script(text);
+            const QJsonArray all = told.value("statements").toArray();
+            const bool stays = there(spare) && holds(rows) == full, waits = sheet->hasTransaction();
+            expect(what, asked.isEmpty() && stays && waits == (ran > 0) && all.size() == ran + 1 && !all.last().toObject().value("ok").toBool(true),
+                   heard() + " " + json(told) + (stays ? "" : ", it ran") + (waits ? ", something waits" : ", nothing waits"));
+            calm();
+            if (!there(spare))
+                table(spare);
+            if (holds(rows) != full)
+                make("delete from " + rows + " where id > 3");
+        };
+        ended("a script that starts with it", hides(insert, drop) + "\n;\n" + plain, 0);
+        ended("a script with it in second place", plain + "\n" + hides(insert, drop) + "\n;\n" + plain, 1);
+        // and one with semicolons of its own runs to its end
+        told = script(plain + "\n" + (m_pg ? "do $$ begin perform 1; perform 2; end $$;" : "set @a = 'x;y';") + "\nselect ';' s; -- ; the end\n");
+        expect("a script with semicolons in its statements", asked.isEmpty() && told.value("all_ok").toBool() && told.value("statements").toArray().size() == 3 && sheet->hasTransaction(),
+               heard() + " " + json(told));
+        calm();
+        done("run_script ends at a text in which the server sees a second statement, and runs nothing of it");
     }
 
     // ---- Execute, chosen for the user

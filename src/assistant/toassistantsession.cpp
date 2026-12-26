@@ -2461,6 +2461,7 @@ void toAssistantSession::runScriptJudged(const QStringList &statements, const QS
         Job each;
         each.loan = loan;
         each.sql = statement;
+        each.one = true;
         each.maxRows = ScriptRows;
         each.done = [this, result, failed, statement, shown](const Rows &rows)
         {
