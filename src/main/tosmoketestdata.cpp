@@ -191,6 +191,74 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             runAll({ "drop trigger if exists tora_key_skip on " + table, "drop function if exists tora_key_skip()" });
         runAll({ dropOf(table), dropOf(pair), dropOf(defer) });
     };
+    // A text with CR LF, in cells and in the key. Beside it stands a row
+    // whose key has the line feed alone: it is never the one that changes.
+    for (const bool byIndex : { false, true })
+    {
+        if (byIndex && !m_oracle)
+            continue;
+        const QString lines = m_pg ? "tora_key_lines" : "TORA_KEY_LINES";
+        const QString cr = m_mysql ? "char(13)" : "chr(13)", lf = m_mysql ? "char(10)" : "chr(10)";
+        const auto joined = [&](const QStringList &parts) { return m_mysql ? "concat(" + parts.join(", ") + ")" : parts.join(" || "); };
+        const auto seen = [&](const QString &col) { return "replace(replace(" + col + ", " + cr + ", '<CR>'), " + lf + ", '<LF>')"; };
+        const auto rowIs = [&](const QString &id)
+        {
+            return otherSession("select " + joined({ seen("code"), "'/'", seen("name"), "'/'", seen(m_oracle ? "dbms_lob.substr(doc, 200, 1)" : "doc"), "'/'", "note" })
+                                + " from " + lines + " where id = " + id);
+        };
+        const QString two = joined({ "'one'", cr, lf, "'two'" });
+        runAll({ dropOf(lines) });
+        const QString made = runAll({ "create table " + lines + " (code varchar(40) primary key, id integer, name " + (m_oracle ? "nvarchar2(40)" : "varchar(40)")
+                                      + ", doc " + (m_oracle ? "clob" : "text") + ", note varchar(20))" + (byIndex ? " organization index overflow" : ""),
+                                      "insert into " + lines + " values (" + joined({ "'a'", cr, lf, "'1'" }) + ", 1, " + two + ", " + two + ", 'n')",
+                                      "insert into " + lines + " values (" + joined({ "'a'", lf, "'1'" }) + ", 2, 'beside', 'beside', 'n')" });
+        QStringList wrong;
+        const auto expect = [&](const QString &what, bool done, const QString &id, const QString &wanted)
+        {
+            const QString heard = said();
+            commit();
+            const QString stored = rowIs(id);
+            if (!done || stored != wanted)
+                wrong << QString("%1: posted %2, the table holds [%3], said: %4").arg(what).arg(done).arg(stored, heard.left(160));
+        };
+        if (!made.isEmpty() || !shows(lines, 2))
+            wrong << "the table could not be made or shown: " + made.simplified().left(200);
+        else
+        {
+            grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "1"), column("CODE")));
+            grid->duplicateRecord();
+            wait(300);
+            const int copy = grid->currentIndex().row();
+            const bool typed = grid->editModel()->setData(grid->editModel()->index(copy, column("ID")), "3", Qt::EditRole)
+                               && grid->editModel()->setData(grid->editModel()->index(copy, column("CODE")), "b\r\n3", Qt::EditRole);
+            expect("a duplicated row", typed && post(), "3", "b<CR><LF>3/one<CR><LF>two/one<CR><LF>two/n");
+            shows(lines, 3);
+            expect("another cell of the row", set(rowOf("ID", "1"), "NOTE", "m") && post(), "1", "a<CR><LF>1/one<CR><LF>two/one<CR><LF>two/m");
+            expect("a cell", set(rowOf("ID", "1"), "NAME", "x\r\ny") && post(), "1", "a<CR><LF>1/x<CR><LF>y/one<CR><LF>two/m");
+            expect("a long text", set(rowOf("ID", "1"), "DOC", "x\r\ny") && post(), "1", "a<CR><LF>1/x<CR><LF>y/x<CR><LF>y/m");
+            expect("the key", set(rowOf("ID", "1"), "CODE", "c\r\n1") && post(), "1", "c<CR><LF>1/x<CR><LF>y/x<CR><LF>y/m");
+            shows(lines, 3);
+            expect("a cell under the new key", set(rowOf("ID", "1"), "NOTE", "o") && post(), "1", "c<CR><LF>1/x<CR><LF>y/x<CR><LF>y/o");
+            grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "3"), column("CODE")));
+            grid->selectionModel()->select(grid->currentIndex(), QItemSelectionModel::ClearAndSelect);
+            grid->deleteRecord();
+            wait(300);
+            expect("the copy deleted", post(), "3", "(none)");
+            const QString left = otherSession("select count(*) from " + lines);
+            if (left != "2" || rowIs("2") != "a<LF>1/beside/beside/n")
+                wrong << QString("rows left: %1, the row beside: [%2]").arg(left, rowIs("2"));
+        }
+        if (data && data->hasUncommitted())
+            data->rollbackPosted();
+        if (grid)
+            grid->revertChanges();
+        wait(300);
+        said();
+        runAll({ dropOf(lines) });
+        step(byIndex ? "Data tab: carriage returns in cells and in the key are kept, in a table kept in its index"
+                     : "Data tab: carriage returns in cells and in the key are kept", wrong.isEmpty(),
+             wrong.isEmpty() ? "added, changed, found by its key and deleted; the row beside is as it was" : wrong.join(" | "));
+    }
     runAll({ dropOf(table), dropOf(pair), dropOf(defer) });
     QString problem = runAll({ "create table " + table + " (id integer primary key, name varchar(20))",
                                "insert into " + table + " values (1, 'one')", "insert into " + table + " values (2, 'two')" });

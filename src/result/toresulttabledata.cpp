@@ -112,6 +112,16 @@ namespace
         ~Flagged() { Flag = false; }
     };
 
+    // A text as the statement names it. The Oracle connection takes every
+    // carriage return out of a statement's text, so one that belongs to the
+    // value is written as CHR(13).
+    QString textLiteral(toConnection const &connection, toConnectionTraits const &traits, QString const &text)
+    {
+        if (text.contains(QLatin1Char('\r')) && connection.providerIs("Oracle"))
+            return toSqlLiteral::text(toSqlLiteral::Oracle, text);
+        return traits.quoteVarchar(text);
+    }
+
     // A value of a row as the statement names it. Bytes (the key of a
     // VARBINARY or bytea column, as the Qt drivers give it) are written as
     // bytes: read as a text they lose a byte-order mark and every byte that
@@ -123,7 +133,7 @@ namespace
                                         : connection.providerIs("QPSQL") ? toSqlLiteral::PostgreSql
                                         : connection.providerIs("Oracle") ? toSqlLiteral::Oracle : toSqlLiteral::Other,
                                         value.toByteArray());
-        return traits.quoteVarchar(value.editData());
+        return textLiteral(connection, traits, value.editData());
     }
 }
 
@@ -1473,7 +1483,8 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
         // as a text in quotes, like the values of the key below and of a new
         // row: the database turns it into the type of the column. It stood
         // there bare, which only a number survived.
-        sqlValuePlaceHolders = ASSIGNMENT.arg(connTraits.quote(change.columnName), connTraits.quoteVarchar(change.newValue.editData()));
+        sqlValuePlaceHolders = ASSIGNMENT.arg(connTraits.quote(change.columnName),
+                                              textLiteral(conn.ParentConnection, connTraits, change.newValue.editData()));
 
     for (int i = 1; i < Model->getPriKeys().size() + 1; i++)
     {

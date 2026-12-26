@@ -130,6 +130,10 @@ Fixed:
   the empty list says that it is being read.
 - The assistant's view of the Files panel names the files the panel lists and
   says how many its filter hides, not every file of the folder.
+- Oracle, Data tab: a row that was duplicated, and a cell that was edited,
+  lost the carriage returns in its text without a word *(long-standing)*.
+  Text typed inside quotes in the SQL Editor still loses them on Oracle;
+  write `CHR(13)` there.
 - A failing query's own error is shown, not ORA-24338 in its place.
 - Memory no longer lost for each Query Model drawing with subgraphs and for
   each connection's list of databases.
