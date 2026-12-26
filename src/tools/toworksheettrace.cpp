@@ -673,7 +673,7 @@ void toWorksheetTrace::tick()
     {
         closing = false;
         run->lost = true;
-        transition(State::Ready, tr("Stop unconfirmed. The original session was lost. Open a local trace if available."));
+        transition(State::Ready, tr("Stop unconfirmed. The session was lost. Any uncommitted work in it was lost. Open a local trace if available."));
         release();
         showPage();
         return;
@@ -745,6 +745,8 @@ void toWorksheetTrace::complete()
     }
     if (state == State::Reading || (closing && state == State::Stopping && run->error.isEmpty() && !run->lost))
     {
+        if (run->lost)
+            run->error.prepend(tr("The session was lost. Any uncommitted work in it was lost. "));
         transition(State::Ready, tr("Trace stopped. %1").arg(run->error));
         if (closing)
             run->preserve = false;
@@ -772,8 +774,9 @@ void toWorksheetTrace::complete()
     {
         closing = false;
         const bool retry = run->uncertain && !run->lost;
+        const QString loss = run->lost ? tr("The session was lost. Any uncommitted work in it was lost. ") : QString();
         transition(retry ? State::Unconfirmed : State::Ready,
-                   (run->uncertain ? tr("Stop unconfirmed. ") : tr("Could not start SQL Trace. ")) + run->error);
+                   (run->uncertain ? tr("Stop unconfirmed. ") : tr("Could not start SQL Trace. ")) + loss + run->error);
         if (!retry)
             release();
         else if (run->reserved)
@@ -804,6 +807,9 @@ void toWorksheetTrace::release()
         && (run->lost || (!run->preserve && !sheet.lockConnectionActClicked && !sheet.outputAct->isChecked())))
     {
         sheet.LockedConnection.clear();
+        sheet.Output->setConnection(sheet.LockedConnection);
+        sheet.outputAct->setChecked(false);
+        sheet.m_transactionSeen = false;
         sheet.m_sessionIds.clear();
         sheet.lockConnectionActClicked = false;
         QSignalBlocker block(sheet.lockConnectionAct);

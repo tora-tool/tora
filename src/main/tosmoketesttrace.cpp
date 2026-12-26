@@ -317,6 +317,8 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
 
     if (!start("disconnect"))
         return;
+    sheet->outputAct->setChecked(true);
+    step("SQL Trace output enabled before session loss", sheet->outputAct->isChecked());
     const QWeakPointer<toConnectionSubLoan> lost = sheet->LockedConnection;
     const bool real = qEnvironmentVariable("TORA_TEST_TRACE_KILL_OWN") == "1";
     const auto lostIds = sheet->work().session;
@@ -377,7 +379,8 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
     step(real ? "SQL Trace server disconnect retires the loan and reports unconfirmed Stop"
               : "SQL Trace simulated disconnect retires broken loan and reports unconfirmed Stop",
          removed && page->status->text().contains("Stop unconfirmed") && !sheet->LockedConnection
-         && !page->bannerStop->isVisible() && !page->stop->isEnabled());
+         && !page->bannerStop->isVisible() && !page->stop->isEnabled()
+         && !sheet->outputAct->isChecked() && page->status->text().contains("uncommitted work"));
     if (!removed || !start("close after disconnect"))
         return;
     step("SQL Trace restart uses a different session", sheet->work().session != lostIds);
