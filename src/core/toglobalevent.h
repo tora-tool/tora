@@ -91,6 +91,10 @@ public:
      * for the user to send, change or drop. Nothing is sent by this. */
     void sendToAssistant(const QString &text);
 
+    /** What the user said a connection is (development, test, production)
+     *  was changed: whatever shows it reads it again */
+    void connectionTypeChanged();
+
     /** Called by @ref toTool when a new tool is created.
      * @param tool The tool widget created.
      */
@@ -143,6 +147,7 @@ signals:
     void s_openPreferences();
     void s_addCustomMenu(QMenu *menu);
     void s_sendToAssistant(const QString &text);
+    void s_connectionTypeChanged();
     void s_toolWidgetAdded(toToolWidget *tool);
     void s_toolWidgetRemoved(toToolWidget *tool);
     void s_toolWidgetsReordered();

@@ -4361,6 +4361,247 @@ void toSmokeTest::filesPanelTest()
     panel->findRoot(QFileInfo(folderBefore));
 }
 
+// What the user says a connection is, from the dialog, the badge and the
+// question at the assistant's start; and what holds until they have said it
+void toSmokeTest::connectionTypeTest()
+{
+    m_doing = "connection type";
+    m_answersOwn = true;
+    QDockWidget *dock = nullptr;
+    for (QDockWidget *one : m_window->findChildren<QDockWidget*>())
+        if (one->objectName() == "Assistant Docklet")
+            dock = one;
+    QToolButton *badge = nullptr;
+    for (QToolButton *one : dock ? dock->findChildren<QToolButton*>() : QList<QToolButton*>())
+        if (one->menu() && one->menu()->actions().size() == 3 && one->menu()->actions().at(0)->text().startsWith("Development"))
+            badge = one;
+    QAbstractButton *start = dock ? dock->findChild<QAbstractButton*>("assistantStart") : nullptr;
+    QToolButton *agents = dock ? dock->findChild<QToolButton*>("assistantAgent") : nullptr;
+    if (!m_connection || !badge || !start || !agents || !agents->menu())
+    {
+        step("Connection type: the Assistant panel and its badge are there", false);
+        m_answersOwn = false;
+        return;
+    }
+    // what the settings hold, put back as it was at the end
+    QHash<QString, QVariant> before;
+    const auto ours = [](const QString &key)
+    {
+        return key.startsWith("connections/history/")
+               || (key.startsWith("Assistant/") && (key.endsWith("/type") || key.endsWith("/database") || key.endsWith("/asked")));
+    };
+    const auto clear = [&](bool list)
+    {
+        QSettings settings;
+        for (const QString &key : settings.allKeys())
+            if (ours(key) && (list || !key.startsWith("connections/")))
+                settings.remove(key);
+        settings.sync();
+        toGlobalEventSingle::Instance().connectionTypeChanged();
+    };
+    {
+        QSettings settings;
+        for (const QString &key : settings.allKeys())
+            if (ours(key) || key == "Assistant/Agent" || key == "Assistant/CustomCommand" || key == "Assistant/Mode")
+                before.insert(key, settings.value(key));
+    }
+    clear(true);
+
+    // the questions, and the button pressed on each
+    QStringList asked;
+    QString press;
+    QTimer answers;
+    connect(&answers, &QTimer::timeout, this, [&]()
+    {
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && box->property("assistantGate").toBool())
+            {
+                asked << box->text() + " " + box->informativeText();
+                for (const QAbstractButton *button : box->buttons())
+                    if (button->width() < button->sizeHint().width())
+                        asked.last() += " [button " + button->text() + " is cut off]";
+                QStringList buttons;
+                for (QAbstractButton *button : box->buttons())
+                {
+                    buttons << button->text().remove('&');
+                    if (buttons.last() == press)
+                    {
+                        button->click();
+                        return;
+                    }
+                }
+                asked.last() += " [no button " + press + " among " + buttons.join(", ") + "]";
+                box->reject();
+            }
+    });
+    answers.start(50);
+
+    // ---- the dialog
+    {
+        QStringList wrong;
+        const auto expect = [&](const QString &what, bool right, const QString &seen)
+        {
+            if (!right)
+                wrong << what + ": " + seen;
+        };
+        const auto form = [](toNewConnection &dialog, const QString &host)
+        {
+            dialog.Host->setCurrentText(host);
+            dialog.Database->setCurrentText("typedb");
+            dialog.Username->setText("tora_type_user");
+        };
+        const auto choose = [&](toNewConnection &dialog, int type)
+        {
+            dialog.ConnectionType->setCurrentIndex(type);
+            emit dialog.ConnectionType->activated(type);
+        };
+        const auto shown = [](const toNewConnection &dialog)
+        {
+            return dialog.ConnectionType->currentIndex() < 0 ? QString("not set") : dialog.ConnectionType->currentText();
+        };
+        {
+            toNewConnection dialog(m_window);
+            dialog.show();
+            wait(200);
+            form(dialog, "one.example.com");
+            expect("a new connection", shown(dialog) == "not set", shown(dialog));
+            dialog.saveConnectionButton->click();
+            wait(100);
+            expect("saved without an answer", shown(dialog) == "not set", shown(dialog));
+            choose(dialog, toAssistantContext::Development);
+            dialog.saveConnectionButton->click();
+            wait(100);
+            dialog.reject();
+        }
+        {
+            toNewConnection dialog(m_window);
+            dialog.show();
+            wait(200);
+            dialog.Previous->setCurrentIndex(dialog.Previous->model()->index(0, 1));
+            wait(100);
+            expect("chosen again from the list", shown(dialog) == "Development", shown(dialog));
+            dialog.Host->setCurrentText("two.example.com");
+            expect("another host typed over it", shown(dialog) == "not set", shown(dialog));
+            dialog.Host->setCurrentText("one.example.com");
+            expect("its own host again", shown(dialog) == "Development", shown(dialog));
+            // chosen first, the address after it: the choice stays
+            choose(dialog, toAssistantContext::Production);
+            dialog.Host->setCurrentText("three.example.com");
+            expect("an address typed after the choice", shown(dialog) == "Production", shown(dialog));
+            dialog.findChild<QPushButton*>("saveAsNewButton")->click();
+            wait(100);
+            expect("no question so far", asked.isEmpty(), asked.join(" | "));
+            // less than production is asked about
+            press = "Keep it production";
+            choose(dialog, toAssistantContext::Development);
+            dialog.saveConnectionButton->click();
+            wait(100);
+            expect("lowered, and kept at the question", asked.size() == 1 && shown(dialog) == "Production", QString::number(asked.size()) + " asked, " + shown(dialog));
+            press = "Change it";
+            choose(dialog, toAssistantContext::Test);
+            dialog.saveConnectionButton->click();
+            wait(100);
+            expect("lowered, and changed at the question", asked.size() == 2 && shown(dialog) == "Test", QString::number(asked.size()) + " asked, " + shown(dialog));
+            dialog.reject();
+        }
+        step("New Connection: the type of the database is not set until the user chooses it, is kept for that address only, and production is lowered only after a question",
+             wrong.isEmpty(), wrong.isEmpty() ? QString("%1 questions").arg(asked.size()) : wrong.join(" | "));
+    }
+
+    // ---- nobody has said it: production's rules, and it is told apart from production
+    {
+        clear(false);
+        asked.clear();
+        press = "Don't run";
+        toWorksheet *sheet = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+        waitQuiet(15);
+        const toAssistantPermissions unsaid = toAssistantPermissions::of(*m_connection);
+        const QString shown = badge->text();
+        QJsonObject told;
+        toAssistantContext::Outcome got;
+        bool answered = false;
+        {
+            QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+            if (const toAssistantTool *found = toAssistantTools::find("get_context"))
+                found->run(QJsonObject(), *session, [&](const QJsonObject &given) { told = given; });
+            session->runWithConsent("update tora_no_such_table set a = 1", toAssistantTools::Change, "smoke test",
+                                    [&](const toAssistantContext::Outcome &outcome) { got = outcome; answered = true; });
+            waitUntil([&] { return answered; }, 10);
+            delete session.data();
+        }
+        step("Connection type not set: the badge says so, the agent is told, and a statement is shown to the user first, as on production",
+             !unsaid.known && unsaid.production() && shown == "NOT SET" && told.value("connection_type").toString() == "Production"
+                 && told.contains("connection_type_note") && asked.size() == 1 && asked.value(0).contains("have not set") && got.declined && !got.ran,
+             QString("known %1, production %2, badge \"%3\", told %4 with a note %5, asked [%6], declined %7")
+                 .arg(unsaid.known).arg(unsaid.production()).arg(shown, told.value("connection_type").toString()).arg(told.contains("connection_type_note"))
+                 .arg(asked.join(" | ").left(160)).arg(got.declined));
+        if (sheet)
+        {
+            sheet->editor()->setModified(false);
+            sheet->close();
+            wait(200);
+        }
+    }
+
+    // ---- the assistant starts: asked once
+    {
+        const bool visible = dock->isVisible();
+        dock->show();
+        wait(200);
+        QSettings settings;
+        settings.setValue("Assistant/Mode", 0);
+#ifdef Q_OS_WIN
+        settings.setValue("Assistant/CustomCommand", "cmd.exe /c exit");
+#else
+        settings.setValue("Assistant/CustomCommand", "/bin/true");
+#endif
+        for (QAction *action : agents->menu()->actions())
+            if (action->text().startsWith(toAssistantAgent::find("custom").name))
+                action->trigger();
+        const auto started = [&](const QString &button)
+        {
+            asked.clear();
+            press = button;
+            start->click();
+            wait(1500);
+            const QString cut = asked.join(" ").contains("is cut off") ? ", a button cut off" : "";
+            return QString("%1 asked, badge %2").arg(asked.size()).arg(badge->text()) + cut;
+        };
+        clear(false);
+        const QString first = started("Not Now"), second = started("Not Now");
+        clear(false);
+        const QString third = started("Test"), fourth = started("Not Now");
+        // the badge's menu: to development, which was the default and now is a choice that is kept
+        badge->menu()->actions().at(0)->trigger();
+        const toAssistantPermissions said = toAssistantPermissions::of(*m_connection);
+        step("Assistant's start on a connection without a type: asked once, an answer is kept, and no answer leaves production's rules",
+             first == "1 asked, badge NOT SET" && second == "0 asked, badge NOT SET" && third == "1 asked, badge TEST" && fourth == "0 asked, badge TEST"
+                 && said.known && said.type == toAssistantContext::Development && badge->text() == "DEV",
+             QStringList({ first, second, third, fourth, "then " + badge->text() }).join("; "));
+        dock->setVisible(visible);
+    }
+
+    answers.stop();
+    clear(true);
+    {
+        QSettings settings;
+        for (const char *key : { "Assistant/Agent", "Assistant/CustomCommand", "Assistant/Mode" })
+            settings.remove(QLatin1String(key));
+        for (auto each = before.cbegin(); each != before.cend(); ++each)
+            settings.setValue(each.key(), each.value());
+        settings.sync();
+    }
+    for (QAction *action : agents->menu()->actions())
+        if (action->text().startsWith(toAssistantAgent::find(before.value("Assistant/Agent", "claude").toString()).name))
+            action->trigger();
+    toNewConnection::connectionModel()->readConfig();
+    toGlobalEventSingle::Instance().connectionTypeChanged();
+    m_answersOwn = false;
+}
+
 void toSmokeTest::connectionsPanelTest()
 {
     m_doing = "connections panel";

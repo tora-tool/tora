@@ -765,7 +765,7 @@ QString toAssistantChat::keepNow()
     return m_kept.file;
 }
 
-void toAssistantChat::welcome(const QString &connection, int type)
+void toAssistantChat::welcome(const QString &connection, int type, bool typeKnown)
 {
     // The examples: what to ask first, then the work the assistant is made
     // for; on production, where TOra shows every change, ones that change
@@ -780,7 +780,9 @@ void toAssistantChat::welcome(const QString &connection, int type)
         examples << tr("List the invalid objects in my schema, then fix and recompile them.")
                  << tr("Write a package with insert, update and delete procedures for the table I name, compile it and fix any errors.");
 
-    const QString rules = type == 0 ? tr("This is a development connection: changes run without TOra asking first.")
+    const QString rules = !typeKnown ? tr("You have not said what this connection is, so TOra treats it as production and shows you every change before it runs. "
+                                          "The badge at the top sets it.")
+                          : type == 0 ? tr("This is a development connection: changes run without TOra asking first.")
                           : type == 1 ? tr("This is a test connection: TOra asks you once for each object before it is compiled.")
                           : tr("This is a production connection: TOra shows you every change before it runs.");
     QString html = QString("<p class=\"greeting\"><b>%1</b></p>").arg(tr("%1 in TOra").arg(m_agentName).toHtmlEscaped());

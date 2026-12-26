@@ -95,6 +95,13 @@ class toNewConnection : public QDialog
         toConnectionOptions Picked;
         bool HasPicked = false;
         void saveForm(bool asNew);
+
+        // What the user says the database is. Shown as it is kept for the
+        // login in the form; a choice made here is written on Connect and Save
+        bool TypeChosen = false;
+        void showConnectionType();
+        void agreeToType();
+        void keepConnectionType(toConnection *made);
         QPushButton *saveAsNewButton = nullptr;
 
         // what the Import and Export buttons do, their windows over that one

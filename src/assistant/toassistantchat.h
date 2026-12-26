@@ -101,8 +101,9 @@ class toAssistantChat : public QWidget
         /** Greet the user at the top of a new conversation: what the agent can do in
          *  TOra on this connection, under which rules, with examples to click.
          *  @param connection as the user knows it, empty when none is open
-         *  @param type toAssistantContext::ConnectionType: development, test, production */
-        void welcome(const QString &connection, int type);
+         *  @param type toAssistantContext::ConnectionType: development, test, production
+         *  @param typeKnown whether the user said it */
+        void welcome(const QString &connection, int type, bool typeKnown = true);
 
         /** Start the agent and open a session with these MCP servers */
         void start(const toAssistantLaunch &launch, const QJsonArray &mcpServers);

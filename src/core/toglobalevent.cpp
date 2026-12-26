@@ -73,6 +73,11 @@ void toGlobalEvent::sendToAssistant(const QString &text)
     emit s_sendToAssistant(text);
 }
 
+void toGlobalEvent::connectionTypeChanged()
+{
+    emit s_connectionTypeChanged();
+}
+
 void toGlobalEvent::toolWidgetAdded(toToolWidget *tool)
 {
     emit s_toolWidgetAdded(tool);

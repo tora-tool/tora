@@ -23,6 +23,7 @@ details of the connection to open.
 | **Database** | For **Oracle (Instant Client)** the service name; for **Oracle (TNS)** an alias from `tnsnames.ora`. |
 | **Options** | Settings of the provider; see [Options](#options). |
 | **Name** | Optional: what to call the connection; see [Names](#names). |
+| **This database is** | Development, Test or Production: what TOra asks you before the assistant changes something there; see [Connection types](assistant.html#types). Until you choose, it is **Not set** and treated as Production. |
 | **Color** | A color that marks the connection, e.g. red for production; see [Colors](#colors). |
 
 **Test** opens a connection only to try the details, and says whether it
@@ -123,8 +124,8 @@ it the passwords in the file cannot be read.
 
 The file holds what the connection dialog saves. What you have set for the
 assistant on a connection, Development, Test or Production, stays on the
-computer it was set on: on the other computer every imported connection
-starts as that computer treats a new one, and you set the type there.
+computer it was set on: on the other computer an imported connection is
+**Not set**, treated as Production, until you choose the type there.
 
 **Import Connections** (in the dialog, and under **File**) reads:
 

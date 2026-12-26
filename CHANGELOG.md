@@ -116,6 +116,13 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   and the diagrams draw with nothing to install. A Graphviz of your own is
   used when its folder is set in Preferences, Global Settings, GraphViz Path.
 - Debian and Ubuntu: installing the package brings Graphviz along.
+- A connection's type is asked, not assumed. A database you have not called
+  Development, Test or Production is **Not set** and has production's rules:
+  TOra shows you every change the assistant wants to make there. It was taken
+  for Development before, so connections you never set a type for ask more now.
+  Choose the type in the New Connection dialog, under **This database is**, at
+  the assistant's first start on the connection, or with the badge at the top
+  of the Assistant panel.
 
 Fixed:
 

@@ -1183,6 +1183,14 @@ void toSmokeTest::run()
         m_connection = new toConnection(options);
         toConnectionRegistrySing::Instance().addConnection(m_connection);
         step("connect", true, m_connection->version());
+        // a development database: else every step of the assistant would wait
+        // for a question that production asks
+        if (!toAssistantPermissions::of(*m_connection).known)
+        {
+            toAssistantPermissions development;
+            development.type = toAssistantContext::Development;
+            development.store(*m_connection);
+        }
         // Which Oracle client was loaded, and from where. With
         // TORA_TEST_ORACLE_CLIENT_IN the run is one of a way to find the
         // client (PATH, ORACLE_HOME, Preferences): it has to be the one there
@@ -1254,6 +1262,7 @@ void toSmokeTest::run()
     lookTest();
     connectionsPanelTest();
     filesPanelTest();
+    connectionTypeTest();
     everyLookViewsTest();
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("look"))
     {

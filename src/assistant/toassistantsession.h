@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
 #include <QtCore/QHash>
 #include <QtCore/QJsonObject>
@@ -19,14 +20,16 @@
 
 #include <memory>
 
+class QWidget;
 class toConnection;
+class toConnectionOptions;
 class toConnectionSubLoan;
 class toWorksheet;
 
 /** What the user said a connection is - development, test or production -
  * kept in the settings for the user and database of the connection, and
- * where the agent works. What the user has not said is taken for
- * development.
+ * where the agent works. What the user has not said is not known, and is
+ * held to the rules of production until they say.
  *
  * The type is the one thing TOra itself holds an agent to (see
  * toassistanttools.h): everything else about asking the user is the
@@ -35,18 +38,35 @@ class toWorksheet;
 struct toAssistantPermissions
 {
     /** toAssistantContext::ConnectionType: what the user said this connection is */
-    int type = toAssistantContext::Development;
+    int type = toAssistantContext::Production;
+    /** Whether the user said it. As long as they have not, type is Production */
+    bool known = false;
 
     bool production() const
     {
         return type == toAssistantContext::Production;
     }
+    /** Why TOra asks, for a sentence that names the connection before it */
+    QString whyProduction() const;
     /** The folder the agent works in: its files, and TOra's briefing for it */
     static QString projectFolder();
     static void setProjectFolder(const QString &folder);
 
     static toAssistantPermissions of(const toConnection &connection);
+    /** The same for a login that is not connected, as the connection dialog has it */
+    static toAssistantPermissions of(const toConnectionOptions &login);
     void store(const toConnection &connection) const;
+    void store(const toConnectionOptions &login) const;
+
+    /** A production database stays one until the user says otherwise twice:
+     *  asked before its type is set to a lower one */
+    static bool mayLower(QWidget *parent, const QString &connection, int type);
+
+    /** The assistant asks for the type of a connection once: whether it has */
+    static bool asked(const toConnection &connection);
+    static void noteAsked(const toConnection &connection);
+
+    Q_DECLARE_TR_FUNCTIONS(toAssistantPermissions)
 };
 
 /** What the assistant's tools work on while the dock runs an agent for a

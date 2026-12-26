@@ -1621,6 +1621,9 @@ QList<toAssistantTool> makeTools()
             { "your_own_tools", QJsonObject { { "web", now.web }, { "shell_commands", now.shell } } },
             { "editor_tabs", tabs }, { "user_has_uncommitted_changes", now.uncommitted },
         };
+        if (!now.typeKnown)
+            result.insert("connection_type_note", "The user has not said what this connection is, so TOra treats it as Production. They set it with the "
+                                                  "badge in the Assistant panel or in the New Connection window; it is theirs to say, not yours to guess.");
         if (!now.connectionName.isEmpty())
             result.insert("connection_name", now.connectionName);
         if (!now.uncommittedIn.isEmpty())

@@ -47,16 +47,18 @@ the agent you did not answer.
 <!-- index: DEV; TEST; PROD; connection type -->
 
 The badge at the top shows the type of the current connection; click it to
-change it. TOra keeps the type for each user and database.
+change it. You can also choose it in the New Connection dialog, under
+**This database is**. TOra keeps the type for each user and database.
 
 | Type | What TOra asks you |
 |---|---|
-| **DEV** (development, at first) | Nothing: the agent's own settings decide what it asks. |
+| **DEV** (development) | Nothing: the agent's own settings decide what it asks. |
 | **TEST** | Once for each object the agent compiles. |
 | **PROD** (production) | Every statement, script, compile and action, before it runs. |
+| **NOT SET** (you have not chosen) | The same as **PROD**. |
 
-Set your production databases to **PROD** before you start the agent on
-them.
+The first time you start the agent on a connection without a type, TOra
+asks you what kind of database it is. **Not Now** leaves it not set.
 
 ## What the agent can do {#tools}
 <!-- index: assistant tools; MCP -->

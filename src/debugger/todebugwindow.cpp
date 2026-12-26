@@ -1277,10 +1277,11 @@ void toDebugger::readDependents(QObject *context, toConnection &connection, cons
 
 bool toDebugger::askCompileForDebug(QWidget *parent, toConnection &connection, const toDebugUnit &unit, bool editorText, const QStringList &dependents)
 {
-    if (toAssistantPermissions::of(connection).production())
+    if (const toAssistantPermissions permissions = toAssistantPermissions::of(connection); permissions.production())
     {
         if (QMessageBox::warning(parent, tr("Compile for debugging"),
-                                 tr("%1 is a connection marked Production. Compiling changes the stored unit for everybody who uses it. Go on?")
+                                 (permissions.known ? tr("%1 is a connection marked Production. Compiling changes the stored unit for everybody who uses it. Go on?")
+                                                    : tr("The type of %1 is not set, so TOra treats it as Production. Compiling changes the stored unit for everybody who uses it. Go on?"))
                                      .arg(connection.description(false)),
                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return false;
@@ -1492,9 +1493,11 @@ void toDebugger::planBlock(const toDebugCall &call, int launch, bool asked)
                 }
             if (!asked && !compile.isEmpty())
             {
-                if (toAssistantPermissions::of(this->connection()).production()
+                const toAssistantPermissions permissions = toAssistantPermissions::of(this->connection());
+                if (permissions.production()
                     && QMessageBox::warning(this, tr("Compile for debugging"),
-                                            tr("%1 is a connection marked Production. Compiling changes the stored units for everybody who uses them. Go on?")
+                                            (permissions.known ? tr("%1 is a connection marked Production. Compiling changes the stored units for everybody who uses them. Go on?")
+                                                               : tr("The type of %1 is not set, so TOra treats it as Production. Compiling changes the stored units for everybody who uses them. Go on?"))
                                                 .arg(this->connection().description(false)),
                                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
                 {

@@ -650,8 +650,9 @@ void toSmokeTest::runPart3()
                         && settings.value(key).toInt() == int(toAssistantContext::Production))
                     ownWritten = true;
             // an entry of the earlier form is still read where the login has none of its own
+            // (those that were there come back at the end)
             for (const QString &key : settings.allKeys())
-                if ((key.endsWith("/type") || key.endsWith("/database")) && !said.contains(key))
+                if (key.endsWith("/type") || key.endsWith("/database"))
                     settings.remove(key);
             settings.setValue(sharedName + "/type", int(toAssistantContext::Test));
             settings.endGroup();

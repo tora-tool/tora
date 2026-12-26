@@ -35,6 +35,7 @@
 #include "core/tooracletns.h"
 #include "core/totunnel.h"
 #include "main/tonewconnection.h"
+#include "assistant/toassistantsession.h"
 #include "core/toicons.h"
 #include "core/tolook.h"
 #include <QApplication>
@@ -209,6 +210,10 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
         colorComboBox->addItem(Utils::connectionColorPixmap(it.key()), it.value().toString(), it.key());
     }
 
+    ConnectionType->addItems({ tr("Development"), tr("Test"), tr("Production") });
+    ConnectionType->setPlaceholderText(tr("Not set"));
+    ConnectionType->setCurrentIndex(-1);
+
     toHelp::connectDialog(this);
 
     Previous->setModel(proxyModel());
@@ -293,6 +298,15 @@ toNewConnection::toNewConnection(QWidget* parent, toWFlags fl)
             &QComboBox::editTextChanged,
             this,
             &toNewConnection::changeHost);
+
+    // another address is another database: what was read for the one before
+    // is not carried over to it; what the user chose for this one stays
+    connect(ConnectionType, &QComboBox::activated, this, [this]() { TypeChosen = true; });
+    connect(Provider, &QComboBox::currentIndexChanged, this, [this]() { TypeChosen = false; showConnectionType(); });
+    connect(Username, &QLineEdit::textChanged, this, &toNewConnection::showConnectionType);
+    connect(Host, &QComboBox::editTextChanged, this, &toNewConnection::showConnectionType);
+    connect(Port, &QSpinBox::valueChanged, this, &toNewConnection::showConnectionType);
+    connect(Database, &QComboBox::editTextChanged, this, &toNewConnection::showConnectionType);
 
     connect(ImportButton, &QAbstractButton::clicked,
             this, &toNewConnection::importButton_clicked);
@@ -623,6 +637,7 @@ void toNewConnection::loadPrevious(const QModelIndex & current)
 
     Picked = opt;
     HasPicked = true;
+    TypeChosen = false;
     Provider->setCurrentIndex(Provider->findText(opt.provider));
     Host->lineEdit()->setText(opt.host);
     Database->lineEdit()->setText(opt.database);
@@ -654,6 +669,44 @@ void toNewConnection::loadPrevious(const QModelIndex & current)
                 value = option.mid(name.size());
         choice->setCurrentText(value);
     }
+    showConnectionType();
+}
+
+void toNewConnection::showConnectionType()
+{
+    if (TypeChosen)
+        return;
+    const toAssistantPermissions kept = toAssistantPermissions::of(makeConnectionOtions(false));
+    ConnectionType->setCurrentIndex(kept.known ? kept.type : -1);
+}
+
+// Before a production database is made less than that, the user is asked
+void toNewConnection::agreeToType()
+{
+    const int type = ConnectionType->currentIndex();
+    const toConnectionOptions login = makeConnectionOtions(false);
+    const toAssistantPermissions kept = toAssistantPermissions::of(login);
+    if (type < 0 || !kept.known || !kept.production() || type == kept.type)
+        return;
+    const QString name = login.name.isEmpty() ? login.username + "@" + (login.host.isEmpty() ? login.database : login.database + "." + login.host) : login.name;
+    if (!toAssistantPermissions::mayLower(this, name, type))
+        ConnectionType->setCurrentIndex(kept.type);
+}
+
+void toNewConnection::keepConnectionType(toConnection *made)
+{
+    toAssistantPermissions said;
+    said.type = ConnectionType->currentIndex();
+    if (said.type < 0)
+        return;
+    const toConnectionOptions login = makeConnectionOtions(false);
+    const toAssistantPermissions kept = made ? toAssistantPermissions::of(*made) : toAssistantPermissions::of(login);
+    if (kept.known && kept.type == said.type)
+        return;
+    if (made)
+        said.store(*made);
+    else
+        said.store(login);
 }
 
 QStringList toNewConnection::chosenOptions() const
@@ -675,9 +728,11 @@ void toNewConnection::done(int r)
         return;
     }
 
+    agreeToType();
     NewConnection = makeConnection(/*savePrefs*/true, /*test connection*/false);
     if (!NewConnection)
         return;
+    keepConnectionType(NewConnection);
 
     writeSettings(false);
     QDialog::done(r);
@@ -1002,6 +1057,8 @@ void toNewConnection::saveForm(bool asNew)
         }
         Utils::toStatusMessage(tr("The saved connection was changed to %1@%2").arg(Username->text(), Host->currentText()), false, false);
     }
+    agreeToType();
+    keepConnectionType(nullptr);
     writeSettings(true);
     saveShownPassword();
     // what is in the form is now the saved connection that further changes are made to
@@ -1068,10 +1125,11 @@ toConnectionOptions toNewConnection::makeConnectionOtions(bool test) const
 
     int port = Port->value();
 
+    // (hidden by the provider, not because the dialog is not shown yet)
     QString host;
-    if (Host->isVisible())
+    if (Host->isVisibleTo(this))
         host = Host->currentText();
-    if (Port->isVisible() && Port->value() != 0 && Port->value())
+    if (Port->isVisibleTo(this) && Port->value() != 0 && Port->value())
         host += ":" + QString::number(Port->value());
     if (Provider->currentText().startsWith(ORACLE_INSTANTCLIENT))
     {

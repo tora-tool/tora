@@ -49,8 +49,8 @@ Compiling changes the stored unit for everyone who uses it:
   it is next used;
 - the compile waits while another session is running the unit.
 
-So debug on a development database. On a connection marked Production TOra
-asks once more before it compiles.
+So debug on a development database. On a connection marked Production, or
+whose type is not set, TOra asks once more before it compiles.
 
 ## A block from the SQL Editor {#block}
 <!-- index: debugging a block; anonymous block, debugging; CALL, debugging; F11 -->

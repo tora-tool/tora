@@ -410,6 +410,7 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
         showConnection();
     });
     connect(&toConnectionRegistrySing::Instance(), &QAbstractItemModel::rowsRemoved, this, &toAssistantDock::showConnection);
+    connect(&toGlobalEventSingle::Instance(), &toGlobalEvent::s_connectionTypeChanged, this, &toAssistantDock::showConnection);
 
     m_chatForm = QSettings().value("Assistant/Mode", toTerminal::available() ? 0 : 1).toInt() == 1;
     agentChosen();
@@ -458,30 +459,46 @@ void toAssistantDock::followFront()
 void toAssistantDock::setType(toConnection &connection, int type)
 {
     toAssistantPermissions permissions = toAssistantPermissions::of(connection);
-    if (type == permissions.type)
+    if (type < 0 || (permissions.known && type == permissions.type))
         return;
     // a production database stays one: a stray click is not to take TOra's gate away
-    if (permissions.production())
-    {
-        QMessageBox box(QMessageBox::Warning, tr("Connection type"),
-                        tr("%1 is marked as PRODUCTION. Mark it as %2?")
-                        .arg(connection.description(false), type == toAssistantContext::Test ? tr("test") : tr("development")),
-                        QMessageBox::NoButton, this);
-        box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
-        box.setInformativeText(type == toAssistantContext::Test
-                               ? tr("TOra will no longer show you every change the assistant makes there; it asks once for each object compiled.")
-                               : tr("TOra will no longer ask you anything before the assistant changes something there."));
-        QPushButton *lower = box.addButton(tr("Change it"), QMessageBox::AcceptRole);
-        QPushButton *keep = box.addButton(tr("Keep it production"), QMessageBox::RejectRole);
-        box.setDefaultButton(keep);
-        box.setEscapeButton(keep);
-        box.exec();
-        if (box.clickedButton() != lower)
-            return;
-    }
+    if (permissions.known && permissions.production() && !toAssistantPermissions::mayLower(this, connection.description(false), type))
+        return;
     permissions.type = type;
     permissions.store(connection);
     showConnection();
+}
+
+// The assistant is about to start on a connection nobody said the type of.
+// Asked once; left unanswered it stays production until the badge says else.
+void toAssistantDock::askType(toConnection &connection)
+{
+    if (toAssistantPermissions::of(connection).known || toAssistantPermissions::asked(connection))
+        return;
+    QMessageBox box(QMessageBox::Question, tr("Connection type"), tr("What kind of database is %1?").arg(connection.description(false)), QMessageBox::NoButton, this);
+    box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
+    box.setInformativeText(tr("The type decides what TOra asks you before the assistant changes something: nothing on a development database, "
+                              "once for each object compiled on a test database, every change on a production database. "
+                              "Until you choose, it is treated as production. The badge at the top of the Assistant panel changes it."));
+    const QPushButton *const types[] = { box.addButton(tr("Development"), QMessageBox::ActionRole), box.addButton(tr("Test"), QMessageBox::ActionRole),
+                                         box.addButton(tr("Production"), QMessageBox::ActionRole) };
+    QPushButton *later = box.addButton(tr("Not Now"), QMessageBox::RejectRole);
+    box.setDefaultButton(later);
+    box.setEscapeButton(later);
+    // a look's minimum width for buttons lets four of them shrink below their words
+    for (QAbstractButton *button : box.buttons())
+    {
+        button->ensurePolished();
+        button->setMinimumWidth(button->sizeHint().width());
+    }
+    const QPointer<toConnection> there(&connection);
+    toQuestion::exec(&box);
+    if (!there)
+        return;
+    toAssistantPermissions::noteAsked(*there);
+    for (int type = 0; type < 3; ++type)
+        if (box.clickedButton() == types[type])
+            setType(*there, type);
 }
 
 bool toAssistantDock::providerSetup()
@@ -529,11 +546,13 @@ void toAssistantDock::showConnection()
     static const char *const names[] = { "DEV", "TEST", "PROD" };
     // green, amber, red: dark enough for white letters
     static const char *const colors[] = { "#2e7d32", "#b26a00", "#c62828" };
-    const int type = toAssistantPermissions::of(connection).type;
-    m_badge->setText(QString::fromLatin1(names[type]));
+    const toAssistantPermissions permissions = toAssistantPermissions::of(connection);
+    const int type = permissions.type;
+    m_badge->setText(permissions.known ? QString::fromLatin1(names[type]) : tr("NOT SET"));
     m_badge->setStyleSheet(QString("QToolButton { background-color: %1; color: white; font-weight: bold; border: none; border-radius: 7px;"
-                                   " padding: 0px 7px; } QToolButton::menu-indicator { image: none; }").arg(QLatin1String(colors[type])));
-    m_badge->setToolTip((type == toAssistantContext::Development ? tr("%1 is a development connection: TOra itself asks you nothing before the assistant changes something. Click to change.")
+                                   " padding: 0px 7px; } QToolButton::menu-indicator { image: none; }").arg(QLatin1String(permissions.known ? colors[type] : "#5f6b76")));
+    m_badge->setToolTip((!permissions.known ? tr("You have not said what %1 is, so TOra treats it as production: it shows you every change before it runs. Click to set it.")
+                         : type == toAssistantContext::Development ? tr("%1 is a development connection: TOra itself asks you nothing before the assistant changes something. Click to change.")
                          : type == toAssistantContext::Test ? tr("%1 is a test connection: TOra asks you once for each object the assistant compiles. Click to change.")
                          : tr("%1 is a production connection: TOra shows you every change before it runs. Click to change."))
                         .arg(connection.description(false)));
@@ -650,7 +669,8 @@ void toAssistantDock::editPermissions()
     type->addItem(tr("Development connection: TOra asks nothing"));
     type->addItem(tr("Test connection: TOra asks once for each object the assistant compiles"));
     type->addItem(tr("Production connection: TOra shows you every change before it runs"));
-    type->setCurrentIndex(permissions.type);
+    type->setPlaceholderText(tr("Not set: treated as Production"));
+    type->setCurrentIndex(permissions.known ? permissions.type : -1);
     layout->addWidget(type);
     QLabel *note = new QLabel(tr("Besides this, whether the assistant asks you before it does something is set in the agent itself "
                                  "(in Claude Code: shift+tab cycles its permission modes). TOra tells the agent which of its tools only read "
@@ -977,6 +997,13 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
     const bool resume = m_resume;
     m_resume = false;
     const QString again = startText();
+    const QPointer<toConnection> there(&connection);
+    askType(connection);
+    if (!there)
+    {
+        say(tr("<p>The connection was closed.</p>"), again);
+        return;
+    }
     m_session = new toAssistantSession(connection, this);
     // gone with its connection, before it
     connect(m_session, &toAssistantSession::connectionClosing, this, [this]()
@@ -995,7 +1022,8 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
     connect(m_session, &toAssistantSession::connectionChanged, this, [this](const QString &description, int type)
     {
         static const char *const names[] = { QT_TR_NOOP("development"), QT_TR_NOOP("test"), QT_TR_NOOP("PRODUCTION") };
-        const QString line = tr("Now on %1, %2.").arg(description, tr(names[qBound(0, type, 2)]));
+        const bool known = !m_session || toAssistantPermissions::of(m_session->connection()).known;
+        const QString line = tr("Now on %1, %2.").arg(description, known ? tr(names[qBound(0, type, 2)]) : tr("type not set, treated as PRODUCTION"));
         if (m_chat)
             m_chat->note(line);
         said(line);
@@ -1088,14 +1116,14 @@ void toAssistantDock::launch(toConnection &connection, const toAssistantAgent &a
         {
             // a new conversation: TOra's greeting, for this connection
             QString connection;
-            int type = toAssistantContext::Development;
+            toAssistantPermissions permissions;
             if (!toConnectionRegistrySing::Instance().isEmpty())
             {
                 toConnection &current = m_session ? m_session->connection() : *frontConnection();
                 connection = current.description(false);
-                type = toAssistantPermissions::of(current).type;
+                permissions = toAssistantPermissions::of(current);
             }
-            m_chat->welcome(connection, type);
+            m_chat->welcome(connection, permissions.type, permissions.known);
         }
         // code in the conversation, and what is typed, in the font of the editor
         m_chat->setCodeFont(Utils::toStringToFont(toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::ConfCodeFont).toString()));

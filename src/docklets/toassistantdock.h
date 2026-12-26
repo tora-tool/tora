@@ -86,6 +86,7 @@ class toAssistantDock : public toDocklet
         toConnection *shownConnection() const;
         /** Change the type of a connection; going down from production is asked first */
         void setType(toConnection &connection, int type);
+        void askType(toConnection &connection);
         /** The preference: Claude Code may run on a company's or cloud provider's setup */
         static bool providerSetup();
         /** Who pays for Claude Code, beside the badge, from "claude auth status --json" */

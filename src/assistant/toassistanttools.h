@@ -123,6 +123,7 @@ class toAssistantContext
             /** The kind of database and its version, as "Oracle 23.26" or "MySQL 8.4.13" */
             QString database;
             int type = Development;
+            bool typeKnown = true;   // whether the user said the type; until then it is Production
             bool web = false, shell = false;
             QList<Tab> tabs;
             /** The tool in front, by its window title; it need not be an editor */

@@ -892,7 +892,7 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         // This dialog is the one gate: an agent may be set to run its tools
         // without asking. There is no way to switch it off, on any connection.
         QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to run a statement"),
-                        production ? tr("The assistant wants to run this on %1, which you have marked as PRODUCTION:").arg(m_connection->description(false))
+                        production ? tr("The assistant wants to run this on %1, %2:").arg(m_connection->description(false), permissions.whyProduction())
                         : tr("The assistant wants to run this on %1:").arg(m_connection->description(false)),
                         QMessageBox::NoButton, sheet->window());
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
@@ -1036,19 +1036,53 @@ namespace
     // One login to one server: the provider, the host with its port and the
     // database are all in it. A MySQL, a MariaDB and a PostgreSQL server may
     // each have the same user and database name.
-    QString permissionsKey(const toConnection &connection, const char *name)
+    struct Login
     {
-        QString id = connection.provider() + ":" + connection.user().toUpper() + "@" + connection.host() + "|" + connection.database();
+        QString provider, user, host, database;
+    };
+    Login loginOf(const toConnection &connection)
+    {
+        return { connection.provider(), connection.user(), connection.host(), connection.database() };
+    }
+    Login loginOf(const toConnectionOptions &options)
+    {
+        return { options.provider, options.username, options.host, options.database };
+    }
+    QString permissionsKey(const Login &login, const char *name)
+    {
+        QString id = login.provider + ":" + login.user.toUpper() + "@" + login.host + "|" + login.database;
         id.replace('/', '_').replace('\\', '_');
         return "Assistant/" + id + "/" + QLatin1String(name);
     }
     // As it was written before: user and database alone. Read where the
     // login has no entry of its own yet, never written.
-    QString earlierKey(const toConnection &connection, const char *name)
+    QString earlierKey(const Login &login, const char *name)
     {
-        QString id = connection.user().toUpper() + "@" + connection.database();
+        QString id = login.user.toUpper() + "@" + login.database;
         id.replace('/', '_').replace('\\', '_');
         return "Assistant/" + id + "/" + QLatin1String(name);
+    }
+    // What the user said, -1 as long as they have not
+    int typeAt(const QSettings &settings, const QString &key)
+    {
+        return key.isEmpty() || !settings.contains(key) ? -1 : qBound(0, settings.value(key).toInt(), 2);
+    }
+    int typeOfLogin(const QSettings &settings, const Login &login)
+    {
+        const int own = typeAt(settings, permissionsKey(login, "type"));
+        return own >= 0 ? own : typeAt(settings, earlierKey(login, "type"));
+    }
+    QString environmentKey(const QString &database)
+    {
+        return database.isEmpty() ? QString() : "Assistant/Database/" + database + "/type";
+    }
+    toAssistantPermissions permissionsFrom(int type)
+    {
+        toAssistantPermissions permissions;
+        permissions.known = type >= 0;
+        if (permissions.known)
+            permissions.type = type;
+        return permissions;
     }
 }
 
@@ -1066,11 +1100,6 @@ namespace
         id.replace('/', '_').replace('\\', '_');
         return id;
     }
-    QString environmentKey(const toConnection &connection)
-    {
-        const QString id = databaseOf(connection);
-        return id.isEmpty() ? QString() : "Assistant/Database/" + id + "/type";
-    }
 }
 
 // Use the stricter login or database classification so an alternate connection
@@ -1078,48 +1107,110 @@ namespace
 toAssistantPermissions toAssistantPermissions::of(const toConnection &connection)
 {
     QSettings settings;
-    toAssistantPermissions permissions;
-    int type = settings.value(permissionsKey(connection, "type"),
-                              settings.value(earlierKey(connection, "type"), int(toAssistantContext::Development))).toInt();
-    const QString environment = environmentKey(connection);
+    const Login login = loginOf(connection);
+    int type = typeOfLogin(settings, login);
+    const QString database = databaseOf(connection), environment = environmentKey(database);
     if (!environment.isEmpty())
     {
         // which database the login is to: a later change of the database's type reaches it
-        settings.setValue(permissionsKey(connection, "database"), databaseOf(connection));
-        const int said = settings.value(environment, int(toAssistantContext::Development)).toInt();
+        const QString key = permissionsKey(login, "database");
+        const bool found = settings.value(key).toString() != database;
+        settings.setValue(key, database);
+        const int said = typeAt(settings, environment);
         // said of the login before the database was known: now it is, for every login
         if (type > said)
             settings.setValue(environment, type);
+        // said of the database by another login: what is shown of this one is out of date
+        else if (found && said > type)
+            toGlobalEventSingle::Instance().connectionTypeChanged();
         type = std::max(type, said);
     }
-    permissions.type = qBound(0, type, 2);
-    return permissions;
+    return permissionsFrom(type);
+}
+
+toAssistantPermissions toAssistantPermissions::of(const toConnectionOptions &options)
+{
+    const QSettings settings;
+    const Login login = loginOf(options);
+    // the database it was a login to when it was last connected
+    const QString database = settings.value(permissionsKey(login, "database")).toString();
+    return permissionsFrom(std::max(typeOfLogin(settings, login), typeAt(settings, environmentKey(database))));
+}
+
+namespace
+{
+    // every login known to be to this database says the same: else the
+    // stricter type of another login would come back at the next look
+    void storeForDatabase(QSettings &settings, const QString &database, int type)
+    {
+        settings.setValue(environmentKey(database), type);
+        settings.beginGroup("Assistant");
+        for (const QString &login : settings.childGroups())
+            // not an entry of the earlier form: other servers may still read it
+            if (login != "Database" && login.contains('|') && settings.value(login + "/database").toString() == database)
+                settings.setValue(login + "/type", type);
+        settings.endGroup();
+    }
 }
 
 void toAssistantPermissions::store(const toConnection &connection) const
 {
-    QSettings settings;
-    settings.setValue(permissionsKey(connection, "type"), type);
-    QString environment = environmentKey(connection);
     // the index does not know its database just now: what this login was
     // seen to be a login to. Else the database's stricter type came back.
-    if (environment.isEmpty())
+    const QString database = databaseOf(connection);
+    if (database.isEmpty())
     {
-        const QString known = settings.value(permissionsKey(connection, "database")).toString();
-        if (!known.isEmpty())
-            settings.setValue("Assistant/Database/" + known + "/type", type);
+        store(connection.connectionOptions());
         return;
     }
-    settings.setValue(environment, type);
-    // every login known to be to this database says the same now: else the
-    // stricter type of another login would come back at the next look
-    const QString database = databaseOf(connection);
-    settings.beginGroup("Assistant");
-    for (const QString &login : settings.childGroups())
-        // not an entry of the earlier form: other servers may still read it
-        if (login != "Database" && login.contains('|') && settings.value(login + "/database").toString() == database)
-            settings.setValue(login + "/type", type);
-    settings.endGroup();
+    QSettings settings;
+    settings.setValue(permissionsKey(loginOf(connection), "type"), type);
+    storeForDatabase(settings, database, type);
+    toGlobalEventSingle::Instance().connectionTypeChanged();
+}
+
+void toAssistantPermissions::store(const toConnectionOptions &options) const
+{
+    QSettings settings;
+    const Login login = loginOf(options);
+    settings.setValue(permissionsKey(login, "type"), type);
+    const QString database = settings.value(permissionsKey(login, "database")).toString();
+    if (!database.isEmpty())
+        storeForDatabase(settings, database, type);
+    toGlobalEventSingle::Instance().connectionTypeChanged();
+}
+
+QString toAssistantPermissions::whyProduction() const
+{
+    return known ? tr("which you have marked as PRODUCTION") : tr("whose type you have not set, so TOra treats it as PRODUCTION");
+}
+
+bool toAssistantPermissions::mayLower(QWidget *parent, const QString &connection, int type)
+{
+    QMessageBox box(QMessageBox::Warning, tr("Connection type"),
+                    tr("%1 is marked as PRODUCTION. Mark it as %2?")
+                    .arg(connection, type == toAssistantContext::Test ? tr("test") : tr("development")),
+                    QMessageBox::NoButton, parent);
+    box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
+    box.setInformativeText(type == toAssistantContext::Test
+                           ? tr("TOra will no longer show you every change the assistant makes there; it asks once for each object compiled.")
+                           : tr("TOra will no longer ask you anything before the assistant changes something there."));
+    QPushButton *lower = box.addButton(tr("Change it"), QMessageBox::AcceptRole);
+    QPushButton *keep = box.addButton(tr("Keep it production"), QMessageBox::RejectRole);
+    box.setDefaultButton(keep);
+    box.setEscapeButton(keep);
+    box.exec();
+    return box.clickedButton() == lower;
+}
+
+bool toAssistantPermissions::asked(const toConnection &connection)
+{
+    return QSettings().value(permissionsKey(loginOf(connection), "asked")).toBool();
+}
+
+void toAssistantPermissions::noteAsked(const toConnection &connection)
+{
+    QSettings().setValue(permissionsKey(loginOf(connection), "asked"), true);
 }
 
 QString toAssistantPermissions::projectFolder()
@@ -1171,6 +1262,7 @@ toAssistantContext::Situation toAssistantSession::situation() const
     if (now.schema.isEmpty())
         now.schema = currentSchema();
     now.type = permissions.type;
+    now.typeKnown = permissions.known;
     now.web = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantWebBool).toBool();
     now.shell = toConfigurationNewSingle::Instance().option(ToConfiguration::Global::AssistantShellBool).toBool();
     now.projectFolder = toAssistantPermissions::projectFolder();
@@ -1579,7 +1671,7 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
     {
         QWidget *parent = worksheet() ? worksheet()->window() : nullptr;
         QMessageBox box(permissions.production() ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to compile"),
-                        permissions.production() ? tr("The assistant wants to compile %1 on %2, which you have marked as PRODUCTION.").arg(what, m_connection->description(false))
+                        permissions.production() ? tr("The assistant wants to compile %1 on %2, %3.").arg(what, m_connection->description(false), permissions.whyProduction())
                         : tr("The assistant wants to compile %1 on %2.").arg(what, m_connection->description(false)),
                         QMessageBox::NoButton, parent);
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
@@ -1804,11 +1896,11 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
                 risks << risk;
     }
 
-    if (toAssistantPermissions::of(*m_connection).production())
+    if (const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection); permissions.production())
     {
         const bool production = true;
         QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to run a script"),
-                        production ? tr("The assistant wants to run a script of %n statement(s) on %1, which you have marked as PRODUCTION.", nullptr, int(statements.size())).arg(m_connection->description(false))
+                        production ? tr("The assistant wants to run a script of %n statement(s) on %1, %2.", nullptr, int(statements.size())).arg(m_connection->description(false), permissions.whyProduction())
                         : tr("The assistant wants to run a script of %n statement(s) on %1.", nullptr, int(statements.size())).arg(m_connection->description(false)),
                         QMessageBox::NoButton, sheet->window());
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
@@ -2079,12 +2171,13 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
     // executing what is in the editor is one - so on production the user is asked.
     // Looking around changes nothing: another window in front, a panel shown or hidden
     static const QRegularExpression onlyLooks("^(window|view|help)\\.");
-    const bool production = toAssistantPermissions::of(*m_connection).production() && !(onlyLooks.match(id).hasMatch() && !executes);
+    const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
+    const bool production = permissions.production() && !(onlyLooks.match(id).hasMatch() && !executes);
     QString asked;
     if (production || ask)
     {
         QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to use TOra"),
-                        production ? tr("The assistant wants to choose this for you, on %1, which you have marked as PRODUCTION:").arg(m_connection->description(false))
+                        production ? tr("The assistant wants to choose this for you, on %1, %2:").arg(m_connection->description(false), permissions.whyProduction())
                         : tr("The assistant wants to choose this for you, on %1:").arg(m_connection->description(false)),
                         QMessageBox::NoButton, mainWindow());
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
@@ -2590,8 +2683,9 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
         for (auto each = values.constBegin(); each != values.constEnd(); ++each)
             lines << QString("%1 = %2").arg(each.key(), each.value().isNull() ? QString("NULL") : each.value().toVariant().toString().left(200));
         QMessageBox box(QMessageBox::Critical, tr("The assistant asks to change a row"),
-                        tr("The assistant wants to %1 in %2 on %3, which you have marked as PRODUCTION:")
-                        .arg(add ? tr("add a row") : tr("change row %1").arg(row + 1), front->windowTitle(), m_connection->description(false)),
+                        tr("The assistant wants to %1 in %2 on %3, %4:")
+                        .arg(add ? tr("add a row") : tr("change row %1").arg(row + 1), front->windowTitle(), m_connection->description(false),
+                             permissions.whyProduction()),
                         QMessageBox::NoButton, front->window());
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
         box.setInformativeText(tr("The row is posted, not committed: Commit and Rollback on the Data tab stay yours."));

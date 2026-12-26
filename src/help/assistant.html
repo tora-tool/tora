@@ -24,14 +24,15 @@ code, pre { font-family: monospace; }
 <p>In the terminal, Ctrl+Shift+C copies the selected text and Ctrl+Shift+V pastes; both are also in its right-click menu. Shift+Page Up and Shift+Page Down go back through what has scrolled away. On Windows the terminal in the panel needs Windows 10 version 1809 or later; before that TOra opens Windows Terminal. When the panel or TOra closes, the agent that ran in the terminal is ended with it.</p>
 <p>In the chat window the agent asks before it uses a tool that needs your yes: <b>Allow</b> or <b>Don&#x27;t allow</b>. When it asks you a question with choices, TOra shows the question with its choices and a field for an answer in your own words; <b>Answer</b> sends what you chose, <b>Don&#x27;t Answer</b> tells the agent you did not answer.</p>
 <h2><a name="types"></a>Connection types</h2>
-<p>The badge at the top shows the type of the current connection; click it to change it. TOra keeps the type for each user and database.</p>
+<p>The badge at the top shows the type of the current connection; click it to change it. You can also choose it in the New Connection dialog, under <b>This database is</b>. TOra keeps the type for each user and database.</p>
 <table cellpadding="4" cellspacing="0" border="1">
 <tr><th align="left">Type</th><th align="left">What TOra asks you</th></tr>
-<tr><td><b>DEV</b> (development, at first)</td><td>Nothing: the agent&#x27;s own settings decide what it asks.</td></tr>
+<tr><td><b>DEV</b> (development)</td><td>Nothing: the agent&#x27;s own settings decide what it asks.</td></tr>
 <tr><td><b>TEST</b></td><td>Once for each object the agent compiles.</td></tr>
 <tr><td><b>PROD</b> (production)</td><td>Every statement, script, compile and action, before it runs.</td></tr>
+<tr><td><b>NOT SET</b> (you have not chosen)</td><td>The same as <b>PROD</b>.</td></tr>
 </table>
-<p>Set your production databases to <b>PROD</b> before you start the agent on them.</p>
+<p>The first time you start the agent on a connection without a type, TOra asks you what kind of database it is. <b>Not Now</b> leaves it not set.</p>
 <h2><a name="tools"></a>What the agent can do</h2>
 <p>TOra gives the agent these tools over MCP (Model Context Protocol), the way agents reach outside tools, so any agent that supports MCP can use them. They are there while an Assistant session runs in TOra: the agent started from the Assistant panel is given them; a new session gives them anew.</p>
 <ul><li><b>Read</b>: the connection and your editors, the schema&#x27;s objects, tables and columns, code, dependencies, statistics, plans, the busiest statements, sessions and locks, the grid on screen, and screenshots of TOra.</li><li><b>Query</b>: run queries, which it runs in a read-only transaction.</li><li><b>Write</b>: put text into an editor or a new tab, save an editor to a file, export a grid.</li><li><b>Change</b>: run a statement or a script, compile an object, and use TOra&#x27;s menus and dialogs (except commit, rollback, drop, kill and disconnect).</li><li><b>The window</b>: choose the page of the column at the left, light or dark, a row of the connections tree and what its menu offers, and read the Query Model and the Files panel as text (the files only inside the project folder). It cannot hide the Assistant&#x27;s own column.</li><li><b>The PL/SQL Debugger</b>: read what it shows (where the code is, the stack, the variables, the breakpoints, the output), set and take away breakpoints, and, by the type of the connection, run and step code:</li></ul>
