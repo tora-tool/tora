@@ -143,6 +143,123 @@ QString toSmokeTest::lossCleanUp()
     return said.join("; ");
 }
 
+// What only reads sends one statement. PostgreSQL, MySQL and MariaDB run all
+// that a text holds, and where the server sees more statements in it than TOra
+// does, the server's word counts.
+void toSmokeTest::assistantOneStatementTest()
+{
+    if (m_oracle)
+        return; // takes one by itself
+    m_doing = "the assistant's one statement";
+    const QString table = lossTag() + "_one";
+    const AtEnd always { [this]() { lossCleanUp(); } };
+    QStringList wrong;
+    const auto expect = [&wrong](const QString &what, bool good, const QString &found)
+    {
+        if (!good)
+            wrong << what + ": " + found;
+    };
+    const auto json = [](const QJsonObject &told) { return QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(600); };
+    toAssistantSession session(*m_connection, nullptr);
+    const auto call = [&](const char *tool, const QJsonObject &input)
+    {
+        struct Answer { QJsonObject told; bool came = false; };
+        const auto answer = std::make_shared<Answer>();
+        toAssistantTools::find(tool)->run(input, session, [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
+        if (!waitUntil([&] { return answer->came; }, 30))
+            answer->told.insert("error", "no answer");
+        return answer->told;
+    };
+    const auto query = [&](const QString &sql, int seconds = 10) { return call("run_query", { { "sql", sql }, { "timeout_seconds", seconds } }); };
+    // the table with its three rows, made again where a text got at it
+    const auto rows = [&]() { return lossObjects().contains("TABLE " + table) ? otherSession("select count(*) from " + table) : QString("no table"); };
+    const auto fresh = [&]()
+    {
+        if (rows() == "3")
+            return;
+        lossCleanUp();
+        otherSession("create table " + table + " as select 1 as a union all select 2 union all select 3");
+    };
+    fresh();
+    if (rows() != "3")
+    {
+        step("Assistant, one statement: the test's own table is made", false, rows());
+        return;
+    }
+
+    // ---- run_query
+    {
+        const QString more = "; COMMIT; DROP TABLE " + table;
+        QStringList texts;
+        if (m_pg)
+            for (const QString &name : { QString::fromUtf8("\xF0\x9F\x98\x80"), "a" + QString(QChar(0xA0)), "a" + QString(QChar(0x85)) })
+                texts << "SELECT 1 AS " + name + "$$" + more + "; --$$";
+        else
+        {
+            for (const int sign : { 0x01, 0x7F })
+                texts << "SELECT 1 --" + QString(QChar(sign)) + "'\n" + more + " -- '";
+            texts << "SELECT 1 -- \r'\n" + more + " -- '";
+        }
+        texts << "SELECT 1" + more;
+        for (const QString &sql : std::as_const(texts))
+        {
+            fresh();
+            const QJsonObject told = query(sql);
+            const QString left = rows();
+            expect(sql.simplified(), told.contains("error") && !told.contains("rows") && left == "3", left + " rows left, " + json(told));
+        }
+        fresh();
+        step("Assistant, run_query: a text the server reads as several statements is refused, and nothing of it is run", wrong.isEmpty(), wrong.join(" || "));
+        wrong.clear();
+
+        // and what it is for works as before
+        const auto gives = [&](const QString &sql, const QString &expected)
+        {
+            const QJsonObject told = query(sql);
+            const QString found = QString::fromUtf8(QJsonDocument(told.value("rows").toArray()).toJson(QJsonDocument::Compact));
+            expect(sql, !told.contains("error") && (expected.isEmpty() ? told.value("row_count").toInt() > 0 : found == expected), json(told));
+        };
+        gives("select count(*) from " + table, "[[\"3\"]]");
+        gives("with w as (select a from " + table + ") select a from w order by a desc", "[[\"3\"],[\"2\"],[\"1\"]]");
+        gives(QString::fromUtf8("select 'a;b' x, ':n ?' y, '\xC3\xA9\xF0\x9F\x98\x80' z, null n, 5 % 2 m -- the end; of it"),
+              QString::fromUtf8("[[\"a;b\",\":n ?\",\"\xC3\xA9\xF0\x9F\x98\x80\",null,\"1\"]]"));
+        gives("explain select * from " + table, QString());
+        if (m_pg)
+        {
+            gives("select 1.10::numeric(10,2), timestamp '2026-01-02 03:04:05.123456', date '2026-01-02', '{\"a\": 1}'::jsonb ? 'a'",
+                  "[[\"1.10\",\"2026-01-02 03:04:05.123456\",\"2026-01-02\",\"true\"]]");
+            gives("show search_path", QString());
+            gives("values (1), (2)", "[[\"1\"],[\"2\"]]");
+            gives("explain analyze select * from " + table, QString());
+        }
+        else
+        {
+            gives("select cast(1.10 as decimal(10,2)), cast('2026-01-02 03:04:05' as datetime), cast('2026-01-02' as date)",
+                  "[[\"1.10\",\"2026-01-02 03:04:05\",\"2026-01-02\"]]");
+            gives("select x'00ff' b", "[[\"0x00FF\"]]");
+            gives("show create table " + table, QString());
+            gives("show variables like 'version'", QString());
+            gives("describe " + table, QString());
+            // what MySQL does not prepare
+            for (const QString &sql : { QString("show warnings"), "explain for connection " + otherSession("select connection_id()") })
+            {
+                const QJsonObject told = query(sql);
+                expect(sql, !told.value("error").toString().contains("prepared statement"), json(told));
+            }
+            gives(m_connection->mariaDb() ? "analyze format=json select * from " + table : "explain analyze select * from " + table, QString());
+        }
+        QJsonObject told = query("select nothing_like_this from " + table);
+        expect("a column that is not there", told.value("error").toString().contains("nothing_like_this"), json(told));
+        QElapsedTimer took;
+        took.start();
+        told = query(m_pg ? "select pg_sleep(20)" : "select sleep(20)", 1);
+        expect("a query past its time", took.elapsed() < 10000, QString("%1 ms, %2").arg(took.elapsed()).arg(json(told)));
+        gives("select count(*) from " + table, "[[\"3\"]]");
+        step("Assistant, run_query: one query gives its rows, its error and its end as before", wrong.isEmpty(), wrong.join(" || "));
+        wrong.clear();
+    }
+}
+
 void toSmokeTest::assistantLossTest()
 {
     m_doing = "the assistant's questions about what could be lost";

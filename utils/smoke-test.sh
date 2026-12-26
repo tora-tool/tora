@@ -25,8 +25,9 @@
 # alter it. Without it that step is left out.
 # A run is ended after 900 seconds; TORA_SMOKE_TIMEOUT sets another limit
 # (a build with sanitizers runs slower).
-# TORA_SMOKE_ONLY=loss runs only the step for what the assistant could lose.
-# It makes tables and code named tora_loss_<eight digits>_... and drops them;
+# TORA_SMOKE_ONLY=loss runs only the step for what the assistant could lose,
+# TORA_SMOKE_ONLY=onestatement the one for its reading one statement at a time.
+# Each makes tables and code named tora_loss_<eight digits>_... and drops them;
 # after a crash or a timeout this script has TOra drop what is left of them.
 set -eu
 mode=

@@ -394,6 +394,8 @@ void toAssistantSession::next()
         for (const QString &value : job.values)
             params << value;
         toEventQuery *query = new toEventQuery(this, loan, job.sql, params, toEventQuery::READ_ALL);
+        if (job.one)
+            query->setOneStatement();
         auto values = std::make_shared<QStringList>();
         // Reading ends at the limit of rows when there is a row more, or
         // at the row that would take the text kept past its limit: the
@@ -817,6 +819,10 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
     };
     query.unless = refused;
     query.sql = statement;
+    // MySQL does not prepare these; as nothing but them, the text is one statement
+    static const QRegularExpression unprepared(QRegularExpression::anchoredPattern(
+        "show\\s+(warnings|errors)|explain\\s+(format\\s*=\\s*[a-z]+\\s+)?for\\s+connection\\s+[0-9]+"), QRegularExpression::CaseInsensitiveOption);
+    query.one = !mysql || !unprepared.match(statement).hasMatch();
     query.maxRows = maxRows;
     query.timeoutSeconds = timeoutSeconds;
     query.done = [result](const Rows &rows)

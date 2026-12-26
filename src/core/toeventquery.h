@@ -189,6 +189,13 @@ class toEventQuery : public QObject
         {
             Kept = true;
         }
+        /** The text is one statement: where a server takes several in one
+         * text (PostgreSQL, MySQL, MariaDB) and finds more in it, it refuses
+         * the text and runs none of them. Set before start(). */
+        void setOneStatement()
+        {
+            OneStatement = true;
+        }
 
         /** Where the background reading of a kept result stands: None for a
          * result read as the grid asks (Oracle, MySQL). */
@@ -406,6 +413,7 @@ class toEventQuery : public QObject
         bool Started;
         bool CommitWhenDone = false;
         bool Kept = false;
+        bool OneStatement = false;
         // a kept result: rows read from the store, the next one by number
         toResultStorePtr Store;
         std::unique_ptr<toResultStore::Reader> Reader;

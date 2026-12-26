@@ -70,6 +70,12 @@ QSqlQuery* psqlQuery::createQuery(const QString &sql, bool bound)
 
     // BEGIN or a savepoint first, as toQPSqlConnectionSub says
     Connection->beforeStatement(*ptr, sql);
+    if (bound && query()->oneStatement())
+        if (const QString why = notOne(sql); !why.isEmpty())
+        {
+            Connection->afterStatement(*ptr, true, sql);
+            throw toConnection::exception(why);
+        }
     QSqlQuery *ret = new QSqlQuery(*ptr);
     ret->setForwardOnly(true);
     // numeric as the text of its digits: as a double it lost them
@@ -95,6 +101,31 @@ QSqlQuery* psqlQuery::createQuery(const QString &sql, bool bound)
         throw said;
     }
     return ret;
+}
+
+// Qt's driver has the server run all statements of a text. Parsed for a
+// prepared statement, a text is one statement or an error (42601), and nothing
+// of it runs.
+QString psqlQuery::notOne(const QString &sql)
+{
+#ifdef TORA_HAVE_LIBPQ
+    if (PGconn *session = Connection->handle())
+    {
+        PGresult *parsed = PQprepare(session, "", sql.toUtf8().constData(), 0, nullptr);
+        QString why;
+        if (PQresultStatus(parsed) != PGRES_COMMAND_OK)
+        {
+            const QString message = QString::fromUtf8(parsed ? PQresultErrorMessage(parsed) : PQerrorMessage(session)).trimmed();
+            why = said(QSqlError(QString(), message.isEmpty() ? QStringLiteral("The statement could not be sent.") : message,
+                                 QSqlError::StatementError, QString::fromLatin1(PQresultErrorField(parsed, PG_DIAG_SQLSTATE))));
+        }
+        PQclear(parsed);
+        return why;
+    }
+#else
+    Q_UNUSED(sql);
+#endif
+    return QObject::tr("Not run: this TOra was built without PostgreSQL's library, and cannot have the server make sure that this is one statement.");
 }
 
 psqlQuery::psqlQuery(toQueryAbstr *query, toQPSqlConnectionSub *conn)

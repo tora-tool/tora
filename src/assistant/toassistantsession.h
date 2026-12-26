@@ -224,6 +224,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
             // changes a setting of the session: from before it is sent the
             // session counts as altered, and is closed instead of lent again
             bool alters = false;
+            // the text is the agent's: one statement, by the server's reading
+            bool one = false;
             std::function<void(const Rows &)> done;
         };
         void next();

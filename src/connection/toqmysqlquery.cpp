@@ -85,6 +85,10 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
         bindParam(ret, query()->params());
         executed = ret->exec();
     }
+    else if (bound && query()->oneStatement())
+    {
+        executed = executeOne(ret, sql);
+    }
     else
     {
         executed = ret->exec(sql);
@@ -104,6 +108,21 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
             Connection->readTextModes();
     }
     return ret;
+}
+
+// Qt's driver has the server run all statements of a text. PREPARE takes one
+// only, by the server's own reading, and the prepared one is what runs. As
+// digits, the text needs no quoting that sql_mode could read otherwise.
+bool mysqlQuery::executeOne(QSqlQuery *query, const QString &sql)
+{
+    const bool executed = query->exec(QString::fromLatin1("set @tora_one = _utf8mb4 0x%1").arg(QString::fromLatin1(sql.toUtf8().toHex())))
+                          && query->exec(QString::fromLatin1("prepare tora_one from @tora_one"))
+                          && query->exec(QString::fromLatin1("execute tora_one"));
+    // its rows are here already: the driver reads them with the statement
+    QSqlQuery after(Connection->Connection);
+    after.exec(QString::fromLatin1("deallocate prepare tora_one"));
+    after.exec(QString::fromLatin1("set @tora_one = null"));
+    return executed;
 }
 
 mysqlQuery::mysqlQuery(toQueryAbstr *query, toQMySqlConnectionSub *conn)
