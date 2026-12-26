@@ -142,6 +142,11 @@ Fixed:
   Development and Test, and refuses on Production and when the type is not
   set. On Oracle, code goes through that check only, not through
   `execute_statement`.
+- The assistant's queries could change data through a function that commits
+  by itself. On Oracle such a function, and one that runs DDL, is now
+  stopped and nothing of it stays. On PostgreSQL a query that ends another
+  session or reloads the server's settings is not run. Not stopped on
+  Oracle: a function whose own code first switches commits back on.
 - TOra no longer crashes when the agent is stopped while the assistant's
   question about a compile is open.
 - Oracle, Data tab: a row that was duplicated, and a cell that was edited,

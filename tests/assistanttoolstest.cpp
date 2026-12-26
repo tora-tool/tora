@@ -416,6 +416,35 @@ int main(int argc, char **argv)
         call("run_query", { { "sql", "explain (analyze, buffers) select * from t" } }, query);
         call("run_query", { { "sql", "values (1), (2)" } }, query);
         check(query.queries.size() == 3, "PostgreSQL: SHOW, EXPLAIN and VALUES are queries");
+        // what no transaction holds back is not sent, and the agent is told where to go with it
+        {
+            using toAssistantTools::actsOutside;
+            check(actsOutside("select pg_terminate_backend(12)") == "pg_terminate_backend"
+                  && actsOutside("select PG_Reload_Conf ()") == "pg_reload_conf"
+                  && actsOutside("select pg_catalog . \"pg_cancel_backend\" (1)") == "pg_cancel_backend"
+                  && actsOutside("with x as (select pg_stat_reset_shared('io')) select * from x") == "pg_stat_reset_shared"
+                  && actsOutside("select * from dblink('a', 'delete from t') as t(n int)") == "dblink"
+                  && !actsOutside("select U&\"pg\\005fterminate\\005fbackend\"(12)").isEmpty(), "PostgreSQL: functions that act outside the transaction are found");
+            check(actsOutside("select 'pg_terminate_backend(12)', $$pg_reload_conf()$$ -- pg_cancel_backend(1)").isEmpty()
+                  && actsOutside("select pg_terminate_backend from t").isEmpty() && actsOutside("select \"PG_RELOAD_CONF\"()").isEmpty()
+                  && actsOutside("select count(*), now(), pg_backend_pid() from pg_stat_activity").isEmpty(), "and their names in texts, comments and columns are not");
+            Fake ends;
+            ends.kind = toAssistantContext::Postgres;
+            const QString said = call("run_query", { { "sql", "select pg_terminate_backend(12)" } }, ends).value("error").toString();
+            check(ends.queries.isEmpty() && said.contains("pg_terminate_backend") && said.contains("end_session") && said.contains("open_tab"),
+                  "run_query does not send one: " + said);
+            Fake stopped;
+            stopped.queryAnswer.ok = false;
+            stopped.queryAnswer.error = "ORA-00034: cannot COMMIT in current PL/SQL session\nORA-06512: at \"SCOTT.F\", line 3";
+            QString why = call("run_query", { { "sql", "select f from dual" } }, stopped).value("error").toString();
+            check(why.contains("transaction of its own") && why.contains("open_tab"), "Oracle: a function that commits is told in plain words: " + why);
+            stopped.queryAnswer.error += "\nORA-06512: at \"SYS.DBMS_METADATA\", line 9739";
+            why = call("run_query", { { "sql", "select dbms_metadata.get_ddl('TABLE', 'EMP') from dual" } }, stopped).value("error").toString();
+            check(why.contains("get_ddl"), "and for DBMS_METADATA the tool that does it is named: " + why);
+            stopped.queryAnswer.error = "ORA-01466: unable to read data - table definition has changed";
+            why = call("run_query", { { "sql", "select * from emp" } }, stopped).value("error").toString();
+            check(why.contains("a moment ago"), "and a table too new for a read-only transaction: " + why);
+        }
         using namespace toAssistantTools;
         const auto pg = toAssistantContext::Postgres;
         check(classify("begin", pg) == Transaction && classify("start transaction", pg) == Transaction && classify("end", pg) == Transaction
@@ -672,15 +701,16 @@ int main(int argc, char **argv)
     // sample_rows: only if allowed, and only for a name that is one
     {
         Fake fake;
-        check(call("sample_rows", { { "table", "emp" } }, fake).contains("error") && fake.ran.isEmpty(), "sample_rows refuses unless rows are allowed");
+        check(call("sample_rows", { { "table", "emp" } }, fake).contains("error") && fake.queries.isEmpty(), "sample_rows refuses unless rows are allowed");
         fake.sampleRows = true;
-        fake.answer("sample_rows", { { "1", "SMITH" } });
+        fake.queryAnswer.rows = { { "1", "SMITH" } };
         const QJsonObject result = call("sample_rows", { { "table", "emp" } }, fake);
-        check(fake.texts.value(0) == "select * from \"SCOTT\".\"EMP\" where rownum <= 20", "sample_rows reads from the quoted name: " + fake.texts.value(0));
+        check(fake.queries.value(0) == "select * from \"SCOTT\".\"EMP\" where rownum <= 20", "sample_rows reads from the quoted name: " + fake.queries.value(0));
+        check(fake.ran.isEmpty(), "sample_rows reads as run_query does: a view may call functions");
         check(result.value("rows").toArray().size() == 1, "and gives the rows");
         Fake bad;
         bad.sampleRows = true;
-        check(call("sample_rows", { { "table", "\"emp\" where 1=1 union select \"x" } }, bad).contains("error") && bad.ran.isEmpty(),
+        check(call("sample_rows", { { "table", "\"emp\" where 1=1 union select \"x" } }, bad).contains("error") && bad.ran.isEmpty() && bad.queries.isEmpty(),
               "a name with a double quote inside is refused and nothing is run");
     }
     check(toAssistantTools::isIdentifier("ACCOUNTS") && toAssistantTools::isIdentifier("\"Mixed Case\"")

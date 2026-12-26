@@ -73,7 +73,14 @@ anew.
   and columns, code, dependencies, statistics, plans, the busiest
   statements, sessions and locks, the grid on screen, and screenshots of
   TOra.
-- **Query**: run queries, which it runs in a read-only transaction.
+- **Query**: run queries, which it runs in a read-only transaction. On
+  Oracle a function called by the query cannot commit or run DDL in a
+  transaction of its own either, unless its code first switches that back
+  on (`ALTER SESSION ENABLE COMMIT IN PROCEDURE`). On PostgreSQL, functions
+  that end other sessions or act on the server (`pg_terminate_backend`,
+  `pg_reload_conf` and their like) are not run when the query calls them. A
+  function can still do what no transaction holds back: take a number from
+  a sequence, write a file, send something over the network.
 - **Write**: put text into an editor or a new tab, save an editor to a
   file, export a grid.
 - **Change**: run a statement or a script, compile an object, and use

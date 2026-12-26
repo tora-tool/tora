@@ -4815,6 +4815,236 @@ void toSmokeTest::assistantCopyTest()
     m_answersOwn = false;
 }
 
+// What a function called by a query of the assistant's may do, on Oracle and
+// PostgreSQL, and that the session of the query is as it was, or closed,
+// before anybody else gets it, however the query ended
+void toSmokeTest::assistantQueryTest()
+{
+    m_doing = "the assistant's queries";
+    QStringList wrong, seen;
+    const auto expect = [&wrong](const char *what, bool good, const QString &found)
+    {
+        if (!good)
+            wrong << QString("%1: %2").arg(what, found);
+    };
+    const auto json = [](const QJsonObject &told) { return QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(300); };
+    const auto call = [this](const char *tool, const QJsonObject &input, toAssistantSession &session)
+    {
+        QJsonObject told;
+        bool answered = false;
+        toAssistantTools::find(tool)->run(input, session, [&](const QJsonObject &given) { told = given; answered = true; });
+        waitUntil([&] { return answered; }, 30);
+        return told;
+    };
+    const auto value = [](const QJsonObject &told) { return told.value("rows").toArray().at(0).toArray().at(0).toVariant().toString(); };
+
+    {
+        const char *const table = "tora_smoke_rows";
+        const auto gone = [&]() { otherSession(QString("drop table ") + table + (m_oracle ? " purge" : "")); };
+        gone();
+        otherSession(QString("create table %1 as select 471 as n%2").arg(table, m_oracle ? " from dual" : ""));
+        toAssistantSession session(*m_connection, nullptr);
+        QJsonObject told;
+        // (Oracle: not in the first seconds of a table, and it is told so)
+        for (int tries = 0; tries < 20 && (tries == 0 || told.value("error").toString().contains("after a few seconds")); ++tries)
+        {
+            wait(tries ? 500 : 0);
+            told = call("sample_rows", { { "table", table } }, session);
+        }
+        expect("rows of a table", value(told) == "471" && told.value("rows").toArray().size() == 1, json(told));
+        // it reads as run_query does: nothing is sent without the read-only transaction
+        qputenv("TORA_TEST_ASSISTANT_READONLY_FAILS", "1");
+        told = call("sample_rows", { { "table", table } }, session);
+        qunsetenv("TORA_TEST_ASSISTANT_READONLY_FAILS");
+        expect("without its read-only transaction", told.value("error").toString().contains("read-only transaction could not be started"), json(told));
+        told = call("sample_rows", { { "table", table } }, session);
+        expect("and after that", value(told) == "471", json(told));
+        gone();
+    }
+    step("Assistant, sample_rows: the rows of a table, in a read-only transaction or not at all", wrong.isEmpty(), wrong.join(" || "));
+    wrong.clear();
+
+    if (m_pg)
+    {
+        toAssistantSession session(*m_connection, nullptr);
+        toConnectionSubLoan other(*m_connection);
+        const auto ask = [&](const QString &sql)
+        {
+            try
+            {
+                toQuery query(other, sql, toQueryParams());
+                return query.eof() ? QString() : (QString)query.readValue();
+            }
+            catch (const QString &why)
+            {
+                return "error " + why;
+            }
+        };
+        const QString pid = ask("select pg_backend_pid()"), loaded = ask("select pg_conf_load_time()");
+        for (const QString &sql : { QString("select pg_terminate_backend(%1)"), QString("select pg_catalog.\"pg_terminate_backend\"(%1)"),
+                                    QString("select U&\"pg\\005fterminate\\005fbackend\"(%1)"), QString("select pg_reload_conf(), %1") })
+        {
+            const QJsonObject told = call("run_query", { { "sql", sql.arg(pid) } }, session);
+            expect("not sent", told.value("error").toString().contains("not run") && ask("select pg_backend_pid()") == pid, sql.arg(pid) + " gives " + json(told));
+        }
+        expect("the settings", ask("select pg_conf_load_time()") == loaded, "read again");
+        const QJsonObject told = call("run_query", { { "sql", "select 'pg_terminate_backend(1)' as pg_reload_conf" } }, session);
+        expect("the name in a text", value(told) == "pg_terminate_backend(1)", json(told));
+        step("Assistant, run_query on PostgreSQL: a function that ends a session or reloads the settings is not run", wrong.isEmpty(), wrong.join(" || "));
+        return;
+    }
+    if (!m_oracle)
+        return;
+
+    const auto drop = [this]()
+    {
+        for (const char *what : { "view tora_smoke_q_v", "function tora_smoke_q_row", "function tora_smoke_q_ddl", "function tora_smoke_q_hush",
+                                  "function tora_smoke_q_slow", "procedure tora_smoke_q_p", "table tora_smoke_q_made purge", "table tora_smoke_q purge" })
+            if (otherSession("select count(*) from user_objects where object_name = '" + QString(what).section(' ', 1, 1).toUpper() + "'") != "0")
+                otherSession(QString("drop ") + what);
+    };
+    drop();
+    const QString own = " return number is pragma autonomous_transaction; begin ";
+    for (const QString &sql :
+            {
+                QString("create table tora_smoke_q (n number)"),
+                "create function tora_smoke_q_row" + own + "insert into tora_smoke_q values (1); commit; return 1; end;",
+                "create function tora_smoke_q_ddl" + own + "execute immediate 'create table tora_smoke_q_made (n number)'; return 1; end;",
+                "create function tora_smoke_q_hush" + own + "begin insert into tora_smoke_q values (2); commit; exception when others then null; end; return 1; end;",
+                "create function tora_smoke_q_slow" + own + "insert into tora_smoke_q values (3); dbms_session.sleep(20); commit; return 1; end;",
+                QString("create view tora_smoke_q_v as select tora_smoke_q_row n from dual"),
+                QString("create procedure tora_smoke_q_p is begin insert into tora_smoke_q values (100); commit; end;")
+            })
+        otherSession(sql);
+    const auto rows = [this]() { return otherSession("select count(*) from tora_smoke_q where n < 100"); };
+    const QString who = "select dbms_session.unique_session_id from dual";
+
+    {
+        toAssistantSession session(*m_connection, nullptr);
+        const auto stopped = [&](const char *what, const QJsonObject &told)
+        {
+            expect(what, told.value("error").toString().contains("transaction of its own") && rows() == "0"
+                   && otherSession("select count(*) from user_tables where table_name = 'TORA_SMOKE_Q_MADE'") == "0",
+                   QString("%1 rows, %2").arg(rows(), json(told)));
+        };
+        stopped("a function that commits", call("run_query", { { "sql", "select tora_smoke_q_row from dual" } }, session));
+        stopped("a function that runs DDL", call("run_query", { { "sql", "select tora_smoke_q_ddl from dual" } }, session));
+        stopped("a function that keeps its error to itself", call("run_query", { { "sql", "select tora_smoke_q_hush from dual" } }, session));
+        stopped("a view over a function that commits", call("sample_rows", { { "table", "TORA_SMOKE_Q_V" } }, session));
+        QJsonObject told = call("run_query", { { "sql", "select dbms_metadata.get_ddl('TABLE', 'TORA_SMOKE_Q') from dual" } }, session);
+        expect("DBMS_METADATA in a query", value(told).contains("CREATE TABLE") || told.value("error").toString().contains("get_ddl"), json(told));
+        told = call("get_ddl", { { "type", "TABLE" }, { "name", "TORA_SMOKE_Q" } }, session);
+        expect("get_ddl after it", json(told).contains("CREATE TABLE"), json(told));
+    }
+    step("Assistant, run_query and sample_rows on Oracle: a function that commits or runs DDL by itself is stopped, and nothing of it stays",
+         wrong.isEmpty(), wrong.join(" || "));
+
+    // Each way a query ends. After it every session the pool has, and some
+    // more, is asked to commit in a procedure.
+    wrong.clear();
+    const auto everybody = [&](const char *ending, const QString &used, bool closed)
+    {
+        waitQuiet(15);
+        const int limit = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::CachedConnectionsInt).toInt();
+        std::vector<std::unique_ptr<toConnectionSubLoan>> lent;
+        QStringList sessions;
+        QString problem;
+        const int before = otherSession("select count(*) from tora_smoke_q").toInt();
+        try
+        {
+            while (int(lent.size()) < limit + 2)
+            {
+                lent.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                toQuery name(*lent.back(), who, toQueryParams());
+                name.eof();
+                sessions << (QString)name.readValue();
+                toQuery commits(*lent.back(), "begin tora_smoke_q_p; end;", toQueryParams());
+                commits.eof();
+            }
+        }
+        catch (const QString &why)
+        {
+            problem = why;
+        }
+        const int all = int(lent.size());
+        lent.clear();
+        const int added = otherSession("select count(*) from tora_smoke_q").toInt() - before;
+        const bool again = sessions.contains(used);
+        expect(ending, problem.isEmpty() && added == all && !used.isEmpty() && !(closed && again) && rows() == "0",
+               QString("of %1 sessions %2 committed, the assistant's %3 among them; %4 rows of a function's; %5")
+               .arg(all).arg(added).arg(again ? "is" : "is not", rows(), problem.simplified().left(200)));
+        seen << QString("%1: %2").arg(ending, again ? "lent again" : "closed");
+    };
+    const auto ends = [&](const char *ending, const QJsonObject &input, const char *says, bool closed)
+    {
+        QString used, after;
+        {
+            toAssistantSession session(*m_connection, nullptr);
+            used = value(call("run_query", { { "sql", who } }, session));
+            if (closed)
+                qputenv("TORA_TEST_ASSISTANT_COMMITS_STAY_OFF", "1");
+            const QJsonObject told = call("run_query", input, session);
+            qunsetenv("TORA_TEST_ASSISTANT_COMMITS_STAY_OFF");
+            expect(ending, json(told).contains(says), json(told));
+            // and the assistant goes on: with its next query, and with a compile
+            after = value(call("run_query", { { "sql", who } }, session));
+            expect(ending, !after.isEmpty() && (after == used) != closed, QString("the next query in session %1 after %2").arg(after, used));
+        }
+        everybody(ending, used, closed);
+    };
+    const QString slow = "select tora_smoke_q_slow from dual";
+    ends("rows read", { { "sql", "select 'all of it' from dual" } }, "all of it", false);
+    ends("an error", { { "sql", "select 1 / 0 from dual" } }, "ORA-01476", false);
+    ends("a function stopped", { { "sql", "select tora_smoke_q_row from dual" } }, "transaction of its own", false);
+    ends("canceled at its limit of time", { { "sql", slow }, { "timeout_seconds", 1 } }, "cancel", false);
+    ends("stopped at the limit of rows", { { "sql", "select level from dual connect by level <= 5000" }, { "max_rows", 10 } }, "more_rows_exist", false);
+    ends("commits not back", { { "sql", "select 'all of it' from dual" } }, "all of it", true);
+    {
+        // the agent is stopped with its query running
+        QString used;
+        {
+            toAssistantSession session(*m_connection, nullptr);
+            used = value(call("run_query", { { "sql", who } }, session));
+            toAssistantTools::find("run_query")->run(QJsonObject { { "sql", slow } }, session, [](const QJsonObject &) {});
+            wait(1500);
+        }
+        everybody("the agent stopped", used, true);
+    }
+    {
+        // the connection is closed with its query running
+        QString why;
+        toConnection *other = nullptr;
+        try
+        {
+            toConnectionOptions same = m_connection->connectionOptions();
+            same.schema = same.schema.isEmpty() ? m_connection->user().toUpper() : QString();
+            other = new toConnection(same);
+            toConnectionRegistrySing::Instance().addConnection(other);
+        }
+        catch (const QString &error)
+        {
+            why = error;
+        }
+        expect("a second connection", other, why);
+        if (other)
+        {
+            waitQuiet(15);
+            QPointer<toConnection> alive(other);
+            toAssistantSession session(*other, nullptr);
+            const QString used = value(call("run_query", { { "sql", who } }, session));
+            toAssistantTools::find("run_query")->run(QJsonObject { { "sql", slow } }, session, [](const QJsonObject &) {});
+            wait(1500);
+            toConnectionRegistrySing::Instance().removeConnection(other);
+            waitUntil([&] { return !alive; }, 30);
+            expect("the connection closed", !used.isEmpty() && !alive && rows() == "0", QString("connection %1, %2 rows").arg(alive ? "there" : "gone", rows()));
+            seen << QString("the connection closed: %1").arg(alive ? "still there" : "gone");
+        }
+    }
+    step("Assistant, run_query on Oracle: however it ends, every session lent after it can commit in a procedure", wrong.isEmpty(),
+         (wrong + seen).join(" || "));
+    drop();
+}
+
 void toSmokeTest::connectionsPanelTest()
 {
     m_doing = "connections panel";

@@ -333,6 +333,8 @@ void toAssistantSession::next()
         if (!job.loan && !m_loan)
             m_loan = QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(*m_connection));
         QSharedPointer<toConnectionSubLoan> loan = job.loan ? job.loan : m_loan;
+        if (job.alters)
+            (*loan)->setAltered();
         toQueryParams params;
         for (const QString &value : job.values)
             params << value;
@@ -712,14 +714,47 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
         unlimit.sql = "set session max_execution_time = default";
         unlimit.done = [](const Rows &) {};
     }
+    // Oracle's read-only transaction holds back what the query does itself. A
+    // function it calls may commit, or run DDL, in a transaction of its own:
+    // that the session refuses while this is set (ORA-00034).
+    Job noCommits, commits;
+    const bool oracle = dialect() == Oracle;
+    auto refused = std::make_shared<bool>(false);
+    if (oracle)
+    {
+        noCommits.sql = "alter session disable commit in procedure";
+        noCommits.alters = true;
+        noCommits.done = [result, refused](const Rows &rows)
+        {
+            if (!rows.ok)
+            {
+                *result = rows;
+                *refused = true;
+            }
+        };
+        commits.sql = "alter session enable commit in procedure";
+        // the smoke test can have this fail
+        if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_ASSISTANT_COMMITS_STAY_OFF"))
+            commits.sql += QStringLiteral(" tora_test_fails");
+        commits.done = [this, result, done](const Rows &rows)
+        {
+            // Back as it was, by Oracle's own word; else the session is
+            // closed, and the next tool gets another
+            if (rows.ok && m_loan)
+                (*m_loan)->setAltered(false);
+            else
+                m_loan.reset();
+            done(*result);
+        };
+    }
     readOnly.sql = mysql ? "start transaction read only" : "set transaction read only";
     // the smoke test can have this fail
     if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_ASSISTANT_READONLY_FAILS"))
         readOnly.sql += QStringLiteral(" tora_test_fails");
-    auto refused = std::make_shared<bool>(false);
+    readOnly.unless = refused;
     readOnly.done = [result, refused](const Rows &rows)
     {
-        if (!rows.ok)
+        if (!rows.ok && !*refused)
         {
             *result = rows; // then the query is not to count,
             *refused = true; // and is not sent
@@ -749,6 +784,11 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
             done(*result);
         };
         m_jobs << limit << readOnly << query << end << unlimit;
+    }
+    else if (oracle)
+    {
+        end.done = [](const Rows &) {};
+        m_jobs << noCommits << readOnly << query << end << commits;
     }
     else
     {

@@ -1043,6 +1043,17 @@ QString explained(const QString &databaseError, const QString &reads)
     if (databaseError.contains("pg_stat_statements") && databaseError.contains("does not exist"))
         return QString("not available: the extension pg_stat_statements is not installed in this database. An administrator adds it "
                        "to shared_preload_libraries, restarts the server and runs CREATE EXTENSION pg_stat_statements");
+    // the session of run_query and sample_rows: see toAssistantSession::runQuery()
+    if (databaseError.contains("ORA-00034") && databaseError.contains("DBMS_METADATA"))
+        return "stopped: DBMS_METADATA commits inside, which nothing called by a query may do here. get_ddl gives the DDL of an object, "
+               "generate_ddl that of several.";
+    if (databaseError.contains("ORA-01466"))
+        return "a table this reads was created or changed a moment ago, and Oracle gives it to a read-only transaction only after a few seconds. "
+               "Ask again then.";
+    if (databaseError.contains("ORA-00034") || databaseError.contains("ORA-06519"))
+        return "stopped: a function this calls commits, rolls back or runs DDL in a transaction of its own, which is not allowed here. "
+               "What it had changed is taken back. If it is to run all the same, write the query into a tab with open_tab: "
+               "running it is the user's to do.";
     // Oracle: what went wrong, without the lines that say where in Oracle's
     // own packages, and without the statement of TOra's that asked
     if (databaseError.contains("ORA-06512"))
@@ -2897,8 +2908,10 @@ QList<toAssistantTool> makeTools()
         "do not report that a row does not exist or is unchanged.";
 
     add("run_query",
-        "Run one query (SELECT, or WITH ... SELECT) and get its rows. It runs in a read-only transaction: it cannot change anything, "
-        "and a statement that is not a query, or locks rows with FOR UPDATE, is refused. It is canceled if it runs too long. "
+        "Run one query (SELECT, or WITH ... SELECT) and get its rows. It runs in a read-only transaction, and on Oracle a function it calls "
+        "is kept from committing in one of its own (DBMS_METADATA does that: use get_ddl). What no transaction holds back stays possible in "
+        "a function it calls: numbers taken from a sequence, a file written, something sent over the network. "
+        "A statement that is not a query, or locks rows with FOR UPDATE, is refused. It is canceled if it runs too long. "
         "Returns the column names and the rows as arrays of text; a NULL is null, as in read_results. "
         "No bind variables: write the values into the statement. "
         "It runs in a session of your own, not the user's: rows the user has changed, added or deleted and not committed "
@@ -2930,6 +2943,10 @@ QList<toAssistantTool> makeTools()
         else if (context.dialect() == toAssistantContext::MySql
                  && QRegularExpression("\\bINTO\\s+(OUTFILE|DUMPFILE)\\b", QRegularExpression::CaseInsensitiveOption).match(sql).hasMatch())
             done(error("SELECT ... INTO OUTFILE writes a file on the database server and is not run here"));
+        else if (const QString outside = context.dialect() == toAssistantContext::Postgres ? toAssistantTools::actsOutside(sql) : QString(); !outside.isEmpty())
+            done(error(QString("not run: %1 acts on the server or on other sessions at once, whatever the transaction, or runs SQL that is not seen here. "
+                               "%2To have it run, write it into a tab with open_tab: running it is the user's to do.")
+                       .arg(outside, outside.endsWith("_backend") ? QString("To end a session use end_session, which asks the user. ") : QString())));
         else
         {
             const int Widest = 2000; // characters of one value
@@ -3512,9 +3529,10 @@ QList<toAssistantTool> makeTools()
         }
         const bool mysql = context.dialect() == toAssistantContext::MySql;
         const toAssistantStatement *statement = toAssistantTools::statement("sample_rows", context.dialect());
-        context.run(*statement, QString::fromLatin1(statement->sql).arg(mysql ? backticked(schema) : '"' + schema + '"',
-                                                                        mysql ? backticked(table) : '"' + table + '"'), {}, 20,
-                    [done, unseen = context.userHasUncommitted()](const Rows &rows)
+        // as a query of its own: it may be a view, and a view may call functions
+        context.runQuery(QString::fromLatin1(statement->sql).arg(mysql ? backticked(schema) : '"' + schema + '"',
+                                                                 mysql ? backticked(table) : '"' + table + '"'), 20, 120,
+                         [done, unseen = context.userHasUncommitted()](const Rows &rows)
         {
             if (!rows.ok)
             {
@@ -3686,7 +3704,7 @@ QString toAssistantTools::instructions()
         "4. The loop for PL/SQL units and views: write the code -> compile_object -> read the errors (line, position, text) -> "
         "fix the code with write_editor in mode replace -> compile_object again. Repeat until everything is VALID. "
         "Then test it (run_query, run_script) and report. Do not hand the user code that you have not compiled.\n"
-        "5. To see or test data use run_query: it is read only and cannot change anything.\n"
+        "5. To see or test data use run_query: it changes no row and no object.\n"
         "6. get_context says whether the database is Oracle, MySQL or PostgreSQL. Write SQL for that one. On MySQL: names keep their case and are "
         "quoted with backticks; there are no packages and no PL/SQL blocks; procedures, functions, triggers and views are made with "
         "execute_statement (compile_object and actual_plan are Oracle only); EXPLAIN ANALYZE through run_query shows how a query really ran "
@@ -3822,6 +3840,35 @@ bool toAssistantTools::compileTarget(const QString &sql, toAssistantContext::Uni
         *keywordLine = int(sql.mid(first, match.capturedStart(1) - first).count('\n'));
     }
     return true;
+}
+
+QString toAssistantTools::actsOutside(const QString &sql)
+{
+    static const QSet<QString> names = {
+        "pg_terminate_backend", "pg_cancel_backend", "pg_reload_conf", "pg_rotate_logfile", "pg_promote",
+        "pg_switch_wal", "pg_wal_replay_pause", "pg_wal_replay_resume", "pg_backup_start", "pg_backup_stop", "pg_start_backup", "pg_stop_backup",
+        "pg_create_restore_point", "pg_create_physical_replication_slot", "pg_create_logical_replication_slot",
+        "pg_copy_physical_replication_slot", "pg_copy_logical_replication_slot", "pg_drop_replication_slot", "pg_replication_slot_advance",
+        "pg_sync_replication_slots", "pg_logical_emit_message", "pg_log_backend_memory_contexts", "pg_log_standby_snapshot",
+        "pg_stat_statements_reset", "lo_export",
+        // SQL as a text, which is not looked into
+        "query_to_xml", "query_to_xmlschema", "query_to_xml_and_xmlschema", "ts_stat", "crosstab"
+    };
+    static const QRegularExpression families("^(pg_stat_reset|pg_replication_origin_|pg_logical_slot_get_|pg_file_|dblink)");
+    const QStringList tokens = toPgStatement::tokens(sql);
+    for (qsizetype i = 0; i + 1 < tokens.size(); ++i)
+    {
+        if (tokens.at(i + 1) != "(")
+            continue;
+        QString name = tokens.at(i);
+        // a name written in codes: U&"..."
+        if (name == "UESCAPE" || (name.startsWith('"') && name.contains('\\') && i > 0 && tokens.at(i - 1) == "U"))
+            return "a function whose name is written in codes";
+        name = name.startsWith('"') ? name.mid(1, name.size() - 2) : name.toLower();
+        if (names.contains(name) || families.match(name).hasMatch())
+            return name;
+    }
+    return QString();
 }
 
 QString toAssistantTools::withoutReplace(const QString &sql)

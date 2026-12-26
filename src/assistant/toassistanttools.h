@@ -703,6 +703,12 @@ namespace toAssistantTools
     /** The same CREATE with blanks for its OR REPLACE, so that Oracle refuses
      * it when there is such an object; every position in it stays. */
     QString withoutReplace(const QString &sql);
+    /** PostgreSQL: the function a query calls that acts on the server or on
+     * other sessions at once, whatever the transaction (it ends a session,
+     * reloads the settings, writes a file), or that runs SQL given to it as
+     * a text; empty if there is none. What a stored function calls in its
+     * own code is not seen. */
+    QString actsOutside(const QString &sql);
     /** A text with several units, each ended by a line with "/" alone, cut
      * into them. @param firstLines the line of the text each begins at, from 1 */
     QStringList splitUnits(const QString &text, QList<int> &firstLines);

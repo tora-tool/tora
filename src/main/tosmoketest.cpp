@@ -1265,6 +1265,7 @@ void toSmokeTest::run()
     connectionTypeTest();
     if (m_oracle)
         assistantCopyTest();
+    assistantQueryTest();
     everyLookViewsTest();
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("look"))
     {

@@ -207,6 +207,9 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
             // set by a job before this one: when it says so, this one is
             // not run at all, and is told so (its done() gets a failure)
             std::shared_ptr<bool> unless;
+            // changes a setting of the session: from before it is sent the
+            // session counts as altered, and is closed instead of lent again
+            bool alters = false;
             std::function<void(const Rows &)> done;
         };
         void next();

@@ -140,10 +140,12 @@ class TORA_EXPORT toConnectionSub
         /** A statement of the user's that changes the state of the session
          * (ALTER SESSION, SET, USE, a PL/SQL block ...) ran in it. Nothing
          * puts a session back as it was, so such a session is never lent
-         * to anybody else: it is closed when it is given back. */
-        inline void setAltered()
+         * to anybody else: it is closed when it is given back.
+         * @param altered false only by whoever set it, once the server has
+         * confirmed that its one setting is back */
+        inline void setAltered(bool altered = true)
         {
-            Altered = true;
+            Altered = altered;
         }
 
         inline bool isAltered() const
