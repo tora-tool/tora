@@ -160,6 +160,9 @@ toCache::~toCache()
     QMutexLocker bLock(&backgroundThreadLock); // wait till the background thread finishes
     QWriteLocker lock(&cacheLock);
     clearCache();
+    // the list of databases stays over a refresh of the cache
+    qDeleteAll(databasesMap);
+    databasesMap.clear();
     m_threadWorker->exit(0);
     m_threadWorker->wait();
 }
@@ -846,6 +849,12 @@ void toCache::clearCache()
     for (CacheEntry const *e : std::as_const(u))
     {
         delete e;
+    }
+    // an owner that is no user has an entry of its own
+    for (CacheEntry const *e : std::as_const(ownersMap))
+    {
+        if (!u.contains(e))
+            delete e;
     }
     ownersMap.clear();
     usersMap.clear();
