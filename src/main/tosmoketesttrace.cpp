@@ -9,6 +9,11 @@
 #include "main/tosmoketestparts.h"
 #include "core/toconnectionsubloan.h"
 #include "tools/toworksheettrace.h"
+#include "tools/toresulttableview.h"
+#include "widgets/totabwidget.h"
+#include "widgets/toresultmodel.h"
+#include <QThreadPool>
+#include <QUuid>
 #include <QToolButton>
 
 // Only the dedicated SQL Trace smoke mode calls this. Each case starts
@@ -208,16 +213,135 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
     }
 
 
+    // The other editor must run successfully without contributing SQL to
+    // this capture, even when it becomes the foreground tab.
+    if (!start("two tabs and incremental fetch"))
+        return;
+    const auto execute = [&](toWorksheet *tab, const QString &sql) {
+        tab->editor()->setText(sql);
+        tab->editor()->selectAll();
+        QMetaObject::invokeMethod(tab, "slotExecute");
+        tab->editor()->setModified(false);
+    };
+    const auto captureIds = sheet->work().session;
+    auto *other = newSheet();
+    if (other && other != sheet)
+    {
+        workspace.setCurrentTool(other);
+        waitQuiet(10);
+        QMetaObject::invokeMethod(other, "slotLockConnection", Q_ARG(bool, true));
+        execute(other, "select 27 as tora_trace_outside from dual");
+        bool done = waitRan(other, 20);
+        step("SQL Trace second tab uses its own session", done && other->Result->model()
+             && other->Result->model()->rowCount() == 1 && !other->work().session.isEmpty()
+             && other->work().session != captureIds && !other->Trace->holds()
+             && page->state == State::Recording && sheet->work().session == captureIds);
+    }
+    else
+        step("SQL Trace opens a second worksheet", false);
+    workspace.setCurrentTool(sheet);
+    execute(sheet, "select level as tora_trace_inside from dual connect by level <= 5000");
+    auto *grid = sheet->Result;
+    const auto waiting = [&] {
+        return grid->model() && grid->model()->rowCount() > 0 && grid->model()->rowCount() < 5000
+            && grid->running() && !sheet->working();
+    };
+    waitUntil(waiting, 20);
+    wait(300);
+    const int received = grid->model() ? grid->model()->rowCount() : 0;
+    const bool partial = waiting();
+    page->pageAction->trigger();
+    page->bannerStop->click();
+    wait(800);
+    step("SQL Trace Stop leaves the paused result intact", partial && page->state == State::Pending
+         && !page->stop->isEnabled() && sheet->work().session == captureIds
+         && grid->model() && grid->model()->rowCount() == received, QString("%1 of 5000 rows").arg(received));
+    sheet->ResultTab->setCurrentWidget(grid);
+    if (grid->model())
+        grid->model()->readAll();
+    const bool ready = waitUntil([&] { return page->state == State::Ready; }, 45);
+    bool inside = false, outside = false;
+    for (const auto &s : page->report.statements)
+    {
+        if (s.sql.contains("tora_trace_inside", Qt::CaseInsensitive))
+            inside = s.calls[toSqlTrace::Fetch].rows == 5000;
+        outside |= s.sql.contains("tora_trace_outside", Qt::CaseInsensitive);
+    }
+    step("SQL Trace Read All finishes the deferred Stop", ready && page->isVisible()
+         && grid->model() && grid->model()->rowCount() == 5000 && inside && !sheet->LockedConnection);
+    step("SQL Trace report excludes the other tab", ready && inside && !outside);
+    if (other && other != sheet)
+        workspace.closeToolWidget(other);
+    workspace.setCurrentTool(sheet);
+    if (!ready)
+        return;
+
     if (!start("disconnect"))
         return;
     const QWeakPointer<toConnectionSubLoan> lost = sheet->LockedConnection;
-    (*sheet->LockedConnection)->setBroken();
+    const bool real = qEnvironmentVariable("TORA_TEST_TRACE_KILL_OWN") == "1";
+    const auto lostIds = sheet->work().session;
+    if (real)
+    {
+        // Only this fresh, purpose-created session can qualify. Match its
+        // private marker, instance, audit ID and the original SID/serial
+        // from the worksheet before issuing the numeric command.
+        page->timer->stop();
+        struct Outcome { std::atomic_bool done{false}; bool ended = false; QString error; };
+        auto result = std::make_shared<Outcome>();
+        QThreadPool::globalInstance()->start([target = sheet->LockedConnection, db = m_connection, lostIds, result]() mutable {
+            try
+            {
+                const QString mark = "TORA_" + QUuid::createUuid().toString(QUuid::Id128);
+                target->execute(QStringLiteral("begin dbms_session.set_identifier('%1'); end;").arg(mark));
+                QString instance, audit;
+                {
+                    toQuery self(*target, QStringLiteral(
+                        "select sys_context('USERENV','INSTANCE'), sys_context('USERENV','SESSIONID') from dual"), {});
+                    instance = static_cast<QString>(self.readValue());
+                    audit = static_cast<QString>(self.readValue());
+                }
+                toConnectionSubLoan observer(*db);
+                toQuery verify(observer, QStringLiteral(
+                    "select sid, serial# from v$session where client_identifier=:marker<char[64]> "
+                    "and username=sys_context('USERENV','SESSION_USER') and sql_trace='ENABLED' "
+                    "and sid<>to_number(sys_context('USERENV','SID')) "
+                    "and sys_context('USERENV','INSTANCE')=:inst<char[32]> and audsid=to_number(:test_audsid<char[32]>)"),
+                    toQueryParams() << mark << instance << audit);
+                if (!verify.eof())
+                {
+                    const auto sid = static_cast<QString>(verify.readValue()).toUInt();
+                    const auto serial = static_cast<QString>(verify.readValue()).toUInt();
+                    if (sid && serial && verify.eof() && QString::number(sid) == lostIds.value(0)
+                        && QString::number(serial) == lostIds.value(1))
+                    {
+                        observer.execute(QStringLiteral("alter system kill session '%1,%2' immediate").arg(sid).arg(serial));
+                        result->ended = true;
+                    }
+                }
+            }
+            catch (const QString &e) { result->error = QRegularExpression("ORA-[0-9]+").match(e).captured(); }
+            catch (...) {}
+            target.clear();
+            result->done = true;
+        });
+        const bool done = waitUntil([&] { return result->done.load(); }, 45);
+        step("SQL Trace server ended only the marked test session", done && result->ended,
+             done ? result->error : QString("timeout"));
+        if (!done)
+            return;
+        page->bannerStop->click();
+    }
+    else
+        (*sheet->LockedConnection)->setBroken();
     const bool removed = waitUntil([&] { return page->state == State::Ready && lost.isNull(); }, 15);
-    step("SQL Trace simulated disconnect retires broken loan and reports unconfirmed Stop",
+    step(real ? "SQL Trace server disconnect retires the loan and reports unconfirmed Stop"
+              : "SQL Trace simulated disconnect retires broken loan and reports unconfirmed Stop",
          removed && page->status->text().contains("Stop unconfirmed") && !sheet->LockedConnection
          && !page->bannerStop->isVisible() && !page->stop->isEnabled());
     if (!removed || !start("close after disconnect"))
         return;
+    step("SQL Trace restart uses a different session", sheet->work().session != lostIds);
     QPointer<toWorksheet> tab = sheet;
     const QWeakPointer<toConnectionSubLoan> last = sheet->LockedConnection;
     toTestBarrier::arm("trace.read");

@@ -1305,6 +1305,7 @@ void toSmokeTest::run()
             };
             picture("start");
             using Phase = toWorksheetTrace::State;
+            const bool restricted = qEnvironmentVariableIsSet("TORA_TEST_TRACE_RESTRICTED");
             for (bool locked : {false, true})
             {
                 if (locked)
@@ -1320,6 +1321,19 @@ void toSmokeTest::run()
                 const auto prior = sheet->work().session;
                 page->start->click();
                 waitUntil([&] { return !page->busy(); }, 90);
+                if (restricted && locked)
+                {
+                    step("SQL Trace restricted login keeps an unverifiable locked session",
+                         page->state == Phase::Ready && page->newTab->isVisible()
+                         && page->status->text().contains("Cannot read V$SESSION")
+                         && sheet->keepsSession() && sheet->work().session == prior, diagnostic());
+                    step("SQL Trace restricted refusal preserves the savepoint", savepoint(true));
+                    QMetaObject::invokeMethod(sheet, "slotLockConnection", Q_ARG(bool, false));
+                    break;
+                }
+                if (restricted)
+                    step("SQL Trace restricted login announces a fresh session",
+                         page->status->text().contains("Cannot read V$SESSION. Tracing a fresh session"));
                 bool started = page->state == Phase::Recording && !sheet->work().session.isEmpty();
                 step("SQL Trace start", started, diagnostic());
                 if (!started)
