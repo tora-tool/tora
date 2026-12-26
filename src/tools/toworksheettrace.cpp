@@ -344,6 +344,8 @@ toWorksheetTrace::toWorksheetTrace(toWorksheet &owner) : QWidget(owner.ResultTab
     waits = new QCheckBox(tr("Wait events"));
     waits->setChecked(true);
     binds = new QCheckBox(tr("Bind values"));
+    form->addWidget(label(tr("Oracle may not show tracing enabled by ALTER SESSION or event 10046. "
+                             "Starting and stopping here could end that trace. Use a new SQL Editor if unsure.")));
     form->addWidget(waits);
     form->addWidget(binds);
     form->addWidget(label(tr("SQL text can contain private values. Recording binds also writes actual parameter values on the server.")));
