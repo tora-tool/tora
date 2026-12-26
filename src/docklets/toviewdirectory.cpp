@@ -69,11 +69,14 @@ toViewDirectory::toViewDirectory(QWidget *parent,
     {
         const QString folder = Model ? Model->rootPath() : QString();
         QJsonArray entries;
-        int left = 0;
+        int left = 0, filtered = 0;
+        const QStringList kinds = Model ? Model->nameFilters() : QStringList(); // none: every file
         if (!folder.isEmpty())
             for (const QFileInfo &each : QDir(folder).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name))
             {
-                if (entries.size() >= 500)
+                if (!each.isDir() && !kinds.isEmpty() && !QDir::match(kinds, each.fileName()))
+                    ++filtered;
+                else if (entries.size() >= 500)
                     ++left;
                 else
                     entries << (each.isDir() ? each.fileName() + QLatin1Char('/') : each.fileName());
@@ -81,6 +84,8 @@ toViewDirectory::toViewDirectory(QWidget *parent,
         QJsonObject result { { "folder", folder }, { "entries", entries } };
         if (left)
             result.insert("more_not_shown", left);
+        if (filtered)
+            result.insert("files_the_filter_hides", filtered);
         return result;
     };
 

@@ -17,6 +17,7 @@
 #include "dotgraph.h"
 #include "core/tolook.h"
 #include "docklets/toviewconnections.h"
+#include "docklets/toviewdirectory.h"
 #include <QtWidgets/QListWidget>
 #include <QtWidgets/QListView>
 #include <Qsci/qscilexersql.h>
@@ -4282,6 +4283,82 @@ bool toSmokeTest::panelsApart(bool apart)
         wait(400);
     }
     return was;
+}
+
+void toSmokeTest::filesPanelTest()
+{
+    m_doing = "files panel";
+    toViewDirectory *panel = nullptr;
+    for (const auto all = toDocklet::docklets(); toDocklet *let : all)
+        if (auto *found = qobject_cast<toViewDirectory*>(let))
+            panel = found;
+    if (!panel || !m_connection)
+    {
+        step("Files panel: found", false, QString("panel %1").arg(!!panel));
+        return;
+    }
+    const QString folderBefore = panel->files()->rootPath(), projectBefore = toAssistantPermissions::projectFolder();
+    const bool allBefore = panel->allFiles();
+    QTemporaryDir project, elsewhere;
+    for (const char *name : { "saved.sql", "LOUD.SQL", "notes.log", "picture.xyz" })
+    {
+        QFile file(project.filePath(name));
+        if (file.open(QIODevice::WriteOnly))
+            file.write("x");
+    }
+    QDir(project.path()).mkdir("sub");
+    toAssistantPermissions::setProjectFolder(project.path());
+    QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+    const auto told = [&]()
+    {
+        QJsonObject result;
+        if (const toAssistantTool *found = toAssistantTools::find("read_panel"))
+            found->run(QJsonObject { { "panel", "files" } }, *session, [&](const QJsonObject &given) { result = given; });
+        return result;
+    };
+    const auto names = [](const QJsonObject &said)
+    {
+        QStringList found;
+        for (const QJsonValue &each : said.value("entries").toArray())
+            found << each.toString().remove('/');
+        found.sort();
+        return found.join(", ");
+    };
+    // the rows of the panel's list; ".." is the way up, not a file
+    const auto listed = [&]()
+    {
+        QStringList found;
+        const QModelIndex root = panel->files()->index(panel->files()->rootPath());
+        for (int row = 0; row < panel->files()->rowCount(root); ++row)
+            if (const QString name = panel->files()->index(row, 0, root).data().toString(); name != QLatin1String(".."))
+                found << name;
+        found.sort();
+        return found.join(", ");
+    };
+    const QString filtered("LOUD.SQL, saved.sql, sub"), all("LOUD.SQL, notes.log, picture.xyz, saved.sql, sub");
+    panel->findRoot(QFileInfo(project.path()));
+    panel->setAllFiles(false);
+    waitUntil([&] { return listed() == filtered; }, 10);
+    const QString seenFiltered = listed();
+    const QJsonObject toldFiltered = told();
+    panel->setAllFiles(true);
+    waitUntil([&] { return listed() == all; }, 10);
+    const QString seenAll = listed();
+    const QJsonObject toldAll = told();
+    panel->setAllFiles(false);
+    toAssistantPermissions::setProjectFolder(elsewhere.path());
+    const QJsonObject outside = told();
+    step("Files panel: the assistant is told the files it lists and how many the filter hides, and neither outside the project folder",
+         seenFiltered == filtered && names(toldFiltered) == filtered && toldFiltered.value("files_the_filter_hides").toInt() == 2
+             && seenAll == all && names(toldAll) == all && !toldAll.contains("files_the_filter_hides")
+             && outside.contains("note") && !outside.contains("entries") && !outside.contains("files_the_filter_hides"),
+         QString("filter on: listed [%1], told [%2], hidden %3; all files: listed [%4], told [%5]; outside: %6")
+             .arg(seenFiltered, names(toldFiltered)).arg(toldFiltered.value("files_the_filter_hides").toInt())
+             .arg(seenAll, names(toldAll), QStringList(outside.keys()).join(", ")));
+    delete session;
+    toAssistantPermissions::setProjectFolder(projectBefore);
+    panel->setAllFiles(allBefore);
+    panel->findRoot(QFileInfo(folderBefore));
 }
 
 void toSmokeTest::connectionsPanelTest()

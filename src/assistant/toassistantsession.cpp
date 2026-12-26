@@ -2431,6 +2431,7 @@ QJsonObject toAssistantSession::readPanel(const QString &name)
             {
                 said.remove("entries");
                 said.remove("more_not_shown");
+                said.remove("files_the_filter_hides");
                 said.insert("note", QString("this folder is outside the project folder (%1): what is in it is the user's to tell you").arg(project));
             }
         }

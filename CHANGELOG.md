@@ -128,6 +128,8 @@ Fixed:
   binds are supplied.
 - Storage Manager: while a server takes long over the list of tablespaces,
   the empty list says that it is being read.
+- The assistant's view of the Files panel names the files the panel lists and
+  says how many its filter hides, not every file of the folder.
 - A failing query's own error is shown, not ORA-24338 in its place.
 - Memory no longer lost for each Query Model drawing with subgraphs and for
   each connection's list of databases.
