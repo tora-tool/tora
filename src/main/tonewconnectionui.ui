@@ -456,7 +456,7 @@
          <item row="1" column="0">
           <widget class="QComboBox" name="ConnectionType">
            <property name="toolTip">
-            <string>Decides what TOra asks you before the assistant changes something, and before the debugger compiles. Development: nothing. Test: once for each object the assistant compiles. Production: every change, before it runs. Until you choose, it is treated as production.</string>
+            <string>Decides what TOra asks you before the assistant changes something, and before the debugger compiles. Development: only what could lose data or code for good. Test: the same, and once for each object the assistant compiles. Production: every change, before it runs. Until you choose, it is treated as production.</string>
            </property>
           </widget>
          </item>

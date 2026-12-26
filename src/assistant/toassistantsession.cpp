@@ -9,6 +9,8 @@
 #include <QtCore/QPointer>
 #include <QtCore/QSaveFile>
 #include "parsing/toscriptsplit.h"
+#include "core/toimportcheck.h"
+#include "core/tosubstitution.h"
 #include "core/toquestion.h"
 #include "core/toglobalevent.h"
 #include "core/toraversion.h"
@@ -114,15 +116,8 @@ void toAssistantSession::connectTo(toConnection &connection)
     {
         m_closing = true;
         const QList<Job> waiting = m_jobs;
-        m_jobs.clear();
-        m_stopScriptAt.reset();
-        for (toEventQuery *query : findChildren<toEventQuery*>())
-        {
-            disconnect(query, nullptr, this, nullptr);
-            delete query;
-        }
-        m_loan.reset();
-        m_running = false;
+        dropWork();
+        withdrawQuestions(true);
         Rows gone;
         gone.ok = false;
         gone.error = "the connection was closed";
@@ -130,6 +125,66 @@ void toAssistantSession::connectTo(toConnection &connection)
             job.done(gone);
         emit connectionClosing();
     });
+}
+
+void toAssistantSession::dropWork()
+{
+    m_jobs.clear();
+    m_stopScriptAt.reset();
+    for (toEventQuery *query : findChildren<toEventQuery*>())
+    {
+        disconnect(query, nullptr, this, nullptr);
+        delete query;
+    }
+    m_loan.reset();
+    m_running = false;
+}
+
+void toAssistantSession::end(bool now)
+{
+    if (m_ended)
+        return;
+    m_ended = true;
+    m_closing = true;
+    disconnect(this, nullptr, nullptr, nullptr);
+    setParent(nullptr);
+    m_server.close();
+    dropWork();
+    withdrawQuestions(true);
+    if (m_stays)
+        return; // the last one to return sees to it
+    if (now)
+        delete this;
+    else
+        deleteLater();
+}
+
+void toAssistantSession::withdrawQuestions(bool all)
+{
+    const QList<Question> open = m_questions;
+    for (auto each = open.crbegin(); each != open.crend(); ++each)
+        if (each->box && (all || each->agents))
+            each->box->reject();
+}
+
+std::shared_ptr<void> toAssistantSession::stay()
+{
+    ++m_stays;
+    return std::shared_ptr<void>(nullptr, [here = QPointer<toAssistantSession>(this)](void *)
+    {
+        // (from here the event loop deletes it once this code has returned)
+        if (here && --here->m_stays == 0 && here->m_ended)
+            here->deleteLater();
+    });
+}
+
+bool toAssistantSession::askUser(QMessageBox &box, bool agents)
+{
+    const std::shared_ptr<void> here = stay();
+    m_questions << Question { &box, agents };
+    toQuestion::exec(&box);
+    m_questions.removeIf([&box](const Question &each) { return !each.box || each.box == &box; });
+    return !m_closing;
 }
 
 bool toAssistantSession::busy() const
@@ -803,7 +858,184 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
         next();
 }
 
+// ---- what could be lost for good
+
+// A list in a question shows so many lines; the rest is under Show Details
+static const int MostLosses = 10;
+// and so many lines of a statement
+static const int MostLines = 12;
+
+void toAssistantSession::lookUp(const QList<toAssistantLoss::Wanted> &wanted, std::function<void(const toAssistantLoss::Answers &)> then)
+{
+    const auto answers = std::make_shared<toAssistantLoss::Answers>();
+    const auto schema = std::make_shared<QString>(dialect() == Postgres ? QString() : currentSchema());
+    const Dialect on = dialect();
+    // A name without a schema is one of the schema the session of the
+    // worksheet is in, which a USE or ALTER SESSION may have changed
+    if (on != Postgres && std::any_of(wanted.begin(), wanted.end(), [](const toAssistantLoss::Wanted &one) { return one.schema.isEmpty(); }))
+    {
+        Job where;
+        try
+        {
+            if (toWorksheet *sheet = worksheet())
+                where.loan = sheet->assistantLoan();
+        }
+        catch (...)
+        {
+        }
+        if (where.loan)
+        {
+            where.sql = on == MySql ? "select database()" : "select sys_context('userenv', 'current_schema') from dual";
+            where.maxRows = 1;
+            where.done = [schema](const Rows &rows)
+            {
+                if (rows.ok && !rows.rows.value(0).value(0).isEmpty())
+                    *schema = rows.rows.first().first();
+            };
+            m_jobs << where;
+        }
+    }
+    Job ask;
+    ask.done = [this, wanted, answers, schema, on, then](const Rows &)
+    {
+        for (const toAssistantLoss::Wanted &one : wanted)
+        {
+            toAssistantLoss::Wanted full = one;
+            if (full.schema.isEmpty())
+                full.schema = *schema;
+            const QString query = full.query(on);
+            if (query.isEmpty())
+                continue; // not known
+            Job job;
+            job.sql = toAssistantTools::positionalBinds(query, { full.schema, full.name }, job.values);
+            job.maxRows = 50;
+            job.done = [answers, full, key = one.key()](const Rows &rows)
+            {
+                if (rows.ok)
+                    answers->insert(key, toAssistantLoss::Answer::of(full, rows.rows));
+            };
+            m_jobs << job;
+        }
+        Job tell;
+        tell.done = [answers, then](const Rows &) { then(*answers); };
+        m_jobs << tell;
+    };
+    m_jobs << ask;
+    if (!m_running)
+        next();
+}
+
+void toAssistantSession::findLosses(const QStringList &statements, bool autoCommit, std::function<void(const QList<toAssistantLoss::Loss> &)> then)
+{
+    if (!m_connection || toAssistantPermissions::of(*m_connection).production())
+        return then({});
+    toAssistantLoss::Session where;
+    where.dialect = dialect();
+    where.mariaDb = mariaDb();
+    where.textModes = textModes();
+    where.autoCommit = autoCommit && toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool();
+    const toAssistantLoss::Reading reading = toAssistantLoss::read(statements, where);
+    const QList<toAssistantLoss::Wanted> wanted = toAssistantLoss::wanted(reading);
+    if (wanted.isEmpty())
+        return then(toAssistantLoss::losses(reading, {}));
+    lookUp(wanted, [reading, then](const toAssistantLoss::Answers &answers) { then(toAssistantLoss::losses(reading, answers)); });
+}
+
+void toAssistantSession::findEngine(const QString &schema, const QString &table, std::function<void(const QString &)> then)
+{
+    if (!m_connection || dialect() != MySql || toAssistantPermissions::of(*m_connection).production())
+        return then(QString());
+    toAssistantLoss::Wanted wanted;
+    wanted.schema = schema;
+    wanted.name = table;
+    lookUp({ wanted }, [wanted, table, then](const toAssistantLoss::Answers &answers)
+    {
+        const toAssistantLoss::Answer engine = answers.value(wanted.key());
+        then(engine.state == toAssistantLoss::Answer::Yes ? QString()
+             : engine.state == toAssistantLoss::Answer::No
+             ? tr("%1 is a %2 table, which does not support transactions: this takes effect at once and cannot be rolled back.").arg(table, engine.engine)
+             : tr("TOra could not find out whether %1 supports transactions. If it does not, this cannot be rolled back.").arg(table));
+    });
+}
+
+toAssistantSession::Answered toAssistantSession::askLosses(const LossQuestion &question, QWidget *parent)
+{
+    const bool script = question.statements.size() > 1;
+    int left = 0;
+    bool shortened = false;
+    QStringList lines = toAssistantLoss::shown(question.losses, MostLosses, left, script, &shortened);
+    const bool list = script || lines.size() > 1 || left;
+    QString html = question.before;
+    // one statement above what it does; a long one is cut here and whole below
+    bool whole = true;
+    if (!script && !question.statements.isEmpty() && !question.shown)
+    {
+        QStringList rows = question.statements.first().trimmed().split('\n');
+        whole = rows.size() <= MostLines && question.statements.first().size() <= 2000;
+        if (!whole)
+            rows = rows.mid(0, MostLines - 1) << QStringLiteral("...");
+        html += QString("<pre style=\"white-space: pre-wrap;\">%1</pre>").arg(rows.join('\n').left(2000).toHtmlEscaped());
+    }
+    if (script)
+        html += "<p><b>" + tr("These can lose data or code for good:").toHtmlEscaped() + "</b></p>";
+    if (list)
+    {
+        if (left)
+            lines << tr("and %1 more").arg(left);
+        html += "<ul style=\"margin-left: 16px; -qt-list-indent: 0;\">";
+        for (const QString &line : lines)
+            html += "<li>" + (script ? line.toHtmlEscaped() : "<b>" + line.toHtmlEscaped() + "</b>") + "</li>";
+        html += "</ul>";
+    }
+    else
+        html += "<p><b>" + lines.join(' ').toHtmlEscaped() + "</b></p>";
+    if (!question.reason.isEmpty())
+        html += "<p>" + tr("Its reason: %1").arg(question.reason).toHtmlEscaped() + "</p>";
+    if (!question.after.isEmpty())
+        html += "<p>" + question.after.toHtmlEscaped() + "</p>";
+
+    QMessageBox box(QMessageBox::Warning, question.title, question.text.toHtmlEscaped(), QMessageBox::NoButton, parent);
+    box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
+    box.setTextFormat(Qt::RichText);
+    box.setInformativeText(html);
+    // what runs; above it the list in full, where the one of the question is not
+    if (script || left || !whole)
+    {
+        int none = 0;
+        QString details;
+        if (left || shortened)
+            details = tr("These can lose data or code for good:") + "\n"
+                      + toAssistantLoss::shown(question.losses, 0, none, script).join('\n') + "\n\n";
+        if (script)
+            for (qsizetype i = 0; i < question.statements.size(); ++i)
+                details += "-- " + tr("statement %1").arg(i + 1) + "\n" + question.statements.at(i).trimmed() + "\n\n";
+        else
+            details += question.statements.join('\n').trimmed();
+        box.setDetailedText(details.trimmed());
+    }
+    QPushButton *yes = box.addButton(question.yes, QMessageBox::ActionRole);
+    QPushButton *no = box.addButton(question.no, QMessageBox::RejectRole);
+    box.setDefaultButton(no);
+    box.setEscapeButton(no);
+    emit activity(question.waiting);
+    if (!askUser(box))
+        return NobodyThere;
+    return box.clickedButton() == yes ? Agreed : Declined;
+}
+
 void toAssistantSession::runWithConsent(const QString &sql, int kind, const QString &reason, std::function<void(const Outcome &)> done)
+{
+    const int modes = toAssistantTools::TextModes::active();
+    findLosses({ sql }, true, [this, sql, kind, reason, done, modes](const QList<toAssistantLoss::Loss> &losses)
+    {
+        // (the answers of the database came after the tool's call returned)
+        const toAssistantTools::TextModes reading(modes);
+        runJudged(sql, kind, reason, losses, done);
+    });
+}
+
+void toAssistantSession::runJudged(const QString &sql, int kind, const QString &reason, const QList<toAssistantLoss::Loss> &losses,
+                                   std::function<void(const Outcome &)> done)
 {
     Outcome outcome;
     // what the gate would see, in a refusal as well
@@ -827,8 +1059,10 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
     // waits in that session: the user's work, ended without their word.
     // (PostgreSQL's own commands for outside a transaction are refused by
     // its session, with its words.)
-    if (dialect() != Postgres && toAssistantTools::commitsAtOnce(sql, dialect()))
+    const auto commitsTheirs = [&]()
     {
+        if (dialect() == Postgres || !toAssistantTools::commitsAtOnce(sql, dialect()))
+            return false;
         bool pending = false;
         try
         {
@@ -837,23 +1071,29 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         catch (...)
         {
         }
-        if (pending)
-        {
-            outcome.message = QString("not run: the session of the tab \"%1\" has uncommitted work, and %2 commits a statement like this "
-                                      "at once, together with that work. Committing or rolling back is the user's to do: tell them, and "
-                                      "call again when the tab has nothing uncommitted.")
-                              .arg(sheet->windowTitle().remove('&'), databaseKind());
-            emit activity(tr("A statement was not run: it would have committed the uncommitted work in %1.").arg(sheet->windowTitle().remove('&')));
-            done(outcome);
-            return;
-        }
+        if (!pending)
+            return false;
+        outcome.message = QString("not run: the session of the tab \"%1\" has uncommitted work, and %2 commits a statement like this "
+                                  "at once, together with that work. Committing or rolling back is the user's to do: tell them, and "
+                                  "call again when the tab has nothing uncommitted.")
+                          .arg(sheet->windowTitle().remove('&'), databaseKind());
+        emit activity(tr("A statement was not run: it would have committed the uncommitted work in %1.").arg(sheet->windowTitle().remove('&')));
+        return true;
+    };
+    if (commitsTheirs())
+    {
+        done(outcome);
+        return;
     }
 
     // The ceiling of the connection's type: on production TOra asks, whatever
-    // the agent's own mode; elsewhere asking is the agent's business. What
-    // it saw goes into the outcome, so that the result says it.
+    // the agent's own mode; elsewhere before what could be lost for good, and
+    // the rest is the agent's business. What it saw goes into the outcome,
+    // so that the result says it.
     const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
     outcome.connectionType = permissions.type;
+    const bool loses = !losses.isEmpty() && !permissions.production();
+    QString agreedOnce;
     // Test: code is made on MySQL, MariaDB and PostgreSQL by a statement, not
     // by compile_object. The user is asked as there: once for each object.
     if (permissions.type == Test)
@@ -866,7 +1106,10 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         const QRegularExpressionMatch made = makes.match(sql);
         const QString object = made.hasMatch() ? made.captured(1).simplified().toUpper() + " " + made.captured(2) : QString();
         const QString agreed = m_connection->description(true) + " " + object;
-        if (!object.isEmpty() && !m_agreed.contains(agreed))
+        // (one question: what could be lost says more than this one)
+        if (!object.isEmpty() && loses)
+            agreedOnce = agreed;
+        else if (!object.isEmpty() && !m_agreed.contains(agreed))
         {
             QMessageBox box(QMessageBox::Warning, tr("The assistant asks to create code"),
                             tr("The assistant wants to create or replace %1 on %2.").arg(object, m_connection->description(false)),
@@ -880,7 +1123,8 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
             box.setDefaultButton(no);
             box.setEscapeButton(no);
             emit activity(tr("Waiting for your answer about creating %1 ...").arg(object));
-            toQuestion::exec(&box);
+            if (!askUser(box))
+                return;
             outcome.askedUser = true;
             if (box.clickedButton() != yes)
             {
@@ -891,6 +1135,42 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
             }
             m_agreed << agreed;
         }
+    }
+    if (loses)
+    {
+        LossQuestion question;
+        question.title = tr("The assistant asks to run a statement");
+        question.text = tr("The assistant wants to run this on %1:").arg(m_connection->description(false));
+        question.statements << sql;
+        question.losses = losses;
+        question.reason = reason;
+        question.yes = tr("Run it");
+        question.no = tr("Don't run");
+        question.waiting = tr("Waiting for your answer about a statement ...");
+        const QPointer<toWorksheet> asked(sheet);
+        const Answered answer = askLosses(question, sheet->window());
+        if (answer == NobodyThere)
+            return;
+        outcome.askedUser = true;
+        if (answer == Declined)
+        {
+            outcome.declined = true;
+            emit activity(tr("You declined a statement; it was not run."));
+            done(outcome);
+            return;
+        }
+        // while the question was open the tab may have closed, or taken up work of the user's
+        if (!asked)
+            outcome.message = "not run: the worksheet it was for was closed while the user was asked";
+        else if (sheet->working())
+            outcome.message = sessionTaken();
+        if (!outcome.message.isEmpty() || commitsTheirs())
+        {
+            done(outcome);
+            return;
+        }
+        if (!agreedOnce.isEmpty() && !m_agreed.contains(agreedOnce))
+            m_agreed << agreedOnce;
     }
     if (permissions.production())
     {
@@ -950,7 +1230,8 @@ void toAssistantSession::runWithConsent(const QString &sql, int kind, const QStr
         box.setDefaultButton(no);
         box.setEscapeButton(no);
         emit activity(tr("Waiting for your answer about a statement ..."));
-        toQuestion::exec(&box);
+        if (!askUser(box))
+            return;
         if (box.clickedButton() != run)
         {
             outcome.declined = true;
@@ -1237,8 +1518,9 @@ bool toAssistantPermissions::mayLower(QWidget *parent, const QString &connection
                     QMessageBox::NoButton, parent);
     box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
     box.setInformativeText(type == toAssistantContext::Test
-                           ? tr("TOra will no longer show you every change the assistant makes there; it asks once for each object compiled.")
-                           : tr("TOra will no longer ask you anything before the assistant changes something there."));
+                           ? tr("TOra will no longer show you every change the assistant makes there. It will then ask once for each object compiled, "
+                                "and before something that could lose data or code for good.")
+                           : tr("TOra will then ask only before something that could lose data or code for good."));
     QPushButton *lower = box.addButton(tr("Change it"), QMessageBox::AcceptRole);
     QPushButton *keep = box.addButton(tr("Keep it production"), QMessageBox::RejectRole);
     box.setDefaultButton(keep);
@@ -1535,7 +1817,7 @@ void toAssistantSession::endSession(const QString &id, std::function<void(const 
         // after this answer: a question may not open inside the reading of a result
         QTimer::singleShot(0, self.data(), [self, done, asked, kill, on, development, kind, row, working, ours]()
         {
-            if (!self)
+            if (!self || self->m_closing)
                 return;
             const QString described = QString("%1 (%2, %3, from %4)").arg(asked, row.value(0).isEmpty() ? QString("no user") : row.value(0),
                                                                           row.value(1).isEmpty() ? QString("no program named") : row.value(1), row.value(2));
@@ -1553,8 +1835,7 @@ void toAssistantSession::endSession(const QString &id, std::function<void(const 
                 box.setDefaultButton(no);
                 box.setEscapeButton(no);
                 emit self->activity(tr("Waiting for your answer about ending session %1 ...").arg(asked));
-                toQuestion::exec(&box);
-                if (!self)
+                if (!self->askUser(box))
                     return;
                 if (box.clickedButton() != yes)
                 {
@@ -1784,7 +2065,6 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         }
         if (noCopy || (permissions.type != Development && !(permissions.type == Test && m_agreed.contains(agreed))))
         {
-            const QPointer<toAssistantSession> self(this);
             const QString on = m_connection->description(false);
             QMessageBox box(permissions.production() ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to compile"),
                             permissions.production() ? tr("The assistant wants to compile %1 on %2, %3.").arg(what, on, permissions.whyProduction())
@@ -1806,17 +2086,15 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
             QPushButton *no = box.addButton(tr("Don't compile"), QMessageBox::RejectRole);
             box.setDefaultButton(no);
             box.setEscapeButton(no);
-            connect(m_connection, &toConnection::closing, &box, &QDialog::reject);
-            connect(this, &QObject::destroyed, &box, &QDialog::reject);
             emit activity(tr("Waiting for your answer about compiling %1 ...").arg(what));
-            toQuestion::exec(&box);
+            const bool there = askUser(box);
             const bool agrees = box.clickedButton() == yes;
             if (!agrees && !before->savedAs.isEmpty())
                 QFile::remove(before->savedAs);
             result->askedUser = true;
             result->declined = !agrees;
             *skip = !agrees;
-            if (!self || m_closing)
+            if (!there)
                 return;
             if (!agrees)
             {
@@ -1945,7 +2223,9 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
                     tr("Put back the source %1 had before the assistant's last compile?").arg(what), QMessageBox::Yes | QMessageBox::No);
     box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
     box.setDetailedText(source);
-    if (toQuestion::exec(&box) != QMessageBox::Yes)
+    if (!askUser(box, false))
+        return;
+    if (box.standardButton(box.clickedButton()) != QMessageBox::Yes)
     {
         done(QString());
         return;
@@ -1979,6 +2259,18 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
 static const int ScriptRows = 50;
 
 void toAssistantSession::runScript(const QStringList &statements, const QString &reason, std::function<void(const Script &)> done)
+{
+    const int modes = toAssistantTools::TextModes::active();
+    // ("auto commit" is for the statements of the worksheet, not for these)
+    findLosses(statements, false, [this, statements, reason, done, modes](const QList<toAssistantLoss::Loss> &losses)
+    {
+        const toAssistantTools::TextModes reading(modes);
+        runScriptJudged(statements, reason, losses, done);
+    });
+}
+
+void toAssistantSession::runScriptJudged(const QStringList &statements, const QString &reason, const QList<toAssistantLoss::Loss> &losses,
+                                         std::function<void(const Script &)> done)
 {
     Script outcome;
     if (m_connection)
@@ -2057,11 +2349,45 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
         box.setDefaultButton(no);
         box.setEscapeButton(no);
         emit activity(tr("Waiting for your answer about a script ..."));
-        toQuestion::exec(&box);
+        if (!askUser(box))
+            return;
         if (box.clickedButton() != run)
         {
             outcome.declined = true;
             emit activity(tr("You declined a script; it was not run."));
+            done(outcome);
+            return;
+        }
+    }
+    else if (!losses.isEmpty())
+    {
+        LossQuestion question;
+        question.title = statements.size() > 1 ? tr("The assistant asks to run a script") : tr("The assistant asks to run a statement");
+        question.text = statements.size() > 1 ? tr("The assistant wants to run a script of %1 statements on %2.").arg(statements.size()).arg(m_connection->description(false))
+                        : tr("The assistant wants to run this on %1:").arg(m_connection->description(false));
+        question.statements = statements;
+        question.losses = losses;
+        question.reason = reason;
+        if (statements.size() > 1)
+            question.after = tr("It runs one statement after the other and stops at the first that fails. What was committed by then stays.");
+        question.yes = tr("Run it");
+        question.no = tr("Don't run");
+        question.waiting = tr("Waiting for your answer about a script ...");
+        const QPointer<toWorksheet> asked(sheet);
+        const Answered answer = askLosses(question, sheet->window());
+        if (answer == NobodyThere)
+            return;
+        outcome.askedUser = true;
+        if (answer == Declined)
+        {
+            outcome.declined = true;
+            emit activity(tr("You declined a script; it was not run."));
+            done(outcome);
+            return;
+        }
+        if (!asked)
+        {
+            outcome.refused = "the worksheet it was for was closed while the user was asked";
             done(outcome);
             return;
         }
@@ -2089,6 +2415,8 @@ void toAssistantSession::runScript(const QStringList &statements, const QString 
         return;
     }
     auto result = std::make_shared<Script>();
+    result->connectionType = outcome.connectionType;
+    result->askedUser = outcome.askedUser;
     auto failed = std::make_shared<bool>(false);
     const QPointer<toWorksheet> shown(sheet);
     bool before = false;
@@ -2224,7 +2552,7 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
     auto look = std::make_shared<std::function<void()>>();
     *look = [self, id, runs, ask, done, left, look]()
     {
-        if (!self)
+        if (!self || self->m_closing)
             return;
         bool settled = true;
         if (QObject *tool = toWorkSpaceSingle::Instance().currentTool();
@@ -2232,7 +2560,16 @@ void toAssistantSession::triggerAction(const QString &id, const QStringList &run
             QMetaObject::invokeMethod(tool, "actionsSettled", Qt::DirectConnection, Q_RETURN_ARG(bool, settled));
         if (settled || --*left <= 0)
         {
-            self->triggerSettled(id, runs, ask, done);
+            // what is in the editor, with the values its substitution variables have now
+            QStringList now;
+            toSubstitution::State state = self->editorSubstitution();
+            for (const QString &one : runs)
+                now << toSubstitution::apply(one, QMap<QString, QString>(), state);
+            self->findLosses(now, true, [self, id, runs, ask, done](const QList<toAssistantLoss::Loss> &losses)
+            {
+                if (self)
+                    self->triggerSettled(id, runs, ask, losses, done);
+            });
             *look = nullptr;
             return;
         }
@@ -2247,7 +2584,8 @@ QString toAssistantSession::programVersion() const
     return QString::fromLatin1(TORAVERSION);
 }
 
-void toAssistantSession::triggerSettled(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done)
+void toAssistantSession::triggerSettled(const QString &id, const QStringList &runs, bool ask, const QList<toAssistantLoss::Loss> &losses,
+                                        std::function<void(const Triggered &)> done)
 {
     Triggered result;
     QAction *action = nullptr;
@@ -2310,7 +2648,36 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
     const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
     const bool production = permissions.production() && !(onlyLooks.match(id).hasMatch() && !executes);
     QString asked;
-    if (production || ask)
+    if (!permissions.production() && !losses.isEmpty())
+    {
+        LossQuestion question;
+        question.title = tr("The assistant asks to use TOra");
+        question.text = tr("The assistant wants to choose this for you, on %1:").arg(m_connection->description(false));
+        question.before = "<p><b>" + what.toHtmlEscaped() + "</b></p><p>"
+                          + tr("It executes what is in the editor: %n statement(s).", nullptr, int(runs.size())).toHtmlEscaped() + "</p>";
+        question.statements = runs;
+        question.losses = losses;
+        question.yes = tr("Do it");
+        question.no = tr("Don't");
+        question.waiting = tr("Waiting for your answer about \"%1\" ...").arg(what);
+        const QPointer<QAction> still(action);
+        const Answered answer = askLosses(question, mainWindow());
+        if (answer == NobodyThere)
+            return;
+        asked = question.text + " " + what;
+        if (answer == Declined || !still)
+        {
+            if (answer == Declined)
+                emit activity(tr("You declined \"%1\".").arg(what));
+            else
+                result.message = "there is no such action any more";
+            result.declined = answer == Declined;
+            result.asked = asked;
+            done(result);
+            return;
+        }
+    }
+    else if (production || ask)
     {
         QMessageBox box(production ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to use TOra"),
                         production ? tr("The assistant wants to choose this for you, on %1, %2:").arg(m_connection->description(false), permissions.whyProduction())
@@ -2328,7 +2695,8 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
         box.setDefaultButton(no);
         box.setEscapeButton(no);
         emit activity(tr("Waiting for your answer about \"%1\" ...").arg(what));
-        toQuestion::exec(&box);
+        if (!askUser(box))
+            return;
         asked = box.text() + " " + what;
         if (box.clickedButton() != yes)
         {
@@ -2679,7 +3047,26 @@ toAssistantContext::Grid toAssistantSession::readResults(int maxRows, const QStr
 // row, the row posted in the tab's own session. The commit stays the user's.
 void toAssistantSession::editGridRow(const QJsonObject &input, std::function<void(const QJsonObject &)> done)
 {
+    // A row changed in a table without transactions is changed for good
+    toToolWidget *front = m_closing || dialect() != MySql ? nullptr : toWorkSpaceSingle::Instance().currentTool();
+    toResultTableData *data = nullptr;
+    if (front && !input.value("add").toBool() && (!input.contains("post") || input.value("post").toBool()))
+        for (toResultTableData *each : front->findChildren<toResultTableData*>())
+            if (each->isVisible())
+                data = each;
+    if (!data)
+        return editGridRowJudged(input, QString(), done);
+    QJsonObject same = input;
+    if (!same.contains("_table"))
+        same.insert("_table", data->shownTable());
+    findEngine(data->shownOwner(), data->shownName(), [this, same, done](const QString &lost) { editGridRowJudged(same, lost, done); });
+}
+
+void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QString &lost, std::function<void(const QJsonObject &)> done)
+{
     const auto refuse = [&done](const QString &why) { done(QJsonObject { { "error", why } }); };
+    if (m_closing)
+        return refuse("the connection was closed");
     toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
     toResultTableData *data = nullptr;
     if (front)
@@ -2813,18 +3200,20 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
 
     const toAssistantPermissions permissions = toAssistantPermissions::of(*m_connection);
     bool asked = false;
-    if (permissions.production())
+    if (permissions.production() || !lost.isEmpty())
     {
         QStringList lines;
         for (auto each = values.constBegin(); each != values.constEnd(); ++each)
             lines << QString("%1 = %2").arg(each.key(), each.value().isNull() ? QString("NULL") : each.value().toVariant().toString().left(200));
-        QMessageBox box(QMessageBox::Critical, tr("The assistant asks to change a row"),
-                        tr("The assistant wants to %1 in %2 on %3, %4:")
-                        .arg(add ? tr("add a row") : tr("change row %1").arg(row + 1), front->windowTitle(), m_connection->description(false),
-                             permissions.whyProduction()),
+        const QString which = add ? tr("add a row") : tr("change row %1").arg(row + 1);
+        QMessageBox box(permissions.production() ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to change a row"),
+                        permissions.production() ? tr("The assistant wants to %1 in %2 on %3, %4:")
+                        .arg(which, front->windowTitle(), m_connection->description(false), permissions.whyProduction())
+                        : tr("The assistant wants to %1 in %2 on %3.").arg(which, data->shownName(), m_connection->description(false)),
                         QMessageBox::NoButton, front->window());
         box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
-        box.setInformativeText(tr("The row is posted, not committed: Commit and Rollback on the Data tab stay yours."));
+        box.setInformativeText(lost.isEmpty() ? tr("The row is posted, not committed: Commit and Rollback on the Data tab stay yours.")
+                               : "<p><b>" + lost.toHtmlEscaped() + "</b></p>");
         box.setDetailedText(lines.join("\n"));
         QPushButton *yes = box.addButton(add ? tr("Add it") : tr("Change it"), QMessageBox::ActionRole);
         QPushButton *no = box.addButton(tr("Don't"), QMessageBox::RejectRole);
@@ -2846,7 +3235,9 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
             return held;
         };
         const QStringList rowThen = add ? QStringList() : rowAsHeld(model, row);
-        const bool yesClicked = (toQuestion::exec(&box), box.clickedButton() == yes);
+        if (!askUser(box))
+            return;
+        const bool yesClicked = box.clickedButton() == yes;
         asked = true;
         if (!yesClicked)
             return done(QJsonObject { { "declined_by_user", true }, { "user_was_asked", true },
@@ -2948,6 +3339,77 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
     else
         result.insert("not_posted", "The values are typed into the row and not sent: the user posts or cancels in the grid.");
     done(result);
+}
+
+void toAssistantSession::loadJudged(bool goodRowsOnly, const QString &lost, toImportData *shown, std::function<void(const QJsonObject &)> done)
+{
+    const toImport::Table &into = shown->targetTable();
+    const QString table = into.schema + "." + into.name;
+    if (toAssistantPermissions::of(*m_connection).type != Development || !lost.isEmpty())
+    {
+        QMessageBox box(QMessageBox::Warning, tr("The assistant asks to load rows"),
+                        tr("The assistant wants to load the rows shown in the import window into %1 on %2.").arg(table, m_connection->description(false)),
+                        QMessageBox::NoButton, shown->window());
+        box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
+        box.setInformativeText(lost.isEmpty() ? tr("The rows are not committed: afterwards Commit or Rollback in the import window are yours.")
+                               : "<p><b>" + tr("This changes or deletes rows that are there.").toHtmlEscaped() + " " + lost.toHtmlEscaped() + "</b></p>");
+        QPushButton *yes = box.addButton(tr("Load"), QMessageBox::ActionRole);
+        QPushButton *no = box.addButton(tr("Don't load"), QMessageBox::RejectRole);
+        box.setDefaultButton(no);
+        box.setEscapeButton(no);
+        emit activity(tr("Waiting for your answer about loading into %1 ...").arg(table));
+        if (!askUser(box))
+            return;
+        if (box.clickedButton() != yes)
+        {
+            emit activity(tr("You declined the load into %1.").arg(table));
+            return done(QJsonObject { { "declined_by_user", true }, { "user_was_asked", true },
+                                      { "user_answered", "no: nothing was loaded" } });
+        }
+    }
+    emit activity(tr("Loading into %1, not committed ...").arg(table));
+    const QPointer<toImportData> guard(shown);
+    const bool values = sampleRowsAllowed();
+    shown->loadUncommitted(goodRowsOnly,
+                           [done, guard, table, values](const QString &refused, const toImportLoadResult &result)
+    {
+        if (!refused.isEmpty())
+            return done(QJsonObject { { "error", refused } });
+        QJsonObject out { { "table", table }, { "rows_read", double(result.rows) },
+                          { "rows_loaded", double(result.done - result.unmatched) }, { "rows_left_out", double(result.rejected) },
+                          { "seconds", result.seconds } };
+        if (!result.error.isEmpty())
+            out.insert("stopped_by", result.error);
+        if (result.error.isEmpty() || result.errorRow <= 0) {} else
+            out.insert("stopped_at_row", double(result.errorRow));
+        if (result.unmatched > 0)
+            out.insert("rows_that_matched_no_row_of_the_table", double(result.unmatched));
+        if (!result.rejectFile.isEmpty())
+            out.insert("left_out_written_to", QDir::toNativeSeparators(result.rejectFile));
+        if (guard)
+        {
+            // why rows were left out, as the check before the load found it
+            const toImportCheckResult &check = guard->checkResult();
+            QJsonArray first;
+            for (qsizetype i = 0; i < check.first.size() && i < 40; ++i)
+            {
+                const toImport::Failure &failure = check.first.at(i);
+                QJsonObject one { { "row", failure.row }, { "reason", failure.reason },
+                                  { "column", failure.column >= 0 ? guard->targetTable().columns.value(failure.column).name : QStringLiteral("(the row)") } };
+                if (values)
+                    one.insert("value", failure.value.left(200));
+                first << one;
+            }
+            if (!first.isEmpty())
+                out.insert("left_out", first);
+        }
+        out.insert("committed", false);
+        out.insert("note", result.uncommitted
+                   ? "the rows are in the import window's session and NOT committed: Commit or Rollback there are the user's. "
+                     "import_loaded_rows shows the table as that session sees it"
+                   : "nothing is held uncommitted: the load put no row into the table, or it was rolled back");
+        done(out);
+    });
 }
 
 // Use this connection's import window. Limit starting folders to the project
@@ -3054,69 +3516,19 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
         if (permissions.production())
             return refuse("not on a Production connection: the user presses Load in the import window");
         toWorkSpaceSingle::Instance().setCurrentTool(shown);
-        if (permissions.type != Development)
+        const bool goodRowsOnly = !input.contains("good_rows_only") || input.value("good_rows_only").toBool();
+        // rows that are there are changed for good in a table without transactions; new ones can be deleted again
+        const QPointer<toImportData> still(shown);
+        const auto load = [this, still, goodRowsOnly, table, done](const QString &lost)
         {
-            QMessageBox box(QMessageBox::Warning, tr("The assistant asks to load rows"),
-                            tr("The assistant wants to load the rows shown in the import window into %1 on %2.").arg(table, m_connection->description(false)),
-                            QMessageBox::NoButton, shown->window());
-            box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
-            box.setInformativeText(tr("The rows are not committed: afterwards Commit or Rollback in the import window are yours."));
-            QPushButton *yes = box.addButton(tr("Load"), QMessageBox::ActionRole);
-            QPushButton *no = box.addButton(tr("Don't load"), QMessageBox::RejectRole);
-            box.setDefaultButton(no);
-            box.setEscapeButton(no);
-            emit activity(tr("Waiting for your answer about loading into %1 ...").arg(table));
-            toQuestion::exec(&box);
-            if (box.clickedButton() != yes)
-            {
-                emit activity(tr("You declined the load into %1.").arg(table));
-                return done(QJsonObject { { "declined_by_user", true }, { "user_was_asked", true },
-                                          { "user_answered", "no: nothing was loaded" } });
-            }
-        }
-        emit activity(tr("Loading into %1, not committed ...").arg(table));
-        const QPointer<toImportData> guard(shown);
-        const bool values = sampleRowsAllowed();
-        shown->loadUncommitted(!input.contains("good_rows_only") || input.value("good_rows_only").toBool(),
-                               [done, guard, table, values](const QString &refused, const toImportLoadResult &result)
-        {
-            if (!refused.isEmpty())
-                return done(QJsonObject { { "error", refused } });
-            QJsonObject out { { "table", table }, { "rows_read", double(result.rows) },
-                              { "rows_loaded", double(result.done - result.unmatched) }, { "rows_left_out", double(result.rejected) },
-                              { "seconds", result.seconds } };
-            if (!result.error.isEmpty())
-                out.insert("stopped_by", result.error);
-            if (result.error.isEmpty() || result.errorRow <= 0) {} else
-                out.insert("stopped_at_row", double(result.errorRow));
-            if (result.unmatched > 0)
-                out.insert("rows_that_matched_no_row_of_the_table", double(result.unmatched));
-            if (!result.rejectFile.isEmpty())
-                out.insert("left_out_written_to", QDir::toNativeSeparators(result.rejectFile));
-            if (guard)
-            {
-                // why rows were left out, as the check before the load found it
-                const toImportCheckResult &check = guard->checkResult();
-                QJsonArray first;
-                for (qsizetype i = 0; i < check.first.size() && i < 40; ++i)
-                {
-                    const toImport::Failure &failure = check.first.at(i);
-                    QJsonObject one { { "row", failure.row }, { "reason", failure.reason },
-                                      { "column", failure.column >= 0 ? guard->targetTable().columns.value(failure.column).name : QStringLiteral("(the row)") } };
-                    if (values)
-                        one.insert("value", failure.value.left(200));
-                    first << one;
-                }
-                if (!first.isEmpty())
-                    out.insert("left_out", first);
-            }
-            out.insert("committed", false);
-            out.insert("note", result.uncommitted
-                       ? "the rows are in the import window's session and NOT committed: Commit or Rollback there are the user's. "
-                         "import_loaded_rows shows the table as that session sees it"
-                       : "nothing is held uncommitted: the load put no row into the table, or it was rolled back");
-            done(out);
-        });
+            if (!still || !still->hasTable() || still->targetTable().schema + "." + still->targetTable().name != table)
+                return done(QJsonObject { { "error", "the import window was closed or went to another table: nothing was loaded" } });
+            loadJudged(goodRowsOnly, lost, still, done);
+        };
+        if (shown->chosenMode() == int(toImport::Insert))
+            load(QString());
+        else
+            findEngine(into.schema, into.name, load);
         return;
     }
     if (what == QLatin1String("begin"))

@@ -1,0 +1,962 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 Mark Williams
+//
+// As a special exception, you have permission to link this program with the
+// Oracle Client libraries and distribute executables, as long as you follow
+// the requirements of the GNU GPL in regard to all of the software in the
+// executable aside from Oracle client libraries.
+
+// The smoke test, part: TOra asks before the assistant runs something that
+// could lose data or code for good. See tosmoketest.cpp.
+//
+// Everything it makes is named tora_loss_<eight digits of its own>_..., and
+// nothing else in the database is changed. What it made is dropped on every
+// way out of the step; after a crash or a timeout utils/smoke-test.sh runs
+// the program again for that alone (TORA_SMOKE_ONLY=losscleanup).
+
+#include "main/tosmoketestparts.h"
+#include "core/toglobalevent.h"
+
+namespace
+{
+    // The name of this run. From TORA_TEST_LOSS_TAG, so that another run can
+    // tidy up after this one; any other form of name is not taken.
+    QString lossTag()
+    {
+        static const QRegularExpression form("^tora_loss_[0-9a-f]{8}$");
+        static const QString tag = []
+        {
+            const QString given = qEnvironmentVariable("TORA_TEST_LOSS_TAG");
+            return form.match(given).hasMatch() ? given
+                   : QString("tora_loss_%1").arg(QRandomGenerator::system()->generate(), 8, 16, QLatin1Char('0'));
+        }();
+        return tag;
+    }
+
+    struct AtEnd
+    {
+        std::function<void()> what;
+        ~AtEnd()
+        {
+            try
+            {
+                what();
+            }
+            catch (...)
+            {
+            }
+        }
+    };
+}
+
+// The names of what this run made and is still there
+QStringList toSmokeTest::lossObjects()
+{
+    QStringList found;
+    const QString like = m_oracle ? "like '" + lossTag().toUpper().replace("_", "\\_") + "\\_%' escape '\\'" : "like '" + lossTag().replace("_", "|_") + "|_%' escape '|'";
+    toConnectionSubLoan loan(*m_connection);
+    const QStringList reads = m_oracle ? QStringList
+    {
+        "select object_type, object_name from user_objects where object_type in ('VIEW', 'PROCEDURE', 'FUNCTION', 'TABLE') and object_name " + like,
+        "select 'RECYCLED', min(original_name) from user_recyclebin where type = 'TABLE' and original_name " + like + " group by original_name"
+    } : m_pg ? QStringList
+    {
+        "select case relkind when 'v' then 'VIEW' else 'TABLE' end, relname from pg_class where relkind in ('r', 'v') and relnamespace = current_schema()::regnamespace and relname " + like,
+        "select case prokind when 'p' then 'PROCEDURE' else 'FUNCTION' end, proname from pg_proc where pronamespace = current_schema()::regnamespace and proname " + like
+    } : QStringList
+    {
+        "select case table_type when 'VIEW' then 'VIEW' else 'TABLE' end, table_name from information_schema.tables where table_schema = database() and table_name " + like,
+        "select routine_type, routine_name from information_schema.routines where routine_schema = database() and routine_name " + like
+    };
+    for (const QString &sql : reads)
+    {
+        toQuery query(loan, sql, toQueryParams());
+        while (!query.eof())
+        {
+            const QString type = (QString)query.readValue();
+            const QString name = (QString)query.readValue();
+            // (the name decides, whatever the server made of the pattern)
+            if (name.startsWith(lossTag() + "_", Qt::CaseInsensitive))
+                found << type + " " + name;
+        }
+    }
+    // views before their tables
+    found.sort();
+    std::stable_partition(found.begin(), found.end(), [](const QString &one) { return one.startsWith("VIEW "); });
+    return found;
+}
+
+// Drops them; what is left, with the reason, or nothing
+QString toSmokeTest::lossCleanUp()
+{
+    QStringList said;
+    try
+    {
+        for (int round = 0; round < 5; ++round)
+        {
+            const QStringList there = lossObjects();
+            if (there.isEmpty())
+                return QString();
+            said = there;
+            if (round)
+                wait(500);
+            toConnectionSubLoan loan(*m_connection);
+            // a lock of another session ends the wait, not the test
+            const auto run = [&](const QString &sql)
+            {
+                try
+                {
+                    toQuery query(loan, sql, toQueryParams());
+                    query.eof();
+                }
+                catch (const QString &why)
+                {
+                    said << why.simplified();
+                }
+            };
+            if (m_mysql)
+                run("set session lock_wait_timeout = 10");
+            if (m_pg)
+                run("set lock_timeout = '10s'");
+            for (const QString &one : there)
+            {
+                const QString type = one.section(' ', 0, 0), name = one.section(' ', 1);
+                const QString quoted = m_mysql ? "`" + name + "`" : "\"" + name + "\"";
+                run(type == "RECYCLED" ? "purge table " + quoted
+                    : "drop " + type.toLower() + " " + quoted + (m_oracle && type == "TABLE" ? " purge" : m_pg && !one.startsWith("TABLE") && !one.startsWith("VIEW") ? "()" : ""));
+            }
+            if (loan->hasTransaction())
+                loan->commit();
+            if (m_mysql)
+                run("set session lock_wait_timeout = default");
+            if (m_pg)
+            {
+                run("reset lock_timeout");
+                loan->commit();
+            }
+        }
+    }
+    catch (const QString &why)
+    {
+        said << why.simplified();
+    }
+    return said.join("; ");
+}
+
+void toSmokeTest::assistantLossTest()
+{
+    m_doing = "the assistant's questions about what could be lost";
+    const QScopedValueRollback<bool> own(m_answersOwn, true);
+    const bool maria = m_mysql && otherSession("select version()").contains("mariadb", Qt::CaseInsensitive);
+    toConfiguration &settings = toConfigurationNewSingle::Instance();
+    const auto name = [this](const char *what)
+    {
+        const QString one = lossTag() + "_" + what;
+        return m_oracle ? one.toUpper() : one;
+    };
+    const QString rows = name("rows"), spare = name("spare"), old = name("old"), view = name("view"), code = name("code"), made = name("made");
+
+    // ---- the tab it works in, and everything put back at the end
+    QPointer<toWorksheet> sheet;
+    QPointer<toBrowser> browser;
+    QPointer<toImportData> import;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+    {
+        if (!tool->menuItem() || !tool->canHandle(*m_connection))
+            continue;
+        const QString what = QString::fromLatin1(tool->menuItem());
+        if (what == "SQL Editor")
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+        else if (what == "Schema Browser" && m_mysql)
+            browser = qobject_cast<toBrowser*>(tool->createWindow());
+        else if (what == "Import Table Data" && m_mysql)
+            import = qobject_cast<toImportData*>(tool->createWindow());
+    }
+    if (!sheet || (m_mysql && (!browser || !import)))
+    {
+        step("Assistant, what could be lost: an editor, the browser and the import window are there", false);
+        return;
+    }
+    const auto isType = [](const QString &key)
+    {
+        return key.startsWith("Assistant/") && (key.endsWith("/type") || key.endsWith("/database") || key.endsWith("/asked"));
+    };
+    QHash<QString, QVariant> typesBefore;
+    {
+        QSettings stored;
+        for (const QString &key : stored.allKeys())
+            if (isType(key))
+                typesBefore.insert(key, stored.value(key));
+    }
+    const auto noTypes = [&]()
+    {
+        QSettings stored;
+        for (const QString &key : stored.allKeys())
+            if (isType(key))
+                stored.remove(key);
+        stored.sync();
+        toGlobalEventSingle::Instance().connectionTypeChanged();
+    };
+    const auto setType = [&](int type)
+    {
+        noTypes();
+        if (type < 0)
+            return;
+        toAssistantPermissions given;
+        given.type = type;
+        given.store(*m_connection);
+    };
+    const QVariant autoBefore = settings.option(ToConfiguration::Database::AutoCommitBool);
+    const auto autoCommit = [&](bool on) { settings.setOption(ToConfiguration::Database::AutoCommitBool, on); };
+    const auto calm = [&]()
+    {
+        waitUntil([&] { return !sheet || !sheet->working(); }, 30);
+        if (sheet && sheet->hasTransaction())
+            rollBack(sheet);
+    };
+    QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+    // the questions, and the button to press
+    struct Asked
+    {
+        QString title, text, inform, details, standard, escape;
+        QMessageBox::Icon icon = QMessageBox::NoIcon;
+    };
+    QList<Asked> asked;
+    QString press, picture;
+    std::function<void(QMessageBox*)> meanwhile;    // done while the question is open, before the button
+    QTimer answers;
+    bool tidy = false;
+    const auto tidyUp = [&]()
+    {
+        if (tidy)
+            return QString();
+        tidy = true;
+        delete session.data();
+        settings.setOption(ToConfiguration::Database::AutoCommitBool, autoBefore);
+        noTypes();
+        QSettings stored;
+        for (auto one = typesBefore.cbegin(); one != typesBefore.cend(); ++one)
+            stored.setValue(one.key(), one.value());
+        stored.sync();
+        toGlobalEventSingle::Instance().connectionTypeChanged();
+        // no session of the test's holds a lock on what is dropped
+        if (import && import->hasTransaction())
+            import->rollback();
+        answers.stop();
+        calm();
+        if (browser)
+            for (toResultTableData *data : browser->findChildren<toResultTableData*>())
+                if (data->hasPending() || data->hasUncommitted())
+                    data->rollbackPosted();
+        waitQuiet(15);
+        return lossCleanUp();
+    };
+    const AtEnd always { [&]() { tidyUp(); } };
+
+    // ---- what it works on
+    QStringList failed;
+    const auto make = [&](const QString &sql)
+    {
+        try
+        {
+            toConnectionSubLoan loan(*m_connection);
+            toQuery query(loan, sql, toQueryParams());
+            query.eof();
+            loan->commit();
+        }
+        catch (const QString &problem)
+        {
+            failed << sql + ": " + problem;
+        }
+    };
+    const QString stamp = m_mysql ? "datetime(6)" : "timestamp";
+    const auto table = [&](const QString &which, const QString &engine = QString())
+    {
+        make("create table " + which + " (id int primary key, name varchar(20), extra varchar(20), seen " + stamp + ")" + engine);
+        for (int id = 1; id <= 3; ++id)
+            make(QString("insert into %1 (id, name, extra) values (%2, 'row %2', 'x')").arg(which).arg(id));
+    };
+    table(rows);
+    table(spare);
+    if (m_mysql)
+    {
+        table(old, " engine=MyISAM");
+        make("create view " + view + " as select id, name from " + rows);
+    }
+    make(m_pg ? "create procedure " + code + "() language plpgsql as 'begin null; end'"
+         : m_oracle ? "create procedure " + code + " is begin null; end;" : "create procedure " + code + "() set @tora_loss = 1");
+    if (!failed.isEmpty())
+    {
+        step("Assistant, what could be lost: the test's own tables are made", false, failed.join(" || "));
+        return;
+    }
+    // how many rows, how many with something in the column that is not to go, and what the names are
+    const auto holds = [&](const QString &which)
+    {
+        return otherSession("select count(*) from " + which) + " rows, " + otherSession("select count(extra) from " + which) + " extra, "
+               + otherSession("select min(name) from " + which);
+    };
+    const QString full = "3 rows, 3 extra, row 1";
+    const auto there = [&](const QString &which)
+    {
+        for (const QString &one : lossObjects())
+            if (one.section(' ', 1).compare(which, Qt::CaseInsensitive) == 0 && !one.startsWith("RECYCLED"))
+                return true;
+        return false;
+    };
+
+    // ---- the button is pressed on each question
+    connect(&answers, &QTimer::timeout, this, [&]()
+    {
+        for (QWidget *top : QApplication::topLevelWidgets())
+        {
+            QMessageBox *box = qobject_cast<QMessageBox*>(top);
+            if (!box || !box->isVisible() || !box->property("assistantGate").toBool() || box->property("lossSeen").toBool())
+                continue;
+            // the test's own Rollback in the import window
+            if (box->objectName() == "importEndQuestion")
+            {
+                for (QAbstractButton *button : box->buttons())
+                    if (box->buttonRole(button) == QMessageBox::AcceptRole)
+                        return button->click();
+                continue;
+            }
+            box->setProperty("lossSeen", true);
+            const auto words = [](QAbstractButton *button) { return button ? button->text().remove('&') : QString(); };
+            // (a question of TOra's shows its details in the box itself)
+            const QPlainTextEdit *details = box->findChild<QPlainTextEdit*>("questionText");
+            asked << Asked { box->windowTitle(), box->text(), box->informativeText(), details && details->isVisible() ? details->toPlainText() : QString(),
+                             words(box->defaultButton()), words(box->escapeButton()), box->icon() };
+            const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
+            if (!picture.isEmpty() && !folder.isEmpty())
+                box->grab().save(folder + "/" + picture + ".png");
+            const QPointer<QMessageBox> open(box);
+            if (meanwhile)
+            {
+                const std::function<void(QMessageBox*)> once = std::exchange(meanwhile, nullptr);
+                once(box);
+            }
+            if (!open || !open->isVisible())
+                return;
+            if (press == "Escape" || press == "Enter")
+            {
+                QKeyEvent key(QEvent::KeyPress, press == "Escape" ? Qt::Key_Escape : Qt::Key_Return, Qt::NoModifier);
+                QCoreApplication::sendEvent(open, &key);
+            }
+            else
+                for (QAbstractButton *button : open->buttons())
+                    if (words(button) == press)
+                        return button->click();
+            if (open && open->isVisible())
+            {
+                asked.last().text += " [nothing to press: " + press + "]";
+                open->reject();
+            }
+            return;
+        }
+    });
+    answers.start(30);
+
+    const auto json = [](const QJsonObject &told) { return QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(260); };
+    QStringList wrong;
+    const auto expect = [&wrong](const QString &what, bool good, const QString &found)
+    {
+        if (!good)
+            wrong << what + ": " + found;
+    };
+    const auto done = [&](const QString &what)
+    {
+        step("Assistant, what could be lost: " + what, wrong.isEmpty(), wrong.join(" || "));
+        wrong.clear();
+    };
+    // One call of a tool; the button is pressed on what it asks
+    const auto call = [&](const char *tool, const QJsonObject &input, const QString &button = QString())
+    {
+        struct Answer { QJsonObject told; bool came = false; };
+        const auto answer = std::make_shared<Answer>();
+        asked.clear();
+        press = button;
+        if (!session)
+            session = new toAssistantSession(*m_connection, nullptr);
+        toAssistantTools::find(tool)->run(input, *session, [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
+        if (!waitUntil([&] { return answer->came; }, 30))
+            answer->told.insert("error", "no answer");
+        waitUntil([&] { return !sheet || !sheet->working(); }, 30);
+        return answer->told;
+    };
+    const QString why = "a test of the question";
+    const auto execute = [&](const QString &sql, const QString &button = QString()) { return call("execute_statement", { { "sql", sql }, { "reason", why } }, button); };
+    const auto script = [&](const QString &sql, const QString &button = QString()) { return call("run_script", { { "script", sql }, { "reason", why } }, button); };
+    const auto heard = [&]()
+    {
+        QStringList all;
+        for (const Asked &one : asked)
+            all << one.title + " / " + one.text + " / " + one.inform;
+        return QString("%1 asked [%2]").arg(asked.size()).arg(all.join(" ; "));
+    };
+    // It was asked once, about this, as agreed; the safe answer is the default
+    const auto question = [&](const QString &what, const QString &title, const QString &sentence, const QString &no)
+    {
+        const Asked one = asked.value(0);
+        QTextDocument plain;
+        plain.setHtml(one.inform);
+        const QString said = plain.toPlainText().simplified();
+        expect(what + ", the question", asked.size() == 1 && one.title == title && one.text.contains(m_connection->description(false).toHtmlEscaped())
+               && said.contains(sentence) && one.standard == no && one.escape == no && one.icon == QMessageBox::Warning,
+               heard() + ", the default is " + one.standard + ", Escape is " + one.escape);
+        return said;
+    };
+    const auto declined = [](const QJsonObject &told)
+    {
+        return told.value("declined_by_user").toBool() && told.value("user_was_asked").toBool(true) && !told.value("ran").toBool();
+    };
+    const QString statementTitle = "The assistant asks to run a statement", scriptTitle = "The assistant asks to run a script";
+    const QString autoSays = "Your setting \"auto commit\" is on: it is committed at once and cannot be rolled back.";
+    const QString now = m_oracle ? "Oracle commits it at once: it cannot be rolled back." : m_pg ? autoSays
+                        : QString(maria ? "MariaDB" : "MySQL") + " commits it at once: it cannot be rolled back.";
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    waitQuiet(15);
+    setType(toAssistantContext::Development);
+
+    // ---- DROP, TRUNCATE, a dropped column, a type
+    if (m_pg)
+    {
+        // nothing is lost while it still waits for Commit
+        autoCommit(false);
+        for (const QString &sql : { "drop table " + spare, "truncate table " + rows, "alter table " + rows + " drop column extra" })
+        {
+            const QJsonObject told = execute(sql);
+            const bool waits = sheet->hasTransaction();
+            calm();
+            expect(sql, asked.isEmpty() && told.value("ran").toBool() && waits && there(spare) && holds(rows) == full, heard() + " " + json(told) + " " + holds(rows));
+        }
+        done("PostgreSQL is not asked about a DROP that still waits for Commit, and Rollback brings the table back");
+    }
+    autoCommit(m_pg);
+    {
+        struct Case { QString sql, sentence, button; };
+        QList<Case> cases
+        {
+            { "drop table " + spare, "This removes the table " + spare + " and its rows. " + now, "Don't run" },
+            { "truncate table " + rows, "This removes all rows of " + rows + ". " + now, "Enter" },
+            { "alter table " + rows + " drop column extra", "This removes the column extra from " + rows + ", with everything in it. " + now, "Escape" }
+        };
+        cases << Case { m_oracle ? "alter table " + rows + " modify (seen date)" : m_pg ? "alter table " + rows + " alter column seen type date" : "alter table " + rows + " modify name varchar(3)",
+                        QString("This changes the type of %1 in ").arg(m_mysql ? "name" : "seen") + rows + ". Values that do not fit may be shortened or rounded. " + now, "Don't run" };
+        for (const Case &one : cases)
+        {
+            const QJsonObject told = execute(one.sql, one.button);
+            const QString said = question(one.sql, statementTitle, one.sentence, "Don't run");
+            expect(one.sql + ", the statement and the reason", said.contains(one.sql) && said.contains("Its reason: " + why), said);
+            expect(one.sql + ", " + one.button, declined(told) && there(spare) && holds(rows) == full && holds(spare) == full, json(told) + " " + holds(rows) + ", " + holds(spare));
+            calm();
+        }
+        // and agreed to it runs
+        const QJsonObject told = execute("drop table " + spare + (m_oracle ? " purge" : ""), "Run it");
+        question("agreed", statementTitle, "This removes the table " + spare + " and its rows. " + now, "Don't run");
+        expect("agreed", told.value("ran").toBool() && told.value("user_was_asked").toBool() && !there(spare), json(told));
+        calm();
+    }
+    done("a DROP, a TRUNCATE, a dropped column and a changed type are asked about once; No is the default, and only Run it runs them");
+    table(spare);
+
+    // ---- rows changed
+    {
+        const QString change = "update " + rows + " set name = 'changed' where id = 1", gone = "delete from " + rows + " where id = 1";
+        autoCommit(false);
+        for (const QString &sql : { change, gone })
+        {
+            const QJsonObject told = execute(sql);
+            const bool waits = sheet->hasTransaction();
+            expect(sql + ", auto commit off", asked.isEmpty() && told.value("ran").toBool() && waits && holds(rows) == full, heard() + " " + json(told) + " " + holds(rows));
+            calm();
+        }
+        autoCommit(true);
+        for (const QString &sql : { change, gone })
+        {
+            const QJsonObject told = execute(sql, "Don't run");
+            question(sql, statementTitle, QString(sql == gone ? "This deletes rows of " : "This changes rows of ") + rows + ". " + autoSays, "Don't run");
+            expect(sql + ", auto commit on, no", declined(told) && holds(rows) == full, json(told) + " " + holds(rows));
+        }
+        const QJsonObject told = execute(change, "Run it");
+        expect("agreed", asked.size() == 1 && told.value("committed").toBool() && holds(rows) == "3 rows, 3 extra, changed", json(told) + " " + holds(rows));
+        make("update " + rows + " set name = 'row 1' where id = 1");
+    }
+    done("UPDATE and DELETE are asked about with auto commit on only");
+
+    // ---- what is not asked about, with auto commit on
+    {
+        const auto silent = [&](const QString &what, const QJsonObject &told, const QString &object)
+        {
+            const bool ran = told.value("ran").toBool() || !told.value("compiled").toArray().isEmpty() || told.value("statements").isArray() || told.contains("results");
+            expect(what, asked.isEmpty() && !told.contains("error") && ran && (object.isEmpty() || there(object)), heard() + " " + json(told));
+            calm();
+        };
+        silent("a new table", execute("create table " + made + " (id int)"), made);
+        silent("a new row", execute("insert into " + made + " values (1)"), QString());
+        expect("the new row", otherSession("select count(*) from " + made) == "1", otherSession("select count(*) from " + made));
+        silent("a call", execute(m_oracle ? "begin " + code + "; end;" : "call " + code + "()"), QString());
+        if (m_oracle)
+        {
+            silent("a block", script("begin\n  insert into " + made + " values (2);\nend;\n/"), QString());
+            silent("a block with a query put together", script("declare\n  n number;\n  t varchar2(100) := '" + made + "';\nbegin\n  execute immediate 'select count(*) from ' || t into n;\nend;\n/"), QString());
+            const QString fresh = name("fresh");
+            silent("new code", call("compile_object", { { "sql", "create procedure " + fresh + " is begin null; end;" } }), fresh);
+            silent("code with a copy", call("compile_object", { { "sql", "create or replace procedure " + fresh + " is begin " + code + "; end;" } }), fresh);
+        }
+        else
+        {
+            const QString fresh = name("fresh");
+            silent("new code", execute(m_pg ? "create function " + fresh + "() returns int language sql as 'select 1'" : "create function " + fresh + "() returns int deterministic return 1"), fresh);
+        }
+    }
+    done("a new table, a new row, a procedure's call, a harmless block and new code are not asked about");
+
+    // ---- MySQL and MariaDB: tables without transactions
+    if (m_mysql)
+    {
+        autoCommit(false);
+        const QString for_good = old + " is a MyISAM table, which does not support transactions: this takes effect at once and cannot be rolled back.";
+        const QString change = "update " + old + " set name = 'changed' where id = 1";
+        for (const QString &sql : { change, "delete from " + old, "replace into " + old + " (id, name) values (1, 'other')",
+                                    "insert into " + old + " (id, name) values (1, 'other') on duplicate key update name = 'other'" })
+        {
+            const QJsonObject told = execute(sql, "Don't run");
+            question(sql, statementTitle, for_good, "Don't run");
+            expect(sql + ", no", declined(told) && holds(old) == full, json(told) + " " + holds(old));
+        }
+        QJsonObject told = execute(change, "Run it");
+        expect("agreed", asked.size() == 1 && told.value("ran").toBool() && holds(old) == "3 rows, 3 extra, changed", heard() + " " + json(told) + " " + holds(old));
+        calm();
+        make("update " + old + " set name = 'row 1' where id = 1");
+        told = execute("insert into " + old + " (id) values (4)");
+        expect("a new row", asked.isEmpty() && told.value("ran").toBool() && holds(old).startsWith("4 rows"), heard() + " " + json(told));
+        calm();
+        make("delete from " + old + " where id = 4");
+        told = execute("update " + view + " set name = 'changed' where id = 1", "Don't run");
+        question("a view", statementTitle, "TOra could not find out whether " + view + " supports transactions. If it does not, this cannot be rolled back.", "Don't run");
+        expect("a view, no", declined(told) && holds(rows) == full, json(told));
+        done("rows of a MyISAM table are asked about, those of an InnoDB table are not, and for a view it says that it does not know");
+
+        // the Data tab
+        for (const QString &which : { old, rows })
+        {
+            toResultTableData *data = nullptr;
+            toResultTableViewEdit *grid = nullptr;
+            toWorkSpaceSingle::Instance().setCurrentTool(browser);
+            browser->refresh();
+            waitQuiet(15);
+            toAssistantGui::setControl(browser, "browserObjectType", "Tables");
+            waitQuiet(15);
+            for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
+                for (int i = 0; i < tabs->count(); ++i)
+                    if (tabs->isVisible() && tabs->tabText(i).remove('&') == "Data")
+                        tabs->setCurrentIndex(i);
+            if (!openData(browser, which, data, grid) || !waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 3; }, 10))
+            {
+                expect("the Data tab of " + which, false, "its rows did not come");
+                continue;
+            }
+            const QJsonObject row { { "row", 1 }, { "values", QJsonObject { { "name", "changed" } } } };
+            if (which == old)
+            {
+                told = call("edit_grid_row", row, "Don't");
+                question("a row", "The assistant asks to change a row", for_good, "Don't");
+                expect("a row, no", told.value("declined_by_user").toBool() && holds(which) == full && !data->hasPending(), json(told) + " " + holds(which));
+                told = call("edit_grid_row", row, "Change it");
+                expect("a row, yes", asked.size() == 1 && holds(which) == "3 rows, 3 extra, changed", heard() + " " + json(told) + " " + holds(which));
+            }
+            else
+            {
+                told = call("edit_grid_row", row);
+                expect("a row that waits for Commit", asked.isEmpty() && !told.contains("error") && data->hasUncommitted() && holds(which) == full,
+                       heard() + " " + json(told) + " " + holds(which));
+            }
+            if (data->hasPending() || data->hasUncommitted())
+                data->rollbackPosted();
+            waitQuiet(15);
+        }
+        make("update " + old + " set name = 'row 1' where id = 1");
+        done("a row of the Data tab is asked about in a MyISAM table only");
+
+        // the import window
+        {
+            QTemporaryDir folder;
+            QFile file(folder.filePath("rows.csv"));
+            if (file.open(QIODevice::WriteOnly))
+                file.write("id,name\n1,changed\n");
+            file.close();
+            toWorkSpaceSingle::Instance().setCurrentTool(import);
+            const auto ready = [&]() { return waitUntil([&] { return import->idle() && import->hasTable(); }, 30); };
+            const auto mode = [&](int index)
+            {
+                QComboBox *combo = import->findChild<QComboBox*>("importMode");
+                combo->setCurrentIndex(index);
+                emit combo->activated(index);
+                wait(300);
+                return ready();
+            };
+            import->setFile(file.fileName());
+            for (const QString &which : { old, rows })
+            {
+                import->setTable(which);
+                wait(300);
+                expect("the import window", ready() && mode(1), "it did not come to rest");
+                if (which == old)
+                {
+                    told = call("import_load", QJsonObject(), "Don't load");
+                    question("a load", "The assistant asks to load rows", "This changes or deletes rows that are there. " + for_good, "Don't load");
+                    expect("a load, no", told.value("declined_by_user").toBool() && holds(which) == full, json(told) + " " + holds(which));
+                    told = call("import_load", QJsonObject(), "Load");
+                    expect("a load, yes", asked.size() == 1 && holds(which) == "3 rows, 3 extra, changed", heard() + " " + json(told) + " " + holds(which));
+                }
+                else
+                {
+                    told = call("import_load", QJsonObject());
+                    expect("a load that waits for Commit", asked.isEmpty() && !told.contains("error") && holds(which) == full, heard() + " " + json(told) + " " + holds(which));
+                }
+                if (import->hasTransaction())
+                    import->rollback();
+                ready();
+            }
+            // new rows are not asked about: they can be deleted again
+            make("delete from " + old + " where id = 1");
+            import->setTable(old);
+            wait(300);
+            ready();
+            mode(0);
+            told = call("import_load", QJsonObject());
+            expect("new rows", asked.isEmpty() && !told.contains("error") && holds(old).startsWith("3 rows"), heard() + " " + json(told) + " " + holds(old));
+            if (import->hasTransaction())
+                import->rollback();
+            ready();
+        }
+        make("update " + old + " set name = 'row 1', extra = 'x' where id = 1");
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        waitQuiet(15);
+        done("a load that changes rows is asked about in a MyISAM table only");
+    }
+
+    // ---- blocks and statements put together
+    autoCommit(false);
+    if (m_pg)
+    {
+        const QJsonObject told = script("do $$ begin delete from " + rows + "; execute 'drop table " + spare + "'; end $$;");
+        const bool waits = sheet->hasTransaction();
+        expect("a block", asked.isEmpty() && !told.contains("error") && waits && holds(rows) == full, heard() + " " + json(told) + " " + holds(rows));
+        calm();
+        expect("after Rollback", there(spare) && holds(rows) == full, holds(rows));
+        done("PostgreSQL: a block is not asked about, what it does waits for Commit");
+    }
+    else
+    {
+        const QString readable = m_oracle ? "begin\n  execute immediate 'truncate table " + rows + "';\nend;\n/"
+                                 : "prepare tora_loss from 'truncate table " + rows + "';\nexecute tora_loss;\ndeallocate prepare tora_loss;";
+        QJsonObject told = script(readable, "Don't run");
+        const bool several = !m_oracle;
+        question("dynamic SQL written out", several ? scriptTitle : statementTitle, several ? "Statement 2: truncate table " + rows : "This block contains truncate table " + rows + ". " + now, "Don't run");
+        expect("dynamic SQL written out, no", declined(told) && holds(rows) == full, json(told) + " " + holds(rows));
+        const QString hidden = m_oracle ? "declare\n  s varchar2(200);\nbegin\n  s := 'delete from " + rows + "';\n  execute immediate s;\nend;\n/"
+                               : "set @tora_loss = concat('dele', 'te from " + rows + "');\nprepare tora_loss from @tora_loss;\nexecute tora_loss;\ndeallocate prepare tora_loss;";
+        told = script(hidden, "Don't run");
+        question("dynamic SQL that cannot be read", several ? scriptTitle : statementTitle,
+                 several ? "which TOra cannot read" : "This block builds a statement while it runs (EXECUTE IMMEDIATE, line 5), and TOra cannot read it beforehand. It may remove or change data for good.", "Don't run");
+        expect("dynamic SQL that cannot be read, no", declined(told) && holds(rows) == full, json(told) + " " + holds(rows));
+        told = script(m_oracle ? "begin\n  execute immediate 'drop table " + spare + " purge';\nend;\n/"
+                      : "prepare tora_loss from 'drop table " + spare + "';\nexecute tora_loss;\ndeallocate prepare tora_loss;", "Run it");
+        expect("agreed", asked.size() == 1 && !told.contains("error") && !there(spare), heard() + " " + json(told));
+        calm();
+        table(spare);
+        done("a block that removes something, or that TOra cannot read, is asked about");
+    }
+
+    // ---- a script with more of them than the question has room for
+    if (m_pg)
+    {
+        QString text;
+        for (int i = 0; i < 11; ++i)
+            text += "delete from " + rows + " where id = 1;\n";
+        const QJsonObject told = script(text + "drop table " + spare + ";");
+        const bool waits = sheet->hasTransaction();
+        expect("a script", asked.isEmpty() && !told.contains("error") && waits && holds(rows) == full, heard() + " " + json(told));
+        calm();
+        expect("after Rollback", there(spare), "the table is gone");
+        done("PostgreSQL: a script is not asked about while it waits for Commit");
+    }
+    else
+    {
+        QStringList text;
+        for (int i = 0; i < 11; ++i)
+            text << (m_oracle ? "declare\n  s varchar2(200) := 'update " + rows + " set extra = extra';\nbegin\n  execute immediate s;\nend;\n/"
+                     : "update " + old + " set extra = 'y' where id = 1;");
+        if (m_oracle)
+            text << "begin\n  execute immediate 'truncate table " + rows + "';\nend;\n/" << "begin\n  execute immediate 'drop table " + spare + " purge';\nend;\n/";
+        else
+            text << "prepare tora_loss from 'drop table " + spare + "';" << "execute tora_loss;" << "deallocate prepare tora_loss;";
+        const int total = int(text.size()), risky = m_oracle ? 13 : 12;
+        const QString all = text.join('\n');
+        QJsonObject told = script(all, "Don't run");
+        const Asked one = asked.value(0);
+        QStringList lines;
+        static const QRegularExpression item("<li>(.*?)</li>");
+        for (auto at = item.globalMatch(one.inform); at.hasNext();)
+            lines << at.next().captured(1);
+        question("a long script", scriptTitle, "These can lose data or code for good:", "Don't run");
+        expect("its statements", one.text.contains(QString("a script of %1 statements").arg(total)) && one.inform.contains("What was committed by then stays."), one.text);
+        expect("its list", lines.size() == 11 && lines.last() == QString("and %1 more").arg(risky - 10) && lines.first().startsWith(m_oracle ? "Statement 12: " : "Statement 13: ")
+               && lines.first().contains(m_oracle ? "truncate table " + rows : "drop table " + spare)
+               && (!m_oracle || lines.value(1) == "Statement 13: a block with drop table " + spare + " purge") && lines.value(m_oracle ? 2 : 1).startsWith("Statement 1: "),
+               lines.join(" | "));
+        // below it every one of them in the script's order, then the script
+        const QStringList details = one.details.split('\n');
+        qsizetype listed = 0, before = -1;
+        for (const QString &line : details)
+            if (line.startsWith("Statement "))
+            {
+                const qsizetype at = line.section(' ', 1, 1).section(':', 0, 0).toInt();
+                expect("the full list's order", at > before, line);
+                before = at;
+                ++listed;
+            }
+        expect("the full list above the script", details.value(0) == "These can lose data or code for good:" && listed == risky
+               && one.details.indexOf("-- statement 1\n") > one.details.lastIndexOf("\nStatement ") && one.details.contains(QString("-- statement %1\n").arg(total)),
+               QString("%1 listed, ").arg(listed) + one.details.left(300));
+        expect("a long script, no", declined(told) && there(spare) && holds(rows) == full && holds(m_oracle ? rows : old) == full, json(told) + " " + holds(rows));
+        // a list that is whole is not shown twice; one with a line cut short is
+        const QString heading = "These can lose data or code for good:";
+        for (const QString &filler : { QString(), QString(" /*" + QString(170, 'x') + "*/") })
+        {
+            const QString two = text.first() + "\n" + (m_oracle ? "begin\n  execute immediate 'drop" + filler + " table " + spare + "';\nend;\n/"
+                                                       : "prepare tora_loss from 'drop" + filler + " table " + spare + "';\nexecute tora_loss;\ndeallocate prepare tora_loss;");
+            told = script(two, "Don't run");
+            const Asked small = asked.value(0);
+            const bool cut = !filler.isEmpty();
+            expect(cut ? "a line cut short" : "a short script", asked.size() == 1 && declined(told) && there(spare) && small.inform.contains(heading) && small.inform.contains("...") == cut
+                   && small.details.startsWith(cut ? heading : QString("-- statement 1\n")) && small.details.contains(heading) == cut
+                   && small.details.section("-- statement 1\n", 0, 0).contains("table " + spare) == cut, small.inform.left(700) + " / " + small.details.left(500));
+        }
+        told = script(all, "Run it");
+        expect("a long script, yes", asked.size() == 1 && !told.contains("error") && told.value("user_was_asked").toBool() && !there(spare)
+               && (!m_oracle || holds(rows).startsWith("0 rows")), heard().left(200) + " " + json(told) + " " + holds(rows));
+        calm();
+        table(spare);
+        if (m_oracle)
+            for (int id = 1; id <= 3; ++id)
+                make(QString("insert into %1 (id, name, extra) values (%2, 'row %2', 'x')").arg(rows).arg(id));
+        done("a script is asked about once; of more than ten lines the DROP and the TRUNCATE come first, and the full list stands above the script; a list that is whole is shown once");
+    }
+
+    // ---- code there is no copy of (Oracle's is a step of its own: compile_object)
+    if (!m_oracle)
+    {
+        const QString function = name("code2");
+        const auto body = [&](int gives)
+        {
+            return m_pg ? QString("create or replace function %1() returns int language sql as 'select %2'").arg(function).arg(gives)
+                   : QString("create or replace view %1 as select %2 as gives").arg(function).arg(gives);
+        };
+        const auto gives = [&]() { return otherSession("select " + (m_pg ? function + "()" : "gives from " + function)); };
+        const QString kind = m_pg ? "function" : "view";
+        autoCommit(true);
+        QJsonObject told = execute(body(1));
+        expect("new", asked.isEmpty() && gives() == "1", heard() + " " + json(told));
+        calm();
+        told = execute(body(2), "Don't run");
+        question("replaced", statementTitle, "This replaces the " + kind + " " + function + ". TOra has no copy of the source it has now and cannot put it back.", "Don't run");
+        expect("replaced, no", declined(told) && gives() == "1", json(told) + " gives " + gives());
+        told = execute(body(3), "Run it");
+        expect("replaced, yes", asked.size() == 1 && gives() == "3", heard() + " " + json(told) + " gives " + gives());
+        calm();
+        if (m_pg)
+        {
+            autoCommit(false);
+            told = execute(body(4));
+            expect("replaced, waiting for Commit", asked.isEmpty() && told.value("ran").toBool(), heard() + " " + json(told));
+            calm();
+            expect("and rolled back", gives() == "3", gives());
+        }
+        done("code is asked about when it replaces a source that TOra has no copy of, and not when it is new");
+    }
+
+    // ---- Execute, chosen for the user
+    {
+        QString id;
+        sheet->editor()->setText("update " + rows + " set name = 'changed' where id = 1");
+        waitUntil([&] { return !sheet->working(); }, 10);
+        wait(300);
+        for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+            if (id.isEmpty() && found.action->isEnabled() && found.described.text == "Execute current statement")
+                id = found.described.id;
+        const auto choose = [&](const QString &button = QString())
+        {
+            const QJsonObject told = call("trigger_action", { { "id", id } }, button);
+            wait(200);
+            waitUntil([&] { return !sheet->working(); }, 30);
+            return told;
+        };
+        autoCommit(false);
+        QJsonObject told = choose();
+        expect("auto commit off", asked.isEmpty() && told.value("done").toBool() && sheet->hasTransaction() && holds(rows) == full, id + " " + heard() + " " + json(told));
+        calm();
+        autoCommit(true);
+        told = choose("Don't");
+        question("auto commit on", "The assistant asks to use TOra", "This changes rows of " + rows + ". " + autoSays, "Don't");
+        expect("auto commit on, no", told.value("declined_by_user").toBool() && holds(rows) == full, json(told) + " " + holds(rows));
+        told = choose("Do it");
+        waitUntil([&] { return holds(rows) != full; }, 10);
+        expect("auto commit on, yes", asked.size() == 1 && told.value("done").toBool() && holds(rows) == "3 rows, 3 extra, changed", heard() + " " + json(told) + " " + holds(rows));
+        calm();
+        make("update " + rows + " set name = 'row 1' where id = 1");
+        if (m_oracle)
+        {
+            // what is judged is the statement with the values its substitution variables have
+            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+                if (found.described.text == "Execute all statements" && found.action->isEnabled())
+                {
+                    sheet->editor()->setText("define tora_loss_what = " + rows + "\n");
+                    found.action->trigger();
+                    break;
+                }
+            wait(300);
+            waitUntil([&] { return !sheet->working(); }, 30);
+            sheet->editor()->setText("delete from &tora_loss_what where id = 1");
+            wait(300);
+            told = choose("Don't");
+            question("a substitution variable", "The assistant asks to use TOra", "This deletes rows of " + rows + ". " + autoSays, "Don't");
+            expect("a substitution variable, no", told.value("declined_by_user").toBool() && holds(rows) == full, json(told) + " " + holds(rows));
+        }
+        sheet->editor()->setText(QString());
+        sheet->editor()->setModified(false);
+        calm();
+        done("Execute chosen for the user is asked about when auto commit would commit it");
+    }
+
+    // ---- the other connection types
+    {
+        autoCommit(m_pg);
+        const QString sql = "drop table " + spare;
+        for (int type : { int(toAssistantContext::Production), -1 })
+        {
+            setType(type);
+            const QJsonObject told = execute(sql, "Don't run");
+            const QString what = type < 0 ? "no type set" : "Production";
+            expect(what, asked.size() == 1 && !asked.value(0).inform.contains("This removes the table") && declined(told) && there(spare), heard() + " " + json(told));
+        }
+        setType(toAssistantContext::Test);
+        for (int round = 0; round < 2; ++round)
+        {
+            const QJsonObject told = execute(sql, "Don't run");
+            question("Test", statementTitle, "This removes the table " + spare + " and its rows. " + now, "Don't run");
+            expect("Test, no", declined(told) && there(spare), json(told));
+        }
+        if (!m_oracle)
+        {
+            // new code once for each object; code replaced without a copy is one question, not two
+            const QString function = name("code3");
+            const QString kind = m_pg ? "function" : "view", what = m_pg ? "() returns int language sql as 'select 1'" : " as select 1 as gives";
+            autoCommit(true);
+            QJsonObject told = execute("create " + kind + " " + function + what, "Create");
+            expect("Test, new code", asked.size() == 1 && asked.value(0).title == "The assistant asks to create code" && there(function), heard() + " " + json(told));
+            told = execute("create or replace " + kind + " " + function + what, "Run it");
+            question("Test, replaced", statementTitle, "This replaces the " + kind + " " + function + ".", "Don't run");
+            expect("Test, replaced", told.value("ran").toBool(), json(told));
+        }
+        setType(toAssistantContext::Development);
+        calm();
+        done("Production and a connection with no type ask as before, Test asks each time about what could be lost, one question for a statement");
+    }
+
+    // ---- what goes wrong while the question is open
+    {
+        autoCommit(m_pg);
+        const QString sql = "drop table " + spare;
+        // the agent stopped
+        meanwhile = [&](QMessageBox*) { session->end(); };
+        {
+            asked.clear();
+            press = "Run it";
+            const QPointer<toAssistantSession> stopped = session;
+            toAssistantTools::find("execute_statement")->run({ { "sql", sql }, { "reason", why } }, *session, [](const QJsonObject &) {});
+            const bool gone = waitUntil([&]
+            {
+                // what is deleted later goes when the main loop comes round, which inside a step is never
+                if (stopped)
+                    QCoreApplication::sendPostedEvents(stopped, QEvent::DeferredDelete);
+                return !stopped && !toQuestion::open();
+            }, 10);
+            wait(300);
+            expect("the agent stopped", asked.size() == 1 && gone && there(spare), heard() + QString(", its session %1").arg(stopped ? "there" : "gone"));
+        }
+        // and stopped before the question, while the database is asked
+        if (!m_oracle)
+        {
+            session = new toAssistantSession(*m_connection, nullptr);
+            asked.clear();
+            const QPointer<toAssistantSession> stopped = session;
+            if (m_pg)
+                autoCommit(true);
+            const QString looks = m_pg ? "create or replace function " + name("code2") + "() returns int language sql as 'select 9'" : "update " + old + " set name = 'changed'";
+            toAssistantTools::find("execute_statement")->run({ { "sql", looks }, { "reason", why } }, *session, [](const QJsonObject &) {});
+            session->end();
+            const bool gone = waitUntil([&]
+            {
+                if (stopped)
+                    QCoreApplication::sendPostedEvents(stopped, QEvent::DeferredDelete);
+                return !stopped;
+            }, 10);
+            wait(1000);
+            const QString is = m_pg ? otherSession("select " + name("code2") + "()") : otherSession("select count(*) from " + old + " where name = 'changed'");
+            expect("the agent stopped while the database is asked", asked.isEmpty() && gone && is == (m_pg ? "3" : "0"), heard() + " " + is);
+        }
+        session = new toAssistantSession(*m_connection, nullptr);
+        // work of the user's begun in the tab: the DROP would commit it
+        if (!m_pg)
+        {
+            meanwhile = [&](QMessageBox*)
+            {
+                const QSharedPointer<toConnectionSubLoan> loan = sheet->assistantLoan();
+                toQuery work(*loan, "update " + rows + " set name = 'the user' where id = 1", toQueryParams());
+                work.eof();
+            };
+            const QJsonObject told = execute(sql, "Run it");
+            const bool waits = sheet->hasTransaction();
+            expect("work begun meanwhile", asked.size() == 1 && told.value("error").toString().contains("has uncommitted work") && there(spare) && waits && holds(rows) == full,
+                   heard() + " " + json(told) + (waits ? "" : ", nothing waits"));
+            calm();
+        }
+        // the tab stays while the question is open
+        meanwhile = [&](QMessageBox*)
+        {
+            sheet->editor()->setModified(false);
+            toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+        };
+        const QJsonObject told = execute(sql, "Don't run");
+        expect("the tab closed", asked.size() == 1 && sheet && declined(told) && there(spare), heard() + " " + json(told) + (sheet ? "" : ", the tab is gone"));
+        done("the agent stopped or work begun in the tab while the question is open: nothing is run; the tab stays until it is answered");
+    }
+
+    // ---- pictures of the question, for the eye; both are declined
+    if (m_mysql && qEnvironmentVariableIsSet("TORA_TEST_PICTURES"))
+    {
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && !sheet)
+                sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+        waitQuiet(15);
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        const QString look = qEnvironmentVariable("TORA_TEST_THEME", "system");
+        picture = "loss-statement-" + look;
+        call("execute_statement", { { "sql", "DROP TABLE employees_old" }, { "reason", "The rows were copied to employees; the old table is not used any more." } }, "Don't run");
+        expect("the statement's picture", asked.size() == 1, heard());
+        picture = "loss-script-" + look;
+        call("run_script", { { "script", "INSERT INTO " + old + " (id, name) VALUES (7, 'seven');\nDELETE FROM " + old + " WHERE id < 7;\nPREPARE one FROM 'DROP TABLE employees_old';\n"
+                                         "EXECUTE one;\nSET @what = CONCAT('TRUNCATE TABLE ', 'staging_rows');\nPREPARE two FROM @what;\nEXECUTE two;" },
+                             { "reason", "Clears what the last import left behind." } }, "Don't run");
+        expect("the script's picture", asked.size() == 1, heard());
+        picture.clear();
+        done("pictures of its questions");
+    }
+
+    const QString left = tidyUp();
+    const QStringList still = lossObjects();
+    step("Assistant, what could be lost: what the test made is dropped again", left.isEmpty() && still.isEmpty(), left + " " + still.join(", "));
+}

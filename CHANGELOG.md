@@ -123,6 +123,15 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   Choose the type in the New Connection dialog, under **This database is**, at
   the assistant's first start on the connection, or with the badge at the top
   of the Assistant panel.
+- On Development and Test connections TOra asks before the assistant runs
+  something that could lose data or code for good: `DROP`, `TRUNCATE`, a
+  dropped column, a new column type that can cut values, rows changed while
+  auto commit is on or in a table without transactions, a block with one of
+  these or with dynamic SQL that TOra cannot read, and code replaced without
+  a copy of the old source. On PostgreSQL it does not ask while the change
+  still waits for your Commit. A script is one question that lists those
+  statements. What a called procedure or a trigger does is not seen.
+  Production asks before every change, as before.
 
 Fixed:
 
@@ -147,8 +156,17 @@ Fixed:
   stopped and nothing of it stays. On PostgreSQL a query that ends another
   session or reloads the server's settings is not run. Not stopped on
   Oracle: a function whose own code first switches commits back on.
-- TOra no longer crashes when the agent is stopped while the assistant's
-  question about a compile is open.
+- TOra no longer crashes when the agent is stopped, or ends, while TOra asks
+  you something for it. The question goes away and nothing is run. Stop in
+  the chat window takes the question back as well; it stayed open before.
+- Oracle: after a login that asked for a new password because the old one had
+  expired, most tools failed with "Tried to get unknown SQL" until you
+  connected again *(long-standing)*.
+- Oracle: a password that expired while you were connected could crash TOra,
+  when work in the background asked for the new one *(long-standing)*. Such
+  work now stops and says so, rows you were editing stay as they are, and
+  TOra asks once. The saved password in the keychain is replaced by the new
+  one; it kept the old one before.
 - Oracle, Data tab: a row that was duplicated, and a cell that was edited,
   lost the carriage returns in its text without a word *(long-standing)*.
   Text typed inside quotes in the SQL Editor still loses them on Oracle;

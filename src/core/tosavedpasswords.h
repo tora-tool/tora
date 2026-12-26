@@ -45,6 +45,10 @@ namespace toSavedPasswords
      * @param why when not: the reason, for the user */
     TORA_EXPORT bool possible(QString *why = nullptr);
 
+    /** A password was changed at the server: an entry that is there gets
+     * the new one. None is made where none was saved. */
+    TORA_EXPORT void renew(const QString &key, const QString &password);
+
     /** What the move of the passwords of an earlier version came to */
     struct Moved
     {

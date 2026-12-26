@@ -63,6 +63,7 @@ set(TORA_HEADERS
   assistant/toassistantconversation.h
   assistant/toassistantgui.h
   assistant/toassistantlog.h
+  assistant/toassistantloss.h
   assistant/toassistantchatstore.h
   assistant/toassistantlogview.h
   assistant/toassistantlaunch.h
@@ -384,6 +385,7 @@ set(TORA_SOURCES
   assistant/toassistantclaudestream.cpp
   assistant/toassistantgui.cpp
   assistant/toassistantlog.cpp
+  assistant/toassistantloss.cpp
   assistant/toassistantchatstore.cpp
   assistant/toassistantlogview.cpp
   assistant/toassistantlaunch.cpp
@@ -544,6 +546,9 @@ set(TORA_SOURCES
   main/tosmoketestdata.cpp
   main/tosmoketestlife.cpp
   main/tosmoketestimport.cpp
+  main/tosmoketestloss.cpp
+  main/tosmoketeststop.cpp
+  main/tosmoketestexpired.cpp
   main/tosmoketeststore.cpp
   main/tometadataindexdialog.cpp
   main/tonewconnection.cpp

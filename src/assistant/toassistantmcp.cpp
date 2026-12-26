@@ -153,6 +153,7 @@ void toAssistantMcp::handle(const QJsonObject &message, std::function<void(const
             m_watcher->toolCalled(name, input);
         }
         toAssistantToolWatcher *watcher = m_watcher;
+        const std::shared_ptr<void> stay = watcher ? watcher->stay() : nullptr;
         const toAssistantTools::TextModes reading(m_context.textModes());
         tool->run(input, m_context, [id, name, reply, watcher](const QJsonObject &answered)
         {
@@ -214,23 +215,40 @@ void toAssistantMcpServer::accept()
     while (QLocalSocket *socket = m_server->nextPendingConnection())
     {
         connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
-        connect(socket, &QLocalSocket::readyRead, this, [this, socket]()
+        // Queued: a tool may wait for the user, and the socket goes when the
+        // agent ends meanwhile, which it must not inside its own signal
+        const QPointer<QLocalSocket> from(socket);
+        connect(socket, &QLocalSocket::readyRead, this, [this, from]() { read(from); }, Qt::QueuedConnection);
+    }
+}
+
+void toAssistantMcpServer::read(QLocalSocket *socket)
+{
+    if (!socket || m_reading.contains(socket))
+        return;
+    // the answer of a tool may come when the socket is gone
+    const QPointer<QLocalSocket> to(socket);
+    m_reading << socket;
+    while (!m_closed && to && to->canReadLine())
+    {
+        const QJsonDocument message = QJsonDocument::fromJson(to->readLine());
+        if (!message.isObject())
+            continue;
+        m_mcp.handle(message.object(), [to](const QJsonObject &answer)
         {
-            while (socket->canReadLine())
-            {
-                const QJsonDocument message = QJsonDocument::fromJson(socket->readLine());
-                if (!message.isObject())
-                    continue;
-                // the answer of a tool may come when the socket is gone
-                const QPointer<QLocalSocket> to(socket);
-                m_mcp.handle(message.object(), [to](const QJsonObject &answer)
-                {
-                    if (to && to->state() == QLocalSocket::ConnectedState)
-                        to->write(QJsonDocument(answer).toJson(QJsonDocument::Compact) + '\n');
-                });
-            }
+            if (to && to->state() == QLocalSocket::ConnectedState)
+                to->write(QJsonDocument(answer).toJson(QJsonDocument::Compact) + '\n');
         });
     }
+    m_reading.remove(socket);
+}
+
+void toAssistantMcpServer::close()
+{
+    m_closed = true;
+    m_server->close();
+    for (QLocalSocket *socket : m_server->findChildren<QLocalSocket*>())
+        socket->abort();
 }
 
 namespace

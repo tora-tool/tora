@@ -111,6 +111,8 @@ class toAssistantChat : public QWidget
     signals:
         /** The agent's program has ended */
         void finished();
+        /** The user stopped the turn */
+        void stopped();
         /** The user wants the agent in the terminal instead */
         void terminalWanted();
 

@@ -4758,10 +4758,16 @@ void toSmokeTest::assistantCopyTest()
         setType(toAssistantContext::Production);
         QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
         asked.clear();
-        meanwhile = [&]() { session->deleteLater(); };
+        meanwhile = [&]() { session->end(); };
         bool answered = false;
         toAssistantTools::find("compile_object")->run(QJsonObject { { "sql", text(9) } }, *session, [&](const QJsonObject &) { answered = true; });
-        waitUntil([&] { return !session && !toQuestion::open(); }, 10);
+        waitUntil([&]
+        {
+            // what is deleted later goes when the main loop comes round, which inside a step is never
+            if (session)
+                QCoreApplication::sendPostedEvents(session, QEvent::DeferredDelete);
+            return !session && !toQuestion::open();
+        }, 10);
         wait(300);
         expect("agent stopped", asked.size() == 1 && !session && !answered && !toQuestion::open() && source() == "5",
                QString("%1 asked, session %2, question open %3, in the database %4").arg(asked.size()).arg(session ? "there" : "gone").arg(!!toQuestion::open()).arg(source()));

@@ -490,6 +490,7 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
         }
         clearPermission();
         m_acp->cancel();
+        emit stopped();
     });
 
     // the agent's lines in, TOra's lines out
@@ -782,8 +783,8 @@ void toAssistantChat::welcome(const QString &connection, int type, bool typeKnow
 
     const QString rules = !typeKnown ? tr("You have not said what this connection is, so TOra treats it as production and shows you every change before it runs. "
                                           "The badge at the top sets it.")
-                          : type == 0 ? tr("This is a development connection: changes run without TOra asking first.")
-                          : type == 1 ? tr("This is a test connection: TOra asks you once for each object before it is compiled.")
+                          : type == 0 ? tr("This is a development connection: TOra asks you first only before something that could lose data or code for good.")
+                          : type == 1 ? tr("This is a test connection: TOra asks you once for each object before it is compiled, and before something that could lose data or code for good.")
                           : tr("This is a production connection: TOra shows you every change before it runs.");
     QString html = QString("<p class=\"greeting\"><b>%1</b></p>").arg(tr("%1 in TOra").arg(m_agentName).toHtmlEscaped());
     if (connection.isEmpty())

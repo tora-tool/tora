@@ -1089,7 +1089,7 @@ int main(int argc, char **argv)
               && call("save_editor_to_file", { { "path", "../x" } }, fake).contains("error"), "save_editor_to_file, inside the project folder only");
 
         result = call("get_context", {}, fake);
-        check(result.value("connection_type").toString() == "Development" && result.value("ceiling").toString().contains("asks the user nothing")
+        check(result.value("connection_type").toString() == "Development" && result.value("ceiling").toString().contains("only before what could lose data or code for good")
               && result.value("editor_tabs").toArray().size() == 1 && result.value("project_folder").toString() == "/home/u/project", "get_context: " + QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)).left(300));
         fake.connectionType = toAssistantContext::Production;
         check(call("get_context", {}, fake).value("ceiling").toString().contains("every change"), "get_context on production names the ceiling");

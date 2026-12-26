@@ -542,15 +542,9 @@ void toViewConnections::handleActivated(const QModelIndex &index)
     {
         try
         {
-            toConnection *retCon = new toConnection(
-                provider,
-                opt.username,
-                password,
-                host,
-                database,
-                opt.schema,
-                opt.color,
-                opt.options);
+            toConnectionOptions login(provider, host, database, opt.username, password, opt.schema, opt.color, 0, opt.options);
+            login.savedAs = toSavedPasswords::key(opt.provider, opt.username, opt.host, opt.port, opt.database);
+            toConnection *retCon = new toConnection(login);
 
             if (retCon)
                 retCon->setName(opt.name);

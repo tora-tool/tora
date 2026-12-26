@@ -97,6 +97,11 @@ class toSmokeTest : public QObject
         void connectionTypeTest();
         void assistantCopyTest();
         void assistantQueryTest();
+        void assistantStopTest();
+        void assistantLossTest();
+        QStringList lossObjects();
+        QString lossCleanUp();
+        void expiredPasswordTest();
         bool panelsApart(bool apart);
         void everyLookViewsTest();
         void auditTools();

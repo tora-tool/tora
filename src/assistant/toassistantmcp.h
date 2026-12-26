@@ -11,6 +11,8 @@
 #include "assistant/toassistanttools.h"
 
 #include <QtCore/QObject>
+#include <QtCore/QSet>
+#include <memory>
 
 class QLocalServer;
 class QLocalSocket;
@@ -24,6 +26,12 @@ class toAssistantToolWatcher
         virtual QJsonObject intercept(const QString &)
         {
             return QJsonObject();
+        }
+        /** Held while a tool runs: a tool may ask the user, and who stops the
+         * agent meanwhile must not take away what the tool returns to */
+        virtual std::shared_ptr<void> stay()
+        {
+            return nullptr;
         }
         /** After a tool ran: its answer, with what the watcher adds to it */
         virtual QJsonObject amend(const QString &, const QJsonObject &result)
@@ -76,12 +84,18 @@ class toAssistantMcpServer : public QObject
         QString socketName() const;
         QString error() const;
         void setEnabledTools(const QStringList &names);
+        /** No more is taken, and the agents connected are let go */
+        void close();
 
     private:
         void accept();
+        void read(QLocalSocket *socket);
 
         toAssistantMcp m_mcp;
         QLocalServer *m_server;
+        // the sockets whose call is being answered: one call at a time for each
+        QSet<const QLocalSocket*> m_reading;
+        bool m_closed = false;
         QString m_error;
 };
 

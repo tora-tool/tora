@@ -122,6 +122,8 @@ class toAssistantDock : public toDocklet
         bool m_chatForm = false;
         // the next start picks the conversation up again, where the agent can
         bool m_resume = false;
+        // the question for the type of the connection is open: a start is under way
+        bool m_asksType = false;
         // the conversation of TOra's store to take up at the next start: shown again, and the agent told its id
         QString m_resumeFile;
         // handed over with "Send to the assistant" while no chat was there to take it

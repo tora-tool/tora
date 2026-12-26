@@ -81,6 +81,17 @@ class toOracleConnectionImpl: public toConnection::connectionImpl
         virtual void closeConnection(toConnectionSub *);
 
         ::trotl::OciEnv &_env;
+
+    private:
+        /** Asks the user for a new password and changes it at the server;
+         * interface thread only. False: the user did not want to. Throws a
+         * QString or trotl::OciException when it was not changed. */
+        bool changeExpiredPassword(const QString &expired, unsigned mode);
+        /** A thread that may show no window met the expired password: the
+         * interface thread asks, once however many of them there are. */
+        void askLater(const QString &expired, unsigned mode);
+
+        bool _asks = false;     // the question is open
 };
 
 /** A session at the database: its connection and its login. The session

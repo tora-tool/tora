@@ -75,6 +75,14 @@ class toResultTableData
         {
             return Owner + QLatin1Char('.') + Table;
         }
+        QString shownOwner() const
+        {
+            return Owner;
+        }
+        QString shownName() const
+        {
+            return Table;
+        }
 
         toResultTableData(QWidget *parent = 0, const char *name = 0, toWFlags f = {});
 

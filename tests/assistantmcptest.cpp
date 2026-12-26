@@ -13,7 +13,9 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QEventLoop>
 #include <QtCore/QJsonDocument>
+#include <QtCore/QTimer>
 #include <QtNetwork/QLocalSocket>
 
 #include <iostream>
@@ -37,6 +39,8 @@ class Database : public toAssistantContext
         void run(const toAssistantStatement &statement, const QString &, const QStringList &, int, std::function<void(const Rows &)> done) override
         {
             ran << QString::fromLatin1(statement.id);
+            if (meanwhile)
+                meanwhile();
             Rows rows;
             if (fail)
             {
@@ -55,6 +59,8 @@ class Database : public toAssistantContext
         bool hasTransaction() const override { return false; }
         QStringList ran, proposed, written;
         bool fail = false;
+        // stands in for a tool that asks the user: what happens while it waits
+        std::function<void()> meanwhile;
 };
 
 class Watcher : public toAssistantToolWatcher
@@ -66,8 +72,14 @@ class Watcher : public toAssistantToolWatcher
         {
             return refuse && name != "get_context" ? QJsonObject { { "error", "connection changed" } } : QJsonObject();
         }
+        std::shared_ptr<void> stay() override
+        {
+            ++waiting;
+            return std::shared_ptr<void>(nullptr, [this](void *) { --waiting; });
+        }
         QStringList log;
         bool refuse = false;
+        int waiting = 0;
 };
 
 QJsonObject request(int id, const char *method, const QJsonObject &params = QJsonObject())
@@ -228,6 +240,57 @@ int main(int argc, char **argv)
     check(lines.size() == 2 && QJsonDocument::fromJson(lines.value(0)).object().value("id").toInt() == 11
           && QJsonDocument::fromJson(lines.value(1)).object().value("result").toObject().value("tools").toArray().size() > 5,
           "two requests over the socket, two answers, a line each; what is not JSON is passed over");
+
+    // a tool that waits for the user: the agent may go meanwhile, the next
+    // call waits its turn, and the server may be closed
+    {
+        Database waits;
+        Watcher sees;
+        toAssistantMcpServer other(waits, &sees);
+        other.listen();
+        const QByteArray call = QJsonDocument(request(21, "tools/call", { { "name", "list_objects" }, { "arguments", QJsonObject { { "type", "TABLE" } } } }))
+                                .toJson(QJsonDocument::Compact) + '\n';
+        const auto spin = [](int ms)
+        {
+            QEventLoop loop;
+            QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+            loop.exec();
+        };
+        QLocalSocket agent;
+        agent.connectToServer(other.socketName());
+        agent.waitForConnected(3000);
+        int most = 0, held = 0;
+        waits.meanwhile = [&]()
+        {
+            const int before = int(waits.ran.size());
+            spin(150);
+            most = qMax(most, int(waits.ran.size()) - before);
+            held = qMax(held, sees.waiting);
+        };
+        agent.write(call + call);
+        spin(700);
+        check(waits.ran.size() == 2 && most == 0 && agent.readAll().count('\n') == 2, "two calls at once: the second waits for the first, and both are answered");
+        check(held == 1 && sees.waiting == 0, "who watches is told how long a tool stays");
+
+        waits.ran.clear();
+        waits.meanwhile = [&]() { agent.abort(); spin(150); };
+        agent.write(call);
+        spin(500);
+        check(waits.ran.size() == 1, "the agent goes while its tool waits");
+        waits.meanwhile = nullptr;
+        QLocalSocket next;
+        next.connectToServer(other.socketName());
+        next.waitForConnected(3000);
+        next.write(call);
+        spin(200);
+        check(next.readAll().count('\n') == 1, "and the next one is answered");
+
+        waits.ran.clear();
+        waits.meanwhile = [&]() { other.close(); spin(150); };
+        next.write(call + call);
+        spin(500);
+        check(waits.ran.size() == 1 && next.state() == QLocalSocket::UnconnectedState, "closed while a tool waits: nothing more is taken, the agent is let go");
+    }
 
     if (failures)
         std::cout << failures << " check(s) failed\n";

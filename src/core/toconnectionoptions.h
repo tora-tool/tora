@@ -77,6 +77,9 @@ class toConnectionOptions
          *  where there is one. Only a label: two connections are the same
          *  with or without it, and nothing is kept under it. */
         QString name;
+        /** The entry of the keychain its password may be saved under; empty:
+         *  not known. Holds no secret, and says nothing of what is saved. */
+        QString savedAs;
         quint16 port;
         QSet<QString> options;
         bool enabled;

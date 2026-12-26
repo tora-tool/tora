@@ -12,6 +12,7 @@
 #include <QtCore/QDateTime>
 #include <QtCore/QHash>
 #include <QtCore/QJsonObject>
+#include "assistant/toassistantloss.h"
 #include "assistant/toassistantmcp.h"
 
 #include <QtCore/QObject>
@@ -20,6 +21,8 @@
 
 #include <memory>
 
+class QDialog;
+class QMessageBox;
 class QWidget;
 class toConnection;
 class toConnectionOptions;
@@ -96,6 +99,15 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
          * that call is refused until it has read get_context. */
         void follow(toConnection &connection);
 
+        /** The agent is stopped. Questions still open are taken back, what
+         * runs is canceled and nobody is told anything more. The session
+         * deletes itself: at once when the connection is closing (now), but
+         * never before the code that waits for a question has returned. */
+        void end(bool now = false);
+        /** The turn is stopped: what the agent asks is answered with no.
+         * @param all the user's own question about Undo as well */
+        void withdrawQuestions(bool all = false);
+
         /** Start the MCP server. False if that failed; error() says why. */
         bool listen();
         QString socketName() const;
@@ -140,7 +152,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QList<GuiAction> guiActions() override;
         void triggerAction(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done) override;
         QString programVersion() const override;
-        void triggerSettled(const QString &id, const QStringList &runs, bool ask, std::function<void(const Triggered &)> done);
+        void triggerSettled(const QString &id, const QStringList &runs, bool ask, const QList<toAssistantLoss::Loss> &losses,
+                            std::function<void(const Triggered &)> done);
         Grid readResults(int maxRows, const QString &name = QString()) override;
         Dialog readDialog() override;
         QString screenshot(const QString &what, const QString &path, QString &saved, int &width, int &height) override;
@@ -163,6 +176,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         const toMetadataIndex *index() const override;
 
         // toAssistantToolWatcher
+        std::shared_ptr<void> stay() override;
         QJsonObject intercept(const QString &name) override;
         QJsonObject amend(const QString &name, const QJsonObject &result) override;
         void toolCalled(const QString &name, const QJsonObject &input) override;
@@ -213,6 +227,41 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
             std::function<void(const Rows &)> done;
         };
         void next();
+        void dropWork();
+        /** Ask the user. False: the session ended meanwhile, or its
+         * connection closed; then there is nobody to answer and nothing of
+         * the connection may be touched.
+         * @param agents asked for the agent, not for the user's own doing */
+        bool askUser(QMessageBox &box, bool agents = true);
+        // ---- what could be lost for good, on Development and Test
+
+        /** What of these statements could be lost, for then(): at once, or
+         *  when the database has said what only it knows. Nothing on
+         *  Production, where every change is asked about anyway.
+         * @param autoCommit they run where the user's "auto commit" commits */
+        void findLosses(const QStringList &statements, bool autoCommit, std::function<void(const QList<toAssistantLoss::Loss> &)> then);
+        void lookUp(const QList<toAssistantLoss::Wanted> &wanted, std::function<void(const toAssistantLoss::Answers &)> then);
+        /** The engine of a table of MySQL or MariaDB that has no transactions,
+         *  or why that is not known; empty where Rollback works, and on Production */
+        void findEngine(const QString &schema, const QString &table, std::function<void(const QString &)> then);
+        enum Answered { Agreed, Declined, NobodyThere };
+        struct LossQuestion
+        {
+            QString title, text;     // of the box; both plain
+            QString before;          // HTML above what could be lost
+            QStringList statements;
+            QList<toAssistantLoss::Loss> losses;
+            QString reason, after;   // plain
+            QString yes, no, waiting;
+            bool shown = false;      // the statements are in before already
+        };
+        Answered askLosses(const LossQuestion &question, QWidget *parent);
+        void runJudged(const QString &sql, int kind, const QString &reason, const QList<toAssistantLoss::Loss> &losses, std::function<void(const Outcome &)> done);
+        void runScriptJudged(const QStringList &statements, const QString &reason, const QList<toAssistantLoss::Loss> &losses,
+                             std::function<void(const Script &)> done);
+        void editGridRowJudged(const QJsonObject &input, const QString &lost, std::function<void(const QJsonObject &)> done);
+        void loadJudged(bool goodRowsOnly, const QString &lost, class toImportData *shown, std::function<void(const QJsonObject &)> done);
+
         void releaseOwnSession();
         toWorksheet *worksheet() const;
         class toPLSQLEditor *plsqlEditor() const;
@@ -237,8 +286,17 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         // the last compile: what it replaced, to put back, and where
         Unit m_lastUnit;
         QPointer<toConnection> m_lastUnitConnection;
-        // the connection is going: nothing more is run
+        // the connection is going, or the session has ended: nothing more is run
         bool m_closing = false;
+        bool m_ended = false;
+        // how many wait on the stack for a tool or a question to return
+        int m_stays = 0;
+        struct Question
+        {
+            QPointer<QDialog> box;
+            bool agents;
+        };
+        QList<Question> m_questions; // open now, the last on top
         // the last statement of a script run in the worksheet's session
         QString m_lastScriptStatement;
         QDateTime m_lastScriptAt;

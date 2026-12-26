@@ -52,13 +52,43 @@ change it. You can also choose it in the New Connection dialog, under
 
 | Type | What TOra asks you |
 |---|---|
-| **DEV** (development) | Nothing: the agent's own settings decide what it asks. |
-| **TEST** | Once for each object the agent compiles. |
+| **DEV** (development) | Before something that could lose data or code for good. For the rest the agent's own settings decide what it asks. |
+| **TEST** | The same, and once for each object the agent compiles. |
 | **PROD** (production) | Every statement, script, compile and action, before it runs. |
 | **NOT SET** (you have not chosen) | The same as **PROD**. |
 
 The first time you start the agent on a connection without a type, TOra
 asks you what kind of database it is. **Not Now** leaves it not set.
+
+If you stop the agent, or its turn, while TOra asks you something for it,
+the question goes away and nothing is run.
+
+### What could be lost for good {#loss}
+<!-- index: DROP, by the assistant; TRUNCATE, by the assistant; undo, assistant -->
+
+On **DEV** and **TEST**, TOra asks before the agent runs something that
+could lose data or code for good. TOra reads the statement, not what it
+sets off: a procedure it calls, or a trigger on the table, can still delete
+or commit data, and TOra cannot see that beforehand.
+
+It asks about:
+
+- `DROP`, `TRUNCATE`, and an `ALTER` that removes or can cut data, such as
+  dropping a column or a partition. On PostgreSQL only when auto commit is
+  on or the command runs outside a transaction: otherwise it waits for your
+  Commit, and Rollback undoes it.
+- A change of rows (`UPDATE`, `DELETE`, `MERGE`, `REPLACE`) that cannot be
+  rolled back: auto commit is on, or the table has no transactions, as
+  MyISAM tables have none.
+- A PL/SQL block or a prepared statement that contains one of these, or
+  that puts a statement together while it runs, which TOra cannot read
+  beforehand.
+- Code that replaces a source TOra has no copy of.
+- Ending a session.
+
+A script is one question, with the statements that could lose something
+listed by number. New objects, new rows, ordinary procedure calls and
+compiles whose old source was saved are not asked about.
 
 ## What the agent can do {#tools}
 <!-- index: assistant tools; MCP -->

@@ -194,9 +194,10 @@ window as what is loaded: the **File** field then reads **(work copy)**,
 and the check and the load work as for a file, with the row numbers of
 your sheet. **Commit** and **Rollback** are yours to press. **Load** is
 yours too, or the assistant's when you ask it: it then loads without
-committing (on a Test connection TOra asks you first, on Production it
-is refused), and can show you the rows as this window's session sees
-them. With **don't commit** you can look at the rows in the table first;
+committing, and can show you the rows as this window's session sees
+them. On a Test connection TOra asks you first, and on Development when the
+load would change rows of a table without transactions; on Production it is
+refused. With **don't commit** you can look at the rows in the table first;
 the window says how long they have been uncommitted, since other sessions
 that need those rows wait meanwhile.
 
