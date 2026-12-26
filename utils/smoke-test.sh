@@ -20,6 +20,9 @@
 # server: TORA_TEST_PG_USER, TORA_TEST_PG_PASS, TORA_TEST_PG_DSN
 # (host:port/database). Without them the test is
 # skipped: it says so and exits with 77, the code for a skipped test.
+# TORA_TEST_EXPIRED_USER names an Oracle account for the step of an expired
+# password: it needs CREATE SESSION only, and the test login must be able to
+# alter it. Without it that step is left out.
 # A run is ended after 900 seconds; TORA_SMOKE_TIMEOUT sets another limit
 # (a build with sanitizers runs slower).
 set -eu

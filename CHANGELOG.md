@@ -150,6 +150,9 @@ Fixed:
 - TOra no longer crashes when the agent is stopped, or ends, while TOra asks
   you something for it. The question goes away and nothing is run. Stop in
   the chat window takes the question back as well; it stayed open before.
+- Oracle: after a login that asked for a new password because the old one had
+  expired, most tools failed with "Tried to get unknown SQL" until you
+  connected again *(long-standing)*.
 - Oracle, Data tab: a row that was duplicated, and a cell that was edited,
   lost the carriage returns in its text without a word *(long-standing)*.
   Text typed inside quotes in the SQL Editor still loses them on Oracle;

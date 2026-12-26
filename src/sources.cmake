@@ -543,6 +543,7 @@ set(TORA_SOURCES
   main/tosmoketestlife.cpp
   main/tosmoketestimport.cpp
   main/tosmoketeststop.cpp
+  main/tosmoketestexpired.cpp
   main/tosmoketeststore.cpp
   main/tometadataindexdialog.cpp
   main/tonewconnection.cpp

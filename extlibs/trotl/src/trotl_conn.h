@@ -264,6 +264,7 @@ struct TROTL_EXPORT OciLogin : public OciHandle<OCISvcCtx>
 		                                 (ub4)(new_password.length()),
 		                                 OCI_AUTH));
 		oci_check_error(__TROTL_HERE__, _env._errh, res);
+		_connected = true;	// the call has logged in: disconnect() ends that session
 	}
 
 	// A destructor must not throw: a session the server has already closed

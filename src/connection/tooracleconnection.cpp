@@ -188,17 +188,16 @@ toConnectionSub* toOracleConnectionImpl::createConnection(void)
 
                     if (newpass2 != newpass)
                         throw qApp->translate("toOracleConnection", "The two passwords doesn't match");
-                    QString nputf = newpass;
-                    if ( login ) delete login;
-                    login = new ::trotl::OciLogin(_env,
-                                                  ::trotl::LoginAndPChangePara(
-                                                      user.isEmpty() ? "" : user.toUtf8().constData(),
-                                                      pass.isEmpty() ? "" : pass.toUtf8().constData(),
-                                                      newpass.isEmpty() ? "" : newpass.toUtf8().constData(),
-                                                      parentConnection().database().toUtf8().constData()
-                                                  ),
-                                                  (ub4) session_mode);
-                    conn = new ::trotl::OciConnection(_env, *login);
+                    // this login only changes the password: the version is
+                    // not read in it. The next turn logs in as always.
+                    delete new ::trotl::OciLogin(_env,
+                                                 ::trotl::LoginAndPChangePara(
+                                                     user.isEmpty() ? "" : user.toUtf8().constData(),
+                                                     pass.isEmpty() ? "" : pass.toUtf8().constData(),
+                                                     newpass.isEmpty() ? "" : newpass.toUtf8().constData(),
+                                                     parentConnection().database().toUtf8().constData()
+                                                 ),
+                                                 (ub4) session_mode);
 
                     parentConnection().setPassword(newpass);
                 }
