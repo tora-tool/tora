@@ -1,3 +1,13 @@
+tora (4.0.0~alpha.15-1) unstable; urgency=medium
+
+  * TOra 4.0.0-alpha.15: the Classic and Modern looks get the left column
+    of the Flow workspace and work in Dark; the Storage Manager and the
+    Schema Browser's Extents tab show sums and no longer read every
+    extent; a theme chosen in Preferences shows after a restart, which
+    TOra offers; "System" is named Classic.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Sat, 26 Dec 2026 09:00:00 -0800
+
 tora (4.0.0~alpha.14-1) unstable; urgency=medium
 
   * TOra 4.0.0-alpha.14: the Flow workspace (connections and their objects

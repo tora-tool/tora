@@ -110,7 +110,7 @@ Behavior TOra had before 4.0, corrected in 4.0:
 
 Fixes marked *(long-standing)* correct behavior older than 4.0.
 
-## Not released yet
+## 4.0.0-alpha.15 (2026-12-26)
 
 Storage Manager:
 
@@ -204,6 +204,15 @@ Other:
   seconds; it no longer stays until the next message.
 - Flow: View, Reset Layout no longer brings the classic toolbars back
   into the window.
+
+Known limitations:
+
+- Oracle, rarely: a Cancel or Stop that reaches the server just as the
+  statement ends can leave that session waiting. Closing the import window
+  then no longer stops TOra; elsewhere a Stop without an answer can hold a
+  window for some seconds.
+- The Query Model and the diagrams need Graphviz, which the Windows and
+  macOS files do not bring.
 
 ## 4.0.0-alpha.14 (2026-12-24)
 

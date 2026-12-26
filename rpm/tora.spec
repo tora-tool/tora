@@ -6,9 +6,9 @@
 # later (Instant Client or a full client): it is not part of the package.
 
 %global tora_version 4.0.0
-%global tora_suffix  alpha.14
-# the pre-release in Release, as 0.alpha14, so that it sorts before 4.0.0-1
-%global tora_prerelease alpha14
+%global tora_suffix  alpha.15
+# the pre-release in Release, as 0.alpha15, so that it sorts before 4.0.0-1
+%global tora_prerelease alpha15
 %{!?oracle_home: %global oracle_home %{getenv:ORACLE_HOME}}
 
 # the Oracle client's libraries are the user's: not something a Fedora
@@ -92,6 +92,11 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
+* Sat Dec 26 2026 Mark Williams - 4.0.0-0.alpha15
+- Classic and Modern looks: the left column of the Flow workspace, and Dark that works
+- Storage Manager and the Extents tab show sums; they no longer read every extent
+- A theme chosen in Preferences shows after a restart, which TOra offers; "System" is named Classic
+
 * Thu Dec 24 2026 Mark Williams - 4.0.0-0.alpha14
 - The Flow workspace: connections and their objects as one tree, tools as tabs; a new profile starts with it
 - Test tab for one procedure or function; Views page for MySQL and MariaDB
