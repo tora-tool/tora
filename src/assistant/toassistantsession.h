@@ -288,6 +288,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QJsonObject m_toldInContext; // a change of connection get_context is to report
         toAssistantMcpServer m_server;
         QSharedPointer<toConnectionSubLoan> m_loan;
+        // a statement of the agent's has changed the state of m_loan's session
+        bool m_loanChanged = false;
         QList<Job> m_jobs;
         bool m_running = false;
         // objects the user has agreed to have compiled, on a test connection: once for the session

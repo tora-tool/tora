@@ -53,6 +53,11 @@ int main()
     check(true, "select @row := @row + 1 from t", MySql);
     check(true, "select count(*) into @n from t", MySql);
     check(true, "call fill_state()", MySql);
+    check(true, "execute immediate 'set autocommit = 1'", MySql);
+    check(true, "EXECUTE s", MySql);
+    check(true, "select get_lock('tora', 0)", MySql);
+    check(true, "do GET_LOCK ('tora', 0)", MySql);
+    check(false, "select 'get_lock(1)', release_lock('tora')", MySql);
     check(false, "select 'set x = 1'", MySql);
     check(false, "select `set` from t", MySql);
     check(false, "update t set a = 1", MySql);
@@ -72,6 +77,10 @@ int main()
     check(false, "select 'set search_path'", Postgres);
     check(false, "update t set a = 1", Postgres);
     check(false, "select $$ set_config( $$", Postgres);
+    check(true, "select pg_advisory_lock(7)", Postgres);
+    check(true, "select pg_try_advisory_lock_shared (7, 8)", Postgres);
+    check(false, "select pg_advisory_xact_lock(7)", Postgres);
+    check(false, "select 'pg_advisory_lock(7)'", Postgres);
     check(false, "create table t (a int)", Postgres);
     check(false, "select \"set\" from t", Postgres);
     out << (failed ? "FAILED\n" : "all checks passed\n");

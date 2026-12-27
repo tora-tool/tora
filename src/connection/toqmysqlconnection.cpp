@@ -161,11 +161,15 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
 void toQMySqlConnectionSub::readTextModes()
 {
     QSqlQuery query(Connection);
-    if (!query.exec(QString::fromLatin1("SELECT @@session.sql_mode")) || !query.next())
+    if (!query.exec(QString::fromLatin1("SELECT @@session.sql_mode, @@session.autocommit")) || !query.next())
     {
         TextModes = toScriptSplit::ModesUnknown;
         return;
     }
+    // Autocommit on, by a text TOra could not read (EXECUTE, a routine):
+    // the next borrower's changes would be committed as they are made
+    if (query.value(1).toInt() != 0)
+        setAltered();
     const QStringList modes = query.value(0).toString().toUpper().split(',', Qt::SkipEmptyParts);
     int now = 0;
     if (modes.contains(QString::fromLatin1("ANSI_QUOTES")))

@@ -25,6 +25,7 @@
 #include "core/todatabaseconfig.h"
 #include "core/toconnection.h"
 #include "core/toconnectionsubloan.h"
+#include "core/tosessionstate.h"
 #include "core/totool.h"
 #include "core/toglobalconfiguration.h"
 #include "core/toconnectionregistry.h"
@@ -392,9 +393,18 @@ void toAssistantSession::next()
     try
     {
         if (!job.loan && !m_loan)
+        {
             m_loan = QSharedPointer<toConnectionSubLoan>(new toConnectionSubLoan(*m_connection));
+            m_loanChanged = false;
+        }
         QSharedPointer<toConnectionSubLoan> loan = job.loan ? job.loan : m_loan;
-        if (job.alters)
+        // The agent's text can leave something in the session too: a
+        // setting, a variable, a lock that outlives the transaction
+        const toScriptSplit::Dialect reads = dialect() == MySql ? toScriptSplit::MySql : dialect() == Postgres ? toScriptSplit::Postgres : toScriptSplit::Oracle;
+        const bool changes = job.one && toSessionState::changes(job.sql, reads);
+        if (changes && loan == m_loan)
+            m_loanChanged = true;
+        if (job.alters || changes)
             (*loan)->setAltered();
         toQueryParams params;
         for (const QString &value : job.values)
@@ -830,7 +840,7 @@ void toAssistantSession::guarded(Job query, bool plan, std::function<void(const 
             // Back as it was, by Oracle's own word; else the session is
             // closed, and the next tool gets another
             if (rows.ok && m_loan)
-                (*m_loan)->setAltered(false);
+                (*m_loan)->setAltered(m_loanChanged);
             else
                 m_loan.reset();
             done(*result);

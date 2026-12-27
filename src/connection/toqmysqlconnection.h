@@ -143,8 +143,9 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         {
             return TextModes;
         }
-        /** Asks the session for its sql_mode: when it is opened, and after
-         *  a statement that names sql_mode. Under the session lock. */
+        /** Asks the session for its sql_mode and whether autocommit is
+         *  still off: when it is opened, and after a statement that can have
+         *  set either. Under the session lock. */
         void readTextModes();
 
         /** Notes what a statement about to run does to the transaction */

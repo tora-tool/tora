@@ -1867,5 +1867,60 @@ void toSmokeTest::mysqlOpenWorkTest()
         step(maria ? "MariaDB: a change still waits after DROP PREPARE, ANALYZE of a query and XA RECOVER, and a change behind ANALYZE or SET STATEMENT is seen"
              : "MySQL: a change still waits after DROP PREPARE", wrong.isEmpty(), wrong.join(" || "));
     }
+
+    // ---- autocommit switched on by a text TOra does not read: nobody gets that session afterwards
+    {
+        QString id, problem;
+        try
+        {
+            toConnectionSubLoan lent(*m_connection);
+            const auto run = [&lent](const QString &sql)
+            {
+                toQuery query(lent, sql, toQueryParams());
+                const QString first = query.eof() ? QString() : (QString) query.readValue();
+                while (!query.eof())
+                    query.readValue();
+                return first;
+            };
+            id = run("select connection_id()");
+            if (maria)
+                run("execute immediate 'set autocommit = 1'");
+            else
+            {
+                run("prepare tora_s from 'set autocommit = 1'");
+                run("execute tora_s");
+            }
+            lent->rollback();
+        }
+        catch (const QString &said)
+        {
+            problem = said.simplified().left(120);
+        }
+        // closed when it was given back: the server no longer lists it
+        const bool closed = !id.isEmpty()
+                            && waitUntil([&] { return otherSession("select count(*) from information_schema.processlist where id = " + id) == "0"; }, 10);
+        // and the next session's change waits for Commit
+        const Ran next = ran({ change });
+        step("MySQL: a session whose autocommit was switched on through EXECUTE is closed, and a change in the next session waits",
+             problem.isEmpty() && closed && next.waits && next.row == "10" && next.problem.isEmpty(),
+             QString("session %1 %2; next: TOra says %3, after the rollback n is %4 %5 %6")
+             .arg(id, closed ? "is closed" : "is still open", next.waits ? "it waits" : "nothing waits", next.row, next.problem, problem));
+    }
+
+    // ---- a lock of the session, taken through the assistant's run_query, does not stay with an idle session
+    {
+        const QString lock = "tora_smoke_lock";
+        struct Answer { QJsonObject told; bool came = false; };
+        const auto answer = std::make_shared<Answer>();
+        {
+            toAssistantSession session(*m_connection, nullptr);
+            toAssistantTools::find("run_query")->run(QJsonObject { { "sql", "select get_lock('" + lock + "', 0)" } }, session,
+                                                     [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
+            waitUntil([&] { return answer->came; }, 30);
+        }
+        const bool free = waitUntil([&] { return otherSession("select is_free_lock('" + lock + "')") == "1"; }, 10);
+        step("MySQL: a lock taken with GET_LOCK through the assistant's run_query is free again when the assistant has ended", answer->came && free,
+             QString("%1; the lock is %2").arg(QString::fromUtf8(QJsonDocument(answer->told).toJson(QJsonDocument::Compact)).left(200), free ? "free" : "still held"));
+    }
 }
 
