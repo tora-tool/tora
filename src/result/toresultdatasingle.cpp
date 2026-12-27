@@ -101,6 +101,8 @@ void toResultDataSingle::changeSource(toResultModelEdit *model, int _row)
         grid->addWidget(name, row, col++);
 
         QLineEdit *edit = new QLineEdit(this);
+        // (a line takes 32767 characters unless told otherwise and cuts the rest, of a text pasted too)
+        edit->setMaxLength(std::numeric_limits<int>::max());
         edit->setObjectName(QString::number(row));
         edit->setSizePolicy(QSizePolicy(QSizePolicy::MinimumExpanding,
                                         QSizePolicy::Minimum));
@@ -172,17 +174,12 @@ void toResultDataSingle::changeRow(int row)
         if (!null)
             any = true;
         (*chk)->setChecked(null);
-        // a line takes 32767 characters unless told otherwise and cuts the
-        // rest: what it holds is written back when a field is left
         // Bytes are shown as the grid shows them, in hexadecimal digits, and
         // cannot be typed over: as a text they are another value
         const bool bytes = Model->data(row, i, Qt::UserRole).typeId() == QMetaType::QByteArray;
         (*val)->setReadOnly(bytes);
         (*chk)->setEnabled(!bytes);
-        const QString whole = bytes ? Model->data(row, i, Qt::DisplayRole).toString() : str.toString();
-        if (whole.size() > (*val)->maxLength())
-            (*val)->setMaxLength(std::numeric_limits<int>::max());
-        (*val)->setText(whole);
+        (*val)->setText(bytes ? Model->data(row, i, Qt::DisplayRole).toString() : str.toString());
     }
 
     if (!any)

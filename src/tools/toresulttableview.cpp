@@ -109,13 +109,12 @@ class toResultOneLine : public QStyledItemDelegate
             return text.left(end) + QChar(0x2026);
         }
         // A line editor takes 32767 characters unless told otherwise and cuts
-        // the rest when it is given a text: the value would be written back
-        // shorter than it was.
+        // the rest, of the text it is given and of one pasted into it: the
+        // value would be written shorter than it is.
         void setEditorData(QWidget *editor, const QModelIndex &index) const override
         {
             if (QLineEdit *line = qobject_cast<QLineEdit*>(editor))
-                if (index.data(Qt::EditRole).toString().size() > line->maxLength())
-                    line->setMaxLength(std::numeric_limits<int>::max());
+                line->setMaxLength(std::numeric_limits<int>::max());
             QStyledItemDelegate::setEditorData(editor, index);
         }
         // A cell the user emptied in place is NULL where the column takes one: an

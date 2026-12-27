@@ -1805,6 +1805,7 @@ void toSmokeTest::recordFormAlone()
     recordFormNullTest(browser);
     recordFormRefreshTest(browser);
     binaryNotTextTest(browser);
+    editPasteTest(browser);
 }
 
 // Posts what is edited and commits it
@@ -2093,6 +2094,76 @@ void toSmokeTest::binaryNotTextTest(toBrowser *browser)
     const QString stored = otherSession(held);
     step("Data tab: bytes are shown as hexadecimal digits and never edited as a text, in the grid, the large editor and the single record view",
          wrong.isEmpty() && waiting == 1 && stored == "41ff8042/new", QString("%1; changes waiting %2; the table holds [%3]").arg(wrong.join("; ")).arg(waiting).arg(stored));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+// A long text put into a short value, as a paste does it: the line editor of
+// the cell and the field of the single record view take all of it
+void toSmokeTest::editPasteTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_edit_paste" : "TORA_EDIT_PASTE";
+    m_doing = "paste into " + table;
+    const int length = 40000;
+    otherSession("drop table if exists " + table);
+    otherSession("create table " + table + " (id int primary key, note text, other text)");
+    otherSession("insert into " + table + " values (1, 'short', 'brief')");
+    const QString held = "select concat(length(note), right(note, 1), '/', length(other), right(other, 1)) from " + table;
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        otherSession("drop table " + table);
+        return;
+    }
+    RecordForm form(data, grid);
+    const QString pasted = QString(length - 1, QChar('A')) + "Z";
+    const auto ends = [](const QString &text) { return QString("%1 characters ending in %2").arg(text.size()).arg(text.right(1)); };
+
+    // in its cell
+    const QModelIndex cell = grid->editModel()->index(0, form.column("note"));
+    QString inCell = "no line editor";
+    {
+        QStyleOptionViewItem option;
+        QAbstractItemDelegate *delegate = grid->itemDelegateForIndex(cell);
+        QWidget *editor = delegate->createEditor(grid->viewport(), option, cell);
+        delegate->setEditorData(editor, cell);
+        if (QLineEdit *line = qobject_cast<QLineEdit*>(editor))
+        {
+            line->selectAll();
+            line->insert(pasted);   // what Paste does with the clipboard's text
+            delegate->setModelData(editor, grid->editModel(), cell);
+            inCell = ends(cell.data(Qt::EditRole).toString());
+        }
+        delete editor;
+    }
+    // in the single record view
+    QString inForm = "no field";
+    if (form.show("id", "1"))
+    {
+        wait(300);
+        if (QLineEdit *other = form.field("other"))
+        {
+            other->setFocus();
+            other->selectAll();
+            other->insert(pasted);
+            emit other->editingFinished();
+            wait(300);
+            inForm = ends(form.value(0, "other").toString());
+        }
+        form.single->setChecked(false);
+        wait(300);
+    }
+    recordFormStore(data, grid);
+    const QString stored = otherSession(held);
+    const QString whole = QString("%1 characters ending in Z").arg(length);
+    step("Data tab: a text of 40,000 characters pasted over a short value is taken whole, in the cell and in the single record view",
+         inCell == whole && inForm == whole && stored == QString("%1Z/%1Z").arg(length),
+         QString("in the cell %1; in the form %2; the table holds [%3]").arg(inCell, inForm, stored));
     if (data->hasUncommitted())
         data->rollbackPosted();
     wait(300);
