@@ -46,10 +46,11 @@ public:
     // A device with random access, which stays the caller's
     bool open(QIODevice *device);
 
-    // As found on opening: the encoding from a byte order mark, else UTF-8
+    // As found on opening: the encoding from a byte order mark, else UTF-16
+    // when zero bytes on one side of the byte pairs show it, else UTF-8
     // when the start of the file is UTF-8 but for a stray byte, else
-    // Windows-1252; the
-    // delimiter (comma, semicolon, tab or pipe) that cuts the first records
+    // Windows-1252; the delimiter (comma, semicolon, tab or pipe) that cuts
+    // the first records
     // into the same number of fields, the most of them. Up to five lines of
     // title above the records, which the delimiter does not cut, are let be.
     Format format() const;

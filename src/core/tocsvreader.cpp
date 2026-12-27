@@ -264,6 +264,30 @@ private:
     bool m_skipLineFeed = false;
 };
 
+// UTF-16 without a byte order mark: the letters, digits, delimiters and line
+// ends of such a text each have a zero byte, all on the same side of their
+// pair. Zero bytes on both sides alike are padding, and one alone an accident.
+bool utf16WithoutMark(const QByteArray &bytes, toCsvReader::Encoding *encoding)
+{
+    const qsizetype pairs = bytes.size() / 2;
+    qsizetype first = 0, second = 0;
+    for (qsizetype i = 0; i < pairs; ++i)
+    {
+        if (bytes.at(2 * i) == 0)
+            ++first;
+        if (bytes.at(2 * i + 1) == 0)
+            ++second;
+    }
+    const qsizetype enough = qMax<qsizetype>(2, pairs / 50);
+    if (second >= enough && second >= 3 * first)
+        *encoding = toCsvReader::Utf16LE;
+    else if (first >= enough && first >= 3 * second)
+        *encoding = toCsvReader::Utf16BE;
+    else
+        return false;
+    return true;
+}
+
 // How much of these bytes is UTF-8: the characters of several bytes that are
 // well formed, and the places where bytes fit none. A character the end of
 // the bytes cuts is neither.
@@ -335,7 +359,7 @@ toCsvReader::Format toCsvReader::detect(const QByteArray &start)
     Format format;
     const int bom = bomSize(start, &format.encoding);
     const QByteArray body = start.mid(bom);
-    if (bom == 0)
+    if (bom == 0 && !utf16WithoutMark(body, &format.encoding))
     {
         // Valid UTF-8 is UTF-8: other encodings' accented letters are not, but by rare chance.
         // A sequence cut by the end of the sample is no error.

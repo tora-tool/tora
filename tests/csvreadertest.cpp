@@ -175,6 +175,20 @@ int main(int argc, char **argv)
           QString("taken [%1]").arg(format.delimiter));
     check(shown("a;b;c\n1;2;3\n4;5\n", &format).startsWith("[a;b;c]") && format.delimiter == ',', "records that differ further down are still no fit");
 
+    // UTF-16 without a byte order mark: the zero bytes give it away
+    {
+        const QString accented = QString::fromUtf8("name,town\nRen\xc3\xa9" "e,K\xc3\xb8" "benhavn\n");
+        QStringEncoder little(QStringConverter::Utf16LE), big(QStringConverter::Utf16BE);
+        const QByteArray le = little.encode(accented), be = big.encode(accented);
+        const QString expected = QString::fromUtf8("[name]|[town]\n[Ren\xc3\xa9" "e]|[K\xc3\xb8" "benhavn]");
+        check(shown(le, &format) == expected && format.encoding == toCsvReader::Utf16LE, "UTF-16, little endian, without a mark",
+              QString("encoding %1").arg(int(format.encoding)));
+        check(shown(be, &format) == expected && format.encoding == toCsvReader::Utf16BE, "UTF-16, big endian, without a mark",
+              QString("encoding %1").arg(int(format.encoding)));
+        shown(QByteArray("a,b\n1,x\0y\n2,z\n", 14), &format);
+        check(format.encoding == toCsvReader::Utf8, "one zero byte in a text does not make it UTF-16");
+    }
+
     // a file that ends inside a character: said, on the last record or for the file
     {
         QStringList problems;
