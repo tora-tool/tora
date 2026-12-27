@@ -158,10 +158,11 @@ QString plainOf(const Digits &d)
 }
 
 // Round fractional values to 15 significant digits to suppress spreadsheet
-// floating-point noise. Preserve integers.
+// floating-point noise. Preserve integers, and a number with more than 15
+// digits before the point: rounding it would take digits from its whole part.
 void roundToFifteen(Digits &d)
 {
-    if (d.fraction.isEmpty())
+    if (d.fraction.isEmpty() || d.whole.size() > 15)
         return;
     QString all = d.whole + d.fraction;
     int lead = 0;
@@ -1036,6 +1037,9 @@ static Converted convertPlain(const Table &table, const Column &column, const Tr
             if (zeros || d.whole.size() > 16 || d.whole > QLatin1String("9007199254740992"))
                 return failed(Failure::DigitsLost, tr("a number of %1 digits: the sheet kept 15, the rest are not the real ones").arg(d.whole.size()));
         }
+        // nor does a sheet keep a fraction behind more than 15 digits
+        else if (d.whole.size() > 15 && !d.fraction.isEmpty())
+            return failed(Failure::DigitsLost, tr("a number of %1 digits before the point and a fraction: a sheet keeps 15 digits in all").arg(d.whole.size()));
     }
 
     switch (column.kind)

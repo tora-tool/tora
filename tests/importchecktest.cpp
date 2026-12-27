@@ -146,6 +146,14 @@ void oracle()
     expect(out(t, v20c, num("9007199254740993")), bad(Failure::DigitsLost), "16 digits above what a cell holds exactly");
     expect(out(t, v20c, num("1234567890123456")), "=1234567890123456", "16 digits a cell holds exactly are whole");
     expect(out(t, v20c, text("955504976602581000")), "=955504976602581000", "the same as a text is what the file says");
+    // a fraction behind more than 15 digits: no sheet keeps both, and no digit of it is dropped on the way
+    expect(out(t, n, num("1234567890123456.5")), bad(Failure::DigitsLost), "16 digits and a fraction: digits lost");
+    expect(out(t, v20c, num("1234567890123456.5")), bad(Failure::DigitsLost), "the same into a column of characters");
+    expect(out(t, n, num("12345678901234567.25")), bad(Failure::DigitsLost), "17 digits and a fraction");
+    expect(out(t, n, num("123456789012345.5")), "=123456789012346", "15 digits and a fraction are rounded to 15");
+    expect(out(t, n, num("999999999999999.5")), "=1000000000000000", "and carried");
+    expect(out(t, n, num("0.1234567890123456")), "=0.123456789012346", "a fraction of 16 digits is rounded to 15");
+    expect(shown(num("1234567890123456.5")), "1234567890123456.5", "shown as the file has it");
     toImportValue error = toImportValue::ofError("#N/A");
     expect(out(t, v20c, error), bad(Failure::CellError), "an error cell");
 
