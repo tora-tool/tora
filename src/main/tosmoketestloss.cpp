@@ -425,6 +425,13 @@ void toSmokeTest::assistantPlanGuardTest()
             wrong << sql + ": " + json(told);
     }
     told = call("run_query", { { "sql", "select count(*) from " + table } });
+    // Oracle gives a table made a moment ago to a read-only transaction only after a
+    // few seconds, and TOra says to ask again then: the table here is this step's own
+    for (int again = 0; again < 10 && told.value("error").toString().contains("Ask again then"); ++again)
+    {
+        wait(1500);
+        told = call("run_query", { { "sql", "select count(*) from " + table } });
+    }
     after = state();
     if (told.contains("error") || after != untouched)
         wrong << "run_query after it: " + after + ", " + json(told);
