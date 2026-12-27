@@ -693,6 +693,10 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                 if (box->text().remove('&') == "Read Only")
                     readOnly = box;
             const bool was = readOnly && readOnly->isChecked();
+            // Large editors that were open for editing and are closed, as earlier steps leave
+            // them: none of these is the one the double click opens
+            for (int left = 0; left < 4; ++left)
+                (new toModelEditor(grid, grid->editModel(), grid->editModel()->index(rowOf("ID", "1"), column("NAME")), false, false))->hide();
             if (readOnly)
                 readOnly->setChecked(true);
             const QModelIndex cell = grid->editModel()->index(rowOf("ID", "1"), column("NAME"));
@@ -700,12 +704,20 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             m_answersOwn = true;
             QTimer::singleShot(600, this, [&looked]
             {
+                // the editor that is open: those of earlier steps are closed, and may still be there
+                int closed = 0;
                 for (QWidget *top : QApplication::topLevelWidgets())
                     if (toModelEditor *memo = qobject_cast<toModelEditor*>(top))
                     {
+                        if (!memo->isVisible())
+                        {
+                            ++closed;
+                            continue;
+                        }
                         looked = QString("title [%1]; read-only hint: %2").arg(memo->windowTitle()).arg(memo->findChild<QWidget*>("memoReadOnlyHint") != nullptr);
                         memo->reject();
                     }
+                looked += QString("; closed editors still there: %1").arg(closed);
             });
             const QPoint at = grid->visualRect(cell).center();
             // (a double click on a cell that was not pressed first is taken as a press)
