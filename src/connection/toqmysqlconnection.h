@@ -162,6 +162,11 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
          *  still off: when it is opened, and after a statement that can have
          *  set either. Under the session lock. */
         void readTextModes();
+        /** After a statement that is no query has run: the session's
+         *  sql_mode and autocommit as they are now, with a question to the
+         *  session only where the statement's text and the server's status
+         *  do not tell them. Under the session lock. */
+        void sessionAfter(const QString &sql);
 
         /** Notes what a statement about to run does to the transaction */
         void noteStatement(const QString &sql);
@@ -210,6 +215,8 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
          *  sent in this one before the user's statement, which may ask
          *  what their last one left (FOUND_ROWS(), ROW_COUNT(), warnings). */
         bool storedAmong(const QStringList &names);
+        /** Autocommit as the session has it now */
+        void noteAutoCommit(bool on);
         /** The status flags of the server's last answer; -1 when the
          *  client library does not give them */
         int statusNow();

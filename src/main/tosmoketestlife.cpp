@@ -2081,6 +2081,19 @@ void toSmokeTest::mysqlOpenWorkTest()
         step("MySQL: after a statement that failed while work waits, SHOW ERRORS, SHOW WARNINGS, @@error_count and FOUND_ROWS() tell what they told before TOra asked",
              errors.contains("1146") && warnings.contains("1146") && number == "1" && still == "2",
              QString("show errors: [%1]; show warnings: [%2]; @@error_count: %3; found_rows() of the query before: %4").arg(errors, warnings, number, still));
+
+        const QString exists = last({ "create table if not exists " + table + " (id int)", "show warnings" });
+        const QString absent = last({ "drop table if exists " + none, "show warnings" });
+        const QString cut = last({ "set @tora_work_x = cast('12abc' as signed)", "show warnings" });
+        const QString mode = last({ "set sql_mode = 'ANSI_QUOTES,NO_ZERO_DATE'", "show warnings" });
+        const QString warns = "TORA_WORK_WARNS";
+        otherSession("drop procedure if exists " + warns);
+        otherSession("create procedure " + warns + "() begin set @tora_work_x = cast('12abc' as signed); end");
+        const QString called = last({ "call " + warns + "()", "show warnings" });
+        otherSession("drop procedure if exists " + warns);
+        step("MySQL: SHOW WARNINGS gives the note of CREATE TABLE IF NOT EXISTS for a table that is there, of DROP TABLE IF EXISTS for one that is not, and the warning of a SET and of a CALL",
+             exists.contains("1050") && absent.contains("1051") && cut.contains("1292") && called.contains("1292"),
+             QString("create: [%1]; drop: [%2]; set: [%3]; set sql_mode: [%4]; call: [%5]").arg(exists, absent, cut, mode, called));
     }
 
     // ---- a function made in this connection is known at once

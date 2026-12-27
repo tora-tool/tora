@@ -103,18 +103,8 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
     Connection->statementDone(executed);
     if (!executed)
         Connection->statementFailed(before, ret->lastError());
-    // What may have changed how the next statement is read: one that names
-    // sql_mode, and one that runs text the session holds (EXECUTE of a
-    // prepared SET). Asked after everything but the plain changes of rows,
-    // whose number is what makes asking cost.
     else if (!ret->isSelect())
-    {
-        static const QStringList rows = { "INSERT", "UPDATE", "DELETE", "REPLACE" };
-        const QString first = toScriptSplit::bare(sql, toScriptSplit::MySql, true, Connection->textModes())
-                              .section(QRegularExpression("[\\s(;]"), 0, 0, QString::SectionSkipEmpty);
-        if (!rows.contains(first) || sql.contains(QLatin1String("sql_mode"), Qt::CaseInsensitive))
-            Connection->readTextModes();
-    }
+        Connection->sessionAfter(sql);
     return ret;
 }
 

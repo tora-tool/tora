@@ -223,15 +223,7 @@ void toQMySqlConnectionSub::readTextModes()
         TextModes = toScriptSplit::ModesUnknown;
         return;
     }
-    // Autocommit on, by a text TOra could not read (EXECUTE, a routine):
-    // the next borrower's changes would be committed as they are made
-    const bool on = query.value(1).toInt() != 0;
-    if (on)
-        setAltered();
-    // switching it on has committed what waited
-    if (on && !AutoCommit)
-        Changed = Open = Explicit = false;
-    AutoCommit = on;
+    noteAutoCommit(query.value(1).toInt() != 0);
     const QStringList modes = query.value(0).toString().toUpper().split(',', Qt::SkipEmptyParts);
     int now = 0;
     if (modes.contains(QString::fromLatin1("ANSI_QUOTES")))
@@ -239,6 +231,64 @@ void toQMySqlConnectionSub::readTextModes()
     if (modes.contains(QString::fromLatin1("NO_BACKSLASH_ESCAPES")))
         now |= toScriptSplit::NoBackslashEscapes;
     TextModes = now;
+}
+
+void toQMySqlConnectionSub::noteAutoCommit(bool on)
+{
+    // Autocommit on, by a text TOra could not read (EXECUTE, a routine):
+    // the next borrower's changes would be committed as they are made
+    if (on)
+        setAltered();
+    // switching it on has committed what waited
+    if (on && !AutoCommit)
+        Changed = Open = Explicit = false;
+    AutoCommit = on;
+}
+
+void toQMySqlConnectionSub::sessionAfter(const QString &sql)
+{
+    // A question of TOra's here takes the place of the user's statement in
+    // what SHOW WARNINGS tells (on MySQL), so none is sent after a
+    // statement that cannot have set the session's sql_mode or autocommit.
+    const QString first = toScriptSplit::bare(sql, toScriptSplit::MySql, true, TextModes)
+                          .section(QRegularExpression("[\\s(;]"), 0, 0, QString::SectionSkipEmpty);
+    static const QSet<QString> rows = { "INSERT", "UPDATE", "DELETE", "REPLACE" };
+    // They set nothing in the session. (A routine's sql_mode is its own, and
+    // the caller's is back when it returns; autocommit set in a procedure stays.)
+    static const QSet<QString> setNothing =
+    {
+        "ALTER", "ANALYZE", "CACHE", "CALL", "CHECK", "CHECKSUM", "COMMIT", "CREATE", "DEALLOCATE", "DO", "DROP", "FLUSH", "GET", "GRANT",
+        "HANDLER", "INSTALL", "KILL", "LOAD", "LOCK", "OPTIMIZE", "PREPARE", "PURGE", "RELEASE", "RENAME", "REPAIR", "RESET",
+        "REVOKE", "ROLLBACK", "SAVEPOINT", "START", "TRUNCATE", "UNINSTALL", "UNLOCK", "USE", "XA"
+    };
+    // a text that names the mode is asked about whatever it is
+    bool modes = (TextModes & toScriptSplit::ModesUnknown) || sql.contains(QLatin1String("sql_mode"), Qt::CaseInsensitive);
+    bool autoCommit = false;
+    if (rows.contains(first))
+        ;
+    else if (setNothing.contains(first))
+        autoCommit = first == QLatin1String("CALL");
+    else if (first == QLatin1String("SET"))
+    {
+        // its own text tells the mode it sets, where it is plain
+        const int after = toScriptSplit::textModesAfter(sql, TextModes);
+        if (after & toScriptSplit::ModesUnknown)
+            modes = true;
+        else
+        {
+            TextModes = after;
+            modes = false;
+        }
+        autoCommit = true;
+    }
+    else
+        // EXECUTE, a block, anything else: it runs text that is not read here
+        modes = autoCommit = true;
+    // autocommit comes with the server's answer, where the status is had
+    if (const int status = !modes && autoCommit && Status ? statusNow() : -1; status >= 0)
+        noteAutoCommit(status & AutoCommitOn);
+    else if (modes || autoCommit)
+        readTextModes();
 }
 
 void toQMySqlConnectionSub::cancel()
