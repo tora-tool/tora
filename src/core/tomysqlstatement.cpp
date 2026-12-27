@@ -65,6 +65,19 @@ toMySqlStatement::State noteAs(const QString &rest, toMySqlStatement::State stat
         "COMMIT", "ROLLBACK", "CREATE", "ALTER", "DROP", "TRUNCATE", "RENAME", "GRANT", "REVOKE", "UNLOCK", "ANALYZE",
         "OPTIMIZE", "REPAIR", "INSTALL", "UNINSTALL", "CHECK", "FLUSH", "CACHE", "RESET"
     };
+    // MariaDB runs the statement that ANALYZE [FORMAT=JSON] or SET STATEMENT
+    // ... FOR is put before: it does what that statement does. (ANALYZE
+    // TABLE is maintenance, and ends a transaction.)
+    static const QRegularExpression before(QString::fromLatin1("^(?:ANALYZE\\s+(?:FORMAT\\s*=\\s*JSON\\s+)?(?=(?:SELECT|WITH|UPDATE|DELETE|INSERT|REPLACE)\\b)"
+                                                               "|SET\\s+STATEMENT\\b.*?\\bFOR\\s+)"),
+                                           QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+    if (const QRegularExpressionMatch put = before.match(rest); put.hasMatch())
+        return noteAs(rest.mid(put.capturedEnd()), state);
+    // DROP PREPARE forgets a prepared statement and XA RECOVER lists
+    // transactions: neither is DDL or starts anything
+    static const QRegularExpression nothing(QString::fromLatin1("^(?:DROP\\s+PREPARE|XA\\s+RECOVER)\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (nothing.match(rest).hasMatch())
+        return state;
     // MariaDB's BEGIN NOT ATOMIC ... END is a block, no transaction
     static const QRegularExpression block(QString::fromLatin1("^BEGIN\\s+NOT\\s+ATOMIC\\b"), QRegularExpression::CaseInsensitiveOption);
     if (starting.contains(word) && !block.match(rest).hasMatch())

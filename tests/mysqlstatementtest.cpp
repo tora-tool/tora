@@ -34,6 +34,22 @@ int main()
     const QString insert = "insert into t values (1, 10)";
 
     after(true, true, {insert});
+    // what ends nothing: a prepared statement forgotten, the list of XA transactions
+    after(true, true, {insert, "prepare s from 'select 1'", "drop prepare s"});
+    after(true, true, {insert, "DEALLOCATE PREPARE s"});
+    after(true, true, {insert, "xa recover"});
+    after(false, true, {insert, "xa start 'x'"});
+    after(false, false, {insert, "drop table t"});
+    // MariaDB: ANALYZE and SET STATEMENT ... FOR run the statement they stand before
+    after(true, true, {insert, "analyze select * from t"});
+    after(true, true, {insert, "analyze format=json select * from t"});
+    after(true, true, {insert, "ANALYZE FORMAT = JSON\nselect * from t"});
+    after(true, true, {"analyze update t set n = 1"});
+    after(true, true, {"analyze format=json delete from t"});
+    after(true, true, {"set statement max_statement_time = 5 for update t set n = 1"});
+    after(false, true, {"set statement max_statement_time = 5 for select * from t"});
+    after(false, false, {insert, "analyze table t"});
+    after(false, false, {insert, "set statement max_statement_time = 5 for commit"});
     after(false, false, {insert, "commit"});
     after(false, false, {insert, "rollback"});
     after(false, false, {insert, "/* done */ ROLLBACK WORK"});

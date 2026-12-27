@@ -1797,3 +1797,75 @@ void toSmokeTest::pgZoneTest()
          answer == "America/New_York|client|true|2026-12-26" && shown == "2026-12-27 10:00:00-05" && !open.startsWith("session") && open.endsWith("|true"),
          QString("a new session with PGTZ=America/New_York: %1, shows %2; an open session's zone comes from \"%3\"").arg(answer, shown, open));
 }
+
+// MySQL and MariaDB: what TOra says of the work that waits in a session is
+// what the server holds
+void toSmokeTest::mysqlOpenWorkTest()
+{
+    if (!m_mysql)
+        return;
+    m_doing = "MySQL: the work that waits in a session";
+    const QString table = "TORA_WORK_T";
+    otherSession("drop table if exists " + table);
+    otherSession("create table " + table + " (id int primary key, n int) engine = InnoDB");
+    otherSession("insert into " + table + " values (1, 10), (2, 20)");
+    const auto dropped = qScopeGuard([=, this]() { otherSession("drop table if exists " + table); });
+    const bool maria = otherSession("select version()").contains("MariaDB", Qt::CaseInsensitive);
+    const QString change = "update " + table + " set n = n + 1 where id = 1";
+    // The statements in a session of their own, then: what TOra says waits
+    // there, and what a rollback leaves in the table
+    struct Ran { bool waits = false; QString row, problem; };
+    const auto ran = [&](const QStringList &statements)
+    {
+        Ran result;
+        try
+        {
+            toConnectionSubLoan lent(*m_connection);
+            for (const QString &sql : statements)
+            {
+                try
+                {
+                    toQuery query(lent, sql, toQueryParams());
+                    while (!query.eof())
+                        query.readValue();
+                }
+                catch (const QString &said)
+                {
+                    result.problem += said.simplified().left(80) + "; ";
+                }
+            }
+            result.waits = lent->hasTransaction();
+            lent->rollback();
+        }
+        catch (const QString &said)
+        {
+            result.problem += said.simplified().left(80);
+        }
+        result.row = otherSession("select n from " + table + " where id = 1");
+        // (as it was, for the next case)
+        otherSession("update " + table + " set n = 10 where id = 1");
+        return result;
+    };
+
+    // ---- a statement that ends nothing, after a change: the change still waits
+    {
+        QList<QStringList> cases { { change, "prepare tora_s from 'select 1'", "drop prepare tora_s" } };
+        if (maria)
+            cases << QStringList { change, "analyze select * from " + table } << QStringList { change, "analyze format=json select * from " + table }
+                  << QStringList { change, "xa recover" }
+                  // a change the words ANALYZE and SET STATEMENT stand before
+                  << QStringList { "analyze " + change } << QStringList { "set statement max_statement_time = 5 for " + change };
+        QStringList wrong;
+        for (const QStringList &statements : std::as_const(cases))
+        {
+            const Ran result = ran(statements);
+            // it waited, TOra said so, and the rollback took it back
+            if (!result.waits || result.row != "10" || !result.problem.isEmpty())
+                wrong << QString("%1: TOra says %2, after the rollback n is %3 %4").arg(statements.join(" | "), result.waits ? "it waits" : "nothing waits", result.row,
+                                                                                    result.problem);
+        }
+        step(maria ? "MariaDB: a change still waits after DROP PREPARE, ANALYZE of a query and XA RECOVER, and a change behind ANALYZE or SET STATEMENT is seen"
+             : "MySQL: a change still waits after DROP PREPARE", wrong.isEmpty(), wrong.join(" || "));
+    }
+}
+
