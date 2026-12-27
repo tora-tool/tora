@@ -4546,7 +4546,9 @@ toAssistantTools::Kind toAssistantTools::classify(const QString &sql, toAssistan
     }
     if (dialect == toAssistantContext::MySql && (first == "REPLACE" || first == "LOAD"))
         return Change;
-    if (dialect == toAssistantContext::MySql && (first == "START" || (first == "SET" && (second == "AUTOCOMMIT" || second == "SESSION" && words.value(2) == "TRANSACTION"))
+    // (autocommit among what a SET sets, in whatever scope and spelling: LOCAL,
+    // SESSION, @@session., in a list. Switched on, it commits what is open.)
+    if (dialect == toAssistantContext::MySql && (first == "START" || (first == "SET" && (words.contains("AUTOCOMMIT") || second == "SESSION" && words.value(2) == "TRANSACTION"))
                                                  || first == "XA" || first == "RELEASE" || first == "LOCK" || first == "UNLOCK"))
         return Transaction;
     if (first == "INSERT" || first == "UPDATE" || first == "DELETE" || first == "MERGE")

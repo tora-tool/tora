@@ -614,6 +614,12 @@ int main(int argc, char **argv)
               && classify("lock tables t write", mysql) == Transaction && classify("set session transaction read only", mysql) == Transaction
               && classify("call p()", mysql) == Block && classify("desc t", mysql) == Query,
               "MySQL: its statements are classified");
+        for (const char *sets : { "set local autocommit = 1", "set session autocommit = 1", "set @@session.autocommit = 1", "set @@autocommit := on",
+                                  "set @a = 1, autocommit = 1", "SET\n  @a = 1,\n  @@local.autocommit = 1", "set /*!50000 autocommit = 1, */ @probe = 1" })
+            check(classify(sets, mysql) == Transaction, QString("MySQL: a SET that sets autocommit ends a transaction: %1").arg(sets));
+        check(classify("set @note = 'autocommit = 1'", mysql) == Definition && classify("set sql_safe_updates = 1", mysql) == Definition
+              && classify("set @autocommit_before = 1", mysql) == Definition,
+              "MySQL: a SET that does not set autocommit is a setting");
     }
 
     // list_objects: names are bound, in upper case, with the current schema and "all" as defaults

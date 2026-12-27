@@ -437,6 +437,18 @@ void toSmokeTest::assistantPlanGuardTest()
         wrong << "run_query after it: " + after + ", " + json(told);
     step(m_mysql ? "Assistant, explain_plan: after it a query's plan is given as before, a change is refused with the way out, and run_query reads"
          : "Assistant, explain_plan: after it a plan is given as before, for a change too, and run_query reads", wrong.isEmpty(), wrong.join(" || "));
+    // MySQL and MariaDB: autocommit switched on commits what is open, however the SET is spelled
+    if (m_mysql)
+    {
+        QStringList ran;
+        for (const char *sets : { "set local autocommit = 1", "set session autocommit = 1", "set @@session.autocommit = 1", "set @a = 1, autocommit = 1" })
+        {
+            told = call("execute_statement", { { "sql", sets } });
+            if (!told.value("error").toString().contains("Commit and Rollback buttons"))
+                ran << QString(sets) + ": " + json(told);
+        }
+        step("Assistant, execute_statement: a SET that sets autocommit is refused in every spelling, as a COMMIT is", ran.isEmpty(), ran.join(" || "));
+    }
     sheet->editor()->setModified(false);
     toWorkSpaceSingle::Instance().closeToolWidget(sheet);
 }
