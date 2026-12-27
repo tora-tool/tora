@@ -1924,6 +1924,12 @@ void toSmokeTest::recordFormAssistantTest()
         step("Assistant, set_control and the single record view: a Schema Browser is there", false);
         return;
     }
+    // through the workspace, which takes the tab away with the window
+    const auto closed = qScopeGuard([=, this]()
+    {
+        toWorkSpaceSingle::Instance().closeToolWidget(browser);
+        waitQuiet(10);
+    });
     const QString table = m_pg ? "tora_form_assist" : "TORA_FORM_ASSIST";
     m_doing = "record form " + table;
     if (m_oracle)
@@ -1980,8 +1986,6 @@ void toSmokeTest::recordFormAssistantTest()
     const QString stored = otherSession("select a from " + table);
     step("Assistant, set_control: a field of the single record view is not typed into, and the row stays as it is",
          kept && stored == "abc", seen + "; the table holds [" + stored + "]");
-    browser->close();
-    waitQuiet(10);
 }
 
 // Posts what is edited and commits it
