@@ -165,7 +165,7 @@ int test(const QString &dir)
     // The text of a failed statement ends with its length, with the next
     // record when the length counts other bytes, or with the file.
     const QByteArray wrong = "PARSE ERROR #9:len=%1 dep=0 uid=7 oct=3 lid=7 tim=1 err=923\nselect 'caf\xc3\xa9'\n\n  frm dual\n";
-    for (const char *length : {"26", "27", "28", "30"})
+    for (const char *length : {"26", "27", "28"})
     {
         const auto failed = parse(QByteArray(wrong).replace("%1", length) + "WAIT #9: nam='SQL*Net message to client' ela= 4\n"
                                   "CLOSE #9:c=0,e=1,dep=0\n" + head + call);
@@ -174,6 +174,14 @@ int test(const QString &dir)
         CHECK(failed.statements.last().sql.endsWith("\n\n  frm dual") && !failed.statements.first().error);
     }
     CHECK(!parse(QByteArray(wrong).replace("%1", "27")).partial());
+    // Text that a record ends before its length is reached, however wide
+    // its characters are, is marked as not whole.
+    for (const char *length : {"29", "90"})
+    {
+        const auto shorter = parse(QByteArray(wrong).replace("%1", length) + "WAIT #9: nam='SQL*Net message to client' ela= 4\n" + head + call);
+        CHECK(!shorter.partial() && shorter.statements.size() == 2 && shorter.statements.last().waits.size() == 1);
+        CHECK(shorter.statements.last().sql.endsWith(QString::fromUtf8("\n\n  frm dual\u2026")));
+    }
     // Lines of the text that look like the server's own stay in the text;
     // the server's line of "=" before the next statement ends it.
     const QByteArray ruled = "PARSE ERROR #9:len=%1 dep=0 uid=7 oct=3 lid=7 tim=1 err=923\nselect /*\n==========\n*** a title\n"
@@ -183,9 +191,9 @@ int test(const QString &dir)
     CHECK(own.statements.last().sql == "select /*\n==========\n*** a title\n===== and more =====\n*/ 1\n  frm dual");
     const auto early = parse(QByteArray(ruled).replace("%1", "70").replace("*** a title\n", "")
                              .replace("==========\n", "=====================\n" + head + call));
-    CHECK(early.statements.size() == 2 && early.statements.last().sql == "select /*");
+    CHECK(early.statements.size() == 2 && early.statements.last().sql == QString::fromUtf8("select /*\u2026"));
     CHECK(parse(QByteArray(ruled).replace("%1", "200") + "*** 2026-01-05T10:00:00.000000+00:00\n" + head + call)
-              .statements.last().sql.endsWith("frm dual"));
+              .statements.last().sql.endsWith(QString::fromUtf8("frm dual\u2026")));
     CHECK(parse(QByteArray(wrong).replace("%1", "90")).truncated);
     CHECK(parse(QByteArray(wrong).replace("%1", "bad")).partial());
     const auto thrown = parse(head + "ERROR #9:err=1476 tim=5\n" + call);
@@ -279,6 +287,20 @@ int test(const QString &dir)
     CHECK(pieces.elapsed == 17 && pieces.statements.last().plans.size() == 1);
     CHECK(pieces.statements.last().sql.contains(QString::fromUtf8("xx\u2026\nyy"))
           && pieces.statements.last().sql.endsWith(QString::fromUtf8("yy\u2026\nz' from dual")));
+    // A failed statement whose missing part the capture has marked gets no
+    // second mark at its end.
+    Capture marked = capture;
+    marked.append(10, true, "CLOSE #9:c=0,e=1");
+    marked.append(11, true, "PARSE ERROR #9:len=9000 dep=0 uid=7 oct=3 lid=7 tim=1 err=923");
+    marked.append(12, true, "select '" + QString(3992, 'x'), true);
+    marked.append(12, true, "z' frm dual");
+    marked.append(13, true, "WAIT #9: nam='SQL*Net message to client' ela= 4");
+    marked.append(14, true, "PARSING IN CURSOR #10 dep=0");
+    marked.append(14, true, marked.stopSql());
+    const auto once = marked.report();
+    CHECK(marked.finished() && !once.partial() && once.cuts == 1 && once.statements.size() == 2);
+    CHECK(once.statements.last().error == 923 && once.statements.last().sql.count(QChar(0x2026)) == 1
+          && once.statements.last().sql.endsWith("z' frm dual"));
     // More records than 32 MB hold: they are read as they arrive.
     Capture big = capture;
     const QString wait = "WAIT #9: nam='db file sequential read' ela= 10 file#=1 block#=2 blocks=1 obj#=3 tim=123456789";

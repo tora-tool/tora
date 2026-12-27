@@ -106,6 +106,8 @@ struct toSqlTrace::Reader
     bool seen = false, inSql = false, inBinds = false;
     qsizetype textSize = 0, planRows = 0;
     qint64 failedChars = 0, failedBytes = 0;   // of a failed statement's text, still to come
+    qint64 failedWidest = 0;                   // the same, were every other character four bytes wide
+    bool gap = false;                          // the capture has marked a place where part of the text is missing
     QString held;                              // a line of "=" in such a text: the next line says whose it is
     bool holding = false;
 
@@ -142,6 +144,7 @@ struct toSqlTrace::Reader
         kept.remove(cursor);
         plans.remove(cursor);
         pending = {};
+        gap = false;
         current = cursor;
         inSql = true;
         pending.firstLine = line;
@@ -173,9 +176,20 @@ struct toSqlTrace::Reader
         {
             failedChars -= s.size() + 1;
             failedBytes -= s.toUtf8().size() + 1;
+            failedWidest -= s.size() + 1 + 3 * std::count_if(s.cbegin(), s.cend(), [](QChar c) { return c.unicode() > 127; });
             if (failedChars <= 0)
                 endSql();
         }
+    }
+
+    // A record ends the text of a failed statement. Text that is shorter
+    // than its length in any character set did not come whole: said at its
+    // end, unless the place is marked already.
+    void endFailed()
+    {
+        if (failedWidest >= 0 && !gap)
+            pending.sql.insert(pending.sql.size() - 1, QChar(0x2026));
+        endSql();
     }
 
     void process(const QString &s)
@@ -193,7 +207,7 @@ struct toSqlTrace::Reader
         {
             holding = false;
             if (s.startsWith("PARSING IN CURSOR #") || s.startsWith("PARSE ERROR #"))
-                endSql();
+                endFailed();
             else
                 text(held);
             if (!report.error.isEmpty())
@@ -202,7 +216,7 @@ struct toSqlTrace::Reader
         if (inSql && pending.error && !pending.sql.isEmpty())
         {
             if (record.match(s).hasMatch())
-                endSql();
+                endFailed();
             else if (rule.match(s).hasMatch())
             {
                 held = s;
@@ -287,7 +301,7 @@ struct toSqlTrace::Reader
                 return;
             open(cursor, fields["dep"]);
             pending.error = fields["err"];
-            failedChars = failedBytes = fields["len"];
+            failedChars = failedBytes = failedWidest = fields["len"];
             return;
         }
         auto index = cursors.value(cursor, -1);
@@ -587,7 +601,11 @@ void Capture::append(qint64 number, bool ownSession, const QString &payload, boo
     if (parsing)
         header = text;
     else
+    {
         take(text);
+        if (cut && reader->inSql)
+            reader->gap = true;
+    }
 }
 
 Report Capture::report(std::stop_token stop) const
