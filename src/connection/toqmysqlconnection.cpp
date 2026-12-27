@@ -360,6 +360,37 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
     Locked = state.Locked;
     Unsure = state.Unsure;
     Explicit = state.Explicit;
+    // A stored function called in a query may have changed data, which then
+    // waits like any change: the server says later whether a transaction is
+    // open at all. (With autocommit on it is committed with the statement.)
+    if (!Changed && (!AutoCommit || Explicit) && storedAmong(state.Called))
+        Changed = Open = Unsure = true;
+}
+
+bool toQMySqlConnectionSub::storedAmong(const QStringList &names)
+{
+    if (names.isEmpty())
+        return false;
+    // a name in quotes is not read: it may be one
+    if (names.contains(QString()))
+        return true;
+    // The stored functions the login sees, read again after half a minute:
+    // one made since then is missed for that long.
+    if (!FunctionsRead.isValid() || FunctionsRead.elapsed() > 30000)
+    {
+        QSqlQuery query(Connection);
+        // not to be read: any of the names may be one
+        if (!query.exec(QString::fromLatin1("SELECT DISTINCT UPPER(routine_name) FROM information_schema.routines WHERE routine_type = 'FUNCTION'")))
+            return true;
+        Functions.clear();
+        while (query.next())
+            Functions << query.value(0).toString();
+        FunctionsRead.start();
+    }
+    for (const QString &name : names)
+        if (Functions.contains(name))
+            return true;
+    return false;
 }
 
 void toQMySqlConnectionSub::statementFailed(const Noted &before, const QSqlError &error)

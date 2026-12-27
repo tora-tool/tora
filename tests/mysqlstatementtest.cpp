@@ -47,6 +47,45 @@ int main()
     };
     const QString insert = "insert into t values (1, 10)";
 
+    // what a statement that reads calls like a function: a stored one may have changed data
+    const auto calls = [&](const QString &sql, const QStringList &wanted, int modes = 0)
+    {
+        const QStringList got = toMySqlStatement::note(sql, toMySqlStatement::State(), modes).Called;
+        for (const QString &name : wanted)
+            if (!got.contains(name))
+            {
+                ++failed;
+                out << "FAILED: \"" << name << "\" is not among what is called (" << got.join(",") << ") in: " << sql << "\n";
+            }
+        if (wanted.isEmpty() && !got.isEmpty())
+        {
+            ++failed;
+            out << "FAILED: nothing is called, got " << got.join(",") << " in: " << sql << "\n";
+        }
+    };
+    calls("select f()", {"F"});
+    calls("select count(*), shop.price_of (id) from t", {"COUNT", "PRICE_OF"});
+    calls("set @x = f()", {"F"});
+    calls("do f(1), g()", {"F", "G"});
+    calls("with x as (select f() as n) select n from x", {"F"});
+    calls("(select f())", {"F"});
+    calls("values (f())", {"F"});
+    calls("/* first */ SELECT\n  f\n  ( 1 )", {"F"});
+    calls("select `my f`(1)", {QString()});
+    calls("select \"f\"()", {QString()}, toScriptSplit::AnsiQuotes);
+    // MariaDB: the statement behind ANALYZE and SET STATEMENT
+    calls("analyze select f()", {"F"});
+    calls("set statement max_statement_time = 5 for select f()", {"F"});
+    // nothing that is not code, and no statement that does not run what it names
+    calls("select 'f()', \"g()\" -- h()\n from t /* i() */", {});
+    calls("select 1", {});
+    calls("explain select f()", {});
+    calls("create view v as select f()", {});
+    calls("prepare s from 'select f()'", {});
+    calls("show create function f", {});
+    // (a statement that changes by its text needs no telling)
+    calls("insert into t values (f())", {});
+
     // LOAD INDEX INTO CACHE commits, LOAD DATA changes
     after(false, false, {insert, "load index into cache t"});
     after(false, false, {insert, "LOAD  INDEX INTO CACHE t IGNORE LEAVES"});

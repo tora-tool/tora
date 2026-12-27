@@ -9,6 +9,7 @@
 #pragma once
 
 #include <QtCore/QString>
+#include <QtCore/QStringList>
 
 // What a statement does to the transaction of a MySQL or MariaDB session,
 // as far as its text tells: the server does not say whether changes wait.
@@ -23,6 +24,11 @@ namespace toMySqlStatement
         bool AutoCommit = false; // the session's autocommit is on: given, as the server says it
         bool Explicit = false;  // START TRANSACTION, BEGIN or XA START opened the transaction
         bool MariaDb = false;   // the server is MariaDB: given
+        // What the statement calls like a function, when it is one that
+        // only reads by its text (SELECT, SET, DO, WITH, VALUES, TABLE): the
+        // names in upper case, an empty one for a name written in quotes.
+        // A stored function among them may have changed data.
+        QStringList Called;
     };
 
     /** The state after the statement, given the state before it.

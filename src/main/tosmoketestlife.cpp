@@ -1996,6 +1996,35 @@ void toSmokeTest::mysqlOpenWorkTest()
              .arg(committed.waits ? "it waits" : "nothing waits", committed.row, committed.problem, left.waits ? "it waits" : "nothing waits", left.row, left.problem));
     }
 
+    // ---- a stored function called in a query: what it changed waits
+    {
+        const QString writes = "TORA_WORK_WRITES", reads = "TORA_WORK_READS", counts = "TORA_WORK_COUNTS";
+        for (const QString &name : { writes, reads, counts })
+            otherSession("drop function if exists " + name);
+        otherSession("create function " + writes + "() returns int deterministic begin " + change + "; return 1; end");
+        otherSession("create function " + counts + "() returns int deterministic return 1");
+        QStringList wrong;
+        const auto tried = [&](const QString &statement, bool waits)
+        {
+            const Ran result = ran({ statement });
+            if (result.waits != waits || result.row != "10" || !result.problem.isEmpty())
+                wrong << QString("%1: TOra says %2, after the rollback n is %3 %4").arg(statement, result.waits ? "it waits" : "nothing waits", result.row, result.problem);
+        };
+        tried("select " + writes + "()", true);
+        tried("select 1, " + writes.toLower() + " ( ) as n", true);
+        tried("select `" + writes + "`()", true);
+        tried("set @tora_work_x = " + writes + "()", true);
+        tried("do " + writes + "()", true);
+        tried("with x as (select " + writes + "() as n) select n from x", true);
+        // a function that touches no table opens no transaction, and a built-in one is none of the user's
+        tried("select " + counts + "()", false);
+        tried("select count(*), max(n) from " + table, false);
+        for (const QString &name : { writes, reads, counts })
+            otherSession("drop function if exists " + name);
+        step("MySQL: what a stored function changed, called in a SELECT, SET or DO, waits and is taken back by a rollback; a query without one leaves nothing waiting",
+             wrong.isEmpty(), wrong.join(" || "));
+    }
+
     // ---- LOAD INDEX INTO CACHE commits on MySQL, and not on MariaDB
     {
         const Ran result = ran({ change, "load index into cache " + table });

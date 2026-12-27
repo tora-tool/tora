@@ -34,6 +34,8 @@
 
 #pragma once
 
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QSet>
 #include "core/toconnection.h"
 #include "core/toconnectionsub.h"
 #include "connection/toqsqlconnection.h"
@@ -183,6 +185,11 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         int InTransaction = -1; // whether @@in_transaction can be read (MariaDB): -1 not yet tried, 0 no, 1 yes
         bool AutoCommit = false; // the session's autocommit, as last read: off unless a statement of the user's set it
         bool Status = false;    // the client library gives the server's status, and it was seen to be this session's
+        QSet<QString> Functions;        // the stored functions the login sees, in upper case
+        QElapsedTimer FunctionsRead;    // since they were read
+        /** Whether one of the names a statement calls is a stored function.
+         *  Under the session lock, before the statement is sent. */
+        bool storedAmong(const QStringList &names);
         /** The status flags of the server's last answer; -1 when the
          *  client library does not give them */
         int statusNow();

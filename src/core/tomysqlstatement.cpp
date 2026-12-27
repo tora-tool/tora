@@ -19,6 +19,36 @@ namespace
 {
     toMySqlStatement::State noteAs(const QString &rest, toMySqlStatement::State state);
 
+    // MariaDB runs the statement that ANALYZE [FORMAT=JSON] or SET STATEMENT
+    // ... FOR is put before: it does what that statement does. (ANALYZE
+    // TABLE is maintenance, and ends a transaction.)
+    qsizetype putBefore(const QString &rest)
+    {
+        static const QRegularExpression before(QString::fromLatin1("^(?:ANALYZE\\s+(?:FORMAT\\s*=\\s*JSON\\s+)?(?=(?:SELECT|WITH|UPDATE|DELETE|INSERT|REPLACE)\\b)"
+                                                                   "|SET\\s+STATEMENT\\b.*?\\bFOR\\s+)"),
+                                               QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+        const QRegularExpressionMatch put = before.match(rest);
+        return put.hasMatch() ? put.capturedEnd() : 0;
+    }
+
+    // The names followed by "(" in a statement that reads, by its text
+    QStringList called(const QString &all)
+    {
+        const QString rest = all.mid(putBefore(all));
+        static const QRegularExpression reads(QString::fromLatin1("^(?:SELECT|SET|DO|WITH|VALUES|TABLE)\\b|^\\("));
+        if (!reads.match(rest).hasMatch())
+            return QStringList();
+        // (a name in quotes is blanked to '' in this form of the text)
+        static const QRegularExpression call(QString::fromLatin1("([A-Z_$][A-Z0-9_$]*|'')\\s*\\("));
+        QStringList names;
+        for (QRegularExpressionMatchIterator each = call.globalMatch(rest); each.hasNext();)
+        {
+            const QString name = each.next().captured(1);
+            names << (name == QLatin1String("''") ? QString() : name);
+        }
+        return names;
+    }
+
     // With autocommit on, what a statement changes is committed as it ends:
     // only a transaction opened with START TRANSACTION, BEGIN or XA START
     // waits for Commit.
@@ -56,6 +86,9 @@ toMySqlStatement::State toMySqlStatement::note(const QString &sql, State state, 
         {
             const QString rest = toScriptSplit::bare(sql, toScriptSplit::MySql, executable, reading);
             const State each = withAutoCommit(rest, state, noteAs(rest, state));
+            for (const QString &name : called(rest))
+                if (!either.Called.contains(name))
+                    either.Called << name;
             either.AutoCommit = each.AutoCommit;
             either.MariaDb = each.MariaDb;
             either.Explicit = either.Explicit || each.Explicit;
@@ -87,14 +120,8 @@ toMySqlStatement::State noteAs(const QString &rest, toMySqlStatement::State stat
         "COMMIT", "ROLLBACK", "CREATE", "ALTER", "DROP", "TRUNCATE", "RENAME", "GRANT", "REVOKE", "UNLOCK", "ANALYZE",
         "OPTIMIZE", "REPAIR", "INSTALL", "UNINSTALL", "CHECK", "FLUSH", "CACHE", "RESET"
     };
-    // MariaDB runs the statement that ANALYZE [FORMAT=JSON] or SET STATEMENT
-    // ... FOR is put before: it does what that statement does. (ANALYZE
-    // TABLE is maintenance, and ends a transaction.)
-    static const QRegularExpression before(QString::fromLatin1("^(?:ANALYZE\\s+(?:FORMAT\\s*=\\s*JSON\\s+)?(?=(?:SELECT|WITH|UPDATE|DELETE|INSERT|REPLACE)\\b)"
-                                                               "|SET\\s+STATEMENT\\b.*?\\bFOR\\s+)"),
-                                           QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
-    if (const QRegularExpressionMatch put = before.match(rest); put.hasMatch())
-        return noteAs(rest.mid(put.capturedEnd()), state);
+    if (const qsizetype behind = putBefore(rest))
+        return noteAs(rest.mid(behind), state);
     // DROP PREPARE forgets a prepared statement and XA RECOVER lists
     // transactions: neither is DDL or starts anything
     static const QRegularExpression nothing(QString::fromLatin1("^(?:DROP\\s+PREPARE|XA\\s+RECOVER)\\b"), QRegularExpression::CaseInsensitiveOption);
