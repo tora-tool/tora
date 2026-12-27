@@ -3846,18 +3846,31 @@ int toAssistantTools::TextModes::active()
 bool toAssistantTools::compileTarget(const QString &sql, toAssistantContext::Unit &unit, int *keywordLine)
 {
     // on the text as it is: names may be quoted, and the line of the keyword is wanted
+    // A name is read to its end, in the letters of any alphabet, and a comment
+    // beside the point is space: a name cut short, or a schema taken for the
+    // object, would be another object than the one Oracle compiles.
+#define TORA_GAP "(?:\\s|--[^\\n]*(?:\\n|$)|/\\*(?:(?!\\*/).)*\\*/)"
+#define TORA_NAME "(\"[^\"]+\"|\\p{L}[\\p{L}\\p{Nd}_$#]*)"
     static const QRegularExpression create(
         "^(?:\\s|--[^\\n]*\\n|/\\*.*?\\*/)*CREATE\\s+(?:OR\\s+REPLACE\\s+)?(?:(?:NON)?EDITIONABLE\\s+)?(?:(?:NO\\s+)?FORCE\\s+)?"
         "(?:(?:NON)?EDITIONABLE\\s+)?"
-        "(PACKAGE\\s+BODY|PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE\\s+BODY|TYPE|VIEW)\\s+"
-        "(?:(\"[^\"]+\"|[A-Za-z][A-Za-z0-9_$#]*)\\s*\\.\\s*)?(\"[^\"]+\"|[A-Za-z][A-Za-z0-9_$#]*)",
+        "(PACKAGE\\s+BODY|PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE\\s+BODY|TYPE|VIEW)" TORA_GAP "+"
+        "(?:" TORA_NAME TORA_GAP "*\\." TORA_GAP "*)?" TORA_NAME,
         QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+#undef TORA_GAP
+#undef TORA_NAME
     const QRegularExpressionMatch match = create.match(sql);
     if (!match.hasMatch())
         return false;
     const auto stored = [](const QString &name)
     {
-        return name.startsWith('"') ? name.mid(1, name.size() - 2) : name.toUpper();
+        if (name.startsWith('"'))
+            return name.mid(1, name.size() - 2);
+        // letter by letter, as Oracle does it: no letter becomes two
+        QString upper;
+        for (const QChar c : name)
+            upper += c.toUpper();
+        return upper;
     };
     unit.type = match.captured(1).simplified().toUpper();
     unit.owner = match.captured(2).isEmpty() ? QString() : stored(match.captured(2));

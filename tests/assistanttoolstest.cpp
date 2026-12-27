@@ -1058,6 +1058,25 @@ int main(int argc, char **argv)
               && compileTarget("create function f return number is begin return 1; end;", unit) && unit.type == "FUNCTION", "views, triggers, types, functions");
         check(!compileTarget("create table t (a number)", unit) && !compileTarget("drop package p", unit) && !compileTarget("select 1 from dual", unit)
               && !compileTarget("create index i on t (a)", unit), "what does not compile is not taken for it");
+        // a name is read to its end: the letters of any alphabet are letters to Oracle
+        const auto named = [&unit](const QString &sql) { return compileTarget(sql, unit) ? unit.owner + "." + unit.name : QString("no target"); };
+        const QString ae = QString::fromUtf8("\xc3\xa4"), AE = QString::fromUtf8("\xc3\x84"), ue = QString::fromUtf8("\xc3\xbc"), UE = QString::fromUtf8("\xc3\x9c");
+        check(named("create or replace procedure tora_adv_p" + ae + " is begin null; end;") == ".TORA_ADV_P" + AE, "a name that ends in a letter outside A to Z is not cut: "
+              + named("create or replace procedure tora_adv_p" + ae + " is begin null; end;"));
+        check(named("create or replace procedure tora_adv_pr" + ue + "fen is begin null; end;") == ".TORA_ADV_PR" + UE + "FEN", "nor one with such a letter in it: "
+              + named("create or replace procedure tora_adv_pr" + ue + "fen is begin null; end;"));
+        check(named("create function hr." + ae + "rger(x number) return number is begin return 1; end;") == "HR." + AE + "RGER", "a name that begins with one, behind its schema: "
+              + named("create function hr." + ae + "rger(x number) return number is begin return 1; end;"));
+        check(named("create procedure p$1#(x number) is begin null; end;") == ".P$1#", "the signs a name may hold: " + named("create procedure p$1#(x number) is begin null; end;"));
+        // a comment beside the point does not make the schema the object
+        check(named("create or replace procedure hr /* x */ . emp_api is begin null; end;") == "HR.EMP_API", "a comment between schema and name: "
+              + named("create or replace procedure hr /* x */ . emp_api is begin null; end;"));
+        check(named("create or replace procedure hr.\n-- which one\n emp_api is begin null; end;") == "HR.EMP_API", "a line comment behind the point: "
+              + named("create or replace procedure hr.\n-- which one\n emp_api is begin null; end;"));
+        check(named("create or replace procedure /* c */ p is begin null; end;") == ".P", "a comment before the name: " + named("create or replace procedure /* c */ p is begin null; end;"));
+        check(named("create or replace procedure \"hr\" . \"Emp\" is begin null; end;") == "hr.Emp", "quoted names as they are");
+        check(named("create procedure p /* a */ is begin null; /* b */ . x := 1; end;") == ".P", "a comment further down is not part of the name: "
+              + named("create procedure p /* a */ is begin null; /* b */ . x := 1; end;"));
 
         QList<int> firstLines;
         const QString both = "\ncreate or replace package p as\n  procedure a;\nend;\n/\n\ncreate or replace package body p as\n  procedure a is begin null end;\nend;\n/\n";
