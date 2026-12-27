@@ -63,8 +63,51 @@ int main()
             out << "FAILED: nothing is called, got " << got.join(",") << " in: " << sql << "\n";
         }
     };
+    // the same, and nothing else
+    const auto only = [&](const QString &sql, const QStringList &wanted)
+    {
+        const QStringList got = toMySqlStatement::note(sql, toMySqlStatement::State(), 0).Called;
+        if (got != wanted)
+        {
+            ++failed;
+            out << "FAILED: wanted called (" << wanted.join(",") << "), got (" << got.join(",") << ") in: " << sql << "\n";
+        }
+    };
     calls("select f()", {"F"});
-    calls("select count(*), shop.price_of (id) from t", {"COUNT", "PRICE_OF"});
+    only("select count(*), shop.price_of (id) from t", {"PRICE_OF"});
+    // the server's own functions and words are no stored function's name
+    only("select row_count()", {});
+    only("select found_rows()", {});
+    only("select count(*), max(n) from t where id in (1, 2) and exists (select 1 from t) and not (n > 1)", {});
+    only("select abs(-1), my_abs(2)", {"MY_ABS"});
+    only("select concat(f(), now())", {"F"});
+    only("select if(a > 0, f(a), 0), cast(g() as decimal(10,2)) from t", {"F", "G"});
+    // ... unless a schema is named, or a space sets the name apart
+    only("select shop.count(1)", {"COUNT"});
+    only("select shop . now()", {"NOW"});
+    only("select count (*) from t", {"COUNT"});
+    only("select 1 from t where id in (1)", {});
+
+    // CREATE, DROP and ALTER FUNCTION: the stored functions are others afterwards
+    const auto defines = [&](const QString &sql, bool wanted)
+    {
+        if (toMySqlStatement::note(sql, toMySqlStatement::State(), 0).Functions != wanted)
+        {
+            ++failed;
+            out << "FAILED: wanted " << (wanted ? "a" : "no") << " change of the stored functions in: " << sql << "\n";
+        }
+    };
+    defines("create function f() returns int return 1", true);
+    defines("CREATE OR REPLACE DEFINER = current_user() FUNCTION f() returns int return 1", true);
+    defines("create definer='a'@'b' aggregate function if not exists f(x int) returns int return 1", true);
+    defines("create definer = `a` @ `b` function f() returns int return 1", true);
+    defines("/* new */ drop function if exists shop.f", true);
+    defines("alter function f comment 'x'", true);
+    defines("create procedure p() select 1", false);
+    defines("show create function f", false);
+    defines("create table function_log (id int)", false);
+    defines("select 'create function f'", false);
+    defines("drop table functions", false);
     calls("set @x = f()", {"F"});
     calls("do f(1), g()", {"F", "G"});
     calls("with x as (select f() as n) select n from x", {"F"});

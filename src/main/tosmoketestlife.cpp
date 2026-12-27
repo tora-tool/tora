@@ -2025,6 +2025,68 @@ void toSmokeTest::mysqlOpenWorkTest()
              wrong.isEmpty(), wrong.join(" || "));
     }
 
+    // ---- what the session keeps of the user's last statement is theirs:
+    // TOra's own questions leave its row count, warnings and errors alone
+    {
+        // The statements in a new session, as the SQL Editor runs them (it
+        // asks after each one whether work waits): what the last one gave
+        const QString schema = otherSession("select database()");
+        const auto last = [&](const QStringList &statements)
+        {
+            QStringList rows;
+            try
+            {
+                toConnectionSubLoan lent(*m_connection, schema, toConnectionSubLoan::Source::Fresh);
+                for (const QString &sql : statements)
+                {
+                    rows.clear();
+                    try
+                    {
+                        toQuery query(lent, sql, toQueryParams());
+                        const int columns = query.columns();
+                        while (!query.eof())
+                        {
+                            QStringList row;
+                            for (int i = 0; i < columns; i++)
+                                row << query.readValue().displayData();
+                            rows << row.join("|");
+                        }
+                    }
+                    catch (const QString &)
+                    {
+                    }
+                    lent->hasTransaction();
+                }
+                lent->rollback();
+            }
+            catch (const QString &said)
+            {
+                rows << "(" + said.simplified().left(80) + ")";
+            }
+            otherSession("update " + table + " set n = 10 where id = 1");
+            return rows.join(" / ");
+        };
+        const QString all = "update " + table + " set n = n + 1";
+        const QString counted = last({ all, "select row_count()" });
+        const QString found = last({ "select sql_calc_found_rows id from " + table + " order by id limit 1", "select found_rows()" });
+        otherSession("update " + table + " set n = 20 where id = 2");
+        step("MySQL: ROW_COUNT() and FOUND_ROWS() answer for the user's statement before them, not for a question of TOra's",
+             counted == "2" && found == "2", QString("row_count() after an update of 2 rows: %1; found_rows() after a query that found 2: %2").arg(counted, found));
+    }
+
+    // ---- a function made in this connection is known at once
+    {
+        const QString late = "TORA_WORK_LATE";
+        otherSession("drop function if exists " + late);
+        const Ran result = ran({ "select " + late + "()",
+                                 "create function " + late + "() returns int deterministic begin " + change + "; return 1; end",
+                                 "select " + late + "()" });
+        otherSession("drop function if exists " + late);
+        step("MySQL: what a function changed that was created a moment ago in the same connection waits",
+             result.waits && result.row == "10",
+             QString("TOra says %1, after the rollback n is %2 %3").arg(result.waits ? "it waits" : "nothing waits", result.row, result.problem));
+    }
+
     // ---- LOAD INDEX INTO CACHE commits on MySQL, and not on MariaDB
     {
         const Ran result = ran({ change, "load index into cache " + table });

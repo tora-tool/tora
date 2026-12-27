@@ -31,7 +31,50 @@ namespace
         return put.hasMatch() ? put.capturedEnd() : 0;
     }
 
-    // The names followed by "(" in a statement that reads, by its text
+    // Names that are never a stored function when written without a schema:
+    // the reserved words that stand before "(", and built-in functions that
+    // MySQL and MariaDB both have. One that is missing here costs a look at
+    // the list of stored functions, no more; one that is here wrongly would
+    // hide a stored function.
+    bool serversOwn(const QString &name, bool atOnce)
+    {
+        static const QSet<QString> reserved =
+        {
+            "ALL", "AND", "AS", "BETWEEN", "BINARY", "BY", "CASE", "CHAR", "CHECK", "DECIMAL", "DEFAULT", "DISTINCT", "DIV", "DOUBLE",
+            "ELSE", "EXISTS", "FLOAT", "FROM", "HAVING", "IF", "IN", "INDEX", "INSERT", "INT", "INTEGER", "INTERVAL", "INTO", "IS",
+            "JOIN", "KEY", "LEFT", "LIKE", "LIMIT", "MOD", "NOT", "NUMERIC", "ON", "OR", "PARTITION", "PRIMARY", "REPLACE", "RIGHT",
+            "SELECT", "SET", "THEN", "UNION", "UNIQUE", "UNSIGNED", "USING", "VALUES", "VARCHAR", "WHEN", "WHERE", "WITH", "XOR"
+        };
+        if (reserved.contains(name))
+            return true;
+        // A built-in function is the server's own when "(" follows at once:
+        // set apart by a space, some of these names are read as a stored one's.
+        static const QSet<QString> builtIn =
+        {
+            "AVG", "BIT_AND", "BIT_OR", "BIT_XOR", "COUNT", "GROUP_CONCAT", "MAX", "MIN", "STD", "STDDEV", "STDDEV_POP", "STDDEV_SAMP",
+            "SUM", "VAR_POP", "VAR_SAMP", "VARIANCE",
+            "COALESCE", "GREATEST", "IFNULL", "ISNULL", "LEAST", "NULLIF",
+            "ASCII", "BIN", "BIT_LENGTH", "CAST", "CHAR_LENGTH", "CHARACTER_LENGTH", "CONCAT", "CONCAT_WS", "CONVERT", "ELT", "EXPORT_SET",
+            "FIELD", "FIND_IN_SET", "FORMAT", "HEX", "INSTR", "LCASE", "LENGTH", "LOCATE", "LOWER", "LPAD", "LTRIM", "MAKE_SET", "MID",
+            "OCT", "OCTET_LENGTH", "ORD", "POSITION", "QUOTE", "REPEAT", "REVERSE", "RPAD", "RTRIM", "SOUNDEX", "SPACE", "STRCMP", "SUBSTR",
+            "SUBSTRING", "SUBSTRING_INDEX", "TRIM", "UCASE", "UNHEX", "UPPER",
+            "ABS", "ACOS", "ASIN", "ATAN", "ATAN2", "CEIL", "CEILING", "CONV", "COS", "COT", "CRC32", "DEGREES", "EXP", "FLOOR", "LN", "LOG",
+            "LOG10", "LOG2", "PI", "POW", "POWER", "RADIANS", "RAND", "ROUND", "SIGN", "SIN", "SQRT", "TAN", "TRUNCATE",
+            "ADDDATE", "ADDTIME", "CONVERT_TZ", "CURDATE", "CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP", "CURTIME", "DATE", "DATE_ADD",
+            "DATE_FORMAT", "DATE_SUB", "DATEDIFF", "DAY", "DAYNAME", "DAYOFMONTH", "DAYOFWEEK", "DAYOFYEAR", "EXTRACT", "FROM_DAYS",
+            "FROM_UNIXTIME", "GET_FORMAT", "HOUR", "LAST_DAY", "LOCALTIME", "LOCALTIMESTAMP", "MAKEDATE", "MAKETIME", "MICROSECOND", "MINUTE",
+            "MONTH", "MONTHNAME", "NOW", "PERIOD_ADD", "PERIOD_DIFF", "QUARTER", "SEC_TO_TIME", "SECOND", "STR_TO_DATE", "SUBDATE", "SUBTIME",
+            "SYSDATE", "TIME", "TIME_FORMAT", "TIME_TO_SEC", "TIMEDIFF", "TIMESTAMP", "TIMESTAMPADD", "TIMESTAMPDIFF", "TO_DAYS", "TO_SECONDS",
+            "UNIX_TIMESTAMP", "UTC_DATE", "UTC_TIME", "UTC_TIMESTAMP", "WEEK", "WEEKDAY", "WEEKOFYEAR", "YEAR", "YEARWEEK",
+            "BENCHMARK", "CHARSET", "COERCIBILITY", "COLLATION", "CONNECTION_ID", "CURRENT_USER", "DATABASE", "FOUND_ROWS", "LAST_INSERT_ID",
+            "ROW_COUNT", "SCHEMA", "SESSION_USER", "SYSTEM_USER", "USER", "VERSION",
+            "COMPRESS", "INET_ATON", "INET_NTOA", "MD5", "NAME_CONST", "SHA", "SHA1", "SHA2", "SLEEP", "UNCOMPRESS", "UUID", "UUID_SHORT"
+        };
+        return atOnce && builtIn.contains(name);
+    }
+
+    // The names followed by "(" in a statement that reads, by its text, that
+    // can be a stored function's
     QStringList called(const QString &all)
     {
         const QString rest = all.mid(putBefore(all));
@@ -39,14 +82,34 @@ namespace
         if (!reads.match(rest).hasMatch())
             return QStringList();
         // (a name in quotes is blanked to '' in this form of the text)
-        static const QRegularExpression call(QString::fromLatin1("([A-Z_$][A-Z0-9_$]*|'')\\s*\\("));
+        static const QRegularExpression call(QString::fromLatin1("([A-Z_$][A-Z0-9_$]*|'')(\\s*)\\("));
         QStringList names;
         for (QRegularExpressionMatchIterator each = call.globalMatch(rest); each.hasNext();)
         {
-            const QString name = each.next().captured(1);
-            names << (name == QLatin1String("''") ? QString() : name);
+            const QRegularExpressionMatch found = each.next();
+            const QString name = found.captured(1);
+            if (name == QLatin1String("''"))
+            {
+                names << QString();
+                continue;
+            }
+            // after a schema's name and its point any name is a stored one's
+            qsizetype before = found.capturedStart(1) - 1;
+            while (before >= 0 && rest.at(before).isSpace())
+                --before;
+            const bool qualified = before >= 0 && rest.at(before) == QLatin1Char('.');
+            if (qualified || !serversOwn(name, found.captured(2).isEmpty()))
+                names << name;
         }
         return names;
+    }
+
+    // CREATE, DROP or ALTER FUNCTION: the stored functions are others after it
+    bool definesFunction(const QString &rest)
+    {
+        static const QRegularExpression defines(QString::fromLatin1("^(?:CREATE\\s+(?:OR\\s+REPLACE\\s+)?(?:DEFINER\\s*=\\s*\\S+(?:\\s*@\\s*\\S+)?\\s+)?(?:AGGREGATE\\s+)?"
+                                                                    "|DROP\\s+|ALTER\\s+(?:DEFINER\\s*=\\s*\\S+(?:\\s*@\\s*\\S+)?\\s+)?)FUNCTION\\b"));
+        return defines.match(rest).hasMatch();
     }
 
     // With autocommit on, what a statement changes is committed as it ends:
@@ -89,6 +152,7 @@ toMySqlStatement::State toMySqlStatement::note(const QString &sql, State state, 
             for (const QString &name : called(rest))
                 if (!either.Called.contains(name))
                     either.Called << name;
+            either.Functions = either.Functions || definesFunction(rest);
             either.AutoCommit = each.AutoCommit;
             either.MariaDb = each.MariaDb;
             either.Explicit = either.Explicit || each.Explicit;

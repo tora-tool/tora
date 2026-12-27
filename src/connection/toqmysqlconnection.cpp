@@ -190,6 +190,7 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
     // took it and Qt dropped the first one ("Driver not loaded")
     QString dbName = QString::fromLatin1("tora-mysql-%1").arg(ID);
     auto ret = std::make_unique<toQMySqlConnectionSub>(parentConnection(), dbName);
+    ret->Functions = Functions;
     ret->Owner.call([&]
     {
         ret->Connection = openSession(parentConnection(), dbName);
@@ -360,6 +361,7 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
     Locked = state.Locked;
     Unsure = state.Unsure;
     Explicit = state.Explicit;
+    Defines = state.Functions;
     // A stored function called in a query may have changed data, which then
     // waits like any change: the server says later whether a transaction is
     // open at all. (With autocommit on it is committed with the statement.)
@@ -372,25 +374,55 @@ bool toQMySqlConnectionSub::storedAmong(const QStringList &names)
     if (names.isEmpty())
         return false;
     // a name in quotes is not read: it may be one
-    if (names.contains(QString()))
+    if (names.contains(QString()) || !Functions)
         return true;
-    // The stored functions the login sees, read again after half a minute:
-    // one made since then is missed for that long.
-    if (!FunctionsRead.isValid() || FunctionsRead.elapsed() > 30000)
+    QMutexLocker locked(&Functions->Lock);
+    // Read again after half a minute, for what another connection made since
+    if (!Functions->Read.isValid() || Functions->Read.elapsed() > 30000)
     {
-        QSqlQuery query(Connection);
-        // not to be read: any of the names may be one
-        if (!query.exec(QString::fromLatin1("SELECT DISTINCT UPPER(routine_name) FROM information_schema.routines WHERE routine_type = 'FUNCTION'")))
-            return true;
-        Functions.clear();
-        while (query.next())
-            Functions << query.value(0).toString();
-        FunctionsRead.start();
+        Functions->Names.clear();
+        Functions->Known = false;
+        static QAtomicInt counter(0);
+        const QString name = QString::fromLatin1("tora-mysql-functions-%1").arg(counter.fetchAndAddRelaxed(1));
+        try
+        {
+            QSqlDatabase db = openSession(ParentConnection, name);
+            {
+                QSqlQuery query(db);
+                query.setForwardOnly(true);
+                if (query.exec(QString::fromLatin1("SELECT DISTINCT UPPER(routine_name) FROM information_schema.routines WHERE routine_type = 'FUNCTION'")))
+                {
+                    while (query.next())
+                        Functions->Names << query.value(0).toString();
+                    Functions->Known = true;
+                }
+            }
+            db.close();
+            db = QSqlDatabase();
+            QSqlDatabase::removeDatabase(name);
+        }
+        catch (const QString &)
+        {
+            // no session to be had: tried again after the half minute
+        }
+        Functions->Read.start();
     }
+    // not to be read: any of the names may be one
+    if (!Functions->Known)
+        return true;
     for (const QString &name : names)
-        if (Functions.contains(name))
+        if (Functions->Names.contains(name))
             return true;
     return false;
+}
+
+void toQMySqlConnectionSub::statementDone()
+{
+    if (!Defines || !Functions)
+        return;
+    Defines = false;
+    QMutexLocker locked(&Functions->Lock);
+    Functions->Read.invalidate();
 }
 
 void toQMySqlConnectionSub::statementFailed(const Noted &before, const QSqlError &error)

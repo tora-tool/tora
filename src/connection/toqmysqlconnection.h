@@ -35,6 +35,7 @@
 #pragma once
 
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QMutex>
 #include <QtCore/QSet>
 #include "core/toconnection.h"
 #include "core/toconnectionsub.h"
@@ -44,6 +45,7 @@
 #include <QtSql/QSqlDatabase>
 
 #include <atomic>
+#include <memory>
 
 // MySQL datatypes (From mysql_com.h)
 enum enum_field_types { FIELD_TYPE_DECIMAL, FIELD_TYPE_TINY,
@@ -64,6 +66,16 @@ enum enum_field_types { FIELD_TYPE_DECIMAL, FIELD_TYPE_TINY,
                         FIELD_TYPE_STRING = 254
                       };
 
+// The stored functions the login sees: one list for all sessions of a
+// connection.
+struct toQMySqlFunctions
+{
+    QMutex Lock;
+    QSet<QString> Names;    // in upper case
+    QElapsedTimer Read;     // since they were read, or since that failed
+    bool Known = false;     // false: they could not be read
+};
+
 class toQMySqlConnectionImpl: public toQSqlConnectionImpl
 {
         friend class toQMySqlProvider;
@@ -83,6 +95,7 @@ class toQMySqlConnectionImpl: public toQSqlConnectionImpl
     private:
         // the text modes the last session was opened with (the server's default for the login)
         std::atomic<int> OpenedWith { 0 };
+        std::shared_ptr<toQMySqlFunctions> Functions { std::make_shared<toQMySqlFunctions>() };
 };
 
 class toQMySqlConnectionSub : public toQSqlConnectionSub
@@ -160,6 +173,10 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         {
             return Noted { Changed, Open, Locked, Explicit };
         }
+        /** After the statement noted last has run or failed: the list of
+         *  stored functions is read anew when it made, dropped or altered one */
+        void statementDone();
+
         /** @param error what the server said: a deadlock undoes the whole
          *  transaction, and DDL that fails has committed before it ran */
         void statementFailed(const Noted &before, const QSqlError &error);
@@ -185,10 +202,12 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         int InTransaction = -1; // whether @@in_transaction can be read (MariaDB): -1 not yet tried, 0 no, 1 yes
         bool AutoCommit = false; // the session's autocommit, as last read: off unless a statement of the user's set it
         bool Status = false;    // the client library gives the server's status, and it was seen to be this session's
-        QSet<QString> Functions;        // the stored functions the login sees, in upper case
-        QElapsedTimer FunctionsRead;    // since they were read
+        std::shared_ptr<toQMySqlFunctions> Functions; // the connection's
+        bool Defines = false;   // the statement noted last creates, drops or alters a function
         /** Whether one of the names a statement calls is a stored function.
-         *  Under the session lock, before the statement is sent. */
+         *  The list is read in a session of its own: nothing of TOra's is
+         *  sent in this one before the user's statement, which may ask
+         *  what their last one left (FOUND_ROWS(), ROW_COUNT(), warnings). */
         bool storedAmong(const QStringList &names);
         /** The status flags of the server's last answer; -1 when the
          *  client library does not give them */
