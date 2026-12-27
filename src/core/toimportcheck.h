@@ -208,9 +208,15 @@ namespace toImport
     // case, spaces, underscores and other signs
     QString plainName(const QString &name);
     // Every table column that takes a value gets the file column of its
-    // name, the others nothing. Transforms and keys at their defaults (the
+    // name, the others nothing: the heading that is the name first (case
+    // and the spaces around it aside), then one that differs in signs only.
+    // Where two headings could be meant for a column, or one heading for two
+    // columns, none is taken. Transforms and keys at their defaults (the
     // primary key).
     Mapping mapByHeading(const Table &table, const QStringList &headings);
+    // One text for each table column, for the user: the headings mapByHeading
+    // could not choose between, while the column still has no source
+    QStringList undecided(const Table &table, const Mapping &mapping, const QStringList &headings);
     // The first file column to the first table column that takes a value, and so on
     Mapping mapByPosition(const Table &table, int fileColumns);
     // Table columns fed by a file column whose heading is the name of

@@ -811,6 +811,20 @@ void toSmokeTest::importTest()
              QString("%1 rows, then %2; %3").arg(before).arg(shownRows ? shownRows->rowCount() : -1).arg(sources()));
     }
 
+    {
+        // the name itself comes before a look-alike, and of two look-alikes
+        // neither is taken: the column stays without a source and says why
+        window->setFile(write("alike.csv", "N.A.M.E,ID,N A M E\n1,60,2\n"));
+        settle();
+        const QString two = sources();
+        const QString says = map->rowCount() > 1 && map->item(1, 8) ? map->item(1, 8)->text() : QString("(no cell)");
+        window->setFile(write("named.csv", "N.A.M.E,ID,name\n1,60,2\n"));
+        settle();
+        step("Import window: of two headings that could be a column neither is taken and the column says so; the name itself is taken before a look-alike",
+             two == "1,-,-,-,-,-,-" && says.contains("N.A.M.E") && says.contains("N A M E") && sources() == "1,2,-,-,-,-,-",
+             QString("%1 [%2], then %3").arg(two, says, sources()));
+    }
+
     // Update, by the table's key
     window->setFile(write("update.csv", "ID,NAME\n51,changed\n99,nobody\n"));
     pick("importMode", 1);

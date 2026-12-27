@@ -1308,25 +1308,99 @@ bool takesValue(const Column &c)
 }
 }
 
+namespace
+{
+// What the headings say of each table column: the one file column that is
+// it, or the ones it could not be chosen from. A name is looked for as it
+// is first, and only a column that found nothing so for its looser form: a
+// guess between two is never made, a wrong one loads the rows into the wrong
+// columns without a word.
+struct ByHeading
+{
+    QList<int> chosen;          // -1: none
+    QList<QList<int>> doubt;    // the file columns that could each be it
+};
+
+ByHeading byHeading(const Table &table, const QStringList &headings)
+{
+    ByHeading result;
+    result.chosen = QList<int>(table.columns.size(), -1);
+    result.doubt = QList<QList<int>>(table.columns.size());
+    QList<bool> used(headings.size(), false), settled(table.columns.size(), false);
+    for (int i = 0; i < table.columns.size(); ++i)
+        settled[i] = !takesValue(table.columns.at(i));
+    const auto exact = [](const QString &name) { return name.trimmed().toLower(); };
+    for (const bool loose : { false, true })
+    {
+        // the headings each open column could take, and the columns each heading could feed
+        QList<QList<int>> could(table.columns.size());
+        QList<int> wanted(headings.size(), 0);
+        for (int i = 0; i < table.columns.size(); ++i)
+        {
+            if (settled.at(i))
+                continue;
+            const QString name = loose ? plainName(table.columns.at(i).name) : exact(table.columns.at(i).name);
+            if (name.isEmpty())
+                continue;
+            for (int h = 0; h < headings.size(); ++h)
+                if (!used.at(h) && (loose ? plainName(headings.at(h)) : exact(headings.at(h))) == name)
+                {
+                    could[i] << h;
+                    ++wanted[h];
+                }
+        }
+        for (int i = 0; i < table.columns.size(); ++i)
+        {
+            if (could.at(i).isEmpty())
+                continue;
+            settled[i] = true;
+            if (could.at(i).size() == 1 && wanted.at(could.at(i).first()) == 1)
+                result.chosen[i] = could.at(i).first();
+            else
+                result.doubt[i] = could.at(i);
+        }
+        // a heading that was looked at is not given out again for a looser reason
+        for (const QList<int> &taken : std::as_const(could))
+            for (int h : taken)
+                used[h] = true;
+    }
+    return result;
+}
+}
+
 Mapping mapByHeading(const Table &table, const QStringList &headings)
 {
     Mapping m = emptyMapping(table);
-    QList<bool> used(headings.size(), false);
+    const ByHeading found = byHeading(table, headings);
+    for (int i = 0; i < table.columns.size(); ++i)
+        if (found.chosen.at(i) >= 0)
+        {
+            m.sources[i].kind = Source::File;
+            m.sources[i].column = found.chosen.at(i);
+        }
+    return m;
+}
+
+QStringList undecided(const Table &table, const Mapping &mapping, const QStringList &headings)
+{
+    QStringList result;
+    const ByHeading found = byHeading(table, headings);
     for (int i = 0; i < table.columns.size(); ++i)
     {
-        if (!takesValue(table.columns.at(i)))
-            continue;
-        const QString name = plainName(table.columns.at(i).name);
-        for (int h = 0; h < headings.size(); ++h)
-            if (!used.at(h) && !name.isEmpty() && plainName(headings.at(h)) == name)
-            {
-                m.sources[i].kind = Source::File;
-                m.sources[i].column = h;
-                used[h] = true;
-                break;
-            }
+        QString says;
+        if (!found.doubt.at(i).isEmpty() && mapping.sources.value(i).kind == Source::Nothing)
+        {
+            QStringList named;
+            for (int h : found.doubt.at(i))
+                named << tr("%1 (%2)").arg(h + 1).arg(headings.at(h));
+            if (named.size() > 1)
+                says = tr("file columns %1 could each be this one: none was taken, choose one").arg(named.join(QStringLiteral(", ")));
+            else
+                says = tr("file column %1 could be another column of the table as well: not taken, choose").arg(named.first());
+        }
+        result << says;
     }
-    return m;
+    return result;
 }
 
 Mapping mapByPosition(const Table &table, int fileColumns)

@@ -48,7 +48,11 @@ line each:
 
 With a heading row the columns are mapped **by heading**: a file column
 goes to the table column of the same name, wherever it stands in the file,
-and a file column the table does not have is left out. Without headings
+and a file column the table does not have is left out. A heading that is
+the column's name is taken before one that only looks like it (spaces,
+dots or underscores apart). Where two headings could be one column, or one
+heading two columns, none is taken: the column stays without a source and
+**Check** says which headings to choose from. Without headings
 they are mapped **by position**. The three buttons beside the table name
 map again either way, or clear the mapping.
 

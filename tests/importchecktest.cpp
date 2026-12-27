@@ -381,6 +381,42 @@ void mappings()
     m.sources[1].text = QString(21, 'x');
     check(mappingProblems(t, m, Insert).size() == 1, "a constant too long is said before any row");
 
+    // a heading that is the name comes before one that only looks like it,
+    // and where two could be meant none is taken
+    {
+        Table two;
+        two.dialect = Oracle;
+        two.columns << oracleColumn("A_B", "NUMBER", 22, 0, "", "", "", "Y", false, "", "NO")
+                    << oracleColumn("AB", "NUMBER", 22, 0, "", "", "", "Y", false, "", "NO");
+        const auto fed = [](const Mapping &given) {
+            QStringList columns;
+            for (const Source &s : given.sources)
+                columns << (s.kind == Source::File ? QString::number(s.column) : QString("-"));
+            return columns.join(",");
+        };
+        const auto said = [&](const QStringList &heads) { return undecided(two, mapByHeading(two, heads), heads).join("|"); };
+        expect(fed(mapByHeading(two, { "AB", "A_B" })), "1,0", "each column gets the heading that is its name");
+        expect(said({ "AB", "A_B" }), "|", "and nothing is in doubt");
+        expect(fed(mapByHeading(two, { "ab", " a_b " })), "1,0", "case and spaces around it aside");
+        expect(fed(mapByHeading(two, { "A B", "X" })), "-,-", "one heading that could be either column feeds neither");
+        check(said({ "A B", "X" }).count("A B") == 2, "and both columns say so: " + said({ "A B", "X" }));
+        Table one;
+        one.dialect = Oracle;
+        one.columns << oracleColumn("UNIT_PRICE", "NUMBER", 22, 0, "", "", "", "Y", false, "", "NO")
+                    << oracleColumn("ID", "NUMBER", 22, 0, "", "", "", "Y", false, "", "NO");
+        const QStringList both = { "Unit Price", "UnitPrice", "ID" };
+        Mapping doubt = mapByHeading(one, both);
+        expect(fed(doubt), "-,2", "two headings that could be one column: it gets neither");
+        QStringList says = undecided(one, doubt, both);
+        check(says.size() == 2 && says.at(0).contains("Unit Price") && says.at(0).contains("UnitPrice") && says.at(1).isEmpty(), "and it says so: " + says.join("|"));
+        doubt.sources[0].kind = Source::File;
+        doubt.sources[0].column = 1;
+        check(undecided(one, doubt, both).join("").isEmpty(), "until the user has chosen one");
+        expect(fed(mapByHeading(one, { "unit_price", "Unit Price", "id" })), "0,2", "the name itself wins over a look-alike");
+        expect(fed(mapByHeading(one, { "ID", "ID", "UNIT_PRICE" })), "2,-", "the same heading twice feeds nothing");
+        check(undecided(one, mapByHeading(one, { "ID", "ID", "UNIT_PRICE" }), { "ID", "ID", "UNIT_PRICE" }).at(1).contains("ID"), "and that is said");
+    }
+
     // headings
     toImportRow h, r;
     h.values << text("EMPLOYEE_ID") << text("LAST_NAME");

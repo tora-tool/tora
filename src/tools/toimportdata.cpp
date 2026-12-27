@@ -1199,6 +1199,8 @@ void toImportData::showChecks()
     if (!HaveTable)
         return;
     const QStringList misfit = HavePreview ? misfits(Table, mapping(), Headings) : QStringList();
+    // headings the mapping could not choose between, for columns that have no source yet
+    const QStringList doubts = HavePreview && !Headings.isEmpty() ? undecided(Table, mapping(), Headings) : QStringList();
     for (int row = 0; row < Map->rowCount(); ++row)
     {
         QTableWidgetItem *item = Map->item(row, MapCheck);
@@ -1213,6 +1215,11 @@ void toImportData::showChecks()
                 says << m;
                 bad = true;
             }
+        if (!doubts.value(row).isEmpty())
+        {
+            says << doubts.at(row);
+            bad = true;
+        }
         if (!Notes.value(row).isEmpty())
         {
             says << Notes.at(row);
