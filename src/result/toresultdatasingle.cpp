@@ -148,6 +148,9 @@ void toResultDataSingle::dataChanged(const QModelIndex &topLeft,
 
 void toResultDataSingle::changeRow(int row)
 {
+    // (the rows are being read again: the old ones are gone, the new ones not here yet)
+    if (!Model)
+        return;
     // The boxes and fields say so when they change. While they are filled
     // that is no edit of the user's: the form holds part of one row and
     // part of another then.
@@ -189,7 +192,7 @@ void toResultDataSingle::changeRow(int row)
 
 void toResultDataSingle::saveRow()
 {
-    if (Row < 0 || Filling)
+    if (Row < 0 || Filling || !Model)
         return;
 
     QList<QLineEdit *>::iterator val = Value.begin();
@@ -215,6 +218,8 @@ void toResultDataSingle::saveRow()
 
 void toResultDataSingle::showMemo(int col)
 {
+    if (!Model)
+        return;
     QModelIndex index = Model->index(Row, col);
     if (index.isValid())
     {

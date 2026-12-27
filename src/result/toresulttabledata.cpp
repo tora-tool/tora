@@ -823,6 +823,9 @@ void toResultTableData::navigate(QAction *action)
     Edit->setFocus();
     if (!Edit->selectionModel())
         return;
+    // (while the rows are read again there is no row to go to)
+    if (!Edit->model() || Edit->model()->rowCount() < 1)
+        return;
 
     QModelIndex current = Edit->selectionModel()->currentIndex();
     int row = current.isValid() ? current.row() : 0;
@@ -1225,7 +1228,10 @@ bool toResultTableData::postChanges()
 
 void toResultTableData::singleRecordForm(bool display)
 {
-    if (display)
+    // While the rows are read again there is none to show or to select: the
+    // form gets them when they come (updateForm)
+    const int rows = Edit->model() && Edit->selectionModel() ? Edit->model()->rowCount() : 0;
+    if (display && rows > 0)
     {
         if (!Edit->selectionModel()->currentIndex().isValid())
         {
@@ -1236,9 +1242,9 @@ void toResultTableData::singleRecordForm(bool display)
         }
         Form->changeRow(Edit->selectionModel()->currentIndex().row());
     }
-    else
+    else if (!display)
     {
-        if (Form->currentRow() >= 0)
+        if (Form->currentRow() >= 0 && Form->currentRow() < rows)
         {
             // set selection to same as the form's
             QModelIndex left = Edit->model()->createIndex(Form->currentRow(), 1);

@@ -210,6 +210,9 @@ void toResultTableViewEdit::keyPressEvent(QKeyEvent * event)
 
 void toResultTableViewEdit::addRecord(void)
 {
+    // (the rows are being read again)
+    if (!editModel())
+        return;
     Q_ASSERT_X(editModel(), qPrintable(__QHERE__), "addRecord into NULL Model");
     moveToNew(editModel()->addRow(selectionModel()->currentIndex(), false));
 }
@@ -217,6 +220,9 @@ void toResultTableViewEdit::addRecord(void)
 
 void toResultTableViewEdit::duplicateRecord(void)
 {
+    // (the rows are being read again)
+    if (!editModel())
+        return;
     Q_ASSERT_X(editModel(), qPrintable(__QHERE__), "duplicateRecord into NULL Model");
     moveToNew(editModel()->addRow(selectionModel()->currentIndex(), true));
 }
@@ -240,7 +246,7 @@ void toResultTableViewEdit::moveToNew(int row)
 
 void toResultTableViewEdit::deleteRecord(void)
 {
-    if (!selectionModel())
+    if (!selectionModel() || !editModel())
         return;
 
     Q_ASSERT_X(editModel(), qPrintable(__QHERE__), "deleteRecord into NULL Model");

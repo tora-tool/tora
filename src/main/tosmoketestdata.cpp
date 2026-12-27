@@ -1803,6 +1803,7 @@ void toSmokeTest::recordFormAlone()
     }
     recordFormRowsTest(browser);
     recordFormNullTest(browser);
+    recordFormRefreshTest(browser);
 }
 
 // Posts what is edited and commits it
@@ -1929,6 +1930,67 @@ void toSmokeTest::recordFormNullTest(toBrowser *browser)
     const QString stored = otherSession(held);
     step("Data tab, single record view: the NULL box stores NULL, for an empty text too, and a value typed where NULL was is stored",
          wrong.isEmpty() && stored == "1/Oslo/NULL 2/NULL/c2 3/Rome/new", wrong.join("; ") + " the table holds [" + stored + "]");
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+void toSmokeTest::recordFormRefreshTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_form_gone" : "TORA_FORM_GONE";
+    m_doing = "record form " + table;
+    otherSession("drop table if exists " + table);
+    otherSession("create table " + table + " (name varchar(20), city varchar(20), id int primary key)");
+    otherSession("insert into " + table + " values ('Ann', 'Oslo', 1), ('Bob', 'Rome', 2)");
+    const QString held = m_pg ? "select string_agg(name || '/' || city, ' ' order by id) from " + table
+                         : "select group_concat(concat(name, '/', city) order by id separator ' ') from " + table;
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        otherSession("drop table " + table);
+        return;
+    }
+    RecordForm form(data, grid);
+    const bool shown = form.show("name", "Ann");
+    wait(300);
+    // The rows are read again: the old ones go at once, the new ones come
+    // with the event loop. What the user presses meanwhile arrives first.
+    const QPointer<QLineEdit> edit = form.field("name");
+    const QPointer<QCheckBox> box = form.null("city");
+    QAction *const next = form.act("Go to next row"), *const previous = form.act("Go to previous row"), *const duplicate = form.act("Duplicate an existing record");
+    const bool all = shown && edit && box && next && previous && duplicate && form.single;
+    data->refreshWarn();
+    if (edit)
+        emit edit->editingFinished();
+    if (box)
+        box->click();
+    if (next)
+        next->trigger();
+    if (form.single)
+    {
+        form.single->setChecked(false);
+        form.single->setChecked(true);
+        form.single->setChecked(false);
+    }
+    // and in the grid
+    if (previous)
+        previous->trigger();
+    if (duplicate)
+        duplicate->trigger();
+    waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() >= 2; }, 20);
+    waitQuiet(15);
+    const int rows = grid->editModel() ? grid->editModel()->rowCount() : -1;
+    const bool edited = grid->editModel() && grid->editModel()->changed();
+    const QString stored = otherSession(held);
+    step("Data tab: keys and buttons pressed while the rows are read again do no harm, in the single record view and in the grid",
+         all && rows == 2 && !edited && stored == "Ann/Oslo Bob/Rome",
+         QString("all pressed %1; %2 rows shown, edited %3; the table holds [%4]").arg(all).arg(rows).arg(edited).arg(stored));
+    if (edited)
+        grid->revertChanges();
     if (data->hasUncommitted())
         data->rollbackPosted();
     wait(300);

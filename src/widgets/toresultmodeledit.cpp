@@ -62,10 +62,10 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
 {
     int newRowPos;
 
-    if (duplicate && !ind.isValid())
+    if (duplicate && (!ind.isValid() || ind.row() >= Rows.size()))
         return -1; // unable to duplicate a record if there are no records
 
-    if (ind.isValid())
+    if (ind.isValid() && ind.row() < Rows.size())
         newRowPos = ind.row() + 1; // new row is inserted right after the current one
     else
         newRowPos = Rows.size(); // new row is appended at the end (row zero)
