@@ -392,7 +392,7 @@ bool toModelEditor::eventFilter(QObject *obj, QEvent *event)
 // A changed value is not given up unasked
 void toModelEditor::closeEvent(QCloseEvent *event)
 {
-    if (Editable && Editor->isModified() && result() != QDialog::Accepted)
+    if (Editable && !Editor->isReadOnly() && changed() && result() != QDialog::Accepted)
     {
         QMessageBox box(QMessageBox::Question, tr("Keep the change?"),
                         tr("You changed this value. Put the change back into the cell?"),
@@ -435,6 +435,7 @@ void toModelEditor::setText(const QString &str)
 {
     Editor->setText(str);
     NullCheck->setChecked(str.isNull());
+    WasNull = NullCheck->isChecked();
     Editor->setModified(false);
 }
 
@@ -505,11 +506,18 @@ void toModelEditor::setNull(bool nul)
     Editor->setDisabled(nul);
 }
 
+// The text was typed in, or the NULL box is not as the value had it (the
+// editor does not take "modified" from outside, so the box says so itself)
+bool toModelEditor::changed() const
+{
+    return Editor->isModified() || NullCheck->isChecked() != WasNull;
+}
+
 void toModelEditor::store()
 {
     if (Editor->isReadOnly())
         return;
-    if (Editor->isModified())
+    if (changed())
     {
         if (!Editor->isEnabled())
             Model->setData(Current, QVariant());   // no value: a variant holding an empty text is not NULL

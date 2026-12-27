@@ -2558,6 +2558,8 @@ void toSmokeTest::runPart2()
         binaryNotTextTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         editPasteTest(browser);
+    if (alive && browser && !editTable.isEmpty() && !m_oracle)
+        memoNullTest(browser);
     if (alive && browser && !editTable.isEmpty())
         dataFailuresTest(browser);
     // TORA_SMOKE_ONLY=datatab: the steps up to here, which end with the Data tab's

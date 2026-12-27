@@ -143,6 +143,8 @@ class toModelEditor : public QDialog
         QToolBar  *Toolbar;
         QLabel    *Label;
         QCheckBox *NullCheck;
+        bool WasNull = false;
+        bool changed() const;
 
         bool                Editable;
         QModelIndex         Current;

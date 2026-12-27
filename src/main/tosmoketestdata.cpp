@@ -1806,6 +1806,7 @@ void toSmokeTest::recordFormAlone()
     recordFormRefreshTest(browser);
     binaryNotTextTest(browser);
     editPasteTest(browser);
+    memoNullTest(browser);
 }
 
 // Posts what is edited and commits it
@@ -2164,6 +2165,85 @@ void toSmokeTest::editPasteTest(toBrowser *browser)
     step("Data tab: a text of 40,000 characters pasted over a short value is taken whole, in the cell and in the single record view",
          inCell == whole && inForm == whole && stored == QString("%1Z/%1Z").arg(length),
          QString("in the cell %1; in the form %2; the table holds [%3]").arg(inCell, inForm, stored));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+// The large editor: NULL ticked and saved, with nothing typed, is NULL in the cell
+void toSmokeTest::memoNullTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_memo_null" : "TORA_MEMO_NULL";
+    m_doing = "large editor on " + table;
+    otherSession("drop table if exists " + table);
+    otherSession("create table " + table + " (id int primary key, a varchar(20), b varchar(20), c varchar(20))");
+    otherSession("insert into " + table + " values (1, 'abc', 'kept', null)");
+    const QString held = "select concat(coalesce(a, 'NULL'), '/', coalesce(b, 'NULL'), '/', coalesce(c, 'NULL')) from " + table;
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        otherSession("drop table " + table);
+        return;
+    }
+    RecordForm form(data, grid);
+    const auto cell = [&](const char *heading) { return grid->editModel()->index(0, form.column(heading)); };
+    const auto save = [](toModelEditor &memo)
+    {
+        for (QAction *action : memo.findChildren<QAction*>())
+            if (action->text() == "Save changes")
+            {
+                action->trigger();
+                return true;
+            }
+        return false;
+    };
+    QStringList wrong;
+    // NULL ticked, nothing typed, Save changes
+    {
+        toModelEditor memo(grid, grid->editModel(), cell("a"), false, false);
+        QCheckBox *box = memo.findChild<QCheckBox*>();
+        if (!box || box->isChecked())
+            wrong << "no NULL box, or ticked on a value";
+        else
+            box->click();
+        if (!save(memo))
+            wrong << "no Save changes";
+    }
+    if (!form.value(0, "a").isNull())
+        wrong << "NULL ticked and saved: the cell holds [" + form.value(0, "a").toString() + "]";
+    // NULL ticked and unticked again: nothing is changed
+    const qsizetype before = grid->editModel()->changes().size();
+    {
+        toModelEditor memo(grid, grid->editModel(), cell("b"), false, false);
+        if (QCheckBox *box = memo.findChild<QCheckBox*>())
+        {
+            box->click();
+            box->click();
+        }
+        save(memo);
+    }
+    if (grid->editModel()->changes().size() != before || form.value(0, "b").toString() != "kept")
+        wrong << QString("NULL ticked and unticked: %1 more change(s), the cell holds [%2]").arg(grid->editModel()->changes().size() - before).arg(form.value(0, "b").toString());
+    // the box of a NULL unticked and saved: an empty text, no longer NULL
+    {
+        toModelEditor memo(grid, grid->editModel(), cell("c"), false, false);
+        QCheckBox *box = memo.findChild<QCheckBox*>();
+        if (!box || !box->isChecked())
+            wrong << "the box of a NULL is not ticked";
+        else
+            box->click();
+        save(memo);
+    }
+    if (form.value(0, "c").isNull())
+        wrong << "the box of a NULL unticked and saved: the cell still holds NULL";
+    recordFormStore(data, grid);
+    const QString stored = otherSession(held);
+    step("Data tab, large editor: NULL ticked and saved without a key typed stores NULL; ticked and unticked changes nothing; unticked on a NULL stores an empty text",
+         wrong.isEmpty() && stored == "NULL/kept/", wrong.join("; ") + " the table holds [" + stored + "]");
     if (data->hasUncommitted())
         data->rollbackPosted();
     wait(300);
