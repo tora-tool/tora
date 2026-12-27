@@ -1375,6 +1375,7 @@ void toResultTableView::slotMenuCallback(QAction *action)
     {
         QVariant data = model()->data(index, Qt::EditRole);
         toModelEditor *ed = new toModelEditor(this, model(), index);
+        ed->setAttribute(Qt::WA_DeleteOnClose); // freed when closed, not with the grid
         ed->exec();
     }
     else if (action == leftAct)
@@ -1500,6 +1501,7 @@ void toResultTableView::slotHandleFirst(const toConnection::exception &res,
 void toResultTableView::slotHandleDoubleClick(const QModelIndex &index)
 {
     toModelEditor *ed = new toModelEditor(this, model(), index);
+    ed->setAttribute(Qt::WA_DeleteOnClose); // freed when closed, not with the grid
     ed->exec();
 }
 

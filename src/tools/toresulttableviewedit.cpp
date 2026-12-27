@@ -140,6 +140,7 @@ bool toResultTableViewEdit::edit(const QModelIndex &index, EditTrigger trigger, 
         && model()->data(index, Qt::UserRole).typeId() == QMetaType::QByteArray)
     {
         toModelEditor *ed = new toModelEditor(this, model(), index);
+        ed->setAttribute(Qt::WA_DeleteOnClose); // freed when closed, not with the grid
         ed->exec();
         return false;
     }
@@ -153,6 +154,7 @@ bool toResultTableViewEdit::edit(const QModelIndex &index, EditTrigger trigger, 
         if (twice ? value.isComplexType() || text.contains(QLatin1Char('\n')) || !fits : text.size() > 32767)
         {
             toModelEditor *ed = new toModelEditor(this, model(), index);
+            ed->setAttribute(Qt::WA_DeleteOnClose);
             ed->exec();
             return false;
         }

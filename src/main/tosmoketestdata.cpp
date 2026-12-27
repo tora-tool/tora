@@ -687,6 +687,7 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         }
         // Read Only: a double click on a value of several lines shows it and lets nothing be typed
         QString looked = "the editor did not open";
+        int editorsLeft = -1;
         {
             ready();
             call(QJsonObject { { "key", QJsonObject { { "ID", "1" } } }, { "values", QJsonObject { { "NAME", "two\nlines" } } } });
@@ -732,6 +733,8 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             QMouseEvent twice(QEvent::MouseButtonDblClick, at, grid->viewport()->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(grid->viewport(), &twice);
             wait(900);
+            // (the four of this step stay; the one the double click opened is freed with its closing)
+            editorsLeft = int(grid->findChildren<toModelEditor*>().size()) - 4;
             m_answersOwn = false;
             if (readOnly)
                 readOnly->setChecked(was);
@@ -1029,6 +1032,8 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
              QString("emptied by the user is NULL and waits: %1; entered and left: %2").arg(emptied).arg(untouched));
         step("Data tab, Read Only: a double click on a value of several lines opens it to be read, not changed",
              looked.contains("read-only") && looked.contains("hint: 1"), looked);
+        step("Data tab: the large editor a double click opened is freed when it is closed, not kept until the grid goes",
+             editorsLeft == 0, QString("editors of the grid left behind: %1").arg(editorsLeft));
         step("Data tab: a new row's value given as NULL is written as NULL, and a column nobody named gets its default",
              m_oracle || defaults.startsWith("1=one,5=<null>,6=dflt (posted 1, 1)"), defaults);
         step("Data tab: an editor opened on a NULL cell and closed with nothing typed writes nothing, in a row read and in a new one",

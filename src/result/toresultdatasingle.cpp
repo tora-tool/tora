@@ -283,6 +283,7 @@ void toResultDataSingle::showMemo(int col)
             false,
             true);
 
+        memo->setAttribute(Qt::WA_DeleteOnClose); // freed when closed, not with the form
         memo->exec();
     }
 }
