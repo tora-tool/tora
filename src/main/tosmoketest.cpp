@@ -192,7 +192,7 @@ void toSmokeTest::watch()
     if (dialog->objectName() == "worksheetEndQuestion")
         return;
     // and its question before the table is emptied, in the steps that empty it
-    if (dialog->objectName() == "importEmptyQuestion" && m_doing == "Import window: failures")
+    if ((dialog->objectName() == "importEmptyQuestion" || dialog->objectName() == "importCloseQuestion") && m_doing == "Import window: failures")
         return;
     // the question about a file that is there: the DB Extraction step answers it
     // (known by its text: a message box on macOS has no title)

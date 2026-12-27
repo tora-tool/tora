@@ -582,9 +582,11 @@ Table toImportEngine::readTable(toConnection &connection, const QString &schema,
             {
                 // MySQL before 8.0.16 has no checks to ask about
             }
+            // a storage engine without transactions takes nothing back; until
+            // the server has said which it is, nothing is taken for granted
+            t.transactionsKnown = false;
             try
             {
-                // a storage engine without transactions takes nothing back
                 for (const QStringList &row : rowsOf(loan, QStringLiteral(
                             "SELECT t.engine, e.transactions FROM information_schema.tables t\n"
                             "  LEFT JOIN information_schema.engines e ON e.engine = t.engine\n"
@@ -592,7 +594,13 @@ Table toImportEngine::readTable(toConnection &connection, const QString &schema,
                             toQueryParams() << toQValue(schema) << toQValue(table), 2))
                 {
                     t.engine = row.at(0);
-                    t.transactions = row.at(1).compare(QLatin1String("NO"), Qt::CaseInsensitive) != 0;
+                    // (a view has no engine, and an engine may say neither)
+                    const QString keeps = row.at(1).trimmed().toUpper();
+                    if (keeps == QLatin1String("YES") || keeps == QLatin1String("NO"))
+                    {
+                        t.transactions = keeps == QLatin1String("YES");
+                        t.transactionsKnown = true;
+                    }
                 }
             }
             catch (const QString &)
@@ -887,6 +895,10 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     state->sub = *loan;
                 }
                 notCanceled();
+                // the storage engine could not be read: what a rollback takes
+                // back, of the rows removed or stored, is not promised
+                result.undo = table.undo();
+                result.engine = table.engine.isEmpty() ? QStringLiteral("?") : table.engine;
                 if (options.before != toImportOptions::Keep)
                 {
                     for (const QStringList &row : rowsOf(*loan, statements.countRows(), toQueryParams(), 1))
@@ -895,7 +907,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     notCanceled();
                     run(statements.emptyTable(options.before == toImportOptions::Truncate, options.reuseStorage));
                     // PostgreSQL's TRUNCATE is part of the transaction
-                    result.emptiedForGood = (options.before == toImportOptions::Truncate && table.dialect != PostgreSql) || !table.transactions;
+                    result.emptiedForGood = (options.before == toImportOptions::Truncate && table.dialect != PostgreSql)
+                                            || table.undo() == NotUndoable;
                 }
             }
             // PostgreSQL gives up the whole transaction at a statement that
@@ -914,10 +927,10 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             // A table without transactions: what a statement stored before it
             // failed stays, so the rows go one by one (none is sent twice), and
             // each is in for good as it is stored.
-            const bool atOnce = loan && !table.transactions;
-            if (atOnce)
-                result.atOnce = table.engine.isEmpty() ? QStringLiteral("?") : table.engine;
-            const int batchRows = loan && !atOnce ? qBound(1, QSettings().value(QStringLiteral("Import/BatchRows"), table.dialect == Oracle ? 100 : 500).toInt(), 5000) : 1;
+            const bool atOnce = loan && table.undo() == NotUndoable;
+            // Not known whether it has them: one by one as well, so that no
+            // row is sent twice, and committed or rolled back as chosen.
+            const int batchRows = loan && table.undo() == Undoable ? qBound(1, QSettings().value(QStringLiteral("Import/BatchRows"), table.dialect == Oracle ? 100 : 500).toInt(), 5000) : 1;
             int usedColumns = 0;
             for (const Source &source : mapping.sources)
                 usedColumns += source.kind == Source::File || source.kind == Source::Constant ? 1 : 0;
@@ -1239,6 +1252,9 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
         catch (const QString &error)
         {
             result.error = error;
+            // how far the rows went that the rollback below may not take back
+            if (result.undo == UndoNotKnown && result.done > result.committed)
+                result.uncertainTo = lastDoneRow;
             if (loan)
             {
                 // what is not committed is taken back

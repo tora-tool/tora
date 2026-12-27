@@ -155,6 +155,7 @@ class toImportData : public toToolWidget
         toImportOptions options() const;
         int fileColumns() const;
         QStringList problems() const;
+        void promises();
         static QString letters(int column);
 
         toImportEngine *Engine;

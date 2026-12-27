@@ -69,6 +69,9 @@ namespace toImport
     // How the bytes of a text are counted by a column that counts bytes
     enum ByteCount { Utf8, OneByte };
 
+    // Can a rollback take back what a load did to a table
+    enum Undo { Undoable, NotUndoable, UndoNotKnown };
+
     struct Table
     {
         Dialect dialect = Oracle;
@@ -80,7 +83,12 @@ namespace toImport
         // MySQL, MariaDB: false when the table's storage engine keeps no
         // transactions (MyISAM, MEMORY, Aria): a row stored is in for good
         bool transactions = true;
+        // false when that could not be read (a view names no engine, a
+        // lookup can fail): transactions are then not taken for granted
+        bool transactionsKnown = true;
         QString engine;
+        // The one answer everything that loads, asks or promises goes by
+        Undo undo() const { return !transactionsKnown ? UndoNotKnown : transactions ? Undoable : NotUndoable; }
 
         int indexOf(const QString &column) const;
     };

@@ -385,14 +385,13 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     LoadCombo->setObjectName("importLoad");
     LoadCombo->addItem(tr("all or nothing"));
     LoadCombo->addItem(tr("good rows only"));
-    choice(tr("Load"), LoadCombo, tr("All or nothing: one failing row and nothing is loaded. Good rows only: failing rows are left out and written to a reject file beside the source."));
+    choice(tr("Load"), LoadCombo, QString());
     CommitCombo = new QComboBox(bottom);
     CommitCombo->setObjectName("importCommit");
     CommitCombo->addItem(tr("once at the end"));
     CommitCombo->addItem(tr("every N rows"));
     CommitCombo->addItem(tr("don't commit"));
-    choice(tr("Commit"), CommitCombo, tr("Once at the end: a failure or Cancel leaves the table unchanged. Every N rows: a failure leaves the rows committed so far. "
-                                         "Don't commit: the rows wait in this window's session for Commit or Rollback."));
+    choice(tr("Commit"), CommitCombo, QString());
     EverySpin = new QSpinBox(bottom);
     EverySpin->setObjectName("importEvery");
     EverySpin->setRange(1, 10000000);
@@ -407,9 +406,8 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     BeforeCombo->addItem(tr("truncate the table"));
     if (connection.providerIs("Oracle"))
         BeforeCombo->addItem(tr("truncate, reuse storage"));
-    choice(tr("Before"), BeforeCombo, tr("What is done to the table before the rows are loaded. DELETE is taken back with the rest when the load fails; "
-                                         "TRUNCATE needs the privilege; it commits at once and cannot be taken back, except on PostgreSQL, "
-                                         "where it is taken back as DELETE is."));
+    choice(tr("Before"), BeforeCombo, QString());
+    promises();
     OutputCombo = new QComboBox(bottom);
     OutputCombo->setObjectName("importOutput");
     OutputCombo->addItem(tr("the table"));
@@ -555,6 +553,32 @@ Mapping toImportData::mapping() const
     return m;
 }
 
+// What Commit and Before promise holds where the table takes a change back.
+// MySQL, MariaDB: a storage engine without transactions takes nothing back,
+// and one that could not be read is not taken to have them.
+void toImportData::promises()
+{
+    const bool mysql = connection().providerIs("QMYSQL");
+    const bool known = mysql && HaveTable;
+    const QString note = !mysql ? QString()
+                         : known && Table.undo() == NotUndoable
+                           ? QStringLiteral("\n\n") + tr("This table's storage engine (%1) keeps no transactions: nothing is taken back. A row stored is in for good "
+                                                         "and rows deleted are gone for good, whatever happens to the load.").arg(Table.engine)
+                         : known && Table.undo() == UndoNotKnown
+                           ? QStringLiteral("\n\n") + tr("This table's storage engine could not be read (a view names none): it cannot be confirmed that a load, "
+                                                         "or the rows deleted before it, can be taken back.")
+                         : known ? QString()
+                         : QStringLiteral("\n\n") + tr("All of this holds for a table whose storage engine keeps transactions. In one that keeps none "
+                                                         "(MyISAM, MEMORY, Aria) nothing is taken back.");
+    LoadCombo->setToolTip(tr("All or nothing: one failing row and nothing is loaded. Good rows only: failing rows are left out and written to a reject file "
+                             "beside the source.") + note);
+    CommitCombo->setToolTip(tr("Once at the end: a failure or Cancel leaves the table unchanged. Every N rows: a failure leaves the rows committed so far. "
+                               "Don't commit: the rows wait in this window's session for Commit or Rollback.") + note);
+    BeforeCombo->setToolTip(tr("What is done to the table before the rows are loaded. DELETE is taken back with the rest when the load fails; "
+                               "TRUNCATE needs the privilege; it commits at once and cannot be taken back, except on PostgreSQL, "
+                               "where it is taken back as DELETE is.") + note);
+}
+
 QStringList toImportData::problems() const
 {
     if (!HaveTable)
@@ -563,8 +587,13 @@ QStringList toImportData::problems() const
     const toImportOptions o = options();
     if (o.before != toImportOptions::Keep && o.mode != Insert)
         p << tr("The table is emptied first for an Insert only.");
-    if (o.before == toImportOptions::Truncate && o.commit == toImportOptions::AtEnd && !o.toFile && !connection().providerIs("QPSQL"))
-        p << tr("TRUNCATE commits at once and cannot be taken back: with a commit once at the end choose \"delete all rows\", which is taken back with the rest.");
+    // (in a table without transactions "delete all rows" is taken back as little: nothing to advise)
+    if (o.before == toImportOptions::Truncate && o.commit == toImportOptions::AtEnd && !o.toFile && !connection().providerIs("QPSQL")
+            && Table.undo() != NotUndoable)
+        p << (Table.undo() == UndoNotKnown
+              ? tr("TRUNCATE commits at once and cannot be taken back. With a commit once at the end \"delete all rows\" is taken back with the rest "
+                   "where the table's storage engine keeps transactions, which could not be confirmed for this table.")
+              : tr("TRUNCATE commits at once and cannot be taken back: with a commit once at the end choose \"delete all rows\", which is taken back with the rest."));
     return p;
 }
 
@@ -713,6 +742,7 @@ void toImportData::setTable(const QString &name)
     TableEdit->setText(name.trimmed());
     Filling = false;
     HaveTable = false;
+    promises();
     Checked = false;
     WantDescribe = true;
     Engine->cancel();
@@ -875,6 +905,7 @@ void toImportData::described(const toImport::Table &table)
     }
     Table = table;
     HaveTable = table.problem.isEmpty();
+    promises();
     if (!HaveTable)
     {
         Map->setRowCount(0);
@@ -1415,10 +1446,16 @@ void toImportData::load()
     {
         // PostgreSQL's TRUNCATE is part of the transaction, as a DELETE is
         const bool truncate = o.before == toImportOptions::Truncate, forGood = truncate && !connection().providerIs("QPSQL");
+        // MySQL, MariaDB: a DELETE comes back only where the storage engine keeps transactions
+        const bool none = Table.undo() == NotUndoable, unknown = Table.undo() == UndoNotKnown;
         QMessageBox box(QMessageBox::Warning, tr("Import Table Data"),
                         tr("Every row of %1 is removed before the load:").arg(statements.tableName()) + QStringLiteral("\n\n")
                         + statements.emptyTable(truncate, o.reuseStorage) + QStringLiteral("\n\n")
                         + (forGood ? tr("TRUNCATE commits at once: it cannot be taken back, whatever happens to the load after it.")
+                                    : none ? tr("The table's storage engine (%1) keeps no transactions: the rows are gone for good, "
+                                                "whatever happens to the load after it.").arg(Table.engine)
+                                    : unknown ? tr("The table's storage engine could not be read: it cannot be confirmed that the rows come back "
+                                                   "if the load fails or is canceled.")
                                     : o.commit == toImportOptions::AtEnd ? tr("If the load fails or is canceled, the rows come back with the rollback.")
                                     : tr("With this commit choice the rows removed are gone once the first commit has run.")),
                         QMessageBox::Ok | QMessageBox::Cancel, this);
@@ -1512,7 +1549,25 @@ void toImportData::loadDone(const toImportLoadResult &result)
             HeldSince = QDateTime::currentDateTime();
             HeldTimer->start();
         }
-        if (result.uncommitted)
+        // the storage engine could not be read: what the rollback that was
+        // sent took back is not claimed
+        const auto unsure = [&]()
+        {
+            QStringList may;
+            if (result.emptied >= 0 && !result.emptiedForGood)
+                may << tr("the %1 removed before the load may be gone for good").arg(rowsText(result.emptied));
+            if (result.uncertainTo > 0)
+                may << tr("the rows stored after the last commit, up to row %1 of the file, may still be in the table").arg(grouped(result.uncertainTo));
+            return tr("A rollback was sent, but the table's storage engine could not be read, so it cannot be confirmed that it took anything back: %1. "
+                      "Look at the table before loading the file again.").arg(may.join(tr(", and ")));
+        };
+        const bool doubt = result.undo == UndoNotKnown && ((result.emptied >= 0 && !result.emptiedForGood) || result.uncertainTo > 0);
+        const bool atOnce = result.undo == NotUndoable;
+        if (result.uncommitted && result.undo == UndoNotKnown)
+            says << tr("%1 read, %2 %3 in %4 s, not committed: Commit or Rollback.").arg(rowsText(result.rows), grouped(result.done - result.unmatched), verb)
+                 .arg(result.seconds, 0, 'f', 1)
+                 << tr("The table's storage engine could not be read: it cannot be confirmed that Rollback takes these rows out again.");
+        else if (result.uncommitted)
             says << tr("%1 read, %2 %3 in %4 s, not committed: Commit or Rollback.").arg(rowsText(result.rows), grouped(result.done - result.unmatched), verb)
                  .arg(result.seconds, 0, 'f', 1);
         else if (result.error.isEmpty() && !result.canceled)
@@ -1520,22 +1575,28 @@ void toImportData::loadDone(const toImportLoadResult &result)
                  .arg(result.seconds, 0, 'f', 1);
         else if (result.commitFailed)
             ;   // the error has said what is known and what is not: nothing here may claim more
-        else if (!result.atOnce.isEmpty() && result.committed > 0)
+        else if (atOnce && result.committed > 0)
             says << tr("%1 rows are in the table, up to row %2 of the file, and stay there.").arg(grouped(result.committed), grouped(result.committedTo));
+        else if (result.committed > 0 && doubt)
+            says << tr("%1 rows are committed, up to row %2 of the file.").arg(grouped(result.committed), grouped(result.committedTo)) << unsure();
         else if (result.committed > 0)
             says << tr("%1 rows are committed, up to row %2 of the file; the rest was rolled back.").arg(grouped(result.committed), grouped(result.committedTo));
-        else if (result.emptiedForGood && !result.atOnce.isEmpty())
+        else if (result.emptiedForGood && atOnce)
             says << tr("Nothing was loaded, and the table is empty: its %1 were removed before the load, which cannot be taken back.")
                     .arg(rowsText(result.emptied));
+        else if (result.emptiedForGood && doubt)
+            says << tr("TRUNCATE had removed the table's %1 before the load, which cannot be taken back.").arg(rowsText(result.emptied)) << unsure();
         else if (result.emptiedForGood)
             // TRUNCATE ran, and no rollback brings its rows back
             says << tr("Nothing was loaded, and the table is empty: TRUNCATE had removed its %1 before the load, which cannot be taken back.")
                     .arg(rowsText(result.emptied));
+        else if (doubt)
+            says << unsure();
         else
             says << tr("Nothing was loaded: the table is as it was.");
         // why nothing waited for a commit and nothing was rolled back
-        if (!result.atOnce.isEmpty() && (result.done > 0 || result.emptiedForGood))
-            says << tr("The table's storage engine (%1) keeps no transactions: every row was in for good as it was stored.").arg(result.atOnce);
+        if (atOnce && (result.done > 0 || result.emptiedForGood))
+            says << tr("The table's storage engine (%1) keeps no transactions: every row was in for good as it was stored.").arg(result.engine);
         if (result.unmatched > 0)
             says << tr("%1 of the file matched no row of the table.").arg(rowsText(result.unmatched));
         if (result.emptied >= 0 && result.error.isEmpty() && !result.canceled)
@@ -1603,6 +1664,9 @@ bool toImportData::sure(bool committing)
     box.setObjectName("importEndQuestion");
     box.setProperty("assistantGate", true);
     box.setInformativeText(committing ? tr("They become a lasting part of the table. After the commit a rollback no longer removes them.")
+                                      : Loaded.undo == UndoNotKnown
+                                        ? tr("A rollback is sent. The table's storage engine could not be read, so it cannot be confirmed "
+                                             "that it removes them or brings back rows removed before the load.")
                                       : Loaded.emptiedForGood
                                         ? tr("They are removed again. The table stays empty: TRUNCATE removed the %1 it had before the load, "
                                              "and that cannot be taken back.").arg(rowsText(Loaded.emptied))
@@ -1794,6 +1858,7 @@ void toImportData::ended(bool committed, const QString &error)
     CopyButton->setEnabled(Engine->copyKnown());
     CheckButton->setEnabled(HavePreview && HaveTable);
     say(!error.isEmpty() ? error : committed ? tr("Committed.")
+        : Loaded.undo == UndoNotKnown ? tr("A rollback was sent. Whether the table is as it was could not be confirmed: its storage engine could not be read. Look at the table.")
         : Loaded.emptiedForGood ? tr("Rolled back. The table is empty: TRUNCATE had removed its %1 before the load.").arg(rowsText(Loaded.emptied))
         : tr("Rolled back: the table is as it was."),
         !error.isEmpty() ? Problem : committed ? Good : Plain);
@@ -1945,6 +2010,9 @@ void toImportData::closeEvent(QCloseEvent *event)
         QMessageBox box(QMessageBox::Question, tr("Import Table Data"),
                         Engine->ending() ? tr("The rows loaded are being committed or rolled back. Closing now does not wait for the end of that, "
                                               "and how it ended will not be shown.")
+                        : Loaded.undo == UndoNotKnown
+                          ? tr("The rows loaded are not committed. Closing sends a rollback. The table's storage engine could not be read, "
+                               "so it cannot be confirmed that the rollback removes them: look at the table before loading the file again.")
                         : tr("The rows loaded are not committed. Closing rolls them back."), QMessageBox::Close | QMessageBox::Cancel, this);
         box.setObjectName("importCloseQuestion");
         box.setDefaultButton(QMessageBox::Cancel);

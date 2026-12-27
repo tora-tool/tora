@@ -330,7 +330,8 @@ void toSmokeTest::importTest()
         done(engine.load(five, kept, toImport::mapByHeading(kept, pair), toImportOptions(), 2, pair));
         const QString stored = otherSession("select group_concat(ID order by ID) from " + plain);
         step("Import: a table without transactions keeps the rows stored before the one that failed, each once, and the load says so",
-             madePlain.isEmpty() && !kept.transactions && !loaded.error.isEmpty() && stored == "1,2,3" && loaded.committed == 3 && !loaded.atOnce.isEmpty()
+             madePlain.isEmpty() && kept.undo() == toImport::NotUndoable && described.undo() == toImport::Undoable
+             && !loaded.error.isEmpty() && stored == "1,2,3" && loaded.committed == 3 && loaded.undo == toImport::NotUndoable && !loaded.engine.isEmpty()
              && !loaded.uncommitted && !engine.uncommitted(),
              QString("%1 engine %2, transactions %3; the table holds [%4]; the load says %5 rows in for good, up to row %6 (%7)")
              .arg(madePlain, kept.engine).arg(kept.transactions).arg(stored).arg(loaded.committed).arg(loaded.committedTo).arg(loaded.error));
@@ -1155,6 +1156,160 @@ void toSmokeTest::importTest()
                 every->setValue(everyWas);
             step("Import window: Cancel pressed before the table is emptied, or before a commit, leaves the table as it was",
                  wrong.isEmpty(), wrong.isEmpty() ? QString("%1 cases").arg(cases.size()) : wrong.join(" | "));
+        }
+        // MySQL, MariaDB: a table that takes nothing back, and one of which that
+        // is not known (a view names no storage engine). The first row the
+        // table refuses is one the window's own check does not foresee.
+        if (m_mysql)
+        {
+            const QString plain = "TORA_IMPORT_PLAIN", view = "TORA_IMPORT_PLAIN_V";
+            otherSession("drop view if exists " + view);
+            otherSession("drop table if exists " + plain);
+            const QString made = runAll({ "create table " + plain + " (ID int, NAME varchar(40), constraint TORA_IMPORT_PLAIN_C check (mod(ID, 100) <> 99)) engine = MyISAM",
+                                          "create view " + view + " as select ID, NAME from " + plain });
+            const auto fill = [&](bool rows)
+            {
+                runAll({ "delete from " + plain });
+                if (rows)
+                    runAll({ "insert into " + plain + " values (1, 'old one')", "insert into " + plain + " values (2, 'old two')" });
+            };
+            const auto ids = [&]() { return otherSession("select coalesce(group_concat(ID order by ID), 'none') from " + plain); };
+            QString asked;
+            const auto confirm = [&]()
+            {
+                asked.clear();
+                QTimer::singleShot(300, this, [&]()
+                {
+                    for (QWidget *top : QApplication::topLevelWidgets())
+                        if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && box->objectName() == "importEmptyQuestion")
+                        {
+                            asked = box->text().section("\n\n", -1);
+                            box->button(QMessageBox::Ok)->click();
+                        }
+                });
+            };
+            QComboBox *beforeBox = window->findChild<QComboBox*>("importBefore");
+            QString truncateSays;
+            bool truncateReady = false;
+            const auto run = [&](const QString &into, const QString &rows, int before)
+            {
+                const QString path = write("plain.csv", rows);
+                window->setTable(into);
+                window->setFile(path);
+                pick("importLoad", 0);
+                pick("importCommit", 0);
+                // with TRUNCATE first: what the window says about it for this table
+                pick("importBefore", 2);
+                settle();
+                waitUntil([&] { return window->checked(); }, 20);
+                wait(300);
+                truncateSays = status->text();
+                truncateReady = loadButton->isEnabled();
+                pick("importBefore", before);
+                const bool ok = settle() && waitUntil([&] { return window->checked() && loadButton->isEnabled(); }, 20);
+                confirm();
+                loadButton->click();
+                wait(600);
+                return settle() && ok;
+            };
+            // a table with transactions, as before: the rows come back
+            two();
+            const bool usual = run(table, sevenEight, 1);
+            const QString usualAsked = asked, usualTruncate = truncateSays;
+            const bool usualReady = truncateReady;
+            two();
+            // known to keep none
+            fill(true);
+            const bool ran = run(plain, "ID,NAME\n99,first\n7,seven\n", 1);
+            const QString tip = beforeBox ? beforeBox->toolTip() : QString();
+            const QString left = ids(), said = status->text();
+            step("Import window, a table without transactions: the question before its rows are deleted says they are gone for good, "
+                 "TRUNCATE is not advised against in favor of a DELETE, and after a failed load the table is empty and the window says so",
+                 made.isEmpty() && usual && usualAsked.contains("come back with the rollback") && !usualReady && usualTruncate.contains("taken back with the rest")
+                 && ran && asked.contains("keeps no transactions") && asked.contains("gone for good") && !asked.contains("come back")
+                 && truncateReady && !truncateSays.contains("taken back with the rest") && tip.contains("keeps no transactions")
+                 && left == "none" && said.contains("cannot be taken back") && !window->loadResult().error.isEmpty(),
+                 QString("%1 a table with transactions asked [%2], TRUNCATE there: ready %3 [%4] | without: ran %5, asked [%6], TRUNCATE: ready %7 [%8], "
+                         "the tip ends [%9], the table holds %10, said: %11")
+                 .arg(made, usualAsked.left(90)).arg(usualReady).arg(usualTruncate.left(70)).arg(ran).arg(asked.left(140)).arg(truncateReady)
+                 .arg(truncateSays.left(70), tip.right(110), left, said.left(220)));
+            // not known: the view
+            const toImport::Table seen = toImportEngine::readTable(*m_connection, schema, view);
+            fill(false);
+            const bool loadedView = run(view, "ID,NAME\n1,a\n2,b\n3,c\n99,x\n5,e\n", 0);
+            const QString once = ids(), viewSaid = status->text();
+            const bool unknown = window->loadResult().undo == toImport::UndoNotKnown;
+            fill(true);
+            const bool emptiedView = run(view, "ID,NAME\n99,first\n7,seven\n", 1);
+            const QString viewAsked = asked, viewLeft = ids(), emptiedSaid = status->text();
+            step("Import window, a table whose storage engine is not known (a view): the rows go in one by one, each once, and neither the question "
+                 "nor the end of a failed load promises that anything is taken back",
+                 seen.problem.isEmpty() && seen.undo() == toImport::UndoNotKnown && loadedView && once == "1,2,3" && unknown
+                 && viewSaid.contains("cannot be confirmed") && viewSaid.contains("up to row 4") && !viewSaid.contains("as it was")
+                 && emptiedView && viewAsked.contains("could not be read") && viewAsked.contains("cannot be confirmed") && !viewAsked.contains("come back with the rollback")
+                 && viewLeft == "none" && emptiedSaid.contains("may be gone for good") && !truncateReady && truncateSays.contains("could not be confirmed"),
+                 QString("%1 known %2; a failed load: ran %3, the table holds [%4], said: %5 | delete all rows: ran %6, asked [%7], the table holds %8, said: %9 | "
+                         "TRUNCATE: ready %10 [%11]")
+                 .arg(seen.problem).arg(seen.undo() == toImport::UndoNotKnown).arg(loadedView).arg(once, viewSaid.left(330)).arg(emptiedView)
+                 .arg(viewAsked.left(140), viewLeft, emptiedSaid.left(260)).arg(truncateReady).arg(truncateSays.left(110)));
+            // The same view, its rows not committed: Close and Rollback send a
+            // rollback and do not promise what it removes
+            {
+                fill(false);
+                const QString path = write("plain.csv", "ID,NAME\n1,a\n2,b\n");
+                window->setTable(view);
+                window->setFile(path);
+                pick("importLoad", 0);
+                pick("importBefore", 0);
+                pick("importCommit", 2);
+                bool ok = settle() && waitUntil([&] { return window->checked() && loadButton->isEnabled(); }, 20);
+                loadButton->click();
+                wait(600);
+                ok = settle() && ok;
+                const bool held = window->hasTransaction();
+                const QString heldSaid = status->text();
+                QString closeAsked, rollAsked;
+                bool stayed = false;
+                if (held)
+                {
+                    QTimer::singleShot(300, this, [&]()
+                    {
+                        QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                        if (box && box->objectName() == "importCloseQuestion")
+                        {
+                            closeAsked = box->text();
+                            box->button(QMessageBox::Cancel)->click();
+                        }
+                    });
+                    stayed = !window->close();
+                    wait(300);
+                    QTimer::singleShot(300, this, [&]()
+                    {
+                        QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                        if (!box || box->objectName() != "importEndQuestion")
+                            return;
+                        rollAsked = box->informativeText();
+                        for (QAbstractButton *b : box->buttons())
+                            if (box->buttonRole(b) == QMessageBox::AcceptRole)
+                                b->click();
+                    });
+                    if (QPushButton *roll = window->findChild<QPushButton*>("importRollbackButton"))
+                        roll->click();
+                    wait(600);
+                    settle();
+                    waitUntil([&] { return !window->hasTransaction(); }, 20);
+                }
+                const QString after = status->text(), stays = ids();
+                step("Import window, a table whose storage engine is not known, its rows not committed: the window, the Close question and Rollback "
+                     "say that a rollback is sent and that what it removes cannot be confirmed",
+                     ok && held && heldSaid.contains("cannot be confirmed that Rollback") && stayed && closeAsked.contains("cannot be confirmed")
+                     && !closeAsked.contains("rolls them back") && rollAsked.contains("cannot be confirmed") && !rollAsked.contains("as it was before")
+                     && after.contains("could not be confirmed") && !after.contains("Rolled back: the table is as it was") && stays == "1,2",
+                     QString("loaded %1, held %2, said: %3 | Close asked [%4], the window stayed %5 | Rollback asked [%6], then said: %7; the table holds [%8]")
+                     .arg(ok).arg(held).arg(heldSaid.left(200), closeAsked.left(200)).arg(stayed).arg(rollAsked.left(170), after.left(170), stays));
+            }
+            otherSession("drop view " + view);
+            otherSession("drop table " + plain);
         }
         pick("importBefore", 0);
         pick("importCommit", 0);

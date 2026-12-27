@@ -108,13 +108,16 @@ struct toImportLoadResult
     qint64 committed = 0;           // of `done`, in the table for good
     qint64 committedTo = 0;         // the last row of the file that is committed
     bool commitFailed = false;      // a commit failed: the rows after committedTo, up to uncertainTo, may or may not be in the table
+                                    // (uncertainTo also after a rollback of which it is not known what it took back: undo)
     qint64 uncertainTo = 0;
     bool uncommitted = false;       // the session is kept: commit() or rollback() ends it
     QString rejectFile, sqlFile;
     QString rejectProblem;          // the reject file could not be written whole: rejectFile is then empty
     qint64 emptied = -1;            // rows the table had before it was emptied; -1: not emptied
     bool emptiedForGood = false;    // by a TRUNCATE no rollback brings back (not PostgreSQL's), or in a table without transactions
-    QString atOnce;                 // the storage engine of a table without transactions: every row stored was in for good at once
+    toImport::Undo undo = toImport::Undoable;   // the table's answer (toImport::Table::undo) for this load. NotUndoable: every row
+                                    // stored was in for good at once. UndoNotKnown: what a rollback took back is not known.
+    QString engine;                 // the table's storage engine, where it has one that was read
     qint64 skipped = 0;             // of `rejected`: rows the database took and did not store
     double seconds = 0;
 };
