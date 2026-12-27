@@ -907,6 +907,35 @@ int main(int argc, char **argv)
               && mayCommit("call cleanup()").contains("a call of CLEANUP")
               && mayCommit("declare pragma autonomous_transaction; begin null; end;").contains("an autonomous transaction"),
               "what may commit on its own is flagged");
+        check(mayCommit(QString::fromUtf8("begin pr\u00fcfen(1); end;")).contains(QString::fromUtf8("a call of PR\u00dcFEN"))
+              && mayCommit(QString::fromUtf8("call \u00e9t\u00e9()")).contains(QString::fromUtf8("a call of \u00c9T\u00c9"))
+              && mayCommit(QString::fromUtf8("begin end\u00e9(1); end;")).contains(QString::fromUtf8("a call of END\u00c9"))
+              && mayCommit(QString::fromUtf8("insert into t@\u00e9cole select * from s")).contains("a database link"),
+              "... also when the name has a letter outside A to Z: " + mayCommit(QString::fromUtf8("begin pr\u00fcfen(1); end;")).join(","));
+        {
+            using toAssistantTools::madeCode;
+            const QList<QPair<QString, QString>> wanted =
+            {
+                { "create procedure p() select 1", "PROCEDURE p" },
+                { "CREATE OR REPLACE function shop.price(x int) returns int return 1", "FUNCTION shop.price" },
+                { QString::fromUtf8("create procedure pr\u00fcfen() select 1"), QString::fromUtf8("PROCEDURE pr\u00fcfen") },
+                { QString::fromUtf8("create procedure \u00e9t\u00e9() select 1"), QString::fromUtf8("PROCEDURE \u00e9t\u00e9") },
+                { QString::fromUtf8("create function \u8a08\u7b97(x int) returns int return 1"), QString::fromUtf8("FUNCTION \u8a08\u7b97") },
+                { "create procedure `my proc`() select 1", "PROCEDURE `my proc`" },
+                { "create or replace procedure \"Other\".\"my proc\" as begin null; end;", "PROCEDURE \"Other\".\"my proc\"" },
+                { "create procedure a /* x */ . b() select 1", "PROCEDURE a.b" },
+                { "create procedure a -- x\n . `b c`() select 1", "PROCEDURE a.`b c`" },
+                { "/* new */ create view if not exists v as select 1", "VIEW v" },
+                { "create or replace package body pkg as end;", "PACKAGE BODY pkg" },
+                { "create table t (id int)", "" },
+                { "select 'create procedure p'", "" }
+            };
+            QStringList wrong;
+            for (const auto &[sql, object] : wanted)
+                if (madeCode(sql) != object)
+                    wrong << QString("%1 -> [%2]").arg(sql, madeCode(sql));
+            check(wrong.isEmpty(), "the code a CREATE makes is named whole: " + wrong.join(" | "));
+        }
         {
             const auto my = toAssistantContext::MySql;
             check(classify("begin", my) == Transaction && classify("BEGIN WORK;", my) == Transaction

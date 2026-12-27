@@ -840,6 +840,11 @@ namespace toAssistantTools
      * of the kind is seen; which is no proof that there is none. */
     /** @param dialect whose quoting the statement is read by: a word in a
      *  text is no code */
+    /** The code a CREATE makes, as "PROCEDURE name" with the whole name as
+     *  written (quotes kept, comments between its parts left out); nothing
+     *  when the statement is no CREATE of a package, procedure, function,
+     *  trigger, type, view or event. */
+    QString madeCode(const QString &sql);
     QStringList mayCommit(const QString &sql, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
     /** DDL that joins the transaction and waits for the user's commit:
      *  PostgreSQL's, other than what runs only outside a transaction. */

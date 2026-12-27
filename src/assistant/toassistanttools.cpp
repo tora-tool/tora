@@ -4392,15 +4392,54 @@ bool toAssistantTools::writesServerFile(const QString &sql, toAssistantContext::
     return dialect == toAssistantContext::MySql && into.match(bareSql(sql, dialect)).hasMatch();
 }
 
+QString toAssistantTools::madeCode(const QString &sql)
+{
+    // A name is read whole: every letter and digit, or what its quotes hold,
+    // and the parts around a point with the blanks and comments between them.
+    // One read short would stand for another object in the question.
+    const QString part = "(?:`(?:[^`]|``)+`|\"(?:[^\"]|\"\")+\"|[\\p{L}\\p{N}_$#]+)";
+    const QString gap = "(?:\\s|--[^\\n]*\\n|#[^\\n]*\\n|/\\*.*?\\*/)*";
+    static const QRegularExpression makes(
+        "^" + gap + "CREATE\\b[^;(]*?\\b"
+        "(PACKAGE\\s+BODY|PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE\\s+BODY|TYPE|VIEW|EVENT)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?"
+        "(" + part + "(?:" + gap + "\\." + gap + part + ")*)",
+        QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+    const QRegularExpressionMatch made = makes.match(sql);
+    if (!made.hasMatch())
+        return QString();
+    // taken apart, without the blanks and comments that stand between the parts
+    static const QRegularExpression each(part);
+    static const QRegularExpression between("--[^\\n]*\\n|#[^\\n]*\\n|/\\*.*?\\*/", QRegularExpression::DotMatchesEverythingOption);
+    const QString name = made.captured(2);
+    QStringList parts;
+    for (qsizetype at = 0; at < name.size();)
+    {
+        const QRegularExpressionMatch comment = between.match(name, at, QRegularExpression::NormalMatch, QRegularExpression::AnchorAtOffsetMatchOption);
+        const QRegularExpressionMatch one = each.match(name, at, QRegularExpression::NormalMatch, QRegularExpression::AnchorAtOffsetMatchOption);
+        if (comment.hasMatch())
+            at = comment.capturedEnd();
+        else if (one.hasMatch())
+        {
+            parts << one.captured(0);
+            at = one.capturedEnd();
+        }
+        else
+            ++at;
+    }
+    return made.captured(1).simplified().toUpper() + " " + parts.join(".");
+}
+
 QStringList toAssistantTools::mayCommit(const QString &sql, toAssistantContext::Dialect dialect)
 {
     const QString bare = bareSql(sql, dialect);
     QStringList found;
+    // (names with every letter: \\b and the letters of a name are read by Unicode)
+    const QRegularExpression::PatternOptions letters = QRegularExpression::UseUnicodePropertiesOption;
     static const QRegularExpression commit("\\bCOMMIT\\b"), rollback("\\bROLLBACK\\b"), immediate("\\bEXECUTE IMMEDIATE\\b"),
-           link("[A-Z0-9_$#]@[A-Z_]"), autonomous("\\bAUTONOMOUS_TRANSACTION\\b"),
+           link("[\\p{L}\\p{N}_$#]@[\\p{L}_]"), autonomous("\\bAUTONOMOUS_TRANSACTION\\b"),
            // a name at the start of a PL/SQL statement, followed by "(" or ";": a call
-           call("(?:^|;|\\bBEGIN|\\bTHEN|\\bELSE|\\bLOOP)\\s*(?!END\\b|NULL\\b|RETURN\\b|EXIT\\b|CONTINUE\\b|RAISE\\b|COMMIT\\b|ROLLBACK\\b)([A-Z_][A-Z0-9_$#.]*)\\s*(?:\\(|;)"),
-           callWord("^(?:CALL|EXEC|EXECUTE)\\s+(?!IMMEDIATE\\b)([A-Z_][A-Z0-9_$#.]*)");
+           call("(?:^|;|\\bBEGIN|\\bTHEN|\\bELSE|\\bLOOP)\\s*(?!END\\b|NULL\\b|RETURN\\b|EXIT\\b|CONTINUE\\b|RAISE\\b|COMMIT\\b|ROLLBACK\\b)([\\p{L}_][\\p{L}\\p{N}_$#.]*)\\s*(?:\\(|;)", letters),
+           callWord("^(?:CALL|EXEC|EXECUTE)\\s+(?!IMMEDIATE\\b)([\\p{L}_][\\p{L}\\p{N}_$#.]*)", letters);
     if (commit.match(bare).hasMatch())
         found << "COMMIT";
     if (rollback.match(bare).hasMatch())

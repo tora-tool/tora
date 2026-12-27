@@ -1686,6 +1686,11 @@ void toSmokeTest::assistantLossTest()
             autoCommit(true);
             QJsonObject told = execute("create " + kind + " " + function + what, "Create");
             expect("Test, new code", asked.size() == 1 && titled(asked.value(0).title, "The assistant asks to create code") && there(function), heard() + " " + json(told));
+            // a name that goes on with a letter outside A to Z is another object: it is asked about, by its whole name
+            const QString longer = function + QString::fromUtf8("\u00e9");
+            told = execute("create " + kind + " " + longer + what, "Create");
+            expect("Test, new code of a longer name", asked.size() == 1 && titled(asked.value(0).title, "The assistant asks to create code")
+                   && asked.value(0).text.contains(longer) && there(longer), heard() + " " + json(told));
             told = execute("create or replace " + kind + " " + function + what, "Run it");
             question("Test, replaced", statementTitle, "This replaces the " + kind + " " + function + ".", "Don't run");
             expect("Test, replaced", told.value("ran").toBool(), json(told));

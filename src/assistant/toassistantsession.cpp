@@ -1149,13 +1149,7 @@ void toAssistantSession::runJudged(const QString &sql, int kind, const QString &
     // by compile_object. The user is asked as there: once for each object.
     if (permissions.type == Test)
     {
-        static const QRegularExpression makes(
-            "^(?:\\s|--[^\\n]*\\n|#[^\\n]*\\n|/\\*.*?\\*/)*CREATE\\b[^;(]*?\\b"
-            "(PACKAGE\\s+BODY|PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE\\s+BODY|TYPE|VIEW|EVENT)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?"
-            "([`\"\\w.$#]+)",
-            QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
-        const QRegularExpressionMatch made = makes.match(sql);
-        const QString object = made.hasMatch() ? made.captured(1).simplified().toUpper() + " " + made.captured(2) : QString();
+        const QString object = toAssistantTools::madeCode(sql);
         const QString agreed = m_connection->description(true) + " " + object;
         // (one question: what could be lost says more than this one)
         if (!object.isEmpty() && loses)
