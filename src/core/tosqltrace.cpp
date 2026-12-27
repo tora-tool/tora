@@ -94,6 +94,7 @@ struct Reader
     Statement pending;
     bool seen = false, inSql = false, inBinds = false;
     qsizetype textSize = 0, planRows = 0;
+    qint64 failedChars = 0, failedBytes = 0;   // of a failed statement's text, still to come
 
     void skip()
     {
@@ -101,27 +102,74 @@ struct Reader
             report.firstSkipped = line;
     }
 
+    void addEvent(QMap<QString, Wait> &events, const QString &name, qint64 elapsed)
+    {
+        if (elapsed < 0 || (events.size() >= 4096 && !events.contains(name)))
+            return skip();
+        Wait &event = events[name];
+        if (!fits(event.total, elapsed))
+            return skip();
+        event.total += elapsed;
+        ++event.count;
+        event.maximum = std::max(event.maximum, elapsed);
+    }
+
+    bool limited()
+    {
+        if (report.statements.size() < 100000)
+            return false;
+        report.error = "Cursor limit reached";
+        return true;
+    }
+
+    // Begin the SQL text that follows this record.
+    void open(const QString &cursor, qint64 depth)
+    {
+        cursors.remove(cursor);
+        pending = {};
+        current = cursor;
+        inSql = true;
+        pending.firstLine = line;
+        pending.depth = depth;
+    }
+
+    void endSql()
+    {
+        inSql = false;
+        if (pending.sql.trimmed().isEmpty() || pending.depth < 0)
+            return skip();
+        pending.sql.chop(1);
+        pending.lastLine = line;
+        cursors.insert(current, report.statements.size());
+        report.statements.append(std::move(pending));
+    }
+
     void process(const QString &s)
     {
+        // The text of a failed statement has a length and no end record. The
+        // length is in bytes of the server's character set: the text is over
+        // with that many characters, else with the next record.
+        static const QRegularExpression record(
+            R"(^(?:[A-Z][A-Z ]+ #[0-9]+[: ]|={5}|\*\*\* |XCTEND |APPNAME |LOB[A-Z]+: ))");
+        if (inSql && pending.error && !pending.sql.isEmpty() && record.match(s).hasMatch())
+            endSql();
         if (inSql)
         {
-            if (s == "END OF STMT")
+            if (!pending.error && s == "END OF STMT")
+                return endSql();
+            textSize += s.size() + 1;
+            if (textSize > 32 * 1024 * 1024)
             {
-                inSql = false;
-                if (pending.sql.trimmed().isEmpty() || pending.depth < 0)
-                    return skip();
-                pending.sql.chop(1);
-                pending.lastLine = line;
-                cursors.insert(current, report.statements.size());
-                report.statements.append(std::move(pending));
+                report.error = "SQL text limit reached";
+                return;
             }
-            else
+            pending.sql += s + '\n';
+            if (pending.error)
             {
-                textSize += s.size() + 1;
-                if (textSize > 32 * 1024 * 1024)
-                    report.error = "SQL text limit reached";
-                else
-                    pending.sql += s + '\n';
+                failedChars -= s.size() + 1;
+                failedBytes -= s.toUtf8().size() + 1;
+                if (failedChars <= 0)
+                    endSql();
             }
             return;
         }
@@ -147,6 +195,13 @@ struct Reader
 
         if (s.trimmed().isEmpty() || s.startsWith("***") || s.startsWith("===="))
             return;
+        // A call for a LOB names no cursor.
+        static const QRegularExpression lob(R"(^(LOB[A-Z]+): (.*)$)");
+        if (const auto call = lob.match(s); call.hasMatch())
+        {
+            inBinds = false;
+            return addEvent(report.outside, call.captured(1), Fields(call.captured(2))["e"]);
+        }
         static const QRegularExpression prefix(
             R"(^(PARSING IN CURSOR|PARSE|EXEC|FETCH|WAIT|STAT|CLOSE|ERROR|PARSE ERROR|XCTEND) #([0-9]+)(?:\s+|:\s*)(.*)$)");
         auto match = prefix.match(s);
@@ -167,19 +222,23 @@ struct Reader
         const auto body = match.captured(3);
         if (type == "PARSING IN CURSOR")
         {
-            if (report.statements.size() >= 100000)
-            {
-                report.error = "Cursor limit reached";
+            if (limited())
                 return;
-            }
-            cursors.remove(cursor);
-            pending = {};
-            current = cursor;
-            inSql = true;
-            pending.firstLine = line;
-            pending.depth = Fields(body)["dep"];
+            open(cursor, Fields(body)["dep"]);
             static const QRegularExpression id(R"(\bsqlid='([a-z0-9]{13})')");
             pending.sqlId = id.match(body).captured(1);
+            return;
+        }
+        if (type == "PARSE ERROR")
+        {
+            const Fields fields(body);
+            if (fields["len"] < 0 || fields["err"] <= 0 || fields["dep"] < 0)
+                return skip();
+            if (limited())
+                return;
+            open(cursor, fields["dep"]);
+            pending.error = fields["err"];
+            failedChars = failedBytes = fields["len"];
             return;
         }
         const auto index = cursors.value(cursor, -1);
@@ -201,42 +260,41 @@ struct Reader
                 return skip();
             const auto name = w.captured(1);
             const auto kind = classify(name);
-            if (kind == Kind::Active && !st)
-                return skip();
-            auto &events = kind == Kind::Idle ? report.idle
-                         : kind == Kind::Unknown ? report.unclassified : st->waits;
-            if (events.size() >= 4096 && !events.contains(name))
-                return skip();
-            Wait &event = events[name];
-            if (!fits(event.total, elapsed))
-                return skip();
-            event.total += elapsed;
-            ++event.count;
-            event.maximum = std::max(event.maximum, elapsed);
-            return;
+            // a commit waits as cursor 0, outside any statement
+            return addEvent(kind == Kind::Idle ? report.idle : kind == Kind::Unknown ? report.unclassified
+                            : st ? st->waits : report.outside, name, elapsed);
         }
         // A cached cursor can be parsed after CLOSE without another SQL
-        // header. Keep its measurements under a new, unidentified cursor.
-        // A reused handle alone does not establish the SQL or SQL ID.
-        if (!st && type == "PARSE")
+        // header, and one opened before the trace runs without any. Keep the
+        // measurements under a new, unidentified cursor. A reused handle
+        // alone does not establish the SQL or SQL ID.
+        if (!st && (type == "PARSE" || type == "EXEC" || type == "FETCH"))
         {
             const Fields fields(body);
             if (fields["dep"] < 0 || fields["e"] < 0 || fields["c"] < 0
                 || fields["p"] < 0 || fields["r"] < 0 || !fits(fields["cr"], fields["cu"]))
                 return skip();
-            if (report.statements.size() >= 100000)
-            {
-                report.error = "Cursor limit reached";
+            if (limited())
                 return;
-            }
             cursors.insert(cursor, report.statements.size());
             report.statements.append(Statement{});
             st = &report.statements.last();
             st->firstLine = st->lastLine = line;
             st->depth = fields["dep"];
         }
+        // the plan of a cursor whose calls all came before the trace
+        if (!st && type == "STAT")
+            return;
         if (!st)
             return skip();
+        if (type == "ERROR")
+        {
+            const auto error = Fields(body)["err"];
+            if (error <= 0)
+                return skip();
+            st->error = error;
+            return;
+        }
         if (type == "STAT")
         {
             static const QRegularExpression operation(R"(\bop='(.+)'\s*$)");
@@ -311,6 +369,8 @@ toSqlTrace::Report toSqlTrace::read(QIODevice &source, std::stop_token stop)
             line.chop(1);
         reader.process(QString::fromUtf8(line));
     }
+    if (reader.inSql && reader.pending.error && reader.failedBytes <= 0)
+        reader.endSql();
     result.truncated |= reader.inSql;
     std::stable_sort(result.statements.begin(), result.statements.end(),
                      [](const Statement &a, const Statement &b) {

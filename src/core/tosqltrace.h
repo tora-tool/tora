@@ -47,6 +47,7 @@ namespace toSqlTrace
     {
         QString sqlId, sql;
         qint64 firstLine = 0, lastLine = 0, depth = 0;
+        qint64 error = 0;   // the ORA- number of its last failure
         std::array<Call, 3> calls;
         Call total;
         QMap<QString, Wait> waits;
@@ -56,7 +57,8 @@ namespace toSqlTrace
     struct Report
     {
         QList<Statement> statements;
-        QMap<QString, Wait> idle, unclassified;
+        // outside: LOB calls and non-idle waits that belong to no statement
+        QMap<QString, Wait> idle, unclassified, outside;
         qint64 elapsed = 0, skipped = 0, firstSkipped = 0, cuts = 0;
         bool truncated = false, canceled = false;
         QString error;

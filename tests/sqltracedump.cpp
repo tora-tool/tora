@@ -74,14 +74,15 @@ QJsonObject dump(const Report &report)
         }
         statements.append(QJsonObject{
             {"sqlId", st.sqlId}, {"sql", st.sql}, {"firstLine", st.firstLine}, {"lastLine", st.lastLine},
-            {"depth", st.depth}, {"cpuUs", st.total.cpu}, {"elapsedUs", st.total.elapsed},
+            {"depth", st.depth}, {"error", st.error}, {"cpuUs", st.total.cpu}, {"elapsedUs", st.total.elapsed},
             {"gets", st.total.gets}, {"reads", st.total.reads}, {"calls", calls}, {"waits", waits(st.waits)},
             {"plans", plans}});
     }
     return {{"summary", summary(report)}, {"partial", report.partial()}, {"truncated", report.truncated},
             {"skipped", report.skipped}, {"firstSkipped", report.firstSkipped},
             {"elapsedUs", report.elapsed}, {"statements", statements},
-            {"idle", waits(report.idle)}, {"unclassified", waits(report.unclassified)}};
+            {"idle", waits(report.idle)}, {"unclassified", waits(report.unclassified)},
+            {"outside", waits(report.outside)}};
 }
 
 Report sample(const QString &path)
@@ -142,7 +143,14 @@ int test(const QString &dir)
     CHECK(reused.statements.first().waits.size() == 1 && reused.unclassified.size() == 1);
     CHECK(reused.statements[1].plans.size() == 1 && reused.statements[1].plans.first().operations.first().elapsed == -1);
     CHECK(!QJsonDocument(dump(reused)).toJson().contains("private"));
-    CHECK(parse(head + call + "*** SESSION ID:(8.3)\n" + call).skipped == 1);
+    // Another session, or a cursor closed before, does not lend its SQL.
+    for (const QByteArray &between : {"*** SESSION ID:(8.3)\n", "CLOSE #9:c=1,e=2\n"})
+    {
+        const auto apart = parse(head + call + between + call);
+        CHECK(!apart.partial() && apart.statements.size() == 2 && apart.elapsed == 16);
+        CHECK(apart.statements.first().total.count == 1 && apart.statements.last().total.count == 1);
+        CHECK(apart.statements.first().sql.isEmpty() != apart.statements.last().sql.isEmpty());
+    }
     CHECK(parse(head + "EXEC #9:c=2,e=8,p=0,cu=2,r=1,dep=0\n").skipped == 1);
     CHECK(parse(head + call + "FETCH #9:c=0,e=9223372036854775807,p=0,cr=0,cu=0,r=1\n").skipped == 1);
     CHECK(parse(head + call.chopped(1)).truncated);
@@ -154,7 +162,36 @@ int test(const QString &dir)
               .statements.first().plans.size() == 2);
     CHECK(parse(head + "*** DUMP FILE SIZE IS LIMITED TO 1024 BYTES ***\n").truncated);
     CHECK(parse(head + "PARSING IN CURSOR #9 dep=0\nselect 1\n").truncated);
-    CHECK(parse(head + "CLOSE #9:c=1,e=2\n" + call).skipped == 1);
+    // The text of a failed statement ends with its length, with the next
+    // record when the length counts other bytes, or with the file.
+    const QByteArray wrong = "PARSE ERROR #9:len=%1 dep=0 uid=7 oct=3 lid=7 tim=1 err=923\nselect 'caf\xc3\xa9'\n\n  frm dual\n";
+    for (const char *length : {"26", "27", "28", "30"})
+    {
+        const auto failed = parse(QByteArray(wrong).replace("%1", length) + "WAIT #9: nam='SQL*Net message to client' ela= 4\n"
+                                  "CLOSE #9:c=0,e=1,dep=0\n" + head + call);
+        CHECK(!failed.partial() && failed.statements.size() == 2 && failed.elapsed == 8);
+        CHECK(failed.statements.last().error == 923 && failed.statements.last().waits.size() == 1);
+        CHECK(failed.statements.last().sql.endsWith("\n\n  frm dual") && !failed.statements.first().error);
+    }
+    CHECK(!parse(QByteArray(wrong).replace("%1", "27")).partial());
+    CHECK(parse(QByteArray(wrong).replace("%1", "90")).truncated);
+    CHECK(parse(QByteArray(wrong).replace("%1", "bad")).partial());
+    const auto thrown = parse(head + "ERROR #9:err=1476 tim=5\n" + call);
+    CHECK(!thrown.partial() && thrown.statements.first().error == 1476);
+    CHECK(parse(head + call + "ERROR #9:err=bad\n").skipped == 1);
+    // Calls for LOBs, a commit's wait, and cursors opened before the trace.
+    const auto outside = parse(head + call + "LOBREAD: type=TEMPORARY LOB,bytes=2,c=0,e=18,p=0,cr=0,cu=0,tim=1\n"
+                               "LOBREAD: type=PERSISTENT LOB,bytes=2,c=0,e=20,p=0,cr=0,cu=0,tim=2\n"
+                               "WAIT #0: nam='log file sync' ela= 700 p1=0\n"
+                               "WAIT #0: nam='SQL*Net message from client' ela= 5 p1=0\n"
+                               "STAT #8 id=1 cnt=0 pid=0 op='FAST DUAL (cr=0 time=3 us)'\n"
+                               "FETCH #8:c=2,e=5,p=0,cr=1,cu=0,r=1,dep=0\n");
+    CHECK(!outside.partial() && outside.elapsed == 13 && outside.statements.size() == 2);
+    CHECK(outside.outside.size() == 2 && outside.outside.value("LOBREAD").count == 2 && outside.outside.value("LOBREAD").total == 38);
+    CHECK(outside.outside.value("log file sync").total == 700 && outside.idle.size() == 1);
+    CHECK(outside.statements.last().sql.isEmpty() && outside.statements.last().calls[Fetch].rows == 1);
+    const auto untimed = parse(head + call + "LOBREAD: type=TEMPORARY LOB,bytes=2,c=0,e=bad\n");
+    CHECK(untimed.skipped == 1 && untimed.outside.isEmpty());
     const auto cached = parse(head + "CLOSE #9:c=0,e=1\n"
                               "PARSE #9:c=1,e=2,p=0,cr=0,cu=0,r=0,dep=0\n"
                               "WAIT #9: nam='db file scattered read' ela= 4\n" + call);

@@ -1169,6 +1169,7 @@ void toWorksheetTrace::showReport(Report result)
     other->clear();
     fillWaits(other, report.idle, tr("Idle · "));
     fillWaits(other, report.unclassified, tr("Unclassified · "));
+    fillWaits(other, report.outside, tr("No statement · "));
     other->setVisible(other->topLevelItemCount() > 0);
     auto *model = static_cast<TraceTable *>(statements->model());
     model->replace(report.statements.size(), [rows = report.statements](int i, int col, int role) -> QVariant {
@@ -1183,7 +1184,11 @@ void toWorksheetTrace::showReport(Report result)
         }
         switch (col)
         {
-            case 0: return s.sql.isEmpty() ? tr("SQL text unavailable") : s.sql.simplified();
+            case 0:
+            {
+                const QString text = s.sql.isEmpty() ? tr("SQL text unavailable") : s.sql.simplified();
+                return s.error ? QStringLiteral("ORA-%1 · %2").arg(s.error, 5, 10, QChar('0')).arg(text) : text;
+            }
             case 1: return idOf(s);
             case 2: return number(s.calls[Execute].count);
             case 3: return ms(s.total.elapsed);

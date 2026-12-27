@@ -392,7 +392,9 @@ It can include earlier activity. Treat it as sensitive.
 
 Select a statement to inspect its SQL, calls, recorded row counts, times
 and waits. The same SQL ID can appear more than once. The summary compares
-elapsed time for top-level calls and excludes idle and unclassified waits.
+elapsed time for top-level calls. Idle and unclassified waits, and LOB
+calls and waits that belong to no statement, are listed as excluded from it.
+A statement Oracle could not parse shows its ORA- number and has no times.
 A partial report flags skipped lines or a detected cutoff and omits the
 ranking. A file ending cleanly between records can still be incomplete.
 A missing plan or time means the trace did not supply it. Of SQL text

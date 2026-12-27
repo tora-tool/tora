@@ -811,6 +811,59 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         return finish();
     }
 
+    if (scenario == "whole")
+    {
+        // Nothing is missing from these traces: statements that fail, LOB
+        // calls, a commit, and a cursor opened before the trace began.
+        const QString table = qEnvironmentVariable("TORA_TEST_EDIT_TABLE");
+        page->bannerStop->click();
+        waitUntil([&] { return page->state == State::Ready; }, 60);
+        QMetaObject::invokeMethod(sheet, "slotLockConnection", Q_ARG(bool, true));
+        const bool before = execute(sheet, "declare n number; begin for i in 1 .. 3 loop execute immediate "
+                                           "'select /* tora_trace_before */ 1 from dual' into n; end loop; end;");
+        page->start->click();   // from the report to the options
+        page->start->click();
+        const bool again = waitUntil([&] { return !page->busy(); }, 60) && page->state == State::Recording;
+        bool ran = execute(sheet, "declare n number; begin for i in 1 .. 3 loop execute immediate "
+                                  "'select /* tora_trace_before */ 1 from dual' into n; end loop; end;");
+        execute(sheet, "select /* tora_trace_missing */ 1\n  from tora_no_such_table");
+        execute(sheet, "select /* tora_trace_syntax */ 'caf\u00e9'\n  frm dual");
+        execute(sheet, "begin execute immediate 'select /* tora_trace_inner */ 1 from tora_no_such_table'; "
+                       "exception when others then null; end;");
+        ran = ran && execute(sheet, "select /* tora_trace_lob */ to_clob('one') from dual");
+        if (!table.isEmpty())
+        {
+            ran = ran && execute(sheet, "delete from " + table + " where 1 = 0")
+                && execute(sheet, "declare id varchar2(128); begin id := dbms_transaction.local_transaction_id(true); end;");
+            sheet->commitAct->trigger();
+        }
+        page->pageAction->trigger();
+        page->bannerStop->click();
+        const bool stopped = waitUntil([&] { return page->state == State::Ready; }, 60);
+        step("SQL Trace report of a whole trace is not partial", before && again && ran && stopped
+             && page->reportPane->isVisible() && !page->report.partial(), page->summary->text());
+        const auto failed = [page](const QString &mark, const QString &end, int error) {
+            for (int i = 0; i < page->report.statements.size(); ++i)
+                if (const auto &s = page->report.statements.at(i); s.sql.contains(mark) && s.error)
+                    return s.error == error && s.sql.endsWith(end)
+                        && page->statements->model()->index(i, 0).data().toString().startsWith(QString("ORA-%1").arg(error, 5, 10, QChar('0')));
+            return false;
+        };
+        step("SQL Trace lists the statements that failed", failed("tora_trace_missing", "from tora_no_such_table", 942)
+             && failed("tora_trace_syntax", "frm dual", 923) && failed("tora_trace_inner", "from tora_no_such_table", 942));
+        if (const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES"); !folder.isEmpty())
+        {
+            page->statements->setCurrentIndex(page->statements->model()->index(page->report.statements.size() - 1, 0));
+            wait(300);
+            m_window->grab().save(folder + "/sqltrace-whole.png");
+        }
+        const bool lob = std::any_of(page->report.outside.keyBegin(), page->report.outside.keyEnd(),
+                                     [](const QString &name) { return name.startsWith("LOB"); });
+        step("SQL Trace lists LOB calls outside the statements", lob, QStringList(page->report.outside.keys()).join(", "));
+        sheet->editor()->setModified(false);
+        return finish();
+    }
+
     if (scenario == "menu" || scenario == "drag")
     {
         // Oracle answers while the event loop of a context menu, or a mouse
