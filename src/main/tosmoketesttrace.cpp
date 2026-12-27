@@ -566,7 +566,9 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
     };
     const auto answer = [](QMessageBox *box, const QString &choice) {
         for (auto *button : box->buttons())
-            if (button->text().remove('&') == choice)
+            // macOS labels the standard Discard button "Don't Save"
+            if (button->text().remove('&') == choice
+                || (choice == "Discard" && box->standardButton(button) == QMessageBox::Discard))
             {
                 button->click();
                 return true;
