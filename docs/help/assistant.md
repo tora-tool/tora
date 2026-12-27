@@ -112,7 +112,12 @@ anew.
   function can still do what no transaction holds back: take a number from
   a sequence, write a file, send something over the network.
 - **Write**: put text into an editor or a new tab, save an editor to a
-  file, export a grid.
+  file, export a grid. The files go into the agent's working folder, never
+  through a link that leads out of it, and never under a name that begins
+  with a dot or into `CLAUDE.md`, `AGENTS.md` and their like: an agent
+  takes settings, instructions and commands from such files when it starts.
+  This holds for TOra's tools; what the agent writes with tools of its own
+  is asked about by the agent.
 - **Change**: run a statement or a script, compile an object, and use
   TOra's menus and dialogs (except commit, rollback, drop, kill and
   disconnect).

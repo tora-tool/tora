@@ -1969,13 +1969,9 @@ QString toAssistantSession::saveEditor(const QString &path, QString &saved)
 {
     if (!worksheet() && !plsqlEditor())
         return "there is no SQL editor or PL/SQL Editor of this connection in front in TOra";
-    const QDir project(toAssistantPermissions::projectFolder());
-    // "~" is no home folder here: it would be a folder of that name in the project
-    if (path.isEmpty() || QDir::isAbsolutePath(path) || path.startsWith('~'))
-        return "give a path relative to the project folder " + project.absolutePath();
-    const QString target = QDir::cleanPath(project.absoluteFilePath(path));
-    if (!target.startsWith(project.absolutePath() + "/"))
-        return "the file has to be inside the project folder " + project.absolutePath();
+    QString target;
+    if (const QString refused = toAssistantTools::writeTarget(toAssistantPermissions::projectFolder(), path, target); !refused.isEmpty())
+        return refused;
     QDir().mkpath(QFileInfo(target).absolutePath());
     if (toPLSQLEditor *code = worksheet() ? nullptr : plsqlEditor())
     {
@@ -3502,12 +3498,9 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
             loaded->saveCopyChosen(saved);
             return;
         }
-        const QDir project(toAssistantPermissions::projectFolder());
-        if (QDir::isAbsolutePath(asked) || asked.startsWith('~'))
-            return refuse("give a path relative to the project folder " + project.absolutePath());
-        const QString target = QDir::cleanPath(project.absoluteFilePath(asked));
-        if (!target.startsWith(project.absolutePath() + "/"))
-            return refuse("the file has to be inside the project folder " + project.absolutePath());
+        QString target;
+        if (const QString refused = toAssistantTools::writeTarget(toAssistantPermissions::projectFolder(), asked, target); !refused.isEmpty())
+            return refuse(refused);
         QDir().mkpath(QFileInfo(target).absolutePath());
         emit activity(tr("Writing the cleaned copy to %1 ...").arg(QDir::toNativeSeparators(target)));
         // a file that is there: the user is asked, and the answer told as it was
@@ -3630,13 +3623,9 @@ void toAssistantSession::importCall(const QString &what, const QJsonObject &inpu
 
 QString toAssistantSession::exportResults(const QString &format, const QString &path, QString &saved, QString &notes, QString &partial)
 {
-    const QDir project(toAssistantPermissions::projectFolder());
-    // "~" is no home folder here: it would be a folder of that name in the project
-    if (path.isEmpty() || QDir::isAbsolutePath(path) || path.startsWith('~'))
-        return "give a path relative to the project folder " + project.absolutePath();
-    const QString target = QDir::cleanPath(project.absoluteFilePath(path));
-    if (!target.startsWith(project.absolutePath() + "/"))
-        return "the file has to be inside the project folder " + project.absolutePath();
+    QString target;
+    if (const QString refused = toAssistantTools::writeTarget(toAssistantPermissions::projectFolder(), path, target); !refused.isEmpty())
+        return refused;
     QDir().mkpath(QFileInfo(target).absolutePath());
     const QString problem = toAssistantGui::exportGrid(toWorkSpaceSingle::Instance().currentTool(), format, target, &notes, &partial);
     if (problem.isEmpty())
@@ -3653,13 +3642,9 @@ QString toAssistantSession::exportResults(const QString &format, const QString &
 
 QString toAssistantSession::screenshot(const QString &what, const QString &path, QString &saved, int &width, int &height)
 {
-    const QDir project(toAssistantPermissions::projectFolder());
-    // "~" is no home folder here: it would be a folder of that name in the project
-    if (path.isEmpty() || QDir::isAbsolutePath(path) || path.startsWith('~'))
-        return "give a path relative to the project folder " + project.absolutePath();
-    const QString target = QDir::cleanPath(project.absoluteFilePath(path));
-    if (!target.startsWith(project.absolutePath() + "/"))
-        return "the file has to be inside the project folder " + project.absolutePath();
+    QString target;
+    if (const QString refused = toAssistantTools::writeTarget(toAssistantPermissions::projectFolder(), path, target); !refused.isEmpty())
+        return refused;
 
     // TOra's own widgets, drawn by themselves: not the screen, so nothing of other programs
     QWidget *widget = nullptr;

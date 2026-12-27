@@ -18,6 +18,8 @@
 
 #include <QCoreApplication>
 #include <QTimer>
+#include <QtCore/QDir>
+#include <QtCore/QFileInfo>
 #include <QtCore/QDateTime>
 #include <QtCore/QMap>
 #include <QtCore/QRegularExpression>
@@ -4490,6 +4492,38 @@ toAssistantTools::Kind toAssistantTools::classify(const QString &sql, toAssistan
     if (first == "COMMIT" || first == "ROLLBACK" || first == "SAVEPOINT" || (first == "SET" && second == "TRANSACTION"))
         return Transaction;
     return Definition;
+}
+
+QString toAssistantTools::writeTarget(const QString &projectFolder, const QString &path, QString &target)
+{
+    const QDir project(projectFolder);
+    const QString root = project.absolutePath();
+    // "~" is no home folder here: it would be a folder of that name in the project
+    if (path.isEmpty() || QDir::isAbsolutePath(path) || path.startsWith('~'))
+        return "give a path relative to the project folder " + root;
+    const QString wanted = QDir::cleanPath(project.absoluteFilePath(path));
+    if (!wanted.startsWith(root + "/"))
+        return "the file has to be inside the project folder " + root;
+    // Where the file would really be: a link in the way, or in its place,
+    // may lead anywhere. What is not there yet is made below what is.
+    QString there = wanted, rest;
+    while (!QFileInfo::exists(there) && !QFileInfo(there).isSymLink() && there.size() > root.size())
+    {
+        rest.prepend("/" + QFileInfo(there).fileName());
+        there = QFileInfo(there).absolutePath();
+    }
+    const QString real = QFileInfo(there).canonicalFilePath(), realRoot = project.canonicalPath();
+    if (real.isEmpty() || realRoot.isEmpty() || !(real + rest).startsWith(realRoot + "/"))
+        return "the file has to be inside the project folder " + root + ": a link leads out of it";
+    static const QStringList read { "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", "GEMINI.md" };
+    for (const QString &inside : { wanted.mid(root.size() + 1), (real + rest).mid(realRoot.size() + 1) })
+        for (const QString &part : inside.split('/', Qt::SkipEmptyParts))
+            if (part.startsWith('.') || read.contains(part, Qt::CaseInsensitive))
+                return QString("%1 is not written by a tool: an agent takes settings, instructions or commands from files and folders "
+                               "whose name begins with a dot and from %2. Choose another name; such a file is the user's to write.")
+                       .arg(part, read.join(", "));
+    target = wanted;
+    return QString();
 }
 
 QString toAssistantTools::positionalBinds(const QString &sql, const QStringList &binds, QStringList &values)

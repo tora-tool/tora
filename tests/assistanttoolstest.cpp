@@ -706,6 +706,32 @@ int main(int argc, char **argv)
               "the plan is read by the statement ID it was written with");
         check(result.value("plan").toString().contains("TABLE ACCESS FULL"), "explain_plan gives the plan");
     }
+    // where a tool may write a file: inside the project folder, and no file an agent takes its settings from
+    {
+        QTemporaryDir folder, elsewhere;
+        const QString project = QDir(folder.path()).canonicalPath();
+        QDir(project).mkpath("sub");
+        QFile::link(elsewhere.path(), project + "/linked");
+        QFile::link(elsewhere.path() + "/not-there-yet.json", project + "/dangling.json");
+        QFile::link(project + "/sub", project + "/same");
+        QDir(project).mkpath(".hidden");
+        QFile::link(project + "/.hidden", project + "/plain");
+        QString target;
+        QStringList wrong;
+        for (const char *path : { ".claude/settings.json", ".claude/settings.local.json", "sub/.mcp.json", ".mcp.json", "sub/../.claude/x", ".git/hooks/pre-commit",
+                                  "CLAUDE.md", "sub/claude.MD", "AGENTS.md", "GEMINI.md", ".Claude/commands/x.md", "linked/settings.json", "linked/new/a.sql",
+                                  "dangling.json", "plain/settings.json", "../out.sql", "/tmp/out.sql", "~/out.sql", "" })
+            if (toAssistantTools::writeTarget(project, path, target).isEmpty() || !target.isEmpty())
+                wrong << QString("allowed: ") + path;
+        for (const char *path : { "out.sql", "sub/a.sql", "new/deeper/a.csv", "same/b.sql", "claude.sql", "notes.md", "sub/settings.json" })
+        {
+            target.clear();
+            const QString refused = toAssistantTools::writeTarget(project, path, target);
+            if (!refused.isEmpty() || target != project + "/" + path)
+                wrong << QString("refused: ") + path + " (" + refused + ")";
+        }
+        check(wrong.isEmpty(), "a tool writes inside the project folder, and no file an agent takes its settings from: " + wrong.join("; "));
+    }
     // the server may run a function of the statement while it plans: what asks
     // for the plan goes where nothing can be changed, on every database
     {

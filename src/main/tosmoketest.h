@@ -100,6 +100,7 @@ class toSmokeTest : public QObject
         void assistantQueryTest();
         void assistantOneStatementTest();
         void assistantPlanGuardTest();
+        void assistantOwnFilesTest();
         void assistantStopTest();
         void assistantLossTest();
         QStringList lossObjects();

@@ -841,6 +841,16 @@ namespace toAssistantTools
      * compared before and after instead. */
     QString transactionInBlock(const QString &sql, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
 
+    /** Where a tool may write the file an agent names: path, relative to
+     * the project folder, with its folders, in target; else the reason why
+     * not. Never outside the folder, by a link in the way either, and
+     * never a file an agent takes settings, instructions or commands from:
+     * no name that begins with a dot (.claude, .mcp.json, .git), and none
+     * of the instruction files agents read when they start. Such a file
+     * would give the agent at its next start what the user switched off.
+     */
+    QString writeTarget(const QString &projectFolder, const QString &path, QString &target);
+
     /** A statement of a tool has its values as :1, :2 and so on, each maybe
      * more than once. Oracle's interface here wants every place named apart
      * and typed: this gives the statement so, and the values in the order

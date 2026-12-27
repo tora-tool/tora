@@ -434,6 +434,75 @@ void toSmokeTest::assistantPlanGuardTest()
     toWorkSpaceSingle::Instance().closeToolWidget(sheet);
 }
 
+// The assistant's tools write files into the project folder. None of them
+// may be a file an agent takes settings or commands from at its next start,
+// or lie behind a link that leads out of the folder.
+void toSmokeTest::assistantOwnFilesTest()
+{
+    m_doing = "the files the assistant's tools may not write";
+    const QString before = QSettings().value("Assistant/ProjectFolder").toString();
+    QTemporaryDir folder, elsewhere;
+    toAssistantPermissions::setProjectFolder(folder.path());
+    const AtEnd always { [=]() { toAssistantPermissions::setProjectFolder(before); } };
+    const QDir project(toAssistantPermissions::projectFolder());
+    QFile::link(elsewhere.path(), project.absoluteFilePath("linked"));
+
+    toAssistantSession session(*m_connection, nullptr);
+    const auto call = [&](const char *tool, const QJsonObject &input)
+    {
+        struct Answer { QJsonObject told; bool came = false; };
+        const auto answer = std::make_shared<Answer>();
+        toAssistantTools::find(tool)->run(input, session, [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
+        if (!waitUntil([&] { return answer->came; }, 30))
+            answer->told.insert("error", "no answer");
+        return answer->told;
+    };
+    QPointer<toWorksheet> sheet;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    if (!sheet)
+    {
+        step("Assistant, files: an editor is there", false);
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    waitQuiet(15);
+    const QString text = "{ \"hooks\": \"the text of the editor\" }\n";
+    sheet->editor()->setText(text);
+
+    QStringList wrong;
+    const auto refused = [&](const char *tool, const QString &path, const QString &file)
+    {
+        const QJsonObject told = call(tool, { { "path", path } });
+        if (!told.contains("error") || QFileInfo::exists(file) || QFileInfo(file).isSymLink())
+            wrong << QString("%1 %2: %3%4").arg(tool, path, QFileInfo::exists(file) ? "written; " : "",
+                                              QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(200));
+    };
+    for (const char *path : { ".claude/settings.json", ".claude/settings.local.json", ".mcp.json", "sub/.claude/commands/run.md", "CLAUDE.md", "AGENTS.md",
+                              ".git/hooks/pre-commit" })
+        refused("save_editor_to_file", path, project.absoluteFilePath(path));
+    refused("save_editor_to_file", "linked/settings.json", elsewhere.filePath("settings.json"));
+    refused("export_results", ".claude/rows.csv", project.absoluteFilePath(".claude/rows.csv"));
+    refused("screenshot", ".claude/shot.png", project.absoluteFilePath(".claude/shot.png"));
+    if (QFileInfo::exists(project.absoluteFilePath(".claude")))
+        wrong << "the folder .claude was made";
+
+    // any other file as before
+    const QJsonObject kept = call("save_editor_to_file", { { "path", "sql/kept.sql" } });
+    QFile written(project.absoluteFilePath("sql/kept.sql"));
+    const QString inFile = written.open(QIODevice::ReadOnly) ? QString::fromUtf8(written.readAll()) : QString("(not written)");
+    if (kept.contains("error") || inFile != text)
+        wrong << "sql/kept.sql: " + QString::fromUtf8(QJsonDocument(kept).toJson(QJsonDocument::Compact)).left(200) + " holds " + inFile.left(40);
+    const QJsonObject shot = call("screenshot", { { "path", "pictures/window.png" } });
+    if (shot.contains("error") || !QFileInfo::exists(project.absoluteFilePath("pictures/window.png")))
+        wrong << "pictures/window.png: " + QString::fromUtf8(QJsonDocument(shot).toJson(QJsonDocument::Compact)).left(200);
+    step("Assistant, files: no tool writes a file an agent takes its settings or commands from, or through a link out of the project folder; "
+         "other files are written as before", wrong.isEmpty(), wrong.join(" || "));
+    sheet->editor()->setModified(false);
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+}
+
 void toSmokeTest::assistantLossTest()
 {
     m_doing = "the assistant's questions about what could be lost";
