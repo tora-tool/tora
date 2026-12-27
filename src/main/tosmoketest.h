@@ -124,6 +124,7 @@ class toSmokeTest : public QObject
         bool debuggerJdwpTest(const QString &owner);
         void debuggerEngineTest(const QString &owner, bool jdwpWorks);
         void debuggerKeysTest(const QString &owner, bool jdwpWorks);
+        void debuggerCloseTest(const QString &owner);
         void debuggerWindowTest(const QString &owner);
         void debuggerEditorTest(const QString &owner, bool jdwpWorks);
         /** TORA_HELP_PICTURES=<folder>: the pictures of the help manual, of

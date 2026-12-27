@@ -1575,6 +1575,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=debugclose: the debugger's window closed with Commit at its question, alone
+    if (m_oracle && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("debugclose"))
+    {
+        debuggerTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=onestatement: what the assistant reads with is one statement, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("onestatement"))
     {

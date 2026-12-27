@@ -79,6 +79,8 @@ void toSmokeTest::debuggerTest()
         return;
     }
     const QString owner = otherSession("select user from dual");
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("debugclose"))
+        return debuggerCloseTest(owner);
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("debugger"))
     {
         // Run alone: the engine's log to the output, to read a failure from
@@ -1342,6 +1344,7 @@ void toSmokeTest::debuggerTest()
     toDebugSettings::setEngine(toDebugSettings::Automatic);
     debuggerEngineTest(owner, jdwpWorks);
     debuggerKeysTest(owner, jdwpWorks);
+    debuggerCloseTest(owner);
     // The windows are closed: the sessions they debugged are given up
     // without a word (the pool's transaction check once asked a session
     // left aborted and showed its ORA-06543)
@@ -1659,6 +1662,80 @@ void toSmokeTest::debuggerKeysTest(const QString &owner, bool jdwpWorks)
 // Which engine the window uses: JDWP, DBMS_DEBUG where the database cannot
 // connect back (found in a run, remembered, and undone by a test that
 // passes), and what Preferences say
+// The window closed with what a run changed not committed, and "Commit"
+// chosen at its question: it closes when the commit is done.
+void toSmokeTest::debuggerCloseTest(const QString &owner)
+{
+    const QString name = "PL/SQL Debugger window";
+    m_doing = name;
+    // (a run that ended before its time may have left the table)
+    otherSession("drop table tora_dbg_smoke_rows purge");
+    otherSession("create table tora_dbg_smoke_rows (id number)");
+    otherSession("create or replace procedure tora_dbg_smoke_ins is\nbegin\n  insert into tora_dbg_smoke_rows values (1);\nend;");
+    otherSession("alter procedure tora_dbg_smoke_ins compile debug");
+    const auto drop = [&] {
+        otherSession("drop procedure tora_dbg_smoke_ins");
+        otherSession("drop table tora_dbg_smoke_rows purge");
+        toDebugSettings::setEngine(toDebugSettings::Automatic);
+    };
+    toDebugSettings::setEngine(toDebugSettings::DbmsDebug);
+    toDebugger *window = toDebugger::of(*m_connection);
+    QTabBar *bar = m_window->findChild<QTabBar*>("ToolWidgetArea");
+    if (!window || !bar)
+    {
+        step(name + ": opened to be closed with Commit", false, "no window");
+        return drop();
+    }
+    const QPointer<toDebugger> there(window);
+    auto action = [&](const char *objectName) { return window->findChild<QAction*>(objectName); };
+    auto output = [&] {
+        QPlainTextEdit *text = window->findChild<QPlainTextEdit*>("debuggerOutput");
+        return text ? text->toPlainText() : QString();
+    };
+    auto idle = [&] { return window->session() && window->session()->state() == toDebugSession::Idle && action("debuggerRun")->isEnabled(); };
+    const int tabs = bar->count();
+    toDebugCall inserting;
+    inserting.text = "begin\n  tora_dbg_smoke_ins;\nend;";
+    inserting.unit = {owner, "TORA_DBG_SMOKE_INS", "PROCEDURE"};
+    QString why;
+    window->start(inserting, &why);
+    waitUntil([&] { return output().contains("--- The run completed.") || output().contains("lost its connection"); }, 120);
+    waitUntil(idle, 10);
+    const bool pending = action("debuggerCommit")->isEnabled();
+    const QString ran = output().right(200).replace('\n', " / ");
+    QStringList asked;
+    QTimer answer;
+    answer.setInterval(20);
+    connect(&answer, &QTimer::timeout, this, [&]() {
+        QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+        if (!box || box->property("smokeSeen").toBool())
+            return;
+        box->setProperty("smokeSeen", true);
+        asked << box->objectName();
+        for (QAbstractButton *button : box->buttons())
+            if (box->objectName() == "debuggerCloseUncommitted" && box->buttonRole(button) == QMessageBox::AcceptRole)
+                return (void)QTimer::singleShot(0, button, &QAbstractButton::click);
+        box->reject();
+    });
+    answer.start();
+    const bool atOnce = toWorkSpaceSingle::Instance().closeToolWidget(window);
+    const bool gone = waitUntil([&] {
+        // what is deleted later goes when the main loop comes round, which inside a step is never
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        return there.isNull();
+    }, 30);
+    answer.stop();
+    wait(500);
+    const int left = bar->count();
+    const qsizetype windows = gone ? toWorkSpaceSingle::Instance().toolWindowList().size() : -1;
+    const QString rows = otherSession("select count(*) from tora_dbg_smoke_rows");
+    step(name + ": closed with Commit at its question, the window and its tab go when the commit is done",
+         pending && asked == QStringList{"debuggerCloseUncommitted"} && !atOnce && gone && left == tabs - 1 && windows == left && rows == "1",
+         QString("uncommitted after the run %1; asked [%2]; the close returned %3; window gone %4; tabs %5, then %6, windows %7; rows committed %8; %9 %10")
+             .arg(pending).arg(asked.join(", ")).arg(atOnce).arg(gone).arg(tabs).arg(left).arg(windows).arg(rows, ran, why));
+    drop();
+}
+
 void toSmokeTest::debuggerEngineTest(const QString &owner, bool jdwpWorks)
 {
     const QString name = "PL/SQL Debugger engine";

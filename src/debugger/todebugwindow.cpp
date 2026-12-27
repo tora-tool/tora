@@ -1015,7 +1015,8 @@ void toDebugger::makeSession()
         {
             m_closeAfter = false;
             if (error.isEmpty())
-                QTimer::singleShot(0, this, [this] { close(); });
+                // through the workspace, which takes the tab away with the window
+                QTimer::singleShot(0, this, [this] { toWorkSpaceSingle::Instance().closeToolWidget(this); });
         }
     });
     connect(m_session, &toDebugSession::runningSql, this, [this](const QString &what) { setStatus(what); });
