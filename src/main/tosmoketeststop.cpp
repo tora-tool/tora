@@ -161,6 +161,11 @@ void toSmokeTest::assistantStopTest()
             start->click();
         waitUntil([&] { return current() != nullptr; }, 15);
         const QPointer<toAssistantSession> session = current();
+        // a terminal the panel has let go is deleted later, which inside a
+        // step is never: done here, as the main loop does it, so that the
+        // one found while the question is open is the panel's own
+        for (toTerminal *one : dock->findChildren<toTerminal*>())
+            QCoreApplication::sendPostedEvents(one, QEvent::DeferredDelete);
         const QString was = holds();
         asked = 0;
         last.clear();
