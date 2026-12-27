@@ -2489,9 +2489,9 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
             return;
         }
         m_lastPrevious.clear();
-        const QString listed = rows.ok ? rows.rows.value(0).value(0) : QString();
-        QString said = listed == "INVALID" ? tr("%1 has the source again that it had before the last compile, but that source does not compile: Oracle lists it as INVALID.").arg(what)
-                       : tr("%1 is back as it was before the last compile.").arg(what);
+        // ("back as it was" is said of an object Oracle lists as valid, not of one whose state nobody read)
+        QString said = toAssistantTools::undoSaid(what, rows.ok ? rows.rows.value(0).value(0) : QString(),
+                                                  rows.ok ? QString() : rows.error.trimmed().section('\n', 0, 0));
         if (!outcome->state.isEmpty())
             said += " " + tr("It could not be enabled or disabled as it was: %1").arg(outcome->state);
         if (!outcome->triggers.isEmpty())

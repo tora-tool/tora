@@ -1090,6 +1090,21 @@ int main(int argc, char **argv)
             parts = triggerStatements("create trigger t before insert on e begin execute immediate 'ALTER TRIGGER x ENABLE'; end;");
             check(parts.size() == 1, "the words inside its body are left there");
         }
+        // what Undo last compile says: "back as it was" only of an object Oracle lists as valid
+        {
+            const QString what = "TRIGGER HR.T1";
+            check(undoSaid(what, "VALID", QString()) == "TRIGGER HR.T1 is back as it was before the last compile.", "valid: back as it was");
+            check(undoSaid(what, "INVALID", QString()).contains("does not compile") && !undoSaid(what, "INVALID", QString()).contains("back as it was"),
+                  "invalid: the source does not compile");
+            const QString failed = undoSaid(what, QString(), "ORA-03113: end-of-file on communication channel");
+            check(!failed.contains("back as it was") && failed.contains("could not be checked") && failed.contains("ORA-03113") && failed.startsWith(what),
+                  "the status query failed: the state could not be checked, and why: " + failed);
+            const QString none = undoSaid(what, QString(), QString());
+            check(!none.contains("back as it was") && none.contains("could not be checked") && none.contains("lists no such object"),
+                  "no status given: the state could not be checked: " + none);
+            const QString odd = undoSaid(what, "N/A", QString());
+            check(!odd.contains("back as it was") && odd.contains("could not be checked") && odd.contains("N/A"), "a status that is neither: " + odd);
+        }
 
         QList<int> firstLines;
         const QString both = "\ncreate or replace package p as\n  procedure a;\nend;\n/\n\ncreate or replace package body p as\n  procedure a is begin null end;\nend;\n/\n";

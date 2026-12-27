@@ -730,6 +730,11 @@ namespace toAssistantTools
      * disables the trigger, if there is one. Sent as one text, the ALTER
      * would be read as part of the trigger's body. */
     QStringList triggerStatements(const QString &ddl);
+    /** What "Undo last compile" says of an object whose earlier source is in
+     * again. @param listed the status Oracle lists it with afterwards, empty
+     * when it gave none @param unread why that status could not be read,
+     * empty when the query ran */
+    QString undoSaid(const QString &what, const QString &listed, const QString &unread);
     /** PostgreSQL: the function a query calls that acts on the server or on
      * other sessions at once, whatever the transaction (it ends a session,
      * reloads the settings, writes a file), or that runs SQL given to it as

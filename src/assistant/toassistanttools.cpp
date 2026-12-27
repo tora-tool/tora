@@ -3947,6 +3947,21 @@ QStringList toAssistantTools::triggerStatements(const QString &ddl)
     return { bare(text.left(match.capturedStart())), match.captured(1) };
 }
 
+QString toAssistantTools::undoSaid(const QString &what, const QString &listed, const QString &unread)
+{
+    if (listed == "VALID")
+        return QCoreApplication::translate("toAssistantSession", "%1 is back as it was before the last compile.").arg(what);
+    if (listed == "INVALID")
+        return QCoreApplication::translate("toAssistantSession", "%1 has the source again that it had before the last compile, but that source does not compile: "
+                                                                 "Oracle lists it as INVALID.").arg(what);
+    // nothing read of its state: not called valid
+    const QString why = !unread.isEmpty() ? unread
+                        : listed.isEmpty() ? QCoreApplication::translate("toAssistantSession", "Oracle lists no such object")
+                        : QCoreApplication::translate("toAssistantSession", "Oracle lists it as %1").arg(listed);
+    return QCoreApplication::translate("toAssistantSession", "%1 has the source again that it had before the last compile. "
+                                                             "Whether it compiles could not be checked: %2").arg(what, why);
+}
+
 QString toAssistantTools::withoutReplace(const QString &sql)
 {
     static const QRegularExpression replaces("^(?:\\s|--[^\\n]*\\n|/\\*.*?\\*/)*CREATE\\s+(OR\\s+REPLACE)\\b",
