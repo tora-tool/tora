@@ -23,6 +23,18 @@
 Q_GUI_EXPORT void qt_handleMouseEvent(QWindow *window, const QPointF &local, const QPointF &global, Qt::MouseButtons state,
                                       Qt::MouseButton button, QEvent::Type type, Qt::KeyboardModifiers modifiers, int timestamp);
 
+// Which of the trace's questions a message box is. macOS shows no title on
+// one: there its text says it.
+static bool asks(const QMessageBox *box, const char *title)
+{
+    if (!box->windowTitle().isEmpty())
+        return box->windowTitle() == QLatin1String(title);
+    const QString text = box->text();
+    return QLatin1String(title) == QLatin1String("Uncommitted changes")
+           ? text.startsWith("This session has uncommitted changes")
+           : text.contains("end its session") || text.contains("End this session");
+}
+
 // Only the dedicated SQL Trace smoke mode calls this. Each case starts
 // with an idle tab and no other owner of its physical session.
 void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
@@ -190,7 +202,7 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
             auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
             if (!box || !box->isVisible())
                 return;
-            if (box->windowTitle() == "End traced session?")
+            if (asks(box, "End traced session?"))
             {
                 ++prompts;
                 for (auto *button : box->buttons())
@@ -374,7 +386,7 @@ void toSmokeTest::sqlTraceEdges(toWorksheet *sheet)
             auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
             if (!box || !box->isVisible())
                 return;
-            if (box->windowTitle() == "Uncommitted changes")
+            if (asks(box, "Uncommitted changes"))
             {
                 ++prompts;
                 for (auto *button : box->buttons())
@@ -745,7 +757,7 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
             QTimer timer;
             connect(&timer, &QTimer::timeout, this, [&] {
                 auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
-                if (box && box->isVisible() && box->windowTitle() == "End traced session?")
+                if (box && box->isVisible() && asks(box, "End traced session?"))
                     asked += answer(box, choice);
             });
             timer.start(30);
@@ -916,7 +928,7 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         QTimer timer;
         connect(&timer, &QTimer::timeout, this, [&] {
             auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
-            if (!box || box->windowTitle() != "Uncommitted changes")
+            if (!box || !asks(box, "Uncommitted changes"))
                 return;
             // Simulate losing the reply to Commit. The real disconnect
             // case covers the provider's handling of a server-ended session.
@@ -969,7 +981,7 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         QTimer cancel;
         connect(&cancel, &QTimer::timeout, this, [&] {
             auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
-            if (box && box->isVisible() && box->windowTitle() == "End traced session?")
+            if (box && box->isVisible() && asks(box, "End traced session?"))
                 asked += answer(box, "Cancel");
         });
         cancel.start(30);
@@ -1007,9 +1019,9 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
         if (!box || !box->isVisible())
             return;
-        if (stalled && box->windowTitle() == "End traced session?")
+        if (stalled && asks(box, "End traced session?"))
             prompts += answer(box, "End session");
-        else if (dirtyExit && box->windowTitle() == "Uncommitted changes")
+        else if (dirtyExit && asks(box, "Uncommitted changes"))
             prompts += answer(box, "Rollback");
         else
             box->reject();
