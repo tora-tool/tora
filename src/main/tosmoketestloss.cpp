@@ -552,6 +552,10 @@ void toSmokeTest::assistantAsksTest()
         step(m_pg ? "Assistant, run_query: a function that runs SQL given as a text, and a lock that outlives the transaction, are not sent"
              : "Assistant, run_query: INTO OUTFILE with a comment between its words is not sent", wrong.isEmpty(), wrong.join(" || "));
     }
+    answers.stop();
+
+    // ---- set_control and the fields of the single record view
+    recordFormAssistantTest();
 }
 
 // The assistant's tools write files into the project folder. None of them

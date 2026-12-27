@@ -113,6 +113,7 @@ class toSmokeTest : public QObject
         void assistantPlanGuardTest();
         void assistantOwnFilesTest();
         void assistantAsksTest();
+        void recordFormAssistantTest();
         void pgZoneTest();
         void assistantTriggerUndoTest();
         void assistantViewTriggerTest();

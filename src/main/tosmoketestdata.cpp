@@ -1910,6 +1910,80 @@ void toSmokeTest::recordFormAlone()
     recordFormTwoFieldsTest(browser);
 }
 
+// The assistant's set_control and the single record view: its fields are the
+// row, and a row is not changed by a tool that asks nobody
+void toSmokeTest::recordFormAssistantTest()
+{
+    toBrowser *browser = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "Schema Browser" && tool->canHandle(*m_connection))
+            browser = qobject_cast<toBrowser*>(tool->createWindow());
+    waitQuiet(15);
+    if (!browser)
+    {
+        step("Assistant, set_control and the single record view: a Schema Browser is there", false);
+        return;
+    }
+    const QString table = m_pg ? "tora_form_assist" : "TORA_FORM_ASSIST";
+    m_doing = "record form " + table;
+    if (m_oracle)
+    {
+        otherSession("drop table " + table + " purge");
+        otherSession("create table " + table + " as select 1 id, cast('abc' as varchar2(20)) a from dual");
+    }
+    else
+    {
+        otherSession("drop table if exists " + table);
+        otherSession("create table " + table + " (id int primary key, a varchar(20))");
+        otherSession("insert into " + table + " values (1, 'abc')");
+    }
+    const auto always = qScopeGuard([=, this]() { otherSession("drop table " + table + (m_oracle ? " purge" : "")); });
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+        return;
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    RecordForm form(data, grid);
+    QString seen = "the form did not show";
+    bool kept = false;
+    if (form.show("a", "abc"))
+    {
+        wait(300);
+        toAssistantSession session(*m_connection, nullptr);
+        const auto call = [&](const char *tool, const QJsonObject &input)
+        {
+            struct Answer { QJsonObject told; bool came = false; };
+            const auto answer = std::make_shared<Answer>();
+            toAssistantTools::find(tool)->run(input, session, [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
+            if (!waitUntil([&] { return answer->came; }, 30))
+                answer->told.insert("error", "no answer");
+            return answer->told;
+        };
+        QLineEdit *edit = form.field("a");
+        const QJsonObject told = call("set_control", { { "id", edit ? edit->objectName() : QString("?") }, { "value", "changed" } });
+        wait(300);
+        const QString said = QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(300);
+        edit = form.field("a");
+        const QString field = edit ? edit->text() : QString("?"), row = form.value(form.rowOf("id", "1"), "a").toString();
+        const bool waits = grid->editModel() && grid->editModel()->changed();
+        kept = told.value("error").toString().contains("single record view") && field == "abc" && row == "abc" && !waits;
+        seen = QString("%1; the field shows [%2], the row holds [%3], a change waits: %4").arg(said, field, row).arg(waits);
+        // (what a tool typed is not left to be posted)
+        if (waits)
+            if (QAction *cancel = form.act("Cancel edit"))
+                cancel->trigger();
+        form.single->setChecked(false);
+        wait(300);
+    }
+    const QString stored = otherSession("select a from " + table);
+    step("Assistant, set_control: a field of the single record view is not typed into, and the row stays as it is",
+         kept && stored == "abc", seen + "; the table holds [" + stored + "]");
+    browser->close();
+    waitQuiet(10);
+}
+
 // Posts what is edited and commits it
 void toSmokeTest::recordFormStore(toResultTableData *data, toResultTableViewEdit *grid)
 {

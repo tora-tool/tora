@@ -819,6 +819,13 @@ QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QStri
         return QString("there is no control \"%1\" in the tool in front now; they change with the tool and what it shows: call list_controls").arg(id);
     if (!control.enabled)
         return QString("\"%1\" is disabled now").arg(id);
+    // The fields of the single record view are the row itself: what is typed
+    // there is an UPDATE that goes out when the row is left. A row is
+    // changed through edit_grid_row, which asks where it is the user's to decide.
+    for (const QWidget *above = widget->parentWidget(); above; above = above->parentWidget())
+        if (above->inherits("toResultDataSingle"))
+            return QString("not done: \"%1\" belongs to the row shown in the single record view, and setting it changes that row in the table. "
+                           "Use edit_grid_row, which asks the user where that is theirs to decide").arg(id);
     // what the assistant may do is the user's to widen, never the assistant's
     static const QStringList ownPermissions { "AssistantWebBool", "AssistantShellBool", "AssistantProviderBool" };
     if (ownPermissions.contains(widget->objectName()))
