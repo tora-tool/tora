@@ -184,6 +184,7 @@ class toResultTableData
         void commitUpdate(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, unsigned int &updated);
 
         bool hasRowKey(const toQueryAbstr::Row &row) const;
+        void keyIsExact() const;
 
         unsigned commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
 

@@ -80,6 +80,7 @@ class toSmokeTest : public QObject
         void recordFormUntickTest(class toBrowser *browser);
         void recordFormClicksTest(class toBrowser *browser);
         void recordFormTwoFieldsTest(class toBrowser *browser);
+        void keyTimeTest(class toBrowser *browser);
         void binaryKeyTest(class toBrowser *browser);
         void dataFailuresTest(class toBrowser *browser);
         /** With TORA_TEST_EDIT_TABLE set: a table of its own,

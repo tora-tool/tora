@@ -139,6 +139,7 @@ class toResultModel : public QAbstractTableModel
             QString           name_orig;   /* original column name */
             QString           datatype;    /* data type from queryDescribe */
             bool              nullAllowed = true; /* data can be null */
+            bool              rounded = false;    /* given less exactly than the database holds it */
             Qt::Alignment     align;       /* alignment */
         };
 

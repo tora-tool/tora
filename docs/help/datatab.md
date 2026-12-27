@@ -47,6 +47,13 @@ responds. Check the table before you retry.
 A view, or a table TOra cannot find a key for, cannot be changed: TOra
 keeps your edit, says why it cannot post it, and posts nothing.
 
+A row is changed and deleted by the values of its key as they were read.
+Where the key holds a time with more digits of a second than TOra is
+given - a MySQL or MariaDB `DATETIME(6)` or `TIMESTAMP(6)`, which arrives
+rounded to the millisecond - two rows that differ in those digits only
+cannot be told apart. TOra then posts nothing for that table and says so:
+change or delete such a row with a statement in the SQL Editor.
+
 ## Sorting and filtering {#filter}
 <!-- index: sort and filter; named filters; WHERE clause -->
 

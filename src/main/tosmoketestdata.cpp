@@ -1913,6 +1913,7 @@ void toSmokeTest::recordFormAlone()
     recordFormUntickTest(browser);
     recordFormClicksTest(browser);
     recordFormTwoFieldsTest(browser);
+    keyTimeTest(browser);
 }
 
 // The assistant's set_control and the single record view: its fields are the
@@ -2793,6 +2794,141 @@ void toSmokeTest::recordFormTwoFieldsTest(toBrowser *browser)
     const QString stored = otherSession(held);
     step("Data tab, single record view: three fields changed and one of them left: all three are stored", stored == "ax/bx/cx", seen + "; the table holds [" + stored + "]");
     if (data->hasUncommitted())
+        data->rollbackPosted();
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+// A key that is a time with more digits of a second than the driver gives:
+// two rows that differ in those digits only read alike, and a change or a
+// delete by that key would go to the other one. MySQL and MariaDB: a
+// DATETIME(6). PostgreSQL: any timestamp in a build without libpq, which the
+// test has this build stand in for.
+void toSmokeTest::keyTimeTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_key_time" : "TORA_KEY_TIME";
+    m_doing = "key time " + table;
+    const QString holds = m_pg ? "select string_agg(to_char(ts, 'SS.US') || '=' || note, ' ' order by ts) from " + table
+                          : "select group_concat(concat(date_format(ts, '%s.%f'), '=', note) order by ts separator ' ') from " + table;
+    const auto make = [&](const QString &type, const QString &second)
+    {
+        otherSession("drop table if exists " + table);
+        otherSession("create table " + table + " (ts " + type + " primary key, note varchar(20))");
+        otherSession("insert into " + table + " values ('2026-01-02 03:04:05.123000', 'exact'), ('2026-01-02 03:04:05." + second + "', 'micro')");
+    };
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    const auto open = [&]()
+    {
+        browser->refresh();
+        waitQuiet(15);
+        return openData(browser, table, data, grid);
+    };
+
+    // a key the driver gives exactly: the row is found by it
+    make(m_pg ? "timestamp" : "datetime(3)", m_pg ? "123456" : "124");
+    QString exact = "the Data tab did not open";
+    if (open())
+    {
+        RecordForm form(data, grid);
+        const int row = form.rowOf("note", "micro");
+        const bool set = row >= 0 && grid->editModel()->setData(grid->editModel()->index(row, form.column("note")), "changed", Qt::EditRole);
+        recordFormStore(data, grid);
+        exact = QString("set %1; the table holds [%2]; said: %3").arg(set).arg(otherSession(holds), said().left(120));
+    }
+    step("Data tab: a row whose key is a time the driver gives exactly is found by it and changed",
+         exact.contains(m_pg ? "[05.123000=exact 05.123456=changed]" : "[05.123000=exact 05.124000=changed]"), exact);
+
+    // one it gives rounded: nothing is changed, nothing deleted
+    make(m_pg ? "timestamp" : "datetime(6)", "123456");
+    const QString before = otherSession(holds);
+    if (m_pg)
+        qputenv("TORA_TEST_PG_WITHOUT_LIBPQ", "1");
+    QStringList wrong;
+    if (!open())
+        wrong << "the Data tab did not open";
+    else
+    {
+        // (read again as the build without libpq reads it)
+        data->refreshWarn();
+        waitQuiet(15);
+        wait(800);
+        RecordForm form(data, grid);
+        said();
+        const auto refused = [&](const QString &what)
+        {
+            wait(1500);
+            waitQuiet(15);
+            const QString heard = said(), after = otherSession(holds);
+            if (!heard.contains("more digits of a second") || after != before)
+                wrong << QString("%1: the table holds [%2], said: %3").arg(what, after, heard.left(160));
+            data->cancelEdit();
+            wait(400);
+            said();
+        };
+        const auto micro = [&]() { return form.rowOf("note", "micro"); };
+        if (micro() < 0)
+            wrong << "the row is not in the grid";
+        else
+        {
+            grid->setCurrentIndex(grid->editModel()->index(micro(), form.column("note")));
+            grid->editModel()->setData(grid->editModel()->index(micro(), form.column("note")), "changed", Qt::EditRole);
+            data->save();
+            refused("changed in the grid");
+
+            grid->setCurrentIndex(grid->editModel()->index(micro(), form.column("note")));
+            grid->deleteRecord();
+            data->save();
+            refused("deleted in the grid");
+
+            if (form.show("note", "micro"))
+            {
+                wait(300);
+                if (QLineEdit *edit = form.field("note"))
+                    form.type(edit, "form");
+                wait(300);
+                form.single->setChecked(false);
+                wait(300);
+                data->save();
+                refused("changed in the single record view");
+            }
+            else
+                wrong << "the single record view did not show";
+
+            if (form.show("note", "micro"))
+            {
+                wait(300);
+                if (QAction *del = form.act("Delete current record"))
+                    del->trigger();
+                refused("deleted in the single record view");
+                form.single->setChecked(false);
+                wait(300);
+            }
+        }
+    }
+    if (m_pg)
+        qunsetenv("TORA_TEST_PG_WITHOUT_LIBPQ");
+    step(QString("Data tab: a row whose key is a time with more digits of a second than the driver gives%1 is not changed and not deleted, "
+                 "in the grid or the single record view: its twin that differs in those digits only is left alone, and the window says why")
+         .arg(m_pg ? " (as in a build without libpq)" : ""),
+         wrong.isEmpty() && before == "05.123000=exact 05.123456=micro",
+         wrong.isEmpty() ? "the table holds [" + otherSession(holds) + "] after four tries" : before + " | " + wrong.join(" | "));
+    if (data && data->hasUncommitted())
         data->rollbackPosted();
     wait(300);
     otherSession("drop table " + table);

@@ -799,6 +799,7 @@ void toResultModel::receiveHeaders(toEventQuery*)
         d.datatype = (*i).Datatype;
 
         d.nullAllowed = (*i).Null;
+        d.rounded = (*i).Rounded;
 
         // AlignTop is used here to prevent Vert. centering of
         // data if there are more rows in the cell (CLOB etc.).

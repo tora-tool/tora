@@ -408,6 +408,8 @@ toQColumnDescriptionList mysqlQuery::describe(QSqlRecord record)
                 break;
             case QMetaType::QDateTime:
                 type = QString::fromLatin1("DATETIME");
+                // the driver holds a moment to the millisecond, rounded
+                desc.Rounded = scale > 3 && scale < 31;
                 break;
             case QMetaType::QByteArray:
                 type = QString::fromLatin1(length < 0 || length > 65535 ? "BLOB" : "BINARY");

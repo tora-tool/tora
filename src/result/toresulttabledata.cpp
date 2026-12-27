@@ -101,6 +101,21 @@ bool toResultTableData::hasRowKey(const toQueryAbstr::Row &row) const
     return true;
 }
 
+// A row is changed and deleted by the values of its key as they were read. A
+// key the driver gave rounded names another row, or none: thrown, so that
+// the post goes back to its savepoint and keeps the change.
+void toResultTableData::keyIsExact() const
+{
+    QStringList rounded;
+    for (int i = 1; i <= Model->getPriKeys().size(); ++i)
+        if (Model->headers().value(i).rounded)
+            rounded << Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
+    if (!rounded.isEmpty())
+        throw tr("The key of this table holds a time with more digits of a second than TOra is given (%1): a row cannot be told from one "
+                 "that differs in those digits only. Nothing was posted, the change is still there. Change or delete the row with a "
+                 "statement in the SQL Editor.").arg(rounded.join(QStringLiteral(", ")));
+}
+
 namespace
 {
     struct PostAbandoned {};
@@ -1495,6 +1510,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
     if (Model->getPriKeys().empty())
         throw tr("This table has no key to find its rows by (a view, or a table TOra does not know): nothing was posted, "
                  "the change is still there. Change it with an UPDATE in the SQL Editor.");
+    keyIsExact();
 
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     QString sqlValuePlaceHolders, sqlCondPlaceHolders;
@@ -1746,6 +1762,7 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, toResultMode
     if (Model->getPriKeys().empty())
         throw tr("This table has no key to find its rows by (a view, or a table TOra does not know): nothing was posted, "
                  "the change is still there. Change it with an UPDATE in the SQL Editor.");
+    keyIsExact();
 
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     QString sqlValuePlaceHolders;

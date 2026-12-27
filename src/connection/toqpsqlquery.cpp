@@ -52,6 +52,23 @@
 #include <libpq-fe.h>
 #endif
 
+#include <QtCore/QCoreApplication>
+
+namespace
+{
+    // Without libpq the values are what Qt's driver makes of them. The smoke
+    // test has a build with libpq read them the same way.
+    bool asQtGives()
+    {
+#ifdef TORA_HAVE_LIBPQ
+        static const bool smoke = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test"));
+        return smoke && qEnvironmentVariableIsSet("TORA_TEST_PG_WITHOUT_LIBPQ");
+#else
+        return true;
+#endif
+    }
+}
+
 
 // Only attempt to cancel a query using a secondary connection if we
 // didn't build with the postgres api.
@@ -193,7 +210,7 @@ psqlQuery::~psqlQuery()
 void psqlQuery::execute(void)
 {
 #ifdef TORA_HAVE_LIBPQ
-    if (query()->kept() && Connection->handle())
+    if (query()->kept() && Connection->handle() && !asQtGives())
     {
         keptExecute(query()->sql());
         return;
@@ -443,6 +460,8 @@ void psqlQuery::asSent(QVariant &value)
     // computer's zone), a QDate of a date (none of 'infinity', and a year
     // BC without its era) and a QUuid of a uuid: these are shown as the
     // server sent them, as psql shows them
+    if (asQtGives())
+        return;
     switch (Record.field(CurrentColumn).metaType().id())
     {
         case QMetaType::QDate:
@@ -774,6 +793,8 @@ toQColumnDescriptionList psqlQuery::describe(QSqlRecord record, const QVector<in
         }
         // the driver does not know this of a query's column: unknown is not "refuses NULL"
         desc.Null = info.requiredStatus() != QSqlField::Required;
+        // a time as Qt made it is held to the millisecond; the column may hold six digits
+        desc.Rounded = asQtGives() && (info.metaType().id() == QMetaType::QDateTime || info.metaType().id() == QMetaType::QTime);
         ColumnDescriptions.append(desc);
     }
     return ColumnDescriptions;

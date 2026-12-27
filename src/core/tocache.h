@@ -276,6 +276,10 @@ class TORA_EXPORT toCache : public QObject
             /** Preferred alignment of this kind of value.
             */
             bool AlignRight = false;
+            /** The values are given less exactly than the database holds them:
+             *  a time with more digits of a second than the driver keeps.
+            */
+            bool Rounded = false;
             /** Comment on column (Only filled out in column cache.
             */
             QString Comment;
