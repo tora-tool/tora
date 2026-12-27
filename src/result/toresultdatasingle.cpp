@@ -46,6 +46,7 @@
 #include <QLabel>
 #include <QProgressBar>
 #include <limits>
+#include <QtCore/QScopedValueRollback>
 #include "tools/toparamget.h"
 
 toResultDataSingle::toResultDataSingle(QWidget *parent)
@@ -147,6 +148,10 @@ void toResultDataSingle::dataChanged(const QModelIndex &topLeft,
 
 void toResultDataSingle::changeRow(int row)
 {
+    // The boxes and fields say so when they change. While they are filled
+    // that is no edit of the user's: the form holds part of one row and
+    // part of another then.
+    const QScopedValueRollback<bool> filling(Filling, true);
     bool any = false;
 
     ProgressBar->setValue(row+1);
@@ -182,7 +187,7 @@ void toResultDataSingle::changeRow(int row)
 
 void toResultDataSingle::saveRow()
 {
-    if (Row < 0)
+    if (Row < 0 || Filling)
         return;
 
     QList<QLineEdit *>::iterator val = Value.begin();

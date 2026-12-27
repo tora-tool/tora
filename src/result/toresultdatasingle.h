@@ -70,6 +70,8 @@ class toResultDataSingle : public QWidget
         void dataChanged(const QModelIndex &topLeft, const QModelIndex &bottomRight);
     private:
         int Row;
+        // changeRow() is putting a row into the boxes and fields
+        bool Filling = false;
         QScrollArea *Container;
         QList<QCheckBox *> Null;
         QList<QLineEdit *> Value;

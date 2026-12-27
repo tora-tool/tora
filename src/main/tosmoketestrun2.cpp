@@ -2548,6 +2548,8 @@ void toSmokeTest::runPart2()
         binaryKeyTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         editWholeTest(browser);
+    if (alive && browser && !editTable.isEmpty() && !m_oracle)
+        recordFormRowsTest(browser);
     if (alive && browser && !editTable.isEmpty())
         dataFailuresTest(browser);
     // TORA_SMOKE_ONLY=datatab: the steps up to here, which end with the Data tab's

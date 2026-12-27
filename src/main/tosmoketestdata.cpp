@@ -1437,6 +1437,14 @@ bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTab
         return false;
     }
     waitQuiet(15);
+    // (a browser that was just opened shows another tab of the table)
+    for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
+        for (int i = 0; i < tabs->count() && tabs->isVisible(); ++i)
+            if (tabs->tabText(i).remove('&') == "Data" && tabs->currentIndex() != i)
+            {
+                tabs->setCurrentIndex(i);
+                waitQuiet(15);
+            }
     data = nullptr;
     for (toResultTableData *each : browser->findChildren<toResultTableData*>())
         if (each->isVisible())
@@ -1697,6 +1705,159 @@ void toSmokeTest::editWholeTest(toBrowser *browser)
              QString("the form's field held %1 characters; changes waiting %2; the text then %3; the table holds [%4]")
              .arg(inForm).arg(waiting).arg(after).arg(stored));
     }
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+namespace
+{
+    // The parts of the Data tab that the steps of the single record view work with
+    struct RecordForm
+    {
+        toResultTableData *data = nullptr;
+        toResultTableViewEdit *grid = nullptr;
+        QAction *single = nullptr;
+
+        RecordForm(toResultTableData *d, toResultTableViewEdit *g) : data(d), grid(g)
+        {
+            for (QAction *action : data->findChildren<QAction*>())
+                if (action->isCheckable() && action->toolTip().startsWith("Single record view"))
+                    single = action;
+        }
+        QAction *act(const QString &begins) const
+        {
+            for (QAction *action : data->findChildren<QAction*>())
+                if (action->text().startsWith(begins) || action->toolTip().startsWith(begins))
+                    return action;
+            return nullptr;
+        }
+        int column(const QString &heading) const
+        {
+            if (grid->editModel())
+                for (int c = 0; c < grid->editModel()->columnCount(); ++c)
+                    if (!grid->isColumnHidden(c) && grid->editModel()->headerData(c, Qt::Horizontal).toString().compare(heading, Qt::CaseInsensitive) == 0)
+                        return c;
+            return -1;
+        }
+        int rowOf(const QString &heading, const QString &value) const
+        {
+            if (grid->editModel())
+                for (int r = 0; r < grid->editModel()->rowCount(); ++r)
+                    if (grid->editModel()->index(r, column(heading)).data(Qt::EditRole).toString() == value)
+                        return r;
+            return -1;
+        }
+        QVariant value(int row, const QString &heading) const { return grid->editModel()->index(row, column(heading)).data(Qt::UserRole); }
+        // the form's field of a column, and its NULL box
+        QLineEdit *field(const QString &heading) const { return data->findChild<QLineEdit*>(QString::number(column(heading))); }
+        QCheckBox *null(const QString &heading) const
+        {
+            QLineEdit *edit = field(heading);
+            if (!edit)
+                return nullptr;
+            const QList<QLineEdit*> edits = edit->parentWidget()->findChildren<QLineEdit*>(QString(), Qt::FindDirectChildrenOnly);
+            const QList<QCheckBox*> boxes = edit->parentWidget()->findChildren<QCheckBox*>(QString(), Qt::FindDirectChildrenOnly);
+            return boxes.value(edits.indexOf(edit));
+        }
+        // the form on the row that holds value under heading
+        bool show(const QString &heading, const QString &found)
+        {
+            if (!single)
+                return false;
+            single->setChecked(false);
+            const int row = rowOf(heading, found);
+            if (row < 0)
+                return false;
+            grid->setCurrentIndex(grid->editModel()->index(row, column(heading)));
+            single->setChecked(true);
+            return true;
+        }
+        void type(QLineEdit *edit, const QString &text) const
+        {
+            edit->setFocus();
+            edit->selectAll();
+            for (const QChar c : text)
+            {
+                QKeyEvent press(QEvent::KeyPress, Qt::Key_A + (c.toUpper().unicode() - 'A'), Qt::NoModifier, QString(c));
+                QApplication::sendEvent(edit, &press);
+            }
+            emit edit->editingFinished();
+        }
+    };
+}
+
+// The steps of the single record view alone, in a Schema Browser of their own
+void toSmokeTest::recordFormAlone()
+{
+    toBrowser *browser = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "Schema Browser" && tool->canHandle(*m_connection))
+            browser = qobject_cast<toBrowser*>(tool->createWindow());
+    waitQuiet(15);
+    if (!browser)
+    {
+        step("Data tab, single record view: a Schema Browser is there", false);
+        return;
+    }
+    recordFormRowsTest(browser);
+}
+
+// Posts what is edited and commits it
+void toSmokeTest::recordFormStore(toResultTableData *data, toResultTableViewEdit *grid)
+{
+    data->save();
+    waitUntil([&] { return !grid->editModel() || !grid->editModel()->changed(); }, 15);
+    if (data->hasUncommitted())
+        data->commitPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
+}
+
+void toSmokeTest::recordFormRowsTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_form_rows" : "TORA_FORM_ROWS";
+    m_doing = "record form " + table;
+    otherSession("drop table if exists " + table);
+    otherSession("create table " + table + " (name varchar(20), city varchar(20), c varchar(20), id int primary key)");
+    otherSession("insert into " + table + " values ('Ann', 'Oslo', null, 1), ('Bob', 'Rome', 'c2', 2)");
+    const QString held = m_pg ? "select string_agg(name || '/' || city || '/' || coalesce(c, 'NULL'), ' ' order by id) from " + table
+                         : "select group_concat(concat(name, '/', city, '/', coalesce(c, 'NULL')) order by id separator ' ') from " + table;
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        otherSession("drop table " + table);
+        return;
+    }
+    RecordForm form(data, grid);
+    // the NULL box of Ann's empty column ticked, then to Bob, then through Bob's fields as the Tab key goes
+    const bool shown = form.show("name", "Ann");
+    wait(300);
+    if (QCheckBox *box = form.null("c"))
+        box->click();
+    wait(200);
+    if (QAction *go = form.act(form.rowOf("name", "Ann") == 0 ? "Go to next row" : "Go to previous row"))
+        go->trigger();
+    wait(300);
+    const QString now = form.field("name") ? form.field("name")->text() : QString("(no field)");
+    for (const char *heading : { "name", "city", "c" })
+        if (QLineEdit *edit = form.field(heading))
+        {
+            edit->setFocus();
+            emit edit->editingFinished();
+        }
+    wait(300);
+    if (form.single)
+        form.single->setChecked(false);
+    wait(300);
+    recordFormStore(data, grid);
+    const QString stored = otherSession(held);
+    step("Data tab, single record view: going to another row writes nothing of one row into the other",
+         shown && now == "Bob" && stored == "Ann/Oslo/NULL Bob/Rome/c2", QString("the form then showed %1; the table holds [%2]").arg(now, stored));
     if (data->hasUncommitted())
         data->rollbackPosted();
     wait(300);
