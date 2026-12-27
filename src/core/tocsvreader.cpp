@@ -17,6 +17,8 @@ const int Chunk = 64 * 1024;
 const qsizetype Sample = 1024 * 1024;
 const qsizetype DefaultFieldLimit = 16 * 1024 * 1024;
 const int SampleRecords = 50;
+// Lines above the records that a delimiter may leave whole, as a title
+const int TitleLines = 5;
 
 // Windows-1252 is Latin-1 but for these 32 places
 const char16_t High1252[32] = { 0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,
@@ -354,34 +356,51 @@ toCsvReader::Format toCsvReader::detect(const QByteArray &start)
     Decoder decoder(format.encoding);
     const QString text = decoder.decode(body);
 
-    // The delimiter that cuts the first records alike, into the most fields
+    // The delimiter that cuts the first records alike, into the most fields.
+    // A few lines above them that it does not cut at all are a title: one
+    // that cuts every record is taken before one that needs a title for it.
     int best = 1;
+    bool bestTitled = true;
     for (const QChar candidate : { QLatin1Char(','), QLatin1Char(';'), QLatin1Char('\t'), QLatin1Char('|') })
     {
         Splitter splitter;
         splitter.delimiter = candidate;
         qsizetype at = 0;
-        int fields = -1, records = 0;
-        bool alike = true;
+        QList<int> counts;
         toImportRow row;
-        while (records < SampleRecords && splitter.feed(text, at, row) == Splitter::Record)
+        while (counts.size() < SampleRecords && splitter.feed(text, at, row) == Splitter::Record)
         {
             if (!row.values.isEmpty())  // an empty line says nothing
-            {
-                if (fields < 0)
-                    fields = int(row.values.size());
-                else if (row.values.size() != fields)
-                    alike = false;
-                ++records;
-            }
+                counts.append(int(row.values.size()));
             row.values.clear();
         }
-        // A file of one line without a line end
-        if (records == 0 && !row.values.isEmpty())
-            fields = int(row.values.size()) + 1;
-        if (alike && fields > best)
+        int fields = -1;
+        bool titled = false;
+        if (counts.isEmpty())
+        {
+            // A file of one line without a line end
+            if (!row.values.isEmpty())
+                fields = int(row.values.size()) + 1;
+        }
+        else
+        {
+            // Where the records that are alike down to the last one begin
+            qsizetype from = counts.size() - 1;
+            while (from > 0 && counts.at(from - 1) == counts.last())
+                --from;
+            bool title = from > 0 && from <= TitleLines && counts.size() - from >= 2;
+            for (qsizetype i = 0; title && i < from; ++i)
+                title = counts.at(i) == 1;
+            if (from == 0 || title)
+            {
+                fields = counts.last();
+                titled = from > 0;
+            }
+        }
+        if (fields > 1 && (titled == bestTitled ? fields > best : bestTitled))
         {
             best = fields;
+            bestTitled = titled;
             format.delimiter = candidate;
         }
     }

@@ -50,7 +50,8 @@ public:
     // when the start of the file is UTF-8 but for a stray byte, else
     // Windows-1252; the
     // delimiter (comma, semicolon, tab or pipe) that cuts the first records
-    // into the same number of fields, the most of them.
+    // into the same number of fields, the most of them. Up to five lines of
+    // title above the records, which the delimiter does not cut, are let be.
     Format format() const;
     // Another one, chosen by the user. Reading starts again with select(0).
     void setFormat(const Format &format);

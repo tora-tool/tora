@@ -168,6 +168,13 @@ int main(int argc, char **argv)
               "a file that is not clearly UTF-8 is read as Windows-1252 as before");
     }
 
+    // a title above the records does not hide their delimiter
+    check(shown("Orders of March\na;b;c\n1;2;3\n4;5;6\n", &format).endsWith("[4]|[5]|[6]") && format.delimiter == ';', "a title line above a semicolon file",
+          QString("taken [%1]").arg(format.delimiter));
+    check(shown("Orders of March\n\na\tb\n1\t2\n", &format).endsWith("[1]|[2]") && format.delimiter == '\t', "a title line and an empty one above a tab file",
+          QString("taken [%1]").arg(format.delimiter));
+    check(shown("a;b;c\n1;2;3\n4;5\n", &format).startsWith("[a;b;c]") && format.delimiter == ',', "records that differ further down are still no fit");
+
     // a file that ends inside a character: said, on the last record or for the file
     {
         QStringList problems;
