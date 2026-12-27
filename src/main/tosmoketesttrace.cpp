@@ -794,7 +794,8 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         for (int n = 1; n <= 250; ++n)
             lines += QString("\n       + %1 -- line").arg(n);
         bool ran = execute(sheet, lines + "\n  from dual") && execute(sheet, "select /* tora_trace_lob */ to_clob('one') from dual")
-            && execute(sheet, sql("tora_trace_4050", 4050)) && execute(sheet, sql("tora_trace_9000", 9000));
+            && execute(sheet, sql("tora_trace_4050", 4050)) && execute(sheet, sql("tora_trace_9000", 9000))
+            && execute(sheet, "select /* tora_trace_marker\nEND OF STMT\n*/ 1 from dual");
         if (!table.isEmpty())
             ran = ran && execute(sheet, "delete /* tora_trace_delete */ from " + table + " where 1 = 0")
                 && execute(sheet, "commit");
@@ -822,6 +823,10 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
              && cut.endsWith("from dual") && found("tora_trace_4050").sql.endsWith(QChar(0x2026))
              && found("tora_trace_9000").sql.count(QChar(0x2026)) == 2 && page->summary->text().contains("4,000"),
              page->summary->text());
+        const auto marker = found("tora_trace_marker");
+        step("SQL Trace keeps a line of the SQL text that reads as the end of it", !page->report.partial()
+             && marker.sql.contains("\nEND OF STMT\n") && marker.sql.endsWith("1 from dual")
+             && marker.calls[toSqlTrace::Execute].count == 1, marker.sql.right(60).replace('\n', " / "));
         sheet->editor()->setModified(false);
         return finish();
     }

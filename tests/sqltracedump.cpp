@@ -162,6 +162,23 @@ int test(const QString &dir)
               .statements.first().plans.size() == 2);
     CHECK(parse(head + "*** DUMP FILE SIZE IS LIMITED TO 1024 BYTES ***\n").truncated);
     CHECK(parse(head + "PARSING IN CURSOR #9 dep=0\nselect 1\n").truncated);
+    // "END OF STMT" as a line of the text itself: the length in the header
+    // tells it from the server's. A length that counts more than came
+    // (line ends of two bytes, a part left out) takes no record into the text.
+    const auto sized = [](const QByteArray &text, qsizetype length) {
+        return "PARSING IN CURSOR #9 len=" + QByteArray::number(length) + " dep=0\n" + text + "\nEND OF STMT\n";
+    };
+    const QByteArray inner = "select /* the marker is\nEND OF STMT\nin a caf\xc3\xa9 */ 1 from dual";
+    const auto within = parse(sized(inner, inner.size()) + call);
+    CHECK(!within.partial() && within.statements.size() == 1 && within.statements.first().sql == QString::fromUtf8(inner));
+    CHECK(within.statements.first().calls[Execute].count == 1);
+    const auto twice = parse(sized("select '\nEND OF STMT\nEND OF STMT\n' from dual", 43) + call);
+    CHECK(!twice.partial() && twice.statements.first().sql.endsWith("STMT\n' from dual") && twice.statements.first().total.count == 1);
+    const auto longer = parse(sized("select 1\nfrom dual", 40) + call);
+    CHECK(!longer.partial() && longer.statements.size() == 1 && longer.statements.first().sql == "select 1\nfrom dual");
+    CHECK(longer.statements.first().calls[Execute].count == 1);
+    const auto last = parse(sized("select 1 from dual", 40));
+    CHECK(!last.truncated && last.statements.size() == 1 && last.statements.first().sql == "select 1 from dual");
     // The text of a failed statement ends with its length, with the next
     // record when the length counts other bytes, or with the file.
     const QByteArray wrong = "PARSE ERROR #9:len=%1 dep=0 uid=7 oct=3 lid=7 tim=1 err=923\nselect 'caf\xc3\xa9'\n\n  frm dual\n";

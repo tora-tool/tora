@@ -108,6 +108,8 @@ struct toSqlTrace::Reader
     qint64 failedChars = 0, failedBytes = 0;   // of a failed statement's text, still to come
     qint64 failedWidest = 0;                   // the same, were every other character four bytes wide
     bool gap = false;                          // the capture has marked a place where part of the text is missing
+    qint64 textWidest = -1;                    // of a statement's text with a length, as failedWidest
+    bool ending = false;                       // "END OF STMT" before that length: the next line says whose it is
     QString held;                              // a line of "=" in such a text: the next line says whose it is
     bool holding = false;
 
@@ -145,6 +147,7 @@ struct toSqlTrace::Reader
         plans.remove(cursor);
         pending = {};
         gap = false;
+        textWidest = -1;
         current = cursor;
         inSql = true;
         pending.firstLine = line;
@@ -172,11 +175,14 @@ struct toSqlTrace::Reader
             return;
         }
         pending.sql += s + '\n';
+        const qint64 widest = s.size() + 1 + 3 * std::count_if(s.cbegin(), s.cend(), [](QChar c) { return c.unicode() > 127; });
+        if (textWidest >= 0)
+            textWidest = std::max<qint64>(0, textWidest - widest);
         if (pending.error)
         {
             failedChars -= s.size() + 1;
             failedBytes -= s.toUtf8().size() + 1;
-            failedWidest -= s.size() + 1 + 3 * std::count_if(s.cbegin(), s.cend(), [](QChar c) { return c.unicode() > 127; });
+            failedWidest -= widest;
             if (failedChars <= 0)
                 endSql();
         }
@@ -203,6 +209,21 @@ struct toSqlTrace::Reader
         static const QRegularExpression record(
             R"(^(?:[A-Z][A-Z ]+ #[0-9]+[: ]|\*\*\* (?:\d{4}-\d\d-\d\d|[A-Z][A-Z ]+:|[A-Z][A-Z0-9 ]+\*\*\*$)|XCTEND |APPNAME |LOB[A-Z]+: ))");
         static const QRegularExpression rule(R"(^={5,}$)");
+        if (ending)
+        {
+            // the server's when a record follows, else a line of the text
+            ending = false;
+            if (record.match(s).hasMatch() || rule.match(s).hasMatch())
+            {
+                --line;
+                endSql();
+                ++line;
+            }
+            else
+                text("END OF STMT");
+            if (!report.error.isEmpty())
+                return;
+        }
         if (holding)
         {
             holding = false;
@@ -227,7 +248,14 @@ struct toSqlTrace::Reader
         if (inSql)
         {
             if (!pending.error && s == "END OF STMT")
-                return endSql();
+            {
+                // With the text shorter than the length its header gives,
+                // however wide its characters are, this can be a line of it.
+                if (textWidest <= 0)
+                    return endSql();
+                ending = true;
+                return;
+            }
             return text(s);
         }
 
@@ -287,7 +315,10 @@ struct toSqlTrace::Reader
         {
             if (limited())
                 return;
-            open(cursor, Fields(body)["dep"]);
+            const Fields fields(body);
+            open(cursor, fields["dep"]);
+            // (the last line's end is not part of the length)
+            textWidest = fields["len"] < 0 ? -1 : fields["len"] + 1;
             static const QRegularExpression id(R"(\bsqlid='([a-z0-9]{13})')");
             pending.sqlId = id.match(body).captured(1);
             return;
@@ -430,6 +461,8 @@ struct toSqlTrace::Reader
     // The report once the last record is in. Nothing is read after it.
     Report finish()
     {
+        if (ending)
+            endSql();
         if (inSql && pending.error && failedBytes <= 0)
             endSql();
         report.truncated |= inSql;
