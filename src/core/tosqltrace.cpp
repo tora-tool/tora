@@ -91,6 +91,15 @@ struct toSqlTrace::Reader
 {
     Report report;
     QHash<QString, qsizetype> cursors;
+    // Cursors the session keeps after their close, and the plan each ran
+    // with last: the server opens them again without repeating their SQL.
+    struct Kept
+    {
+        qsizetype statement;
+        qint64 plan;
+    };
+    QHash<QString, Kept> kept;
+    QHash<QString, qint64> plans;
     qint64 line = 0;
     QString current;
     Statement pending;
@@ -128,6 +137,8 @@ struct toSqlTrace::Reader
     void open(const QString &cursor, qint64 depth)
     {
         cursors.remove(cursor);
+        kept.remove(cursor);
+        plans.remove(cursor);
         pending = {};
         current = cursor;
         inSql = true;
@@ -179,6 +190,8 @@ struct toSqlTrace::Reader
         if (s.startsWith("*** SESSION ID:"))
         {
             cursors.clear();
+            kept.clear();
+            plans.clear();
             inBinds = false;
             return;
         }
@@ -212,7 +225,11 @@ struct toSqlTrace::Reader
             if (s.startsWith("XCTEND ") || s.startsWith("APPNAME "))
                 return;
             if (s.startsWith("PARSING IN CURSOR"))
+            {
                 cursors.clear();
+                kept.clear();
+                plans.clear();
+            }
             if (!inBinds && (seen || s.contains(" #") || s.startsWith("PARSING")))
                 skip();
             return;
@@ -243,15 +260,44 @@ struct toSqlTrace::Reader
             failedChars = failedBytes = fields["len"];
             return;
         }
-        const auto index = cursors.value(cursor, -1);
+        auto index = cursors.value(cursor, -1);
+        if (type == "CLOSE")
+        {
+            // type 0 frees the cursor; any other leaves it in the session's
+            // cache, from where it is run again under the same number
+            if (index >= 0)
+            {
+                report.statements[index].lastLine = line;
+                if (Fields(body)["type"] > 0)
+                    kept.insert(cursor, {index, plans.value(cursor, 0)});
+            }
+            cursors.remove(cursor);
+            plans.remove(cursor);
+            return;
+        }
+        if (index < 0 && kept.contains(cursor))
+        {
+            // The waits of a call stand before it. A call that names another
+            // plan is not taken for the same SQL.
+            const Kept was = kept.value(cursor);
+            if (type == "PARSE" || type == "EXEC" || type == "FETCH")
+            {
+                kept.remove(cursor);
+                const qint64 plan = Fields(body)["plh"];
+                if (plan <= 0 || was.plan <= 0 || plan == was.plan)
+                {
+                    index = was.statement;
+                    cursors.insert(cursor, index);
+                    if (was.plan > 0)
+                        plans.insert(cursor, was.plan);
+                }
+            }
+            else
+                index = was.statement;
+        }
         Statement *st = index < 0 ? nullptr : &report.statements[index];
         if (st)
             st->lastLine = line;
-        if (type == "CLOSE")
-        {
-            cursors.remove(cursor);
-            return;
-        }
         if (type == "WAIT")
         {
             static const QRegularExpression wait(R"(\bnam='([^']{1,256})'\s+ela=\s*(\d+)(?:\s|$))");
@@ -266,8 +312,8 @@ struct toSqlTrace::Reader
             return addEvent(kind == Kind::Idle ? report.idle : kind == Kind::Unknown ? report.unclassified
                             : st ? st->waits : report.outside, name, elapsed);
         }
-        // A cached cursor can be parsed after CLOSE without another SQL
-        // header, and one opened before the trace runs without any. Keep the
+        // A cursor opened before the trace runs without an SQL header, and
+        // so does one whose close is not known to have kept it. Keep the
         // measurements under a new, unidentified cursor. A reused handle
         // alone does not establish the SQL or SQL ID.
         if (!st && (type == "PARSE" || type == "EXEC" || type == "FETCH"))
@@ -325,6 +371,8 @@ struct toSqlTrace::Reader
         const Fields f(body);
         if (!fits(f["cr"], f["cu"]) || (f["dep"] >= 0 && f["dep"] != st->depth))
             return skip();
+        if (f["plh"] > 0)
+            plans.insert(cursor, f["plh"]);
         const Call delta{1, f["e"], f["c"], f["r"], f["cr"] + f["cu"], f["p"]};
         Call &phase = st->calls[type == "PARSE" ? Parse : type == "EXEC" ? Execute : Fetch];
         if (!canAdd(st->total, delta) || (st->depth == 0 && !fits(report.elapsed, delta.elapsed)))

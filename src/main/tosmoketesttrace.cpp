@@ -12,6 +12,7 @@
 #include "tools/toresulttableview.h"
 #include "widgets/totabwidget.h"
 #include "widgets/toresultmodel.h"
+#include <numeric>
 #include <QThreadPool>
 #include <QUuid>
 #include <QToolButton>
@@ -897,6 +898,60 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
              && !page->report.partial() && fetches >= rows,
              QString("%1 fetches of the inner cursor counted for %2 rows, %3 lines, read in %4 s; %5")
              .arg(fetches).arg(rows).arg(lines).arg(reading.elapsed() / 1000).arg(page->reportPane->isVisible() ? page->summary->text() : page->status->text()));
+        return finish();
+    }
+
+    if (scenario == "loop")
+    {
+        // A cursor the session keeps is run again without its SQL in the
+        // trace. One statement run in a loop is one line with its count,
+        // and of more statements than the session keeps, each has its runs
+        // (on a line for each time the server was given the SQL anew).
+        const int times = 100000, kinds = 120, rounds = 6;
+        sheet->editor()->setText(QString(
+            "declare n number; begin "
+            "for i in 1 .. %1 loop execute immediate 'select /* tora_trace_loop */ count(*) from dual' into n; end loop; "
+            "for i in 1 .. %1 loop select count(*) into n from dual where 'tora_trace_static' is not null; end loop; "
+            "for r in 1 .. %3 loop for i in 1 .. %2 loop "
+            "execute immediate 'select /* tora_trace_kind_' || i || '_ */ count(*) from dual' into n; end loop; end loop; end;")
+            .arg(times).arg(kinds).arg(rounds));
+        sheet->editor()->selectAll();
+        QMetaObject::invokeMethod(sheet, "slotExecute");
+        const bool ran = waitRan(sheet, 300);
+        sheet->editor()->setModified(false);
+        page->pageAction->trigger();
+        page->bannerStop->click();
+        const bool stopped = waitUntil([&] { return page->state == State::Ready; }, 600);
+        const auto runs = [&](const QString &mark) {
+            QList<qint64> counts;
+            for (const auto &s : page->report.statements)
+                if (s.depth == 1 && s.sql.contains(mark))
+                    counts << s.calls[toSqlTrace::Execute].count;
+            return counts;
+        };
+        int nameless = 0, wrong = 0, lines = 0;
+        for (const auto &s : page->report.statements)
+            nameless += s.sql.isEmpty();
+        for (int kind = 1; kind <= kinds; ++kind)
+        {
+            const QList<qint64> counts = runs(QString("tora_trace_kind_%1_").arg(kind));
+            lines += counts.size();
+            wrong += std::accumulate(counts.begin(), counts.end(), qint64(0)) != rounds;
+        }
+        const QList<qint64> dynamic = runs("tora_trace_loop"), fixed = runs("'tora_trace_static'");
+        const auto said = [](const QList<qint64> &counts) {
+            QStringList words;
+            for (qint64 count : counts)
+                words << QString::number(count);
+            return QString("%1 lines [%2]").arg(counts.size()).arg(words.mid(0, 5).join(", "));
+        };
+        step("SQL Trace lists a statement run in a loop once, with its SQL and its count",
+             ran && stopped && page->reportPane->isVisible() && !page->report.partial()
+             && dynamic == QList<qint64>{times} && fixed == QList<qint64>{times} && !wrong && !nameless,
+             QString("dynamic SQL %1, static SQL %2, of %3 other statements %4 without their %5 runs (on %6 lines), "
+                     "%7 lines without SQL, %8 statements; %9")
+             .arg(said(dynamic), said(fixed)).arg(kinds).arg(wrong).arg(rounds).arg(lines).arg(nameless).arg(page->report.statements.size())
+             .arg(page->reportPane->isVisible() ? page->summary->text() : page->status->text()));
         return finish();
     }
 

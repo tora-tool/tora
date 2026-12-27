@@ -199,6 +199,28 @@ int test(const QString &dir)
     CHECK(cached.statements.first().sqlId.isEmpty() && cached.statements.first().sql.isEmpty());
     CHECK(cached.statements.first().calls[Execute].rows == 1 && cached.statements.first().waits.size() == 1);
     CHECK(cached.statements.last().total.count == 0);
+    // A cursor the session keeps after its close runs again under the same
+    // number, without its SQL: one statement, however often.
+    const QByteArray kept = "CLOSE #9:c=0,e=1,dep=0,type=3\n";
+    const QByteArray again = "WAIT #9: nam='db file scattered read' ela= 4\n"
+                             "EXEC #9:c=2,e=8,p=0,cr=1,cu=2,r=1,dep=0,plh=77\n";
+    const auto loop = parse(head + (again + kept).repeated(100000));
+    CHECK(!loop.partial() && loop.statements.size() == 1 && loop.outside.isEmpty());
+    CHECK(loop.statements.first().sql.contains("café") && loop.statements.first().calls[Execute].count == 100000);
+    CHECK(loop.statements.first().waits.value("db file scattered read").count == 100000 && loop.elapsed == 800000);
+    // Not so a cursor that was freed, a call that names another plan, or
+    // SQL that is given again.
+    const auto freed = parse(head + again + "CLOSE #9:c=0,e=1,dep=0,type=0\n" + again);
+    CHECK(!freed.partial() && freed.statements.size() == 2 && freed.outside.size() == 1);
+    const auto other = parse(head + again + kept + QByteArray(again).replace("plh=77", "plh=78"));
+    CHECK(!other.partial() && other.statements.size() == 2);
+    CHECK(other.statements.first().sql.isEmpty() != other.statements.last().sql.isEmpty());
+    const auto given = parse(head + again + kept + QByteArray(head).replace("café", "tea") + again);
+    CHECK(!given.partial() && given.statements.size() == 2);
+    CHECK(given.statements.first().calls[Execute].count == 1 && given.statements.last().calls[Execute].count == 1);
+    // A cursor opened before the trace is one statement too.
+    const auto before = parse("*** SESSION ID:(8.3)\n" + (again + kept).repeated(3));
+    CHECK(!before.partial() && before.statements.size() == 1 && before.statements.first().calls[Execute].count == 3);
     const auto idleOnly = parse(head + call + "WAIT #9: nam='SQL*Net message from client' ela= 90100\n");
     CHECK(!summary(idleOnly).contains("largestNonIdleWait"));
     CHECK(summary(parse(head + call + "bad record\n"))["linesSkipped"].toInteger() == 1);
