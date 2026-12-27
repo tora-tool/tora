@@ -77,6 +77,10 @@ namespace toImport
         ByteCount byteCount = Utf8;
         QStringList sequences;  // that may be chosen as a source, "SCHEMA.NAME"
         QString problem;        // why it cannot be loaded into, or nothing
+        // MySQL, MariaDB: false when the table's storage engine keeps no
+        // transactions (MyISAM, MEMORY, Aria): a row stored is in for good
+        bool transactions = true;
+        QString engine;
 
         int indexOf(const QString &column) const;
     };

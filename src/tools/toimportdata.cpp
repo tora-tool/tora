@@ -1520,14 +1520,22 @@ void toImportData::loadDone(const toImportLoadResult &result)
                  .arg(result.seconds, 0, 'f', 1);
         else if (result.commitFailed)
             ;   // the error has said what is known and what is not: nothing here may claim more
+        else if (!result.atOnce.isEmpty() && result.committed > 0)
+            says << tr("%1 rows are in the table, up to row %2 of the file, and stay there.").arg(grouped(result.committed), grouped(result.committedTo));
         else if (result.committed > 0)
             says << tr("%1 rows are committed, up to row %2 of the file; the rest was rolled back.").arg(grouped(result.committed), grouped(result.committedTo));
+        else if (result.emptiedForGood && !result.atOnce.isEmpty())
+            says << tr("Nothing was loaded, and the table is empty: its %1 were removed before the load, which cannot be taken back.")
+                    .arg(rowsText(result.emptied));
         else if (result.emptiedForGood)
             // TRUNCATE ran, and no rollback brings its rows back
             says << tr("Nothing was loaded, and the table is empty: TRUNCATE had removed its %1 before the load, which cannot be taken back.")
                     .arg(rowsText(result.emptied));
         else
             says << tr("Nothing was loaded: the table is as it was.");
+        // why nothing waited for a commit and nothing was rolled back
+        if (!result.atOnce.isEmpty() && (result.done > 0 || result.emptiedForGood))
+            says << tr("The table's storage engine (%1) keeps no transactions: every row was in for good as it was stored.").arg(result.atOnce);
         if (result.unmatched > 0)
             says << tr("%1 of the file matched no row of the table.").arg(rowsText(result.unmatched));
         if (result.emptied >= 0 && result.error.isEmpty() && !result.canceled)

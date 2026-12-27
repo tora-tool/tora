@@ -582,6 +582,22 @@ Table toImportEngine::readTable(toConnection &connection, const QString &schema,
             {
                 // MySQL before 8.0.16 has no checks to ask about
             }
+            try
+            {
+                // a storage engine without transactions takes nothing back
+                for (const QStringList &row : rowsOf(loan, QStringLiteral(
+                            "SELECT t.engine, e.transactions FROM information_schema.tables t\n"
+                            "  LEFT JOIN information_schema.engines e ON e.engine = t.engine\n"
+                            " WHERE t.table_schema = :s<char[128]> AND t.table_name = :t<char[128]>"),
+                            toQueryParams() << toQValue(schema) << toQValue(table), 2))
+                {
+                    t.engine = row.at(0);
+                    t.transactions = row.at(1).compare(QLatin1String("NO"), Qt::CaseInsensitive) != 0;
+                }
+            }
+            catch (const QString &)
+            {
+            }
         }
         // the reads above began a transaction where the session has no autocommit
         if (t.dialect != Oracle)
@@ -879,7 +895,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     notCanceled();
                     run(statements.emptyTable(options.before == toImportOptions::Truncate, options.reuseStorage));
                     // PostgreSQL's TRUNCATE is part of the transaction
-                    result.emptiedForGood = options.before == toImportOptions::Truncate && table.dialect != PostgreSql;
+                    result.emptiedForGood = (options.before == toImportOptions::Truncate && table.dialect != PostgreSql) || !table.transactions;
                 }
             }
             // PostgreSQL gives up the whole transaction at a statement that
@@ -895,7 +911,13 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             struct Waiting { toImportRow row; QList<Converted> values; };
             QList<Waiting> waiting;
             qint64 waitingBytes = 0;
-            const int batchRows = loan ? qBound(1, QSettings().value(QStringLiteral("Import/BatchRows"), table.dialect == Oracle ? 100 : 500).toInt(), 5000) : 1;
+            // A table without transactions: what a statement stored before it
+            // failed stays, so the rows go one by one (none is sent twice), and
+            // each is in for good as it is stored.
+            const bool atOnce = loan && !table.transactions;
+            if (atOnce)
+                result.atOnce = table.engine.isEmpty() ? QStringLiteral("?") : table.engine;
+            const int batchRows = loan && !atOnce ? qBound(1, QSettings().value(QStringLiteral("Import/BatchRows"), table.dialect == Oracle ? 100 : 500).toInt(), 5000) : 1;
             int usedColumns = 0;
             for (const Source &source : mapping.sources)
                 usedColumns += source.kind == Source::File || source.kind == Source::Constant ? 1 : 0;
@@ -982,6 +1004,12 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     }
                     else
                         in.add(row);
+                    if (atOnce)
+                    {
+                        result.committed = result.done;
+                        result.committedTo = lastDoneRow;
+                        committedIn = in;
+                    }
                 }
                 catch (const Skipped &skipped)
                 {
@@ -1169,7 +1197,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                 throw changedFile.arg(tr("the copy the load read from was changed while it ran"));
             if (loan)
             {
-                if (options.commit == toImportOptions::Never)
+                // (nothing waits in a table without transactions)
+                if (options.commit == toImportOptions::Never && !atOnce)
                     result.uncommitted = true;
                 else
                 {

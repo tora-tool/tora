@@ -317,6 +317,25 @@ void toSmokeTest::importTest()
              QString("%1 %2 %3 loaded: [%4]; of the second file %5 of %6 rows fail").arg(madeBits, bitted.problem, loadedSays, stored).arg(checked.failingRows).arg(checked.rows));
         otherSession("drop table " + bits);
     }
+    if (m_mysql)
+    {
+        // a table without transactions: a failed load leaves what it stored, once, and says so
+        const QString plain = "TORA_IMPORT_PLAIN";
+        otherSession("drop table if exists " + plain);
+        const QString madePlain = runAll({ "create table " + plain + " (ID int, N int, constraint TORA_IMPORT_PLAIN_C check (N < 100)) engine = MyISAM" });
+        const toImport::Table kept = toImportEngine::readTable(*m_connection, schema, plain);
+        const QStringList pair = { "ID", "N" };
+        toImportFile five = file;
+        five.path = write("plain.csv", "ID,N\n1,10\n2,20\n3,30\n4,400\n5,50\n");
+        done(engine.load(five, kept, toImport::mapByHeading(kept, pair), toImportOptions(), 2, pair));
+        const QString stored = otherSession("select group_concat(ID order by ID) from " + plain);
+        step("Import: a table without transactions keeps the rows stored before the one that failed, each once, and the load says so",
+             madePlain.isEmpty() && !kept.transactions && !loaded.error.isEmpty() && stored == "1,2,3" && loaded.committed == 3 && !loaded.atOnce.isEmpty()
+             && !loaded.uncommitted && !engine.uncommitted(),
+             QString("%1 engine %2, transactions %3; the table holds [%4]; the load says %5 rows in for good, up to row %6 (%7)")
+             .arg(madePlain, kept.engine).arg(kept.transactions).arg(stored).arg(loaded.committed).arg(loaded.committedTo).arg(loaded.error));
+        otherSession("drop table " + plain);
+    }
     file.path = write("delete.csv", "ID\n7\n98\n");
     const QStringList one_ = { "ID" };
     options.mode = toImport::Delete;

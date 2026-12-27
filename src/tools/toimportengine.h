@@ -113,7 +113,8 @@ struct toImportLoadResult
     QString rejectFile, sqlFile;
     QString rejectProblem;          // the reject file could not be written whole: rejectFile is then empty
     qint64 emptied = -1;            // rows the table had before it was emptied; -1: not emptied
-    bool emptiedForGood = false;    // by a TRUNCATE no rollback brings back (not PostgreSQL's)
+    bool emptiedForGood = false;    // by a TRUNCATE no rollback brings back (not PostgreSQL's), or in a table without transactions
+    QString atOnce;                 // the storage engine of a table without transactions: every row stored was in for good at once
     qint64 skipped = 0;             // of `rejected`: rows the database took and did not store
     double seconds = 0;
 };

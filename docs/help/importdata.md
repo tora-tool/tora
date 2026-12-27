@@ -103,6 +103,12 @@ database during the load.
 and found no failing row, or when **good rows only** is chosen. **Cancel**
 stops a check or a load.
 
+A MySQL or MariaDB table whose storage engine keeps no transactions
+(MyISAM, MEMORY, Aria) takes nothing back: every row is in the table for
+good as it is stored, a load that fails or is canceled leaves the rows
+before that point in it, and rows deleted before the load stay deleted. The
+window says so when the load ends.
+
 With **don't commit** the rows are in a session that belongs to this
 window: other windows do not see them until you press **Commit**. Closing
 the window rolls them back, after asking. **Commit** and **Rollback** ask
