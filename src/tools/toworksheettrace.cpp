@@ -212,6 +212,7 @@ struct TraceRun
 
     void readServer(std::stop_token token)
     {
+        toTestBarrier::at("trace.reading");
         preserve = (*loan)->hasTransaction();
         toTestBarrier::at("trace.read");
         QString home;
@@ -619,6 +620,10 @@ void toWorksheetTrace::transition(State next, const QString &message)
     const bool wasBusy = busy();
     const bool wasRecording = recording();
     state = next;
+    // The user can work in the session again: what the last look for a
+    // transaction found no longer holds.
+    if (run && recording())
+        run->preserve = true;
     if (wasRecording != recording())
     {
         const bool dark = toLook::dark();

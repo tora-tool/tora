@@ -825,6 +825,50 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         return finish();
     }
 
+    if (scenario == "stale")
+    {
+        // A Stop that failed at a close found no transaction. Work begun
+        // since then is asked about by a close that comes before the
+        // reader has looked again.
+        int asked = 0;
+        QTimer answers;
+        connect(&answers, &QTimer::timeout, this, [&] {
+            auto *box = qobject_cast<QMessageBox *>(toQuestion::open());
+            if (!box || !box->isVisible() || !asks(box, "End traced session?"))
+                return;
+            ++asked;
+            answer(box, "Cancel");
+        });
+        m_answersOwn = true;
+        toTestBarrier::failNext("trace.stop");
+        const bool deferred = !workspace.closeToolWidget(sheet);
+        const bool unconfirmed = waitUntil([&] { return page->state == State::Unconfirmed; }, 30);
+        const bool worked = traced && unconfirmed && transaction(sheet);
+        toTestBarrier::arm("trace.reading");
+        if (worked)
+        {
+            page->pageAction->trigger();
+            page->bannerStop->click();
+        }
+        const bool reading = worked && waitUntil([] { return toTestBarrier::reached("trace.reading"); }, 30)
+            && page->state == State::Reading;
+        answers.start(20);
+        const bool closed = reading && workspace.closeToolWidget(sheet);
+        answers.stop();
+        const bool kept = !traced.isNull();
+        toTestBarrier::open("trace.reading");
+        const bool read = kept && waitUntil([&] { return !traced || page->state == State::Ready; }, 60) && traced;
+        m_answersOwn = false;
+        step("SQL Trace asks at a close during the read about work begun after a failed Stop",
+             deferred && reading && asked == 1 && !closed && kept && read && sheet->LockedConnection && sheet->commitAct->isEnabled(),
+             QString("first close deferred %1, unconfirmed %2, work begun %3, held before the look for a transaction %4, questions %5, "
+                     "close returned %6, tab kept %7, read %8")
+             .arg(deferred).arg(unconfirmed).arg(worked).arg(reading).arg(asked).arg(closed).arg(kept).arg(read));
+        if (traced)
+            sheet->editor()->setModified(false);
+        return finish();
+    }
+
     if (scenario == "long")
     {
         // A capture of more than 32 MB: one cursor read a row at a time,
