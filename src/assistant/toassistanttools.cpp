@@ -3363,6 +3363,14 @@ QList<toAssistantTool> makeTools()
                         entry.insert("trigger_note", "This trigger was disabled before the compile. Oracle enables a trigger it replaces, so TOra disabled it again. "
                                                      "Whether it is enabled is the user's to decide: tell them it is still disabled.");
                     }
+                    if (!compiled.triggersKept.isEmpty() || !compiled.triggerProblems.isEmpty())
+                    {
+                        entry.insert("view_triggers_created_again", QJsonArray::fromStringList(compiled.triggersKept));
+                        if (!compiled.triggerProblems.isEmpty())
+                            entry.insert("view_trigger_problems", QJsonArray::fromStringList(compiled.triggerProblems));
+                        entry.insert("view_trigger_note", "Oracle drops the INSTEAD OF triggers of a view it replaces. TOra saved their source before the compile and "
+                                                          "created them again from it. Tell the user about each one that has a problem: it may not fit the new view.");
+                    }
                     entry.insert("user_was_asked", compiled.askedUser);
                     if (failed)
                         state->allValid = false;

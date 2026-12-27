@@ -112,6 +112,7 @@ class toSmokeTest : public QObject
         void assistantOwnFilesTest();
         void pgZoneTest();
         void assistantTriggerUndoTest();
+        void assistantViewTriggerTest();
         void assistantStopTest();
         void assistantLossTest();
         QStringList lossObjects();

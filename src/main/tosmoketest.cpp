@@ -1615,6 +1615,7 @@ void toSmokeTest::run()
     if (m_oracle && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("compilekeep"))
     {
         assistantTriggerUndoTest();
+        assistantViewTriggerTest();
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);
         leave(m_failed ? 1 : 0);
@@ -1647,6 +1648,8 @@ void toSmokeTest::run()
         assistantCopyTest();
     if (m_oracle)
         assistantTriggerUndoTest();
+    if (m_oracle)
+        assistantViewTriggerTest();
     assistantQueryTest();
     assistantOneStatementTest();
     assistantPlanGuardTest();

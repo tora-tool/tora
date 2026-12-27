@@ -83,6 +83,9 @@ namespace
     const char *const ErrorsSql = "select line, position, text, attribute from sys.all_errors"
                                   " where owner = :1 and name = :2 and type = :3 order by sequence";
     const char *const StatusSql = "select status from sys.all_objects where owner = :1 and object_name = :2 and object_type = :3";
+    // The INSTEAD OF triggers of a view
+    const char *const ViewTriggersSql = "select owner, trigger_name from sys.all_triggers"
+                                        " where table_owner = :1 and table_name = :2 and base_object_type = 'VIEW' order by owner, trigger_name";
     // ENABLED or DISABLED
     const char *const TriggerStateSql = "select status from sys.all_triggers where owner = :1 and trigger_name = :2";
     // What the session wrote with DBMS_OUTPUT, as one text
@@ -2055,12 +2058,57 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         bool exists = true;     // until Oracle says that there is none
         bool disabled = false;  // a trigger that is switched off
         QString savedAs, noCopy;
+        // a view's INSTEAD OF triggers: names, sources and the files those are kept in
+        QStringList triggers, triggerSources, triggerFiles;
     };
     auto before = std::make_shared<Before>();
     auto skip = std::make_shared<bool>(false);
     const auto said = [](const Rows &rows) { return rows.error.trimmed().section('\n', 0, 0); };
 
-    Job listed, previous, state, decide, errors, status;
+    Job listed, previous, state, triggers, decide, errors, status;
+    // Oracle drops the INSTEAD OF triggers of a view it replaces. Their source
+    // is kept like the view's, and they are created again behind the compile.
+    triggers.sql = toAssistantTools::positionalBinds(ViewTriggersSql, { target.owner, target.name }, triggers.values);
+    triggers.done = [this, before, said](const Rows &rows)
+    {
+        if (!rows.ok)
+        {
+            if (before->exists && before->noCopy.isEmpty())
+                before->noCopy = tr("its triggers could not be listed: %1").arg(said(rows));
+            return;
+        }
+        // (put before what waits, in their order)
+        for (qsizetype i = rows.rows.size() - 1; i >= 0; --i)
+        {
+            const QString owner = rows.rows.at(i).value(0), name = rows.rows.at(i).value(1);
+            Job source;
+            source.sql = toAssistantTools::positionalBinds(PreviousSql, { "TRIGGER", name, owner }, source.values);
+            source.done = [before, owner, name, said](const Rows &rows)
+            {
+                const QString text = rows.ok ? rows.rows.value(0).value(0) : QString();
+                QString savedAs;
+                QString why = text.trimmed().isEmpty() ? (rows.ok ? tr("Oracle gave no source") : tr("Oracle did not give it: %1").arg(said(rows)))
+                              : text.size() >= MostCharacters ? tr("it is too long") : QString();
+                if (why.isEmpty())
+                {
+                    Unit unit;
+                    unit.type = "TRIGGER";
+                    unit.owner = owner;
+                    unit.name = name;
+                    why = keepSource(unit, text, savedAs);
+                }
+                if (why.isEmpty())
+                {
+                    before->triggers << owner + "." + name;
+                    before->triggerSources << text;
+                    before->triggerFiles << savedAs;
+                }
+                else if (before->noCopy.isEmpty())
+                    before->noCopy = tr("the source of its trigger %1.%2, which Oracle drops with the view: %3").arg(owner, name, why);
+            };
+            m_jobs.prepend(source);
+        }
+    };
     state.sql = toAssistantTools::positionalBinds(TriggerStateSql, { target.owner, target.name }, state.values);
     state.done = [before](const Rows &rows)
     {
@@ -2117,6 +2165,9 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
                            : before->exists ? tr("It replaces the object.") + " " + alone + " "
                                               + tr("The source it has now is saved, and \"Undo last compile\" in the Assistant dock puts it back.")
                            : tr("There is no such object yet.") + " " + alone;
+            if (!noCopy && !before->triggers.isEmpty())
+                text += " " + tr("Oracle drops a view's INSTEAD OF triggers when it replaces the view: TOra saved %1 too and creates it again after the compile.")
+                              .arg(before->triggers.join(", "));
             if (permissions.type == Test && !m_agreed.contains(agreed))
                 text += " " + (noCopy ? tr("You are asked once for this object in this session, and each time no copy can be kept.")
                                       : tr("You are asked once for this object in this session."));
@@ -2131,6 +2182,9 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
             const bool agrees = box.clickedButton() == yes;
             if (!agrees && !before->savedAs.isEmpty())
                 QFile::remove(before->savedAs);
+            if (!agrees)
+                for (const QString &file : std::as_const(before->triggerFiles))
+                    QFile::remove(file);
             result->askedUser = true;
             result->declined = !agrees;
             *skip = !agrees;
@@ -2149,6 +2203,7 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         m_lastUnit = target;
         m_lastUnitConnection = m_connection;
         m_lastPrevious = before->savedAs;
+        m_lastTriggers = before->triggerFiles;
         m_lastNoCopy = before->noCopy;
         // Taken for new: then nothing is to be replaced, and Oracle sees to it
         QString text = statement;
@@ -2187,6 +2242,46 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
                                        + "The trigger was disabled before the compile and is enabled now: disabling it again failed: " + rows.error;
             };
             m_jobs.prepend(off);
+        }
+        // the view's triggers again, each with the statement that enables or disables it
+        for (qsizetype i = before->triggers.size() - 1; i >= 0; --i)
+        {
+            const QString name = before->triggers.at(i);
+            const QStringList parts = toAssistantTools::triggerStatements(before->triggerSources.at(i));
+            auto gone = std::make_shared<bool>(false);
+            if (parts.size() > 1)
+            {
+                Job state;
+                state.sql = parts.at(1);
+                state.unless = notRan;
+                state.done = [result, notRan, gone, name](const Rows &rows)
+                {
+                    if (!*notRan && !*gone && !rows.ok)
+                        result->triggerProblems << tr("%1 could not be enabled or disabled as it was: %2").arg(name, rows.error.trimmed().section('\n', 0, 0));
+                };
+                m_jobs.prepend(state);
+            }
+            Job again;
+            again.sql = parts.value(0);
+            again.unless = notRan;
+            again.done = [result, notRan, gone, name](const Rows &rows)
+            {
+                if (*notRan)
+                    return;     // the view was not replaced, and has its triggers
+                if (rows.ok)
+                    result->triggersKept << name;
+                else if (rows.error.contains("ORA-24344"))
+                {
+                    result->triggersKept << name;
+                    result->triggerProblems << tr("%1 was created again, but does not compile on the view as it is now").arg(name);
+                }
+                else
+                {
+                    *gone = true;
+                    result->triggerProblems << tr("%1 could not be created again: %2").arg(name, rows.error.trimmed().section('\n', 0, 0));
+                }
+            };
+            m_jobs.prepend(again);
         }
         m_jobs.prepend(create);
     };
@@ -2235,11 +2330,17 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
                       : tr("Compiled %1: %2, %3 error(s).").arg(what, result->status).arg(result->errors.size()));
         if (result->disabledAgain)
             emit activity(tr("%1 was disabled before the compile, and is disabled again.").arg(what));
+        if (!result->triggersKept.isEmpty() || !result->triggerProblems.isEmpty())
+            emit activity(result->triggerProblems.isEmpty()
+                          ? tr("Oracle dropped the view's INSTEAD OF trigger(s) with it; TOra created again: %1.").arg(result->triggersKept.join(", "))
+                          : tr("Oracle dropped the view's INSTEAD OF trigger(s) with it: %1").arg(result->triggerProblems.join("; ")));
         done(*result);
     };
     m_jobs << listed << previous;
     if (target.type == "TRIGGER")
         m_jobs << state;
+    if (target.type == "VIEW")
+        m_jobs << triggers;
     m_jobs << decide << errors << status;
     emit activity(tr("Reading the source %1 has now ...").arg(what));
     if (!m_running)
@@ -2306,6 +2407,7 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
     struct Outcome
     {
         QString refused, state;
+        QStringList triggers, triggerProblems;
     };
     auto outcome = std::make_shared<Outcome>();
     auto skip = std::make_shared<bool>(false);
@@ -2333,6 +2435,49 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
         };
         m_jobs << state;
     }
+    // Putting a view back replaces it once more, and Oracle drops its INSTEAD
+    // OF triggers once more: they are created again from the saved source
+    if (m_lastUnit.type == "VIEW")
+        for (const QString &kept : std::as_const(m_lastTriggers))
+        {
+            QFile saved(kept);
+            const QString name = QFileInfo(kept).fileName().section(".TRIGGER.", 0, 0);
+            if (!saved.open(QIODevice::ReadOnly))
+            {
+                outcome->triggerProblems << tr("%1: %2 could not be read: %3").arg(name, QDir::toNativeSeparators(kept), saved.errorString());
+                continue;
+            }
+            const QStringList two = toAssistantTools::triggerStatements(QString::fromUtf8(saved.readAll()));
+            auto gone = std::make_shared<bool>(false);
+            Job again;
+            again.sql = two.value(0);
+            again.unless = skip;
+            again.done = [outcome, skip, gone, name](const Rows &rows)
+            {
+                if (*skip)
+                    return;
+                if (rows.ok || rows.error.contains("ORA-24344"))
+                    outcome->triggers << name;
+                else
+                {
+                    *gone = true;
+                    outcome->triggerProblems << tr("%1 could not be created again: %2").arg(name, rows.error.trimmed().section('\n', 0, 0));
+                }
+            };
+            m_jobs << again;
+            if (two.size() > 1)
+            {
+                Job state;
+                state.sql = two.at(1);
+                state.unless = skip;
+                state.done = [outcome, skip, gone, name](const Rows &rows)
+                {
+                    if (!*skip && !*gone && !rows.ok)
+                        outcome->triggerProblems << tr("%1 could not be enabled or disabled as it was: %2").arg(name, rows.error.trimmed().section('\n', 0, 0));
+                };
+                m_jobs << state;
+            }
+        }
     // "back as it was" is said of what Oracle then lists, not of a statement that ran
     status.sql = toAssistantTools::positionalBinds(StatusSql, { m_lastUnit.owner, m_lastUnit.name, m_lastUnit.type }, status.values);
     status.unless = skip;
@@ -2349,6 +2494,11 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
                        : tr("%1 is back as it was before the last compile.").arg(what);
         if (!outcome->state.isEmpty())
             said += " " + tr("It could not be enabled or disabled as it was: %1").arg(outcome->state);
+        if (!outcome->triggers.isEmpty())
+            said += " " + tr("Its INSTEAD OF trigger(s), which Oracle drops with a view it replaces, were created again: %1.").arg(outcome->triggers.join(", "));
+        if (!outcome->triggerProblems.isEmpty())
+            said += " " + tr("Not all of its INSTEAD OF triggers are back: %1").arg(outcome->triggerProblems.join("; "));
+        m_lastTriggers.clear();
         done(said);
     };
     m_jobs << status;

@@ -5630,3 +5630,149 @@ void toSmokeTest::assistantTriggerUndoTest()
     }
     m_answersOwn = false;
 }
+
+// Oracle drops the INSTEAD OF triggers of a view it replaces: the assistant's
+// compile of the view keeps them, and so does "Undo last compile"
+void toSmokeTest::assistantViewTriggerTest()
+{
+    m_doing = "assistant's compile of a view with an INSTEAD OF trigger";
+    m_answersOwn = true;
+    const toAssistantPermissions typeBefore = toAssistantPermissions::of(*m_connection);
+    {
+        QSettings settings;
+        for (const QString &key : settings.allKeys())
+            if (key.startsWith("Assistant/") && key.endsWith("/type"))
+                settings.remove(key);
+        settings.sync();
+        toAssistantPermissions given;
+        given.type = toAssistantContext::Development;
+        given.store(*m_connection);
+    }
+    const QStringList drops = { "begin execute immediate 'drop view tora_smoke_vt'; exception when others then null; end;",
+                                "begin execute immediate 'drop table tora_smoke_vt_t purge'; exception when others then null; end;" };
+    for (const QString &drop : drops)
+        otherSession(drop);
+    otherSession("create table tora_smoke_vt_t (id number)");
+    otherSession("create view tora_smoke_vt as select id from tora_smoke_vt_t");
+    // the view's columns; its trigger as Oracle lists it; and whether a row put into the view goes where the trigger sends it
+    const auto listed = [this]()
+    {
+        QString through = "?";
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            {
+                toQuery insert(session, "insert into tora_smoke_vt (id) values (1)", toQueryParams());
+                insert.eof();
+            }
+            toQuery sent(session, "select nvl(max(id), 0) from tora_smoke_vt_t", toQueryParams());
+            through = sent.readValue().displayData() == "42" ? "by the trigger" : "not by the trigger";
+            session->rollback();
+        }
+        catch (const QString &problem)
+        {
+            through = "no insert: " + problem.simplified().left(50);
+        }
+        return otherSession("select count(*) from user_tab_columns where table_name = 'TORA_SMOKE_VT'") + " column(s), trigger "
+               + otherSession("select nvl(max(o.status || ' ' || t.status), 'gone') from user_triggers t join user_objects o on o.object_name = t.trigger_name"
+                              " and o.object_type = 'TRIGGER' where t.trigger_name = 'TORA_SMOKE_VT_TRG'") + ", insert " + through;
+    };
+
+    QTimer answers;
+    connect(&answers, &QTimer::timeout, this, [&]()
+    {
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && box->property("assistantGate").toBool())
+            {
+                if (QAbstractButton *yes = box->button(QMessageBox::Yes))
+                    yes->click();
+                else
+                    box->reject();
+            }
+    });
+    answers.start(50);
+
+    QStringList wrong;
+    const auto expect = [&wrong](const char *what, bool good, const QString &found)
+    {
+        if (!good)
+            wrong << QString("%1: %2").arg(what, found);
+    };
+    {
+        toAssistantSession session(*m_connection, nullptr);
+        const auto compile = [&](const QString &sql)
+        {
+            bool answered = false;
+            QJsonObject told;
+            toAssistantTools::find("compile_object")->run(QJsonObject { { "sql", sql } }, session, [&](const QJsonObject &given)
+            {
+                told = given;
+                answered = true;
+            });
+            waitUntil([&] { return answered; }, 30);
+            return told.value("compiled").toArray().at(0).toObject();
+        };
+        const auto undo = [&]()
+        {
+            QString said;
+            bool answered = false;
+            session.undoLastCompile([&](const QString &result) { said = result; answered = true; });
+            waitUntil([&] { return answered; }, 30);
+            return said;
+        };
+        const auto names = [](const QJsonObject &entry) { return entry.value("view_triggers_created_again").toVariant().toStringList().join(","); };
+
+        compile("create or replace trigger tora_smoke_vt_trg instead of insert on tora_smoke_vt for each row begin insert into tora_smoke_vt_t values (42); end;");
+        QString found = listed();
+        expect("made", found == "1 column(s), trigger VALID ENABLED, insert by the trigger", found);
+
+        // the view replaced: its trigger is there and works
+        QJsonObject entry = compile("create or replace view tora_smoke_vt as select id, 2 v from tora_smoke_vt_t");
+        found = listed();
+        expect("the view compiled", found == "2 column(s), trigger VALID ENABLED, insert by the trigger" && names(entry).endsWith(".TORA_SMOKE_VT_TRG"),
+               found + "; told: " + names(entry));
+        // Undo: the view as it was, and its trigger
+        QString said = undo();
+        found = listed();
+        expect("Undo", found == "1 column(s), trigger VALID ENABLED, insert by the trigger" && said.contains("is back as it was") && said.contains("TORA_SMOKE_VT_TRG"),
+               found + " | " + said);
+
+        // a trigger that is disabled comes back disabled
+        otherSession("alter trigger tora_smoke_vt_trg disable");
+        compile("create or replace view tora_smoke_vt as select id, 3 v from tora_smoke_vt_t");
+        found = otherSession("select count(*) from user_tab_columns where table_name = 'TORA_SMOKE_VT'") + " column(s), trigger "
+                + otherSession("select nvl(max(status), 'gone') from user_triggers where trigger_name = 'TORA_SMOKE_VT_TRG'");
+        expect("a disabled trigger", found == "2 column(s), trigger DISABLED", found);
+        otherSession("alter trigger tora_smoke_vt_trg enable");
+
+        // a view the trigger no longer fits: the trigger is there, and the answer says that it does not compile
+        entry = compile("create or replace view tora_smoke_vt as select count(*) n from tora_smoke_vt_t");
+        const QString problems = entry.value("view_trigger_problems").toVariant().toStringList().join("; ");
+        found = otherSession("select nvl(max(status), 'gone') from user_objects where object_name = 'TORA_SMOKE_VT_TRG' and object_type = 'TRIGGER'");
+        said = undo();
+        const QString after = listed();
+        expect("a view its trigger does not fit", found != "gone" && (found == "VALID" || problems.contains("TORA_SMOKE_VT_TRG"))
+               && after == "2 column(s), trigger VALID ENABLED, insert by the trigger",
+               "the trigger then " + found + ", told: " + problems + "; after Undo: " + after + " | " + said);
+    }
+    answers.stop();
+    step("Assistant, compile_object of a view: its INSTEAD OF trigger, which Oracle drops with the view it replaces, is there afterwards, enabled or disabled as it was, "
+         "and after Undo last compile",
+         wrong.isEmpty(), wrong.isEmpty() ? QString("the view, its trigger and what was said as expected each time") : wrong.join(" || "));
+    for (const QString &drop : drops)
+        otherSession(drop);
+    {
+        QSettings settings;
+        for (const QString &key : settings.allKeys())
+            if (key.startsWith("Assistant/") && key.endsWith("/type"))
+                settings.remove(key);
+        settings.sync();
+        if (typeBefore.known)
+        {
+            toAssistantPermissions back = typeBefore;
+            back.store(*m_connection);
+        }
+        toGlobalEventSingle::Instance().connectionTypeChanged();
+    }
+    m_answersOwn = false;
+}

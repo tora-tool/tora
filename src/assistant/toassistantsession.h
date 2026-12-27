@@ -309,6 +309,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QString m_lastScriptStatement;
         QDateTime m_lastScriptAt;
         QString m_lastPrevious;
+        // the saved sources of the INSTEAD OF triggers of the view compiled last: Oracle drops them with the view it replaces
+        QStringList m_lastTriggers;
         // why the last compile has no copy to put back; empty when it has one or replaced nothing
         QString m_lastNoCopy;
         // set while a script runs: true once a statement of it has failed

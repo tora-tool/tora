@@ -442,6 +442,8 @@ class toAssistantContext
             bool askedUser = false;
             /** A trigger that was disabled before: Oracle enabled it with the compile, and it was disabled again */
             bool disabledAgain = false;
+            /** The INSTEAD OF triggers of a view, which Oracle drops when it replaces the view: those created again, and what went wrong */
+            QStringList triggersKept, triggerProblems;
         };
         /** Run a CREATE OR REPLACE of a PL/SQL unit, view, trigger or type
          * and report its errors. Whether TOra asks the user first depends on
