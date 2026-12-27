@@ -1171,7 +1171,9 @@ void toSmokeTest::runPart3()
         // Without its read-only transaction a query of the assistant's is
         // not sent. The test has the transaction's start fail, and asks for
         // a query whose trace no rollback takes away: a number of a
-        // sequence (Oracle), a lock of the session (the others).
+        // sequence (Oracle), a lock of the session (MySQL). PostgreSQL: a
+        // session lock is refused before anything is tried, so a plain query,
+        // whose text another session reads as the last one of its session.
         {
             if (m_oracle)
             {
@@ -1179,9 +1181,9 @@ void toSmokeTest::runPart3()
                 otherSession("create sequence TORA_SMOKE_C2 nocache");
             }
             const QString leaves = m_oracle ? "select TORA_SMOKE_C2.nextval from dual"
-                                   : m_pg ? "select pg_advisory_lock(471100)" : "select get_lock('tora_smoke_c2', 0)";
+                                   : m_pg ? "select 471100 as tora_smoke_c2" : "select get_lock('tora_smoke_c2', 0)";
             const QString trace = m_oracle ? "select last_number from user_sequences where sequence_name = 'TORA_SMOKE_C2'"
-                                  : m_pg ? "select count(*) from pg_locks where locktype = 'advisory' and objid = 471100"
+                                  : m_pg ? "select count(*) from pg_stat_activity where pid <> pg_backend_pid() and query like '%471100 as tora_smoke_c2%'"
                                          : "select case when is_used_lock('tora_smoke_c2') is null then 0 else 1 end";
             const QString before = otherSession(trace);
             QJsonObject result;
