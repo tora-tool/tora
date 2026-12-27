@@ -1807,6 +1807,7 @@ void toSmokeTest::recordFormAlone()
     binaryNotTextTest(browser);
     editPasteTest(browser);
     memoNullTest(browser);
+    recordFormUntickTest(browser);
 }
 
 // Posts what is edited and commits it
@@ -2244,6 +2245,89 @@ void toSmokeTest::memoNullTest(toBrowser *browser)
     const QString stored = otherSession(held);
     step("Data tab, large editor: NULL ticked and saved without a key typed stores NULL; ticked and unticked changes nothing; unticked on a NULL stores an empty text",
          wrong.isEmpty() && stored == "NULL/kept/", wrong.join("; ") + " the table holds [" + stored + "]");
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+// The single record view: NULL ticked and unticked again brings the value back
+void toSmokeTest::recordFormUntickTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_form_untick" : "TORA_FORM_UNTICK";
+    m_doing = "record form " + table;
+    otherSession("drop table if exists " + table);
+    otherSession("create table " + table + " (id int primary key, a varchar(20), b varchar(20), n int)");
+    otherSession("insert into " + table + " values (1, 'abc', 'old', 7), (2, '', 'x', 8), (3, 'gone', 'y', 9)");
+    const QString held = m_pg ? "select string_agg(id || '/' || coalesce(a, 'NULL') || '/' || coalesce(b, 'NULL') || '/' || coalesce(n::text, 'NULL'), ' ' order by id) from " + table
+                         : "select group_concat(concat(id, '/', coalesce(a, 'NULL'), '/', coalesce(b, 'NULL'), '/', coalesce(n, 'NULL')) order by id separator ' ') from " + table;
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        otherSession("drop table " + table);
+        return;
+    }
+    RecordForm form(data, grid);
+    QStringList wrong;
+    const auto said = [&](int row, const char *heading)
+    {
+        const QVariant value = form.value(row, heading);
+        return value.isNull() ? QString("NULL") : "[" + value.toString() + "]";
+    };
+    // ticked, then unticked: the field shows the value again and the row holds it
+    const auto there = [&](const QString &id, const char *heading, const QString &back)
+    {
+        if (!form.show("id", id))
+        {
+            wrong << "no row " + id;
+            return;
+        }
+        wait(300);
+        if (QCheckBox *box = form.null(heading))
+            box->click();
+        wait(300);
+        const int row = form.rowOf("id", id);
+        const QString ticked = said(row, heading);
+        if (QCheckBox *box = form.null(heading))
+            box->click();
+        wait(300);
+        QCheckBox *box = form.null(heading);
+        QLineEdit *edit = form.field(heading);
+        if (ticked != "NULL" || !box || box->isChecked() || !edit || !edit->isEnabled() || edit->text() != back || said(row, heading) != "[" + back + "]")
+            wrong << QString("row %1, %2: ticked %3; unticked: box ticked %4, the field shows [%5], the row holds %6").arg(id, heading, ticked)
+                  .arg(box && box->isChecked()).arg(edit ? edit->text() : QString("?"), said(row, heading));
+    };
+    there("1", "a", "abc");
+    there("1", "n", "7");
+    there("2", "a", "");   // an empty text is not NULL here
+    // ticked, unticked and then typed over: the typed value
+    if (form.show("id", "3"))
+    {
+        wait(300);
+        for (int twice = 0; twice < 2; ++twice)
+        {
+            if (QCheckBox *box = form.null("a"))
+                box->click();
+            wait(300);
+        }
+        if (QLineEdit *edit = form.field("a"))
+            form.type(edit, "new");
+        wait(300);
+        // ticked and left ticked: NULL
+        if (QCheckBox *box = form.null("b"))
+            box->click();
+        wait(300);
+    }
+    if (form.single)
+        form.single->setChecked(false);
+    wait(300);
+    recordFormStore(data, grid);
+    const QString stored = otherSession(held);
+    step("Data tab, single record view: NULL ticked and unticked again brings back the value, an empty text and a number too; a box left ticked stores NULL",
+         wrong.isEmpty() && stored == "1/abc/old/7 2//x/8 3/new/NULL/9", wrong.join("; ") + " the table holds [" + stored + "]");
     if (data->hasUncommitted())
         data->rollbackPosted();
     wait(300);

@@ -89,6 +89,7 @@ void toResultDataSingle::changeSource(toResultModelEdit *model, int _row)
 
     Value.clear();
     Null.clear();
+    Before.clear();
 
     const toResultModel::HeaderList Headers = Model->headers();
 
@@ -158,6 +159,8 @@ void toResultDataSingle::changeRow(int row)
     // part of another then.
     const QScopedValueRollback<bool> filling(Filling, true);
     bool any = false;
+    if (row != Row)
+        Before.clear();
 
     ProgressBar->setValue(row+1);
 
@@ -172,7 +175,10 @@ void toResultDataSingle::changeRow(int row)
         // (the text of a NULL is as empty as an empty text: the value says which of the two it is)
         const bool null = Model->data(row, i, Qt::UserRole).isNull();
         if (!null)
+        {
             any = true;
+            Before.remove(i);
+        }
         (*chk)->setChecked(null);
         // Bytes are shown as the grid shows them, in hexadecimal digits, and
         // cannot be typed over: as a text they are another value
@@ -209,10 +215,22 @@ void toResultDataSingle::saveRow()
         {
             // NULL is ticked: no value at all, which a variant that holds an empty text is not
             if (!wasNull)
+            {
+                // (kept for the box being unticked again; a LOB or the like is not a value to keep)
+                const QVariant value = Model->data(Row, i, Qt::UserRole);
+                if (value.typeId() < QMetaType::User)
+                    Before.insert(i, value);
                 Model->setData(index, QVariant());
+            }
             continue;
         }
         const QString v = (*val)->text();
+        // NULL unticked again with nothing typed: the value the box took away is back
+        if (wasNull && v.isEmpty() && Before.contains(i))
+        {
+            Model->setData(index, Before.take(i));
+            continue;
+        }
         // An empty field where NULL is stays NULL: a row without any value
         // shows all its boxes unticked, to be typed into
         if (wasNull ? !v.isEmpty() : v != Model->data(Row, i).toString())

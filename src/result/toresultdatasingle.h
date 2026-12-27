@@ -39,6 +39,7 @@
 #include "widgets/toresultmodeledit.h"
 
 #include <QWidget>
+#include <QtCore/QHash>
 #include <QtCore/QList>
 #include <QtCore/QPointer>
 
@@ -72,6 +73,8 @@ class toResultDataSingle : public QWidget
         int Row;
         // changeRow() is putting a row into the boxes and fields
         bool Filling = false;
+        // the values the NULL boxes of this row took away, by column
+        QHash<int, QVariant> Before;
         QScrollArea *Container;
         QList<QCheckBox *> Null;
         QList<QLineEdit *> Value;
