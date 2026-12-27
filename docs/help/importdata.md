@@ -126,8 +126,11 @@ a column (`ACTIVE in ('Y', 'N')`) is checked before the load; other CHECK
 constraints are the database's, and a row it refuses is reported with the
 database's message.
 
-With MySQL and MariaDB, Merge goes by the table's own primary and unique
-keys, whatever is ticked under **Key**.
+Merge finds its row by the columns ticked under **Key**, on every
+database. A row of the file that would collide with another row of the
+table, through a primary or unique key that is not ticked, is refused with
+the database's message. PostgreSQL needs a primary key or unique index on
+exactly the ticked columns.
 
 Values are sent as bind variables, never pasted into the statement, so
 quotes, ampersands and line ends in the data arrive as they are.

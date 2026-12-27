@@ -944,6 +944,13 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     if (savepoints)
                         run(QStringLiteral("SAVEPOINT tora_import_row"));
                     const qint64 changed = run(s.sql, params);
+                    if (!s.then.isEmpty())
+                    {
+                        toQueryParams after;
+                        for (const QString &value : s.thenValues)
+                            after << toQValue(value);
+                        run(s.then, after);
+                    }
                     if (options.mode == Insert && changed == 0)
                     {
                         // No error and no row: a trigger or a rule of the

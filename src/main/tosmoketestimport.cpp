@@ -260,6 +260,40 @@ void toSmokeTest::importTest()
     step("Import: Merge updates the row that is there and adds the one that is not",
          loaded.error.isEmpty() && loaded.done == 2 && otherSession(nameOf + "1") == "merged" && otherSession(nameOf + "7") == "seventh" && otherSession(count) == "5",
          loaded.error + " " + otherSession(nameOf + "1"));
+    {
+        // Merge goes by the ticked key, whatever other unique keys the table has
+        const QString people = m_pg ? "tora_import_key" : "TORA_IMPORT_KEY";
+        otherSession("drop table " + people);
+        const QString madePeople = runAll({ "create table " + people + " (ID int primary key, EMAIL varchar(40) not null unique, NAME varchar(40))",
+                                            "insert into " + people + " values (1, 'ann@x', 'Ann')", "insert into " + people + " values (2, 'bob@x', 'Bob')" });
+        const toImport::Table keyed = toImportEngine::readTable(*m_connection, schema, people);
+        const QStringList three = { "ID", "EMAIL", "NAME" };
+        toImport::Mapping byEmail = toImport::mapByHeading(keyed, three);
+        byEmail.keys = { false, true, false };
+        const auto names = [&]()
+        {
+            QStringList all;
+            for (const char *id : { "1", "2", "3" })
+                all << otherSession("select " + QString(m_oracle ? "EMAIL || '=' || NAME" : "concat(EMAIL, '=', NAME)") + " from " + people + " where ID = " + id);
+            return all.join(", ");
+        };
+        toImportOptions merging;
+        merging.mode = toImport::Merge;
+        toImportFile mail = file;
+        // the file's row has Bob's key and Ann's ID: neither is overwritten
+        mail.path = write("merge-key.csv", "ID,EMAIL,NAME\n1,bob@x,New Name\n");
+        done(engine.load(mail, keyed, byEmail, merging, 3, three));
+        const QString refused = loaded.error, kept = names();
+        mail.path = write("merge-key2.csv", "ID,EMAIL,NAME\n2,bob@x,Robert\n3,cy@x,Cy\n");
+        done(engine.load(mail, keyed, byEmail, merging, 3, three));
+        const QString merged = names();
+        step("Import: Merge finds its row by the ticked key only: a row that another unique key names is not overwritten",
+             madePeople.isEmpty() && keyed.columns.size() == 3 && !refused.isEmpty() && kept == "ann@x=Ann, bob@x=Bob, (none)"
+             && loaded.error.isEmpty() && loaded.done == 2 && merged == "ann@x=Ann, bob@x=Robert, cy@x=Cy",
+             QString("%1 %2 the row with another row's ID: [%3], then the table: %4 | the good file: %5 done %6, then: %7")
+             .arg(madePeople, keyed.problem, refused.left(120), kept).arg(loaded.done).arg(loaded.error.left(120), merged));
+        otherSession("drop table " + people);
+    }
     file.path = write("delete.csv", "ID\n7\n98\n");
     const QStringList one_ = { "ID" };
     options.mode = toImport::Delete;

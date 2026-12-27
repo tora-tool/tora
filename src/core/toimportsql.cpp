@@ -138,7 +138,7 @@ QString Statements::expression(const Column &column, const Converted &value, QSt
     return toSqlLiteral::text(literalDialect(T.dialect), value.text);
 }
 
-QString Statements::build(const QList<Converted> &values, QStringList *binds) const
+QString Statements::build(const QList<Converted> &values, QStringList *binds, QString *then, QStringList *thenBinds) const
 {
     const auto name = [&](int i) { return quoted(T.dialect, T.columns.at(i).name); };
     QList<int> keys, others, sequences;
@@ -201,7 +201,43 @@ QString Statements::build(const QList<Converted> &values, QStringList *binds) co
         return sql;
     }
 
-    // INSERT, and the merge of the others, which is an INSERT with a rule for a row that is there
+    if (Mode_ == Merge && (T.dialect == MySql || T.dialect == MariaDb))
+    {
+        // By the ticked key, as everywhere: INSERT ... ON DUPLICATE KEY
+        // UPDATE goes by whichever unique key of the table the row meets
+        // first, and changes a row the ticked key does not name. So the
+        // row that has the key is updated, then the row is inserted where
+        // no row has it. A value that stands for the column's default is
+        // left out, as in Oracle's merge.
+        const QString absent = QStringLiteral("DEFAULT");
+        QStringList set, columns, selected, missing;
+        for (int i : std::as_const(others))
+            if (const QString e = value(i); e != absent)
+                set << name(i) + QStringLiteral(" = ") + e;
+        const QString update = set.isEmpty() ? QString() : QStringLiteral("UPDATE %1 SET %2 WHERE %3").arg(tableName(), set.join(QStringLiteral(", ")), conditions(QString()));
+        QStringList *into = set.isEmpty() ? binds : thenBinds;
+        const auto second = [&](int i) { return expression(T.columns.at(i), values.value(i), into); };
+        for (int i = 0; i < T.columns.size(); ++i)
+        {
+            if (!keys.contains(i) && !others.contains(i))
+                continue;
+            const QString e = second(i);
+            if (e == absent)
+                continue;
+            columns << name(i);
+            selected << e;
+        }
+        for (int i : std::as_const(keys))
+            missing << name(i) + QStringLiteral(" = ") + second(i);
+        const QString insert = QStringLiteral("INSERT INTO %1 (%2) SELECT %3 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM %1 WHERE %4)")
+                               .arg(tableName(), columns.join(QStringLiteral(", ")), selected.join(QStringLiteral(", ")), missing.join(QStringLiteral(" AND ")));
+        if (update.isEmpty())
+            return insert;
+        *then = insert;
+        return update;
+    }
+
+    // INSERT, and the merge of PostgreSQL, which is an INSERT with a rule for a row that is there
     QStringList columns, expressions;
     for (int i = 0; i < T.columns.size(); ++i)
     {
@@ -221,16 +257,6 @@ QString Statements::build(const QList<Converted> &values, QStringList *binds) co
             set << QStringLiteral("%1 = EXCLUDED.%1").arg(name(i));
         sql += QStringLiteral(" ON CONFLICT (%1) ").arg(conflict.join(QStringLiteral(", ")));
         sql += set.isEmpty() ? QStringLiteral("DO NOTHING") : QStringLiteral("DO UPDATE SET ") + set.join(QStringLiteral(", "));
-    }
-    else if (Mode_ == Merge)
-    {
-        // MySQL and MariaDB go by the table's own unique keys
-        QStringList set;
-        for (int i : std::as_const(others))
-            set << QStringLiteral("%1 = VALUES(%1)").arg(name(i));
-        if (set.isEmpty() && !keys.isEmpty())
-            set << QStringLiteral("%1 = %1").arg(name(keys.first()));
-        sql += QStringLiteral(" ON DUPLICATE KEY UPDATE ") + set.join(QStringLiteral(", "));
     }
     return sql;
 }
@@ -321,13 +347,15 @@ Statement Statements::boundBatch(const QList<QList<Converted>> &rows) const
 Statement Statements::bound(const QList<Converted> &values) const
 {
     Statement s;
-    s.sql = build(values, &s.values);
+    s.sql = build(values, &s.values, &s.then, &s.thenValues);
     return s;
 }
 
 QString Statements::literal(const QList<Converted> &values) const
 {
-    return build(values, nullptr);
+    QString then;
+    const QString first = build(values, nullptr, &then, nullptr);
+    return then.isEmpty() ? first : first + QStringLiteral(";\n") + then;
 }
 
 QString Statements::emptyTable(bool truncate, bool reuseStorage) const

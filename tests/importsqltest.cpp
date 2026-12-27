@@ -153,9 +153,33 @@ void mysql()
         same(many.values.join("|"), "7|O'Neil|2024-02-29 13:05:09|8|2024-03-01 00:00:00", "its values in the order of the binds");
         same(Statements(t, m, Insert).batchable(row) && !Statements(t, m, Update).batchable(row) ? "yes" : "no", "yes", "inserts go many to a statement, the other modes row by row");
     }
+    // by the ticked key: the row that has it is updated, then the row is inserted where none has it
     same(Statements(t, m, Merge).literal(row),
-         "INSERT INTO `shop`.`it``em` (`id`, `name`, `at`) VALUES (7, 'O''Neil', '2024-02-29 13:05:09') ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `at` = VALUES(`at`)",
+         "UPDATE `shop`.`it``em` SET `name` = 'O''Neil', `at` = '2024-02-29 13:05:09' WHERE `id` = 7;\n"
+         "INSERT INTO `shop`.`it``em` (`id`, `name`, `at`) SELECT 7, 'O''Neil', '2024-02-29 13:05:09' FROM DUAL"
+         " WHERE NOT EXISTS (SELECT 1 FROM `shop`.`it``em` WHERE `id` = 7)",
          "MySQL merge");
+    {
+        const Statement two = Statements(t, m, Merge).bound(row);
+        same(two.sql, "UPDATE `shop`.`it``em` SET `name` = :b1<char[4000]>, `at` = :b2<char[4000]> WHERE `id` = :b3<char[4000]>", "MySQL merge, bound: the update");
+        same(two.values.join("|"), "O'Neil|2024-02-29 13:05:09|7", "its values");
+        same(two.then, "INSERT INTO `shop`.`it``em` (`id`, `name`, `at`) SELECT :b1<char[4000]>, :b2<char[4000]>, :b3<char[4000]> FROM DUAL"
+             " WHERE NOT EXISTS (SELECT 1 FROM `shop`.`it``em` WHERE `id` = :b4<char[4000]>)", "MySQL merge, bound: the insert where the key is in no row");
+        same(two.thenValues.join("|"), "7|O'Neil|2024-02-29 13:05:09|7", "its values");
+        // the key another column than the table's own
+        Mapping byName = m;
+        byName.keys = { false, true, false };
+        same(Statements(t, byName, Merge).bound(row).sql, "UPDATE `shop`.`it``em` SET `id` = :b1<char[4000]>, `at` = :b2<char[4000]> WHERE `name` = :b3<char[4000]>",
+             "MySQL merge by a ticked column that is not the table's key");
+        // nothing but the key: only the insert
+        Mapping onlyKey = m;
+        onlyKey.sources[1].kind = Source::Nothing;
+        onlyKey.sources[2].kind = Source::Nothing;
+        const Statement alone = Statements(t, onlyKey, Merge).bound(row);
+        same(alone.sql, "INSERT INTO `shop`.`it``em` (`id`) SELECT :b1<char[4000]> FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `shop`.`it``em` WHERE `id` = :b2<char[4000]>)",
+             "MySQL merge of the key alone");
+        same(alone.then, "", "and no second statement");
+    }
     same(Statements(t, m, Update).literal(row), "UPDATE `shop`.`it``em` SET `name` = 'O''Neil', `at` = '2024-02-29 13:05:09' WHERE `id` = 7", "MySQL update");
     same(Statements(t, m, Insert).emptyTable(true, false), "TRUNCATE TABLE `shop`.`it``em`", "MySQL truncate");
 }

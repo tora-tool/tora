@@ -18,6 +18,11 @@ namespace toImport
     {
         QString sql;
         QStringList values;     // of the binds, in their order
+        // a second statement of the same row, sent when the first went
+        // through (the insert of a merge where the database has no one
+        // statement that goes by the ticked key)
+        QString then;
+        QStringList thenValues;
     };
 
     class Statements
@@ -34,7 +39,8 @@ namespace toImport
         // 4,000 bytes separately.
         bool batchable(const QList<Converted> &values) const;
         Statement boundBatch(const QList<QList<Converted>> &rows) const;
-        // The same with the values written in, without a ";"
+        // The same with the values written in, without a ";" after it
+        // (two statements have one between them)
         QString literal(const QList<Converted> &values) const;
 
         // DELETE FROM the table, or TRUNCATE TABLE it (Oracle: DROP STORAGE or REUSE STORAGE)
@@ -47,7 +53,7 @@ namespace toImport
         static QString quoted(Dialect dialect, const QString &name);
 
     private:
-        QString build(const QList<Converted> &values, QStringList *binds) const;
+        QString build(const QList<Converted> &values, QStringList *binds, QString *then, QStringList *thenBinds) const;
         QString expression(const Column &column, const Converted &value, QStringList *binds) const;
         QString sequence(const QString &name) const;
 
