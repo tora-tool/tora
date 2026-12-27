@@ -2120,6 +2120,11 @@ void toSmokeTest::mysqlOpenWorkTest()
         step(maria ? "MariaDB: after LOAD INDEX INTO CACHE the change still waits" : "MySQL: after LOAD INDEX INTO CACHE nothing waits, as the server has committed",
              maria ? result.waits && result.row == "10" : !result.waits && result.row == "11",
              QString("TOra says %1, after the rollback n is %2 %3").arg(result.waits ? "it waits" : "nothing waits", result.row, result.problem));
+        // CACHE INDEX likewise: what TOra says is what the rollback shows
+        const Ran cached = ran({ change, "cache index " + table + " in default" });
+        step(maria ? "MariaDB: after CACHE INDEX the change still waits" : "MySQL: after CACHE INDEX nothing waits, as the server has committed",
+             maria ? cached.waits && cached.row == "10" : !cached.waits && cached.row == "11",
+             QString("TOra says %1, after the rollback n is %2 %3").arg(cached.waits ? "it waits" : "nothing waits", cached.row, cached.problem));
     }
 
     // ---- a deadlock: the server undoes the whole transaction of the one it picks

@@ -151,6 +151,18 @@ int main()
             out << "FAILED: on MariaDB a change waits after LOAD INDEX INTO CACHE\n";
         }
     }
+    // CACHE INDEX commits on MySQL, and not on MariaDB
+    after(false, false, {insert, "cache index t in default"});
+    {
+        toMySqlStatement::State state;
+        state.MariaDb = true;
+        state = toMySqlStatement::note("CACHE  INDEX t IN default", toMySqlStatement::note(insert, state));
+        if (!state.Changed || !state.Open)
+        {
+            ++failed;
+            out << "FAILED: on MariaDB a change waits after CACHE INDEX\n";
+        }
+    }
 
     // autocommit on: a change is committed as it is made, and nothing waits
     committing(false, false, {insert});

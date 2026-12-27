@@ -208,13 +208,16 @@ toMySqlStatement::State noteAs(const QString &rest, toMySqlStatement::State stat
     if (nothing.match(rest).hasMatch())
         return state;
     // On MySQL LOAD INDEX INTO CACHE commits, as CACHE INDEX does. MariaDB
-    // commits for neither.
+    // commits for neither: what waited before still does.
     static const QRegularExpression preload(QString::fromLatin1("^LOAD\\s+INDEX\\b"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression assign(QString::fromLatin1("^CACHE\\s+INDEX\\b"), QRegularExpression::CaseInsensitiveOption);
     if (!state.MariaDb && preload.match(rest).hasMatch())
     {
         state.Changed = state.Open = false;
         return state;
     }
+    if (state.MariaDb && assign.match(rest).hasMatch())
+        return state;
     // MariaDB's BEGIN NOT ATOMIC ... END is a block, no transaction
     static const QRegularExpression block(QString::fromLatin1("^BEGIN\\s+NOT\\s+ATOMIC\\b"), QRegularExpression::CaseInsensitiveOption);
     if (starting.contains(word) && !block.match(rest).hasMatch())
