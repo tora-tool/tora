@@ -57,7 +57,7 @@ namespace toSqlTrace
     {
         QList<Statement> statements;
         QMap<QString, Wait> idle, unclassified;
-        qint64 elapsed = 0, skipped = 0, firstSkipped = 0;
+        qint64 elapsed = 0, skipped = 0, firstSkipped = 0, cuts = 0;
         bool truncated = false, canceled = false;
         QString error;
 
@@ -79,14 +79,15 @@ namespace toSqlTrace
         Capture();
         QString startSql() const;
         QString stopSql() const;
-        void append(qint64 line, bool ownSession, const QString &payload);
+        // cut: the server left out what follows this payload
+        void append(qint64 line, bool ownSession, const QString &payload, bool cut = false);
         bool finished() const { return done || invalid; }
         Report report(std::stop_token stop = {});
 
     private:
-        QString marker, header, closePrefix, previous;
+        QString marker, header, closePrefix;
         QByteArray data;
-        qint64 last = -1;
+        qint64 last = -1, cuts = 0;
         bool started = false, done = false, invalid = false, headerOwned = false;
     };
 }

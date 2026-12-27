@@ -395,7 +395,9 @@ and waits. The same SQL ID can appear more than once. The summary compares
 elapsed time for top-level calls and excludes idle and unclassified waits.
 A partial report flags skipped lines or a detected cutoff and omits the
 ranking. A file ending cleanly between records can still be incomplete.
-A missing plan or time means the trace did not supply it.
+A missing plan or time means the trace did not supply it. Of SQL text
+longer than 4,000 bytes Oracle returns only parts: the report marks each
+gap with …, and a local trace file has the whole text.
 
 ## Debugging a block {#debug}
 <!-- index: Debug, SQL Editor; F11, SQL Editor -->

@@ -766,6 +766,51 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         return finish();
     }
 
+    if (scenario == "records")
+    {
+        // What a report must keep: records that 19c gives one line number,
+        // and SQL text longer than the 4000 bytes the server returns.
+        const auto sql = [](const QString &mark, int bytes) {
+            const QString head = "select /* " + mark + " ", tail = " */ 1 from dual";
+            return head + QString(bytes - head.size() - tail.size(), 'x') + tail;
+        };
+        const QString table = qEnvironmentVariable("TORA_TEST_EDIT_TABLE");
+        QString lines = "select /* tora_trace_lines */ 0";
+        for (int n = 1; n <= 250; ++n)
+            lines += QString("\n       + %1 -- line").arg(n);
+        bool ran = execute(sheet, lines + "\n  from dual") && execute(sheet, "select /* tora_trace_lob */ to_clob('one') from dual")
+            && execute(sheet, sql("tora_trace_4050", 4050)) && execute(sheet, sql("tora_trace_9000", 9000));
+        if (!table.isEmpty())
+            ran = ran && execute(sheet, "delete /* tora_trace_delete */ from " + table + " where 1 = 0")
+                && execute(sheet, "commit");
+        page->pageAction->trigger();
+        page->bannerStop->click();
+        const bool stopped = waitUntil([&] { return page->state == State::Ready; }, 60);
+        step("SQL Trace reads the report of long lines and equal line numbers",
+             ran && stopped && page->report.error.isEmpty() && page->reportPane->isVisible(), page->status->text());
+        const auto found = [page](const QString &mark) {
+            for (const auto &statement : page->report.statements)
+                if (statement.sql.contains(mark))
+                    return statement;
+            return toSqlTrace::Statement{};
+        };
+        for (const QString &mark : {QString("tora_trace_lines"), QString("tora_trace_lob"), QString("tora_trace_4050"), QString("tora_trace_9000"),
+                                    QString(table.isEmpty() ? "" : "tora_trace_delete")})
+            if (!mark.isEmpty())
+            {
+                const auto statement = found(mark);
+                step("SQL Trace report has " + mark, statement.calls[toSqlTrace::Execute].count == 1
+                     && !statement.plans.isEmpty());
+            }
+        const QString cut = found("tora_trace_lines").sql;
+        step("SQL Trace says where the server cut long SQL text", cut.count(QChar(0x2026)) == 1 && cut.contains("+ 1 -- line\n")
+             && cut.endsWith("from dual") && found("tora_trace_4050").sql.endsWith(QChar(0x2026))
+             && found("tora_trace_9000").sql.count(QChar(0x2026)) == 2 && page->summary->text().contains("4,000"),
+             page->summary->text());
+        sheet->editor()->setModified(false);
+        return finish();
+    }
+
     if (scenario == "menu" || scenario == "drag")
     {
         // Oracle answers while the event loop of a context menu, or a mouse

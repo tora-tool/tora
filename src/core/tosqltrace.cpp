@@ -338,7 +338,7 @@ QString Capture::stopSql() const
     return QStringLiteral("begin /* %1_STOP */ dbms_session.session_trace_disable; end;").arg(marker);
 }
 
-void Capture::append(qint64 number, bool ownSession, const QString &payload)
+void Capture::append(qint64 number, bool ownSession, const QString &payload, bool cut)
 {
     if (finished())
         return;
@@ -357,21 +357,14 @@ void Capture::append(qint64 number, bool ownSession, const QString &payload)
         headerOwned = ownSession;
         return;
     }
-    // 19c can give a FETCH and its STAT the same number. Their relative
-    // order is immaterial only for that same cursor and those two records.
-    const auto pair = [](const QString &fetch, const QString &stat)
-    {
-        return fetch.startsWith("FETCH #") && stat.startsWith("STAT #")
-            && fetch.section('#', 1).section(':', 0, 0) == stat.section('#', 1).section(' ', 0, 0);
-    };
-    if (!ownSession || number < 0 || number < last || payload.toUtf8().size() >= 4000
-        || (number == last && !pair(previous, payload) && !pair(payload, previous)))
+    // Records arrive in the order of the file. 19c gives some neighbors,
+    // and 26ai the pieces of a long SQL text, the same number.
+    if (!ownSession || number < 0 || number < last)
     {
         invalid = true;
         return;
     }
     last = number;
-    previous = payload;
     if (!closePrefix.isEmpty())
     {
         if (payload.startsWith(closePrefix))
@@ -390,10 +383,12 @@ void Capture::append(qint64 number, bool ownSession, const QString &payload)
         data += header.toUtf8() + '\n';
         header.clear();
     }
+    cuts += cut;
+    const QString text = cut ? payload + QChar(0x2026) : payload;
     if (parsing)
-        header = payload;
+        header = text;
     else
-        data += payload.toUtf8() + '\n';
+        data += text.toUtf8() + '\n';
     if (data.size() > 32 * 1024 * 1024)
         invalid = true;
 }
@@ -413,6 +408,8 @@ Report Capture::report(std::stop_token stop)
         failure.error = input.errorString();
         return failure;
     }
-    return read(input, stop);
+    auto result = read(input, stop);
+    result.cuts = cuts;
+    return result;
 }
 }

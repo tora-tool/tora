@@ -186,11 +186,28 @@ int test(const QString &dir)
     capture.append(9, true, "END OF STMT");
     capture.append(10, true, "FETCH #9:c=1,e=10,p=0,cr=0,cu=0,r=1,dep=0");
     CHECK(!capture.report().error.isEmpty());
-    Capture mixed = capture, ambiguous = capture;
+    Capture mixed = capture, backward = capture, shared = capture;
     mixed.append(11, false, "CLOSE #9:c=0,e=1");
     CHECK(mixed.finished() && !mixed.report().error.isEmpty());
-    ambiguous.append(10, true, "CLOSE #9:c=0,e=1");
-    CHECK(ambiguous.finished() && !ambiguous.report().error.isEmpty());
+    backward.append(9, true, "CLOSE #9:c=0,e=1");
+    CHECK(backward.finished() && !backward.report().error.isEmpty());
+    // Neighbors with one number, as 19c gives them, and SQL text that came in
+    // three pieces with 96 bytes missing after each of the first two.
+    shared.append(10, true, "CLOSE #9:c=0,e=1");
+    shared.append(10, true, "PARSING IN CURSOR #9 dep=0");
+    shared.append(10, true, "select '" + QString(3992, 'x'), true);
+    shared.append(10, true, QString(4000, 'y'), true);
+    shared.append(11, true, "z' from dual");
+    shared.append(11, true, "END OF STMT");
+    shared.append(12, true, "EXEC #9:c=1,e=7,p=0,cr=0,cu=0,r=1,dep=0");
+    shared.append(12, true, "STAT #9 id=1 cnt=1 pid=0 op='FAST DUAL (cr=0 time=3 us)'");
+    shared.append(13, true, "PARSING IN CURSOR #10 dep=0");
+    shared.append(13, true, shared.stopSql());
+    const auto pieces = shared.report();
+    CHECK(shared.finished() && !pieces.partial() && pieces.cuts == 2 && pieces.statements.size() == 2);
+    CHECK(pieces.elapsed == 17 && pieces.statements.last().plans.size() == 1);
+    CHECK(pieces.statements.last().sql.contains(QString::fromUtf8("xx\u2026\nyy"))
+          && pieces.statements.last().sql.endsWith(QString::fromUtf8("yy\u2026\nz' from dual")));
     capture.append(10, true, "STAT #9 id=1 cnt=1 pid=0 op='FAST DUAL (cr=0 time=3 us)'");
     capture.append(11, true, "PARSING IN CURSOR #10 dep=0");
     capture.append(12, true, capture.stopSql());

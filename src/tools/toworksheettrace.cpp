@@ -227,10 +227,13 @@ struct TraceRun
         const QString file = QString(path).replace('\\', '/').section('/', -1);
         if (home.isEmpty() || file.isEmpty())
             throw QObject::tr("Oracle did not supply a trace file location.");
+        // The view returns the rows as the file has them. ROWNUM keeps that
+        // order between rows that share a line number.
         toQuery rows(*loan, QStringLiteral(
-            "select line_number, case when session_id=to_number(sys_context('USERENV','SID')) "
-            "then 1 else 0 end, payload from v$diag_trace_file_contents "
-            "where trace_filename=:fn<char[1024]> and adr_home=:home<char[2048]> order by line_number"),
+            "select line_number, own, payload from (select rownum place, line_number, "
+            "case when session_id=to_number(sys_context('USERENV','SID')) then 1 else 0 end own, payload "
+            "from v$diag_trace_file_contents "
+            "where trace_filename=:fn<char[1024]> and adr_home=:home<char[2048]>) order by line_number, place"),
             toQueryParams() << file << home);
         while (!token.stop_requested() && !capture.finished() && !rows.eof())
         {
@@ -239,12 +242,16 @@ struct TraceRun
             const bool own = value(rows) == "1";
             // PAYLOAD includes the line terminator on some servers. Strip
             // just that terminator, preserving SQL indentation and spaces.
+            // A SQL text is one row, with its line breaks. Of every 4096 bytes
+            // of a longer one the view returns the first 4000, and the
+            // terminator only with the last piece.
             auto payload = value(rows);
+            const bool cut = !payload.endsWith('\n') && payload.toUtf8().size() >= 4000;
             if (payload.endsWith('\n'))
                 payload.chop(1);
             if (payload.endsWith('\r'))
                 payload.chop(1);
-            capture.append(valid ? number : -1, own, payload);
+            capture.append(valid ? number : -1, own, payload, cut);
         }
         result = capture.report(token);
     }
@@ -1156,7 +1163,9 @@ void toWorksheetTrace::showReport(Report result)
     transition(State::Ready, source + tr(" · Plan times include child operations. Waits may overlap elapsed time."));
     const auto unnamed = std::count_if(report.statements.cbegin(), report.statements.cend(),
                                       [](const Statement &s) { return s.sql.isEmpty(); });
-    summary->setText(summaryOf(report) + (unnamed ? tr(" SQL text unavailable for %1 cursor(s).").arg(number(unnamed)) : QString()));
+    summary->setText(summaryOf(report) + (unnamed ? tr(" SQL text unavailable for %1 cursor(s).").arg(number(unnamed)) : QString())
+                     + (report.cuts ? tr(" Oracle left out part of SQL text longer than 4,000 bytes in %1 place(s), marked \u2026")
+                                      .arg(number(report.cuts)) : QString()));
     other->clear();
     fillWaits(other, report.idle, tr("Idle · "));
     fillWaits(other, report.unclassified, tr("Unclassified · "));
