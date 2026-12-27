@@ -277,6 +277,23 @@ int main(int argc, char **argv)
         check(!file.reader.date1904(), "dates count from 1900");
     }
 
+    // A formula whose result the writing program left out: the cell is not empty, and is not read as empty
+    {
+        QMap<QByteArray, QByteArray> parts = book();
+        parts["xl/worksheets/data.xml"] =
+            QByteArray("<worksheet xmlns=\"") + Main
+            + "\"><sheetData><row r=\"1\">"
+              "<c r=\"A1\"><f>1+1</f></c><c r=\"B1\"><f>SUM(A1)</f><v></v></c><c r=\"C1\" t=\"str\"><f>\"\"</f><v></v></c>"
+              "<c r=\"D1\"><f>2*3</f><v>6</v></c><c r=\"E1\" t=\"str\"><f>A1&amp;\"x\"</f></c><c r=\"F1\" s=\"1\"><f t=\"shared\" si=\"0\"/></c>"
+              "</row></sheetData></worksheet>";
+        Opened file(parts);
+        const QString row = rowsOf(file.reader, 0).value(0);
+        const QStringList cells = row.mid(3).split('|');
+        check(file.ok && cells.size() == 6 && cells.at(0).startsWith("E:") && cells.at(0).contains("formula") && cells.at(1) == cells.at(0)
+                  && cells.at(2) == "T:" && cells.at(3) == "N:6" && cells.at(4) == cells.at(0) && cells.at(5) == cells.at(0),
+              "a formula without its result is an error in the cell, one with a result or an empty text is read", row);
+    }
+
     // The 1904 calendar
     {
         QMap<QByteArray, QByteArray> parts = book();

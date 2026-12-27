@@ -489,7 +489,7 @@ bool toXlsxReader::Private::row(toImportRow &row)
         const QString type = attributes.value(QLatin1String("t")).toString();
         const QString style = attributes.value(QLatin1String("s")).toString();
 
-        bool hasValue = false, hasInline = false;
+        bool hasValue = false, hasInline = false, hasFormula = false;
         QString stored, inlined;
         while (!reader.atEnd())
         {
@@ -509,9 +509,16 @@ bool toXlsxReader::Private::row(toImportRow &row)
                 hasInline = true;
             }
             else
+            {
+                hasFormula = hasFormula || reader.name() == QLatin1String("f");
                 reader.skipCurrentElement();  // the formula: its value is what Excel stored
+            }
         }
-        const toImportValue cell = value(type, style, hasValue, stored, hasInline, inlined);
+        // A program that writes workbooks may leave the result out. The cell is not empty then: its value is not in the file.
+        const bool noResult = hasFormula && type != QLatin1String("inlineStr") && (!hasValue || (stored.isEmpty() && type != QLatin1String("str")));
+        const toImportValue cell = noResult ? toImportValue::ofError(toXlsxReader::tr("The cell holds a formula and the workbook does not hold its result. "
+                                                                                    "Open the workbook in a spreadsheet program and save it."))
+                                            : value(type, style, hasValue, stored, hasInline, inlined);
         if (cell.kind == toImportValue::Empty)
             continue;  // a cell with only a style
         while (row.values.size() < column)

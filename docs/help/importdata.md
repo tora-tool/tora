@@ -26,7 +26,10 @@ to load rows copied from a spreadsheet.
 
 Only .xlsx workbooks are read, not the older .xls. A date in a workbook is
 read as a date whatever the cell's format; a formula gives the value
-Excel last stored for it.
+Excel last stored for it. A workbook written by a program may hold a
+formula without its value: such a cell fails the check, since TOra does
+not work formulas out. Open the workbook in a spreadsheet program and
+save it, and the values are in it.
 
 ## The table and the mapping {#mapping}
 <!-- index: mapping, import -->
