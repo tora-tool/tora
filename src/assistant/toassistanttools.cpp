@@ -3357,6 +3357,12 @@ QList<toAssistantTool> makeTools()
                         entry.insert("no_copy_because", compiled.noCopy);
                         entry.insert("note", "The source it had before cannot be put back. Tell the user.");
                     }
+                    if (compiled.disabledAgain)
+                    {
+                        entry.insert("trigger_disabled_again", true);
+                        entry.insert("trigger_note", "This trigger was disabled before the compile. Oracle enables a trigger it replaces, so TOra disabled it again. "
+                                                     "Whether it is enabled is the user's to decide: tell them it is still disabled.");
+                    }
                     entry.insert("user_was_asked", compiled.askedUser);
                     if (failed)
                         state->allValid = false;
@@ -3911,6 +3917,26 @@ QString toAssistantTools::actsOutside(const QString &sql)
             return name;
     }
     return QString();
+}
+
+QStringList toAssistantTools::triggerStatements(const QString &ddl)
+{
+    static const QRegularExpression alter(
+        "\\n\\s*(ALTER\\s+TRIGGER\\s+(?:\"[^\"]+\"|[^\\s\".]+)(?:\\s*\\.\\s*(?:\"[^\"]+\"|[^\\s\".]+))?\\s+(?:ENABLE|DISABLE))\\s*;?\\s*$",
+        QRegularExpression::CaseInsensitiveOption);
+    const auto bare = [](QString text)
+    {
+        text = text.trimmed();
+        // (the line that ends a unit in a script is no part of it)
+        while (text.endsWith('/'))
+            text = text.left(text.size() - 1).trimmed();
+        return text;
+    };
+    const QString text = bare(ddl);
+    const QRegularExpressionMatch match = alter.match(text);
+    if (!match.hasMatch())
+        return { text };
+    return { bare(text.left(match.capturedStart())), match.captured(1) };
 }
 
 QString toAssistantTools::withoutReplace(const QString &sql)

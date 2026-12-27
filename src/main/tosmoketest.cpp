@@ -1611,6 +1611,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=compilekeep: what the assistant's compile and Undo keep of a trigger, alone
+    if (m_oracle && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("compilekeep"))
+    {
+        assistantTriggerUndoTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=pgzone: the time zone of a PostgreSQL session, alone
     if (m_pg && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("pgzone"))
     {
@@ -1636,6 +1645,8 @@ void toSmokeTest::run()
     connectionTypeTest();
     if (m_oracle)
         assistantCopyTest();
+    if (m_oracle)
+        assistantTriggerUndoTest();
     assistantQueryTest();
     assistantOneStatementTest();
     assistantPlanGuardTest();

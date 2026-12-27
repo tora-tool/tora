@@ -440,6 +440,8 @@ class toAssistantContext
             QString noCopy;
             /** The user was asked first (and agreed: a "no" is declined) */
             bool askedUser = false;
+            /** A trigger that was disabled before: Oracle enabled it with the compile, and it was disabled again */
+            bool disabledAgain = false;
         };
         /** Run a CREATE OR REPLACE of a PL/SQL unit, view, trigger or type
          * and report its errors. Whether TOra asks the user first depends on
@@ -721,6 +723,11 @@ namespace toAssistantTools
     /** The same CREATE with blanks for its OR REPLACE, so that Oracle refuses
      * it when there is such an object; every position in it stays. */
     QString withoutReplace(const QString &sql);
+    /** The source of a trigger as DBMS_METADATA gives it, as the statements
+     * it is: the CREATE, and behind it the ALTER TRIGGER that enables or
+     * disables the trigger, if there is one. Sent as one text, the ALTER
+     * would be read as part of the trigger's body. */
+    QStringList triggerStatements(const QString &ddl);
     /** PostgreSQL: the function a query calls that acts on the server or on
      * other sessions at once, whatever the transaction (it ends a session,
      * reloads the settings, writes a file), or that runs SQL given to it as

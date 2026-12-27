@@ -1077,6 +1077,19 @@ int main(int argc, char **argv)
         check(named("create or replace procedure \"hr\" . \"Emp\" is begin null; end;") == "hr.Emp", "quoted names as they are");
         check(named("create procedure p /* a */ is begin null; /* b */ . x := 1; end;") == ".P", "a comment further down is not part of the name: "
               + named("create procedure p /* a */ is begin null; /* b */ . x := 1; end;"));
+        // the saved source of a trigger: its CREATE, and the ALTER TRIGGER behind it as a statement of its own
+        {
+            const QString body = "\n  CREATE OR REPLACE EDITIONABLE TRIGGER \"HR\".\"T1\" \nbefore insert on emp\nbegin\n  null;\nend;";
+            QStringList parts = triggerStatements(body + "\nALTER TRIGGER \"HR\".\"T1\" ENABLE\n");
+            check(parts.size() == 2 && parts.at(0) == body.trimmed() && parts.at(1) == "ALTER TRIGGER \"HR\".\"T1\" ENABLE",
+                  "a trigger and the statement that enables it are two statements: " + parts.join(" | "));
+            parts = triggerStatements(body + "\n/\n\nalter trigger hr.t1 disable;\n/\n");
+            check(parts.size() == 2 && parts.at(0) == body.trimmed() && parts.at(1) == "alter trigger hr.t1 disable", "a disabled one, as a script writes it: " + parts.join(" | "));
+            parts = triggerStatements(body + "\n/");
+            check(parts.size() == 1 && parts.at(0) == body.trimmed(), "a trigger alone stays one statement");
+            parts = triggerStatements("create trigger t before insert on e begin execute immediate 'ALTER TRIGGER x ENABLE'; end;");
+            check(parts.size() == 1, "the words inside its body are left there");
+        }
 
         QList<int> firstLines;
         const QString both = "\ncreate or replace package p as\n  procedure a;\nend;\n/\n\ncreate or replace package body p as\n  procedure a is begin null end;\nend;\n/\n";

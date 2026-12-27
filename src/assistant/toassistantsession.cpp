@@ -83,6 +83,8 @@ namespace
     const char *const ErrorsSql = "select line, position, text, attribute from sys.all_errors"
                                   " where owner = :1 and name = :2 and type = :3 order by sequence";
     const char *const StatusSql = "select status from sys.all_objects where owner = :1 and object_name = :2 and object_type = :3";
+    // ENABLED or DISABLED
+    const char *const TriggerStateSql = "select status from sys.all_triggers where owner = :1 and trigger_name = :2";
     // What the session wrote with DBMS_OUTPUT, as one text
     const char *const OutputSql =
         "with function tora_output return clob is\n"
@@ -2051,13 +2053,19 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
     struct Before
     {
         bool exists = true;     // until Oracle says that there is none
+        bool disabled = false;  // a trigger that is switched off
         QString savedAs, noCopy;
     };
     auto before = std::make_shared<Before>();
     auto skip = std::make_shared<bool>(false);
     const auto said = [](const Rows &rows) { return rows.error.trimmed().section('\n', 0, 0); };
 
-    Job listed, previous, decide, errors, status;
+    Job listed, previous, state, decide, errors, status;
+    state.sql = toAssistantTools::positionalBinds(TriggerStateSql, { target.owner, target.name }, state.values);
+    state.done = [before](const Rows &rows)
+    {
+        before->disabled = rows.ok && rows.rows.value(0).value(0) == "DISABLED";
+    };
     listed.sql = toAssistantTools::positionalBinds(ListedSql, ids, listed.values);
     listed.done = [before](const Rows &rows)
     {
@@ -2149,10 +2157,12 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         emit activity(tr("Compiling %1 ...").arg(what));
         Job create;
         create.sql = text;
-        create.done = [result, before](const Rows &rows)
+        auto notRan = std::make_shared<bool>(false);
+        create.done = [result, before, notRan](const Rows &rows)
         {
             // "success with compilation error" is a compile that ran
             result->ran = rows.ok || rows.error.contains("ORA-24344");
+            *notRan = !result->ran;
             if (!rows.ok)
                 result->message = rows.error;
             // ORA-00955 and ORA-04081: there is something of that name after all
@@ -2160,6 +2170,24 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
                 result->message += "\nOracle lists no such object for this login, so TOra left out OR REPLACE: it would have replaced source "
                                    "that TOra has no copy of.";
         };
+        // Oracle switches a trigger on when it replaces it. One that was
+        // switched off stays off: whoever did that did not ask for it to fire again.
+        if (target.type == "TRIGGER" && before->disabled)
+        {
+            Job off;
+            off.sql = QString("alter trigger \"%1\".\"%2\" disable").arg(target.owner, target.name);
+            off.unless = notRan;
+            off.done = [result, notRan](const Rows &rows)
+            {
+                if (*notRan)
+                    return;
+                result->disabledAgain = rows.ok;
+                if (!rows.ok)
+                    result->message += (result->message.isEmpty() ? QString() : QString("\n"))
+                                       + "The trigger was disabled before the compile and is enabled now: disabling it again failed: " + rows.error;
+            };
+            m_jobs.prepend(off);
+        }
         m_jobs.prepend(create);
     };
     errors.sql = toAssistantTools::positionalBinds(ErrorsSql, ids, errors.values);
@@ -2205,9 +2233,14 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         emit activity(!result->ran ? tr("Compiling %1 failed.").arg(what)
                       : result->errors.isEmpty() ? tr("Compiled %1: %2.").arg(what, result->status)
                       : tr("Compiled %1: %2, %3 error(s).").arg(what, result->status).arg(result->errors.size()));
+        if (result->disabledAgain)
+            emit activity(tr("%1 was disabled before the compile, and is disabled again.").arg(what));
         done(*result);
     };
-    m_jobs << listed << previous << decide << errors << status;
+    m_jobs << listed << previous;
+    if (target.type == "TRIGGER")
+        m_jobs << state;
+    m_jobs << decide << errors << status;
     emit activity(tr("Reading the source %1 has now ...").arg(what));
     if (!m_running)
         next();
@@ -2267,19 +2300,58 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
     if (m_lastUnit.type == "VIEW")
         while (source.endsWith(';'))
             source.chop(1);
-    Job restore;
-    restore.sql = source;
-    restore.done = [this, what, done](const Rows &rows)
+    // The saved source of a trigger ends with the statement that enables or
+    // disables it: a statement of its own, or Oracle reads it into the body
+    const QStringList parts = m_lastUnit.type == "TRIGGER" ? toAssistantTools::triggerStatements(source) : QStringList(source);
+    struct Outcome
     {
-        if (rows.ok || rows.error.contains("ORA-24344"))
+        QString refused, state;
+    };
+    auto outcome = std::make_shared<Outcome>();
+    auto skip = std::make_shared<bool>(false);
+    Job restore, status;
+    restore.sql = parts.value(0);
+    restore.done = [outcome, skip](const Rows &rows)
+    {
+        // ("success with compilation error" is a source that is in again)
+        if (!rows.ok && !rows.error.contains("ORA-24344"))
         {
-            m_lastPrevious.clear();
-            done(tr("%1 is back as it was before the last compile.").arg(what));
+            outcome->refused = rows.error;
+            *skip = true;
         }
-        else
-            done(tr("%1 could not be put back: %2").arg(what, rows.error));
     };
     m_jobs << restore;
+    if (parts.size() > 1)
+    {
+        Job state;
+        state.sql = parts.at(1);
+        state.unless = skip;
+        state.done = [outcome, skip](const Rows &rows)
+        {
+            if (!*skip && !rows.ok)
+                outcome->state = rows.error;
+        };
+        m_jobs << state;
+    }
+    // "back as it was" is said of what Oracle then lists, not of a statement that ran
+    status.sql = toAssistantTools::positionalBinds(StatusSql, { m_lastUnit.owner, m_lastUnit.name, m_lastUnit.type }, status.values);
+    status.unless = skip;
+    status.done = [this, what, done, outcome, skip](const Rows &rows)
+    {
+        if (*skip)
+        {
+            done(tr("%1 could not be put back: %2").arg(what, outcome->refused));
+            return;
+        }
+        m_lastPrevious.clear();
+        const QString listed = rows.ok ? rows.rows.value(0).value(0) : QString();
+        QString said = listed == "INVALID" ? tr("%1 has the source again that it had before the last compile, but that source does not compile: Oracle lists it as INVALID.").arg(what)
+                       : tr("%1 is back as it was before the last compile.").arg(what);
+        if (!outcome->state.isEmpty())
+            said += " " + tr("It could not be enabled or disabled as it was: %1").arg(outcome->state);
+        done(said);
+    };
+    m_jobs << status;
     if (!m_running)
         next();
 }

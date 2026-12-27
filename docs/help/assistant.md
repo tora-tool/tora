@@ -181,6 +181,11 @@ compile** in the **⋯** menu puts it back. When TOra cannot save it, it says
 why and asks you before it compiles; on a **PROD** or **NOT SET** connection
 it does not compile.
 
+A trigger that was disabled is disabled again after the assistant compiled
+it: Oracle enables a trigger it replaces. **Undo last compile** puts a
+trigger back enabled or disabled as it was, and when the source it puts
+back does not compile, it says so.
+
 ## Sending things to the assistant {#send}
 <!-- index: send to the assistant -->
 

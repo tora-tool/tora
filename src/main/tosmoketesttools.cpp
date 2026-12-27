@@ -5478,3 +5478,155 @@ void toSmokeTest::terminalTest()
     wait(300);
     dock->setVisible(shown);
 }
+
+// Oracle: "Undo last compile" of a trigger puts back a trigger that works, and
+// says "back as it was" only of one Oracle lists as valid; a trigger that was
+// disabled is still disabled after the assistant compiled it
+void toSmokeTest::assistantTriggerUndoTest()
+{
+    m_doing = "assistant's compile and Undo of a trigger";
+    m_answersOwn = true;
+    const toAssistantPermissions typeBefore = toAssistantPermissions::of(*m_connection);
+    {
+        QSettings settings;
+        for (const QString &key : settings.allKeys())
+            if (key.startsWith("Assistant/") && key.endsWith("/type"))
+                settings.remove(key);
+        settings.sync();
+        toAssistantPermissions given;
+        given.type = toAssistantContext::Development;
+        given.store(*m_connection);
+    }
+    const QString dropTable = "begin execute immediate 'drop table tora_smoke_trg_t purge'; exception when others then null; end;";
+    otherSession(dropTable);
+    otherSession("create table tora_smoke_trg_t (id number)");
+    const auto version = [this]()
+    {
+        return otherSession("select regexp_substr(text, 'v[0-9]+') from user_source where name = 'TORA_SMOKE_TRG' and text like '%/* v%'");
+    };
+    // VALID or INVALID, ENABLED or DISABLED, and whether a row goes into the table
+    const auto listed = [this]()
+    {
+        QString refused;
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            toQuery query(session, "insert into tora_smoke_trg_t values (1)", toQueryParams());
+            query.eof();
+            session->rollback();
+        }
+        catch (const QString &problem)
+        {
+            refused = problem;
+        }
+        return otherSession("select status from user_objects where object_name = 'TORA_SMOKE_TRG' and object_type = 'TRIGGER'") + " "
+               + otherSession("select status from user_triggers where trigger_name = 'TORA_SMOKE_TRG'") + " "
+               + (refused.isEmpty() ? QString("insert") : "no insert: " + refused.simplified().left(60));
+    };
+    const auto text = [](int v, bool good = true)
+    {
+        return QString("create or replace trigger tora_smoke_trg before insert on tora_smoke_trg_t begin %1; /* v%2 */ end;").arg(good ? "null" : "tora_no_such_thing").arg(v);
+    };
+
+    // the question of Undo is answered Yes
+    QTimer answers;
+    connect(&answers, &QTimer::timeout, this, [&]()
+    {
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && box->property("assistantGate").toBool())
+            {
+                if (QAbstractButton *yes = box->button(QMessageBox::Yes))
+                    yes->click();
+                else
+                    box->reject();
+            }
+    });
+    answers.start(50);
+
+    QStringList wrong;
+    const auto expect = [&wrong](const char *what, bool good, const QString &found)
+    {
+        if (!good)
+            wrong << QString("%1: %2").arg(what, found);
+    };
+    {
+        toAssistantSession session(*m_connection, nullptr);
+        QJsonObject told;
+        const auto compile = [&](const QString &sql)
+        {
+            bool answered = false;
+            told = QJsonObject();
+            toAssistantTools::find("compile_object")->run(QJsonObject { { "sql", sql } }, session, [&](const QJsonObject &given)
+            {
+                told = given;
+                answered = true;
+            });
+            waitUntil([&] { return answered; }, 30);
+            return told.value("compiled").toArray().at(0).toObject();
+        };
+        const auto undo = [&]()
+        {
+            QString said;
+            bool answered = false;
+            session.undoLastCompile([&](const QString &result) { said = result; answered = true; });
+            waitUntil([&] { return answered; }, 30);
+            return said;
+        };
+
+        compile(text(1));
+        QString found = version() + " " + listed();
+        expect("made", found == "v1 VALID ENABLED insert", found);
+
+        // a good version, then Undo
+        compile(text(2));
+        QString said = undo();
+        found = version() + " " + listed();
+        expect("Undo of a good compile", found == "v1 VALID ENABLED insert" && said.contains("is back as it was"), found + " | " + said);
+
+        // a version that does not compile, then Undo
+        QJsonObject entry = compile(text(3, false));
+        const QString broken = entry.value("status").toString();
+        said = undo();
+        found = version() + " " + listed();
+        expect("Undo of a compile with errors", broken == "INVALID" && found == "v1 VALID ENABLED insert" && said.contains("is back as it was"),
+               "compiled " + broken + "; then " + found + " | " + said);
+
+        // disabled before: disabled after the compile, and after Undo
+        otherSession("alter trigger tora_smoke_trg disable");
+        entry = compile(text(4));
+        found = version() + " " + listed();
+        const bool toldSo = entry.value("trigger_disabled_again").toBool();
+        said = undo();
+        const QString after = version() + " " + listed();
+        expect("a disabled trigger", found == "v4 VALID DISABLED insert" && toldSo && after == "v1 VALID DISABLED insert" && said.contains("is back as it was"),
+               QString("compiled: %1, told %2; after Undo: %3 | %4").arg(found).arg(toldSo).arg(after, said));
+
+        // the source before was one that does not compile: Undo says so, and not "back as it was"
+        otherSession("alter trigger tora_smoke_trg enable");
+        compile(text(5, false));
+        compile(text(6));
+        said = undo();
+        found = version() + " " + listed();
+        expect("Undo into a source that does not compile", found.startsWith("v5 INVALID ENABLED no insert") && said.contains("does not compile") && !said.contains("is back as it was"),
+               found + " | " + said);
+    }
+    answers.stop();
+    step("Assistant, Undo last compile of a trigger: the trigger is back and works, enabled or disabled as it was; a compile leaves a disabled trigger disabled; "
+         "a source that does not compile is not called back as it was",
+         wrong.isEmpty(), wrong.isEmpty() ? QString("the trigger, its state and what Undo said as expected each time") : wrong.join(" || "));
+    otherSession(dropTable);
+    {
+        QSettings settings;
+        for (const QString &key : settings.allKeys())
+            if (key.startsWith("Assistant/") && key.endsWith("/type"))
+                settings.remove(key);
+        settings.sync();
+        if (typeBefore.known)
+        {
+            toAssistantPermissions back = typeBefore;
+            back.store(*m_connection);
+        }
+        toGlobalEventSingle::Instance().connectionTypeChanged();
+    }
+    m_answersOwn = false;
+}
