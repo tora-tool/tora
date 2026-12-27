@@ -111,7 +111,9 @@ QMap<QByteArray, QByteArray> book()
           "<row r=\"6\" s=\"1\" customFormat=\"1\"/>"
           "<row r=\"7\"><c r=\"A7\" s=\"1\"><v>1</v></c><c r=\"B7\" s=\"1\"><v>59</v></c><c r=\"C7\" s=\"1\"><v>60</v></c><c r=\"D7\" s=\"1\"><v>61</v></c>"
           "<c r=\"E7\" s=\"1\"><v>0</v></c><c r=\"F7\" t=\"d\"><v>2024-02-29</v></c><c r=\"G7\" t=\"d\"><v>2024-02-29T13:45:10</v></c>"
-          "<c r=\"H7\" t=\"s\"><v>99</v></c><c r=\"I7\"><v>abc</v></c><c r=\"J7\" s=\"77\"><v>5</v></c></row>"
+          "<c r=\"H7\" t=\"s\"><v>99</v></c><c r=\"I7\"><v>abc</v></c><c r=\"J7\" s=\"77\"><v>5</v></c>"
+          "<c r=\"K7\" t=\"d\"><v>2026-10-15T10:30:00Z</v></c><c r=\"L7\" t=\"d\"><v>2026-10-15T10:30:00+02:00</v></c>"
+          "<c r=\"M7\" t=\"d\"><v>2026-10-15T10:30:00.123</v></c></row>"
           "</sheetData><mergeCells count=\"1\"><mergeCell ref=\"A1:B1\"/></mergeCells></worksheet>";
     parts["xl/elsewhere/second.xml"] = QByteArray("<worksheet xmlns=\"") + Main + "\"><sheetData><row r=\"3\"><c r=\"B3\" t=\"s\"><v>0</v></c></row></sheetData></worksheet>";
     parts["xl/chartsheets/sheet1.xml"] = QByteArray("<chartsheet xmlns=\"") + Main + "\"/>";
@@ -265,6 +267,9 @@ int main(int argc, char **argv)
         check(rows.size() == 6 && last.startsWith("7: D:1900-01-01|D:1900-02-28|E:") && last.contains("|D:1900-03-01|E:") && last.contains("|D:2024-02-29|DT:2024-02-29 13:45:10.000|E:")
                   && last.contains("|E:\"abc\" is not a number.|N:5"),
               "the days around Excel's 29 February 1900, day 0, dates written out, a text that is not there, a number that is none, a style that is not there", rows.join("\n"));
+        // a time written out with a zone offset: the offset has nowhere to go, so the cell is not read as a time without one
+        check(last.contains("|N:5|E:") && last.count("zone offset") == 2 && last.endsWith("|DT:2026-10-15 10:30:00.123") && !last.contains("10:30:00.000"),
+              "a time written out with Z or an offset is refused, one without is read", last);
 
         check(rowsOf(file.reader, 1) == QStringList{ "3: -|T:plain" }, "the second sheet, placed by an absolute target");
         check(rowsOf(file.reader, 0).size() == 6, "a sheet is read again from its first row");

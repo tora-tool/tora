@@ -560,6 +560,9 @@ toImportValue toXlsxReader::Private::value(const QString &type, const QString &s
             cell.kind = toImportValue::Date;
             cell.date = day;
         }
+        else if (both.isValid() && both.timeSpec() != Qt::LocalTime)
+            // read as its clock time alone it would be another moment, and a value has no place for the offset
+            return toImportValue::ofError(toXlsxReader::tr("\"%1\" is a time with a zone offset, which cannot be kept.").arg(text));
         else if (both.isValid())
         {
             cell.kind = toImportValue::DateTime;
