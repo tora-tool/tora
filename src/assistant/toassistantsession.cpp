@@ -3200,7 +3200,44 @@ QString toAssistantSession::setControl(const QString &id, const QString &value)
 {
     if (QWidget *preferences = openPreferences())
     {
-        const QString problem = toAssistantGui::setControl(preferences, id, value, nullptr, true);
+        // A setting decides what TOra does from then on, to the user's data
+        // too ("Autocommit changes"): each one is the user's to agree to, on
+        // every type of connection.
+        bool closed = false;
+        const QString problem = toAssistantGui::setControl(preferences, id, value, nullptr, true,
+                                [&](const toAssistantContext::Control &control, const QString &wanted)
+        {
+            const QString name = control.label.isEmpty() ? control.id : control.label;
+            const bool button = control.kind == "button";
+            QMessageBox box(QMessageBox::Warning, tr("The assistant asks to use TOra"),
+                            button ? tr("The assistant wants to press this in Preferences:") : tr("The assistant wants to change this setting in Preferences:"),
+                            QMessageBox::NoButton, preferences);
+            box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
+            QString what = "<b>" + (button ? name : name + ": " + wanted.left(200)).toHtmlEscaped() + "</b>";
+            if (!button)
+                what += "<p>" + (control.current.isEmpty() ? QString() : tr("It is \"%1\" now.").arg(control.current.left(200)).toHtmlEscaped() + " ")
+                        + tr("It holds from when Preferences is closed with OK, or Apply is pressed.") + "</p>";
+            box.setInformativeText(what);
+            box.setTextFormat(Qt::RichText);
+            QPushButton *yes = box.addButton(button ? tr("Press it") : tr("Change it"), QMessageBox::ActionRole);
+            QPushButton *no = box.addButton(tr("Don't"), QMessageBox::RejectRole);
+            box.setDefaultButton(no);
+            box.setEscapeButton(no);
+            emit activity(tr("Waiting for your answer about \"%1\" in Preferences ...").arg(name));
+            if (!askUser(box))
+            {
+                closed = true;
+                return false;
+            }
+            if (box.clickedButton() != yes)
+            {
+                emit activity(tr("You declined \"%1\" in Preferences.").arg(name));
+                return false;
+            }
+            return true;
+        });
+        if (closed)
+            return "not done: the assistant was closed";
         if (problem.isEmpty())
             emit activity(tr("Preferences: chose \"%1\" in %2.").arg(value, id));
         return problem;

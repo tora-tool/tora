@@ -219,3 +219,7 @@ Under **Preferences > Global Settings**: **Assistant: allow web lookups**
 and **Assistant: allow shell commands** (both off at first), and the font
 of the chat. The **⋯** menu also sets the agent's working **Folder**, the
 panel's position and a dark terminal.
+
+The agent can open Preferences and show you a page. Before it changes a
+setting there, TOra asks you, naming the setting and its new value, on
+every type of connection. The two settings above it cannot change at all.

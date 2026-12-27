@@ -17,6 +17,7 @@
 #include "core/tolistviewformatteridentifier.h"
 
 #include <QtCore/QAbstractItemModel>
+#include <QtCore/QPointer>
 #include <QtCore/QFile>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QSet>
@@ -798,7 +799,8 @@ QList<toAssistantContext::Control> toAssistantGui::controls(QWidget *tool, int m
     return result;
 }
 
-QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QString &value, const QObject *window, bool buttons)
+QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QString &value, const QObject *window, bool buttons,
+                                   const std::function<bool(const toAssistantContext::Control &, const QString &)> &agrees)
 {
     for (const toShellPart *part : toShellPart::of(window))
         if (part->id == id && part->kind != toShellPart::Panel)
@@ -822,6 +824,18 @@ QString toAssistantGui::setControl(QWidget *tool, const QString &id, const QStri
     if (ownPermissions.contains(widget->objectName()))
         return QString("not done: \"%1\" widens what the assistant may do; only the user sets it").arg(id);
     const QString wanted = value.trimmed();
+    // A window of settings: its pages and tabs only show, and the buttons of
+    // the dialog itself save or drop what is set. All else there is a
+    // setting, and a setting changes only when the user says so.
+    if (agrees && !qobject_cast<QTabWidget*>(widget) && !qobject_cast<QAbstractItemView*>(widget)
+            && !(qobject_cast<QPushButton*>(widget) && widget->parentWidget() == tool))
+    {
+        const QPointer<QWidget> there(widget);
+        if (!agrees(control, wanted))
+            return QString("not done: the user did not agree to \"%1\" being changed. Leave it as it is unless they ask for the change").arg(id);
+        if (!there)
+            return "not done: the window was closed meanwhile";
+    }
 
     if (QComboBox *box = qobject_cast<QComboBox*>(widget))
     {

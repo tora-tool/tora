@@ -1602,6 +1602,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=assistasks: what the assistant does only with the user's yes, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("assistasks"))
+    {
+        assistantAsksTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=ownfiles: the files the assistant's tools may not write, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("ownfiles"))
     {
@@ -1654,6 +1663,7 @@ void toSmokeTest::run()
     assistantOneStatementTest();
     assistantPlanGuardTest();
     assistantOwnFilesTest();
+    assistantAsksTest();
     if (m_pg)
         pgZoneTest();
     assistantStopTest();

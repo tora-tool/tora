@@ -453,6 +453,88 @@ void toSmokeTest::assistantPlanGuardTest()
     toWorkSpaceSingle::Instance().closeToolWidget(sheet);
 }
 
+// What the assistant does only with the user's yes, on every type of connection
+void toSmokeTest::assistantAsksTest()
+{
+    m_doing = "what the assistant does only with the user's yes";
+    const QScopedValueRollback<bool> answering(m_answersOwn, true);
+    toAssistantSession session(*m_connection, nullptr);
+    const auto call = [&](const char *tool, const QJsonObject &input)
+    {
+        struct Answer { QJsonObject told; bool came = false; };
+        const auto answer = std::make_shared<Answer>();
+        toAssistantTools::find(tool)->run(input, session, [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
+        if (!waitUntil([&] { return answer->came; }, 30))
+            answer->told.insert("error", "no answer");
+        return answer->told;
+    };
+    const auto json = [](const QJsonObject &told) { return QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(300); };
+    // each question of the assistant's: what it said, and the button named is pressed
+    QStringList asked;
+    QString press = "Don't", picture;
+    QTimer answers;
+    answers.setInterval(100);
+    connect(&answers, &QTimer::timeout, this, [&]()
+    {
+        for (QWidget *top : QApplication::topLevelWidgets())
+        {
+            QMessageBox *box = qobject_cast<QMessageBox*>(top);
+            if (!box || !box->isVisible() || !box->property("assistantGate").toBool() || box->property("asksSeen").toBool())
+                continue;
+            box->setProperty("asksSeen", true);
+            asked << box->text() + " " + box->informativeText();
+            const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
+            if (!picture.isEmpty() && !folder.isEmpty())
+                box->grab().save(folder + "/" + picture + ".png");
+            for (QAbstractButton *button : box->buttons())
+                if (button->text().remove('&') == press)
+                    return button->click();
+        }
+    });
+    answers.start();
+
+    // ---- a setting in Preferences: "Autocommit changes" decides what happens to the user's data
+    {
+        auto &settings = toConfigurationNewSingle::Instance();
+        const QVariant before = settings.option(ToConfiguration::Database::AutoCommitBool);
+        toPreferences *preferences = new toPreferences(toMainWindow::lookup());
+        preferences->setAttribute(Qt::WA_DeleteOnClose);
+        const QPointer<toPreferences> held(preferences);
+        preferences->show();
+        wait(500);
+        QStringList seen;
+        QJsonObject told = call("set_control", { { "id", "TabSelection" }, { "value", "Database Settings" } });
+        const bool page = !told.contains("error") && asked.isEmpty();
+        seen << QString("page: %1, %2 questions").arg(json(told)).arg(asked.size());
+        const QPointer<QCheckBox> box = preferences->findChild<QCheckBox*>("AutoCommitBool");
+        const bool was = box && box->isChecked();
+        const QString other = was ? "off" : "on";
+        press = "Don't";
+        picture = "asks-setting";
+        told = call("set_control", { { "id", "AutoCommitBool" }, { "value", other } });
+        picture.clear();
+        const bool declined = box && box->isChecked() == was && told.value("error").toString().contains("did not agree") && asked.size() == 1
+                              && asked.last().contains("Preferences") && asked.last().contains(": " + other);
+        seen << QString("declined: %1, %2 questions [%3]").arg(json(told)).arg(asked.size()).arg(asked.value(0).left(200));
+        press = "Change it";
+        told = call("set_control", { { "id", "AutoCommitBool" }, { "value", other } });
+        const bool changed = box && box->isChecked() != was && !told.contains("error") && asked.size() == 2;
+        seen << QString("agreed: %1, %2 questions").arg(json(told)).arg(asked.size());
+        // Cancel is the dialog's own button: no question, and nothing is saved
+        told = call("set_control", { { "id", "PushButton2" }, { "value", "press" } });
+        for (int i = 0; i < 20 && held && held->isVisible(); ++i)
+            wait(100);
+        const bool closed = (!held || !held->isVisible()) && asked.size() == 2;
+        if (held)
+            held->close();
+        const bool kept = settings.option(ToConfiguration::Database::AutoCommitBool) == before;
+        settings.setOption(ToConfiguration::Database::AutoCommitBool, before);
+        seen << QString("Cancel: %1, closed %2, the setting as before %3").arg(json(told)).arg(closed).arg(kept);
+        step("Assistant in Preferences: a page is opened without a question; a setting is changed only after the user's yes, and stays when they say no",
+             page && declined && changed && closed && kept, seen.join("; "));
+    }
+}
+
 // The assistant's tools write files into the project folder. None of them
 // may be a file an agent takes settings or commands from at its next start,
 // or lie behind a link that leads out of the folder.

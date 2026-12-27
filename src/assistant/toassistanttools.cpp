@@ -2055,7 +2055,8 @@ QList<toAssistantTool> makeTools()
         "Choose in a control of the tool in front as the user would: an entry of a drop-down, a tab, the text of a text box, on or off for a check box, or a row of a list (by what its "
         "column says, also a row not shown by list_controls), a number for a number box, \"on\" for an option button. "
         "In Preferences also its pages and settings, and \"press\" for its buttons: change a setting only when the user asked for "
-        "that change; the settings that widen what you may do are the user's alone and refused. It changes what TOra shows, nothing in the database.",
+        "that change, and TOra asks the user about each one; the settings that widen what you may do are the user's alone and refused. "
+        "It changes what TOra shows, nothing in the database.",
         inputSchema({ { "id!", "string", "The control, from list_controls." },
                       { "value!0", "string", "The entry, tab or row to choose, as list_controls gives it; for a text box its text, empty to clear it." } }),
         true, {},
