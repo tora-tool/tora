@@ -1423,9 +1423,11 @@ void toSmokeTest::importTest()
         const QJsonObject outside = tool("import_begin", QJsonObject { { "folder", ".." } });
         const QJsonObject absolute = tool("import_begin", QJsonObject { { "folder", QDir::tempPath() } });
         const QJsonObject begun = tool("import_begin", QJsonObject { { "folder", "monthly" } });
+        // the window it was begun in: one that was open on the connection
+        // already, if an earlier part of the run left one
         toImportData *opened = nullptr;
         for (toToolWidget *each : toWorkSpaceSingle::Instance().toolWindowList())
-            if (toImportData *one = qobject_cast<toImportData*>(each))
+            if (toImportData *one = qobject_cast<toImportData*>(each); one && one->assist())
                 opened = one;
         step("Assistant, import: begun in a folder of the project only; the window opens with Pending Changes",
              outside.contains("error") && absolute.contains("error") && !begun.contains("error") && opened && opened->pendingChanges()
