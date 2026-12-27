@@ -1807,7 +1807,7 @@ void toSmokeTest::mysqlOpenWorkTest()
     m_doing = "MySQL: the work that waits in a session";
     const QString table = "TORA_WORK_T";
     otherSession("drop table if exists " + table);
-    otherSession("create table " + table + " (id int primary key, n int) engine = InnoDB");
+    otherSession("create table " + table + " (id int primary key, n int, key tora_work_i (n)) engine = InnoDB");
     otherSession("insert into " + table + " values (1, 10), (2, 20)");
     const auto dropped = qScopeGuard([=, this]() { otherSession("drop table if exists " + table); });
     const bool maria = otherSession("select version()").contains("MariaDB", Qt::CaseInsensitive);
@@ -1905,6 +1905,150 @@ void toSmokeTest::mysqlOpenWorkTest()
              problem.isEmpty() && closed && next.waits && next.row == "10" && next.problem.isEmpty(),
              QString("session %1 %2; next: TOra says %3, after the rollback n is %4 %5 %6")
              .arg(id, closed ? "is closed" : "is still open", next.waits ? "it waits" : "nothing waits", next.row, next.problem, problem));
+    }
+
+    // ---- a statement that fails: DDL has committed before it ran, anything else has ended nothing
+    {
+        const QString none = "tora_no_such_t";
+        // (what the server has committed, a rollback leaves: n is 11)
+        const QList<QStringList> committed
+        {
+            { change, "create table " + table + " (id int)" },
+            { change, "drop table " + none },
+            { change, "alter table " + none + " add c int" },
+            { change, "alter table " + table + " add n int" },
+            { change, "alter table " + table + " drop column no_such_c" },
+            { change, "create index tora_work_i on " + table + " (n)" },
+            { change, "truncate table " + none },
+            { change, "rename table " + none + " to tora_no_such_u" },
+            { change, "create database " + otherSession("select database()") },
+            { change, "drop database tora_no_such_db" },
+        };
+        const QList<QStringList> waiting
+        {
+            { change, "create tabel " + none + " (id int)" },
+            { change, "update " + none + " set n = 1" },
+            { change, "drop temporary table " + none },
+            { change, "create temporary table tora_work_tmp (n int)", "create temporary table tora_work_tmp (n int)", "drop temporary table tora_work_tmp" },
+        };
+        QStringList wrong;
+        for (const QStringList &statements : committed)
+        {
+            const Ran result = ran(statements);
+            if (result.waits || result.row != "11" || result.problem.isEmpty())
+                wrong << QString("%1: TOra says %2, after the rollback n is %3 (%4)").arg(statements.join(" | "), result.waits ? "it waits" : "nothing waits", result.row,
+                                                                                      result.problem);
+        }
+        for (const QStringList &statements : waiting)
+        {
+            const Ran result = ran(statements);
+            if (!result.waits || result.row != "10" || result.problem.isEmpty())
+                wrong << QString("%1: TOra says %2, after the rollback n is %3 (%4)").arg(statements.join(" | "), result.waits ? "it waits" : "nothing waits", result.row,
+                                                                                      result.problem);
+        }
+        step("MySQL: after a CREATE, ALTER, DROP, TRUNCATE or RENAME that failed nothing waits, as the server has committed; after another failed statement the change waits",
+             wrong.isEmpty(), wrong.join(" || "));
+    }
+
+    // ---- autocommit switched on, in any spelling: what waited is committed, and so is each change after it
+    {
+        QStringList spellings { "set local autocommit = 1", "set @@local.autocommit = 1", "set @tora_a = 1, autocommit = 1", "set session autocommit = on",
+                                "set autocommit = 1" };
+        if (otherSession("select @@global.autocommit") == "1")
+            spellings << "set autocommit = default";
+        if (maria)
+            spellings << "execute immediate 'set autocommit = 1'";
+        QStringList wrong;
+        const auto tried = [&](const QStringList &statements, bool waits, const QString &row)
+        {
+            const Ran result = ran(statements);
+            if (result.waits != waits || result.row != row || !result.problem.isEmpty())
+                wrong << QString("%1: TOra says %2, after the rollback n is %3 %4").arg(statements.join(" | "), result.waits ? "it waits" : "nothing waits", result.row,
+                                                                                    result.problem);
+        };
+        for (const QString &on : std::as_const(spellings))
+        {
+            tried({ change, on }, false, "11");
+            tried({ on, change }, false, "11");
+            // but for a transaction opened after it
+            tried({ on, "start transaction", change }, true, "10");
+        }
+        // set on once more inside a transaction, it commits nothing
+        tried({ "set autocommit = 1", "start transaction", change, "set autocommit = 1" }, true, "10");
+        tried({ "set autocommit = 1", "begin", change, "commit", change }, false, "12");
+        step("MySQL: with autocommit switched on, in any spelling, nothing waits but what a transaction opened after it holds", wrong.isEmpty(), wrong.join(" || "));
+    }
+
+    // ---- LOAD INDEX INTO CACHE commits on MySQL, and not on MariaDB
+    {
+        const Ran result = ran({ change, "load index into cache " + table });
+        step(maria ? "MariaDB: after LOAD INDEX INTO CACHE the change still waits" : "MySQL: after LOAD INDEX INTO CACHE nothing waits, as the server has committed",
+             maria ? result.waits && result.row == "10" : !result.waits && result.row == "11",
+             QString("TOra says %1, after the rollback n is %2 %3").arg(result.waits ? "it waits" : "nothing waits", result.row, result.problem));
+    }
+
+    // ---- a deadlock: the server undoes the whole transaction of the one it picks
+    {
+        const auto run = [](toConnectionSubLoan &lent, const QString &sql)
+        {
+            try
+            {
+                toQuery query(lent, sql, toQueryParams());
+                while (!query.eof())
+                    query.readValue();
+            }
+            catch (const QString &said)
+            {
+                return said.simplified();
+            }
+            return QString();
+        };
+        const auto a = std::make_shared<toConnectionSubLoan>(*m_connection), b = std::make_shared<toConnectionSubLoan>(*m_connection);
+        QString detail = run(*a, change) + run(*b, "update " + table + " set n = n + 1 where id = 2");
+        // a waits for b's row ...
+        const auto told = std::make_shared<QString>();
+        const auto back = std::make_shared<std::atomic<bool>>(false);
+        const QString second = "update " + table + " set n = n + 1 where id = 2";
+        toConnectionUse use(*m_connection);
+        QThread *worker = QThread::create([a, use, told, back, second, run]
+        {
+            *told = run(*a, second);
+            *back = true;
+        });
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        worker->start();
+        const bool blocked = waitUntil([&] { return otherSession("select count(*) from information_schema.processlist where info like 'update " + table
+                                                                  + " set n = n + 1 where id = 2%' and time >= 0 and command = 'Query'").toInt() > 0; }, 20);
+        // ... and b for a's: one of the two is refused
+        const QString last = run(*b, change);
+        const bool returned = waitUntil([&] { return back->load(); }, 60);
+        use.drop();
+        const bool victimIsB = last.contains("eadlock");
+        const bool victimIsA = returned && told->contains("eadlock");
+        bool right = blocked && returned && (victimIsA != victimIsB);
+        QString rows;
+        if (right)
+        {
+            toConnectionSubLoan &victim = victimIsB ? *b : *a, &other = victimIsB ? *a : *b;
+            // the victim's earlier change is gone, and TOra says so; the other's work waits
+            const bool lost = !victim->hasTransaction(), kept = other->hasTransaction();
+            victim->commit();
+            other->rollback();
+            rows = otherSession("select group_concat(n order by id) from " + table);
+            right = lost && kept && rows == "10,20";
+            detail += QString(" the one refused: nothing waits %1; the other: work waits %2; after its commit and the other's rollback the rows are %3").arg(lost).arg(kept).arg(rows);
+        }
+        else
+        {
+            detail += QString(" blocked %1, returned %2, said: %3 | %4").arg(blocked).arg(returned).arg(last.left(120), told->left(120));
+            if (returned)
+            {
+                (*a)->rollback();
+                (*b)->rollback();
+            }
+        }
+        otherSession("update " + table + " set n = id * 10");
+        step("MySQL: after a deadlock nothing waits in the session that was refused, and the other session's work still does", right, detail);
     }
 
     // ---- a lock of the session, taken through the assistant's run_query, does not stay with an idle session

@@ -153,6 +153,8 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
             ret->ConnectionID = id.value(0).toString();
         id.finish();
         ret->readTextModes();
+        // (which of the two servers it is, by what it can be asked)
+        ret->transactionOnServer();
     });
     OpenedWith = ret->textModes();
     return ret.release();
@@ -168,8 +170,13 @@ void toQMySqlConnectionSub::readTextModes()
     }
     // Autocommit on, by a text TOra could not read (EXECUTE, a routine):
     // the next borrower's changes would be committed as they are made
-    if (query.value(1).toInt() != 0)
+    const bool on = query.value(1).toInt() != 0;
+    if (on)
         setAltered();
+    // switching it on has committed what waited
+    if (on && !AutoCommit)
+        Changed = Open = Explicit = false;
+    AutoCommit = on;
     const QStringList modes = query.value(0).toString().toUpper().split(',', Qt::SkipEmptyParts);
     int now = 0;
     if (modes.contains(QString::fromLatin1("ANSI_QUOTES")))
@@ -216,7 +223,7 @@ bool toQMySqlConnectionSub::gone(const QSqlError &error)
     if (!codes.contains(error.nativeErrorCode()))
         return false;
     Broken = true;
-    Changed = Open = Unsure = false;
+    Changed = Open = Unsure = Explicit = false;
     return true;
 }
 
@@ -251,6 +258,7 @@ void toQMySqlConnectionSub::commit()
     Changed = false;
     Open = false;
     Locked = false;
+    Explicit = false;
 }
 
 void toQMySqlConnectionSub::rollback()
@@ -265,6 +273,7 @@ void toQMySqlConnectionSub::rollback()
     {
         Changed = false;
         Open = false;
+        Explicit = false;
     }
     else
     {
@@ -288,21 +297,63 @@ void toQMySqlConnectionSub::noteStatement(const QString &sql)
     state.Open = Open;
     state.Locked = Locked;
     state.Unsure = Unsure;
+    state.AutoCommit = AutoCommit;
+    state.Explicit = Explicit;
+    state.MariaDb = InTransaction == 1;
     state = toMySqlStatement::note(sql, state, TextModes);
     Changed = state.Changed;
     Open = state.Open;
     Locked = state.Locked;
     Unsure = state.Unsure;
+    Explicit = state.Explicit;
 }
 
-void toQMySqlConnectionSub::statementFailed(const Noted &before)
+void toQMySqlConnectionSub::statementFailed(const Noted &before, const QSqlError &error)
 {
-    // The statement was noted before it ran. One that failed has not ended
-    // a transaction or made changes go away: whatever waited before it
-    // still does. (A lost session is told apart by gone().)
+    // The statement was noted before it ran: whether it would have ended
+    // the transaction (DDL, which commits first and then runs)
+    const bool ends = !Open;
+    // One that failed has, as a rule, not ended a transaction or made
+    // changes go away: whatever waited before it still does. (A lost
+    // session is told apart by gone().)
     Changed = Changed || before.Changed;
     Open = Open || before.Open;
     Locked = Locked || before.Locked;
+    Explicit = Explicit || before.Explicit;
+    if (!Changed && !Open)
+        return;
+    // Not so when the server undid the transaction (a deadlock), or had
+    // committed before the statement failed. MariaDB says which it is.
+    const int open = transactionOnServer();
+    bool ended = open == 0;
+    if (open < 0)
+    {
+        // MySQL does not. 1213: the deadlock's victim is rolled back as a
+        // whole. The others: errors of DDL that is past its commit (the
+        // table is there already, is not there, a column or key likewise,
+        // no right to the database).
+        static const QSet<QString> rolledBack = { "1213" };
+        static const QSet<QString> pastCommit = { "1007", "1008", "1044", "1050", "1051", "1060", "1061", "1091", "1146" };
+        const QString code = error.nativeErrorCode();
+        ended = rolledBack.contains(code) || (ends && pastCommit.contains(code));
+    }
+    if (ended)
+        Changed = Open = Explicit = false;
+}
+
+int toQMySqlConnectionSub::transactionOnServer()
+{
+    if (InTransaction == 0)
+        return -1;
+    QSqlQuery query(Connection);
+    if (query.exec(QString::fromLatin1("SELECT @@in_transaction")) && query.next())
+    {
+        InTransaction = 1;
+        return query.value(0).toInt() != 0 ? 1 : 0;
+    }
+    if (InTransaction < 0 && query.lastError().text().contains(QLatin1String("Unknown system variable"), Qt::CaseInsensitive))
+        InTransaction = 0; // MySQL has no such variable
+    return -1;
 }
 
 bool toQMySqlConnectionSub::hasTransaction()
@@ -317,15 +368,8 @@ bool toQMySqlConnectionSub::hasTransaction()
         {
             // not while a statement runs: then it stays unsure
             LockingPtr<QSqlDatabase> ptr(Connection, Lock, true);
-            QSqlQuery query(*ptr);
-            if (query.exec(QString::fromLatin1("SELECT @@in_transaction")) && query.next())
-            {
-                InTransaction = 1;
-                if (query.value(0).toInt() == 0)
-                    Changed = Open = false; // it committed (or rolled back)
-            }
-            else if (InTransaction < 0 && query.lastError().text().contains(QLatin1String("Unknown system variable"), Qt::CaseInsensitive))
-                InTransaction = 0; // MySQL has no such variable
+            if (transactionOnServer() == 0)
+                Changed = Open = Explicit = false; // it committed (or rolled back)
             Unsure = false;
         }
         catch (...)

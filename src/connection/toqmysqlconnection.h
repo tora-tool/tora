@@ -153,12 +153,18 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
 
         /** What was noted, to be given to statementFailed() when the
          *  statement noted after it did not run */
-        struct Noted { bool Changed, Open, Locked; };
+        struct Noted { bool Changed, Open, Locked, Explicit; };
         Noted noted() const
         {
-            return Noted { Changed, Open, Locked };
+            return Noted { Changed, Open, Locked, Explicit };
         }
-        void statementFailed(const Noted &before);
+        /** @param error what the server said: a deadlock undoes the whole
+         *  transaction, and DDL that fails has committed before it ran */
+        void statementFailed(const Noted &before, const QSqlError &error);
+
+        /** MariaDB: 1 when a transaction is open, 0 when none. -1: the
+         *  server does not say (MySQL). Under the session lock. */
+        int transactionOnServer();
 
         /** Whether the error says the server closed the session (2006 gone
          *  away, 2013 and 2055 lost, 4031 idle longer than wait_timeout).
@@ -173,4 +179,6 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         bool Unsure = false;   // a routine or block ran: it may have committed
         bool Locked = false;   // LOCK TABLES ran: UNLOCK TABLES will commit
         int InTransaction = -1; // whether @@in_transaction can be read (MariaDB): -1 not yet tried, 0 no, 1 yes
+        bool AutoCommit = false; // the session's autocommit, as last read: off unless a statement of the user's set it
+        bool Explicit = false;  // START TRANSACTION, BEGIN or XA START opened the transaction
 };

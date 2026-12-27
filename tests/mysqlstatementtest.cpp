@@ -31,7 +31,57 @@ int main()
                 << " after: " << statements.join(" | ") << "\n";
         }
     };
+    // the same with the session's autocommit on, as the server says it
+    const auto committing = [&](bool changed, bool open, const QStringList &statements)
+    {
+        toMySqlStatement::State state;
+        state.AutoCommit = true;
+        for (const QString &sql : statements)
+            state = toMySqlStatement::note(sql, state);
+        if (state.Changed != changed || state.Open != open || !state.AutoCommit)
+        {
+            ++failed;
+            out << "FAILED: with autocommit on, wanted changes " << changed << " open " << open << ", got " << state.Changed << " " << state.Open
+                << " after: " << statements.join(" | ") << "\n";
+        }
+    };
     const QString insert = "insert into t values (1, 10)";
+
+    // LOAD INDEX INTO CACHE commits, LOAD DATA changes
+    after(false, false, {insert, "load index into cache t"});
+    after(false, false, {insert, "LOAD  INDEX INTO CACHE t IGNORE LEAVES"});
+    after(true, true, {"load data infile 'f' into table t"});
+    {
+        // (MariaDB does not commit for it)
+        toMySqlStatement::State state;
+        state.MariaDb = true;
+        state = toMySqlStatement::note("load index into cache t", toMySqlStatement::note(insert, state));
+        if (!state.Changed || !state.Open || !state.MariaDb)
+        {
+            ++failed;
+            out << "FAILED: on MariaDB a change waits after LOAD INDEX INTO CACHE\n";
+        }
+    }
+
+    // autocommit on: a change is committed as it is made, and nothing waits
+    committing(false, false, {insert});
+    committing(false, false, {insert, "update t set n = 2", "select * from t"});
+    committing(false, false, {"call fill()"});
+    // ... but for a transaction that was opened, until it ends
+    committing(true, true, {"start transaction", insert});
+    committing(true, true, {"BEGIN", insert, "select * from t"});
+    committing(true, true, {"begin work", insert, "savepoint s", "rollback to s"});
+    committing(true, true, {"xa start 'x'", insert});
+    committing(true, true, {"start transaction", insert, "commit and chain", insert});
+    committing(false, false, {"start transaction", insert, "commit"});
+    committing(false, false, {"start transaction", insert, "rollback", insert});
+    committing(false, false, {"start transaction", insert, "create table u (n int)", insert});
+    committing(false, false, {"start transaction", insert, "lock tables t write", insert});
+    // a block is no transaction
+    committing(false, false, {"begin not atomic insert into t values (1, 1); end"});
+    // set on again inside a transaction, autocommit commits nothing
+    committing(true, true, {"start transaction", insert, "set autocommit = 1"});
+    committing(false, false, {"start transaction", insert, "set password = 'x'"});
 
     after(true, true, {insert});
     // what ends nothing: a prepared statement forgotten, the list of XA transactions

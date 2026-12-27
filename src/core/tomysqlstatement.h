@@ -20,6 +20,9 @@ namespace toMySqlStatement
         bool Open = false;      // a transaction is open
         bool Locked = false;    // LOCK TABLES holds tables
         bool Unsure = false;    // a routine, block or prepared statement ran: it may have committed
+        bool AutoCommit = false; // the session's autocommit is on: given, as the server says it
+        bool Explicit = false;  // START TRANSACTION, BEGIN or XA START opened the transaction
+        bool MariaDb = false;   // the server is MariaDB: given
     };
 
     /** The state after the statement, given the state before it.

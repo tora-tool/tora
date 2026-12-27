@@ -18,6 +18,24 @@
 namespace
 {
     toMySqlStatement::State noteAs(const QString &rest, toMySqlStatement::State state);
+
+    // With autocommit on, what a statement changes is committed as it ends:
+    // only a transaction opened with START TRANSACTION, BEGIN or XA START
+    // waits for Commit.
+    toMySqlStatement::State withAutoCommit(const QString &rest, const toMySqlStatement::State &before, toMySqlStatement::State after)
+    {
+        static const QRegularExpression opens(QString::fromLatin1("^(?:START\\s+TRANSACTION|BEGIN(?!\\s+NOT\\s+ATOMIC)|XA\\s+(?:START|BEGIN))\\b"),
+                                              QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression locks(QString::fromLatin1("^LOCK\\b"), QRegularExpression::CaseInsensitiveOption);
+        after.AutoCommit = before.AutoCommit;
+        if (opens.match(rest).hasMatch())
+            after.Explicit = true;
+        else
+            after.Explicit = before.Explicit && after.Open && !locks.match(rest).hasMatch();
+        if (before.AutoCommit && !after.Explicit)
+            after.Changed = after.Open = false;
+        return after;
+    }
 }
 
 toMySqlStatement::State toMySqlStatement::note(const QString &sql, State state, int textModes)
@@ -36,7 +54,11 @@ toMySqlStatement::State toMySqlStatement::note(const QString &sql, State state, 
     for (const int reading : std::as_const(readings))
         for (const bool executable : std::as_const(comments))
         {
-            const State each = noteAs(toScriptSplit::bare(sql, toScriptSplit::MySql, executable, reading), state);
+            const QString rest = toScriptSplit::bare(sql, toScriptSplit::MySql, executable, reading);
+            const State each = withAutoCommit(rest, state, noteAs(rest, state));
+            either.AutoCommit = each.AutoCommit;
+            either.MariaDb = each.MariaDb;
+            either.Explicit = either.Explicit || each.Explicit;
             either.Changed = either.Changed || each.Changed;
             either.Open = either.Open || each.Open;
             either.Locked = either.Locked || each.Locked;
@@ -78,6 +100,14 @@ toMySqlStatement::State noteAs(const QString &rest, toMySqlStatement::State stat
     static const QRegularExpression nothing(QString::fromLatin1("^(?:DROP\\s+PREPARE|XA\\s+RECOVER)\\b"), QRegularExpression::CaseInsensitiveOption);
     if (nothing.match(rest).hasMatch())
         return state;
+    // On MySQL LOAD INDEX INTO CACHE commits, as CACHE INDEX does. MariaDB
+    // commits for neither.
+    static const QRegularExpression preload(QString::fromLatin1("^LOAD\\s+INDEX\\b"), QRegularExpression::CaseInsensitiveOption);
+    if (!state.MariaDb && preload.match(rest).hasMatch())
+    {
+        state.Changed = state.Open = false;
+        return state;
+    }
     // MariaDB's BEGIN NOT ATOMIC ... END is a block, no transaction
     static const QRegularExpression block(QString::fromLatin1("^BEGIN\\s+NOT\\s+ATOMIC\\b"), QRegularExpression::CaseInsensitiveOption);
     if (starting.contains(word) && !block.match(rest).hasMatch())
@@ -119,12 +149,14 @@ toMySqlStatement::State noteAs(const QString &rest, toMySqlStatement::State stat
     }
     if (word == QLatin1String("SET"))
     {
-        // SET autocommit = 1 commits; SET PASSWORD and SET DEFAULT ROLE
-        // manage accounts, which commits too. Other SETs change nothing.
-        static const QRegularExpression commits(QString::fromLatin1("^\\s*SET\\s+(?:(?:SESSION\\s+|@@(?:SESSION\\.)?)?AUTOCOMMIT\\s*(?:=|:=)\\s*(?:1|ON|TRUE)\\b"
+        // SET autocommit = 1 commits, when it was off; SET PASSWORD and SET
+        // DEFAULT ROLE manage accounts, which commits too. Other SETs change
+        // nothing. (Autocommit switched on in another spelling is seen in
+        // what the session says of it after the statement.)
+        static const QRegularExpression commits(QString::fromLatin1("^\\s*SET\\s+(?:((?:SESSION\\s+|@@(?:SESSION\\.)?)?AUTOCOMMIT\\s*(?:=|:=)\\s*(?:1|ON|TRUE)\\b)"
                                                                     "|PASSWORD\\b|DEFAULT\\s+ROLE\\b)"),
                                                 QRegularExpression::CaseInsensitiveOption);
-        if (commits.match(rest).hasMatch())
+        if (const QRegularExpressionMatch found = commits.match(rest); found.hasMatch() && !(state.AutoCommit && found.hasCaptured(1)))
             state.Changed = state.Open = false;
         return state;
     }

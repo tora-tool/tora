@@ -101,7 +101,7 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
         executed = ret->exec(sql);
     }
     if (!executed)
-        Connection->statementFailed(before);
+        Connection->statementFailed(before, ret->lastError());
     // What may have changed how the next statement is read: one that names
     // sql_mode, and one that runs text the session holds (EXECUTE of a
     // prepared SET). Asked after everything but the plain changes of rows,
