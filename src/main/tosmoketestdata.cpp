@@ -1569,6 +1569,140 @@ void toSmokeTest::binaryKeyTest(toBrowser *browser)
     drop();
 }
 
+// MySQL, MariaDB, PostgreSQL: none of the Data tab's editors hands back less
+// of a text than it was given.
+void toSmokeTest::editWholeTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_edit_whole" : "TORA_EDIT_WHOLE";
+    m_doing = "edit " + table;
+    const int length = 40000;
+    otherSession("drop table if exists " + table);
+    otherSession("create table " + table + " (id int primary key, note text, other varchar(20))");
+    otherSession(QString("insert into " + table + " values (1, concat(repeat('x', %1), 'E'), 'old')").arg(length - 1));
+    const QString held = "select concat(length(note), '/', other, '/', right(note, 1)) from " + table;
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        otherSession("drop table " + table);
+        return;
+    }
+    const auto column = [&](const QString &heading)
+    {
+        for (int c = 0; c < grid->editModel()->columnCount(); ++c)
+            if (!grid->isColumnHidden(c) && grid->editModel()->headerData(c, Qt::Horizontal).toString().compare(heading, Qt::CaseInsensitive) == 0)
+                return c;
+        return -1;
+    };
+    const QModelIndex cell = grid->editModel()->index(0, column("note"));
+    const auto text = [&]() { return cell.data(Qt::EditRole).toString(); };
+    const bool read = text().size() == length;
+
+    // in its cell: one character changed, as the keys do it
+    {
+        QStyleOptionViewItem option;
+        QAbstractItemDelegate *delegate = grid->itemDelegateForIndex(cell);
+        QWidget *editor = delegate->createEditor(grid->viewport(), option, cell);
+        delegate->setEditorData(editor, cell);
+        if (QLineEdit *line = qobject_cast<QLineEdit*>(editor))
+            for (int key : { Qt::Key_Home, Qt::Key_Delete, Qt::Key_Z })
+            {
+                QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, key == Qt::Key_Z ? QString("z") : QString());
+                QApplication::sendEvent(line, &press);
+            }
+        delegate->setModelData(editor, grid->editModel(), cell);
+        delete editor;
+    }
+    const QString changed = text();
+    step("Data tab: a text of 40,000 characters with one character changed in its cell is written back whole",
+         read && changed.size() == length && changed.startsWith("zx") && changed.endsWith("xE"),
+         QString("read %1 characters; after the change %2, begins [%3], ends [%4]").arg(read ? length : int(text().size())).arg(changed.size())
+         .arg(changed.left(3), changed.right(3)));
+    grid->revertChanges();
+    wait(300);
+
+    // by the key that edits a cell: the large editor, which has room for it
+    {
+        qsizetype shown = -1;
+        m_answersOwn = true;
+        QTimer::singleShot(600, this, [&shown]
+        {
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (toModelEditor *memo = qobject_cast<toModelEditor*>(top))
+                {
+                    if (QsciScintilla *editor = memo->findChild<QsciScintilla*>())
+                        shown = editor->text().size();
+                    memo->reject();
+                }
+        });
+        grid->setFocus();
+        grid->setCurrentIndex(cell);
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_F2, Qt::NoModifier);
+        QApplication::sendEvent(grid, &press);
+        wait(900);
+        m_answersOwn = false;
+        const bool inPlace = grid->indexWidget(cell) != nullptr;
+        step("Data tab: the key that edits a cell opens the large editor for a text longer than a line editor is made for",
+             shown == length && !inPlace, QString("the large editor held %1 characters; an editor in the cell: %2").arg(shown).arg(inPlace));
+        // (an editor left open in the cell would be committed by what follows)
+        if (QWidget *open = grid->indexWidget(cell))
+        {
+            QKeyEvent leave(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+            QApplication::sendEvent(open, &leave);
+        }
+        grid->setCurrentIndex(grid->editModel()->index(0, column("other")));
+        grid->revertChanges();
+        wait(300);
+    }
+
+    // the single record view: one field typed and left writes that field, and the long text beside it stays as it is
+    {
+        QAction *single = nullptr;
+        for (QAction *action : data->findChildren<QAction*>())
+            if (action->isCheckable() && action->toolTip().startsWith("Single record view"))
+                single = action;
+        if (single)
+            single->setChecked(true);
+        wait(300);
+        QLineEdit *other = data->findChild<QLineEdit*>(QString::number(column("other")));
+        QLineEdit *note = data->findChild<QLineEdit*>(QString::number(column("note")));
+        const qsizetype inForm = note ? note->text().size() : -1;
+        if (other)
+        {
+            other->setFocus();
+            other->selectAll();
+            for (const QChar c : QString("new"))
+            {
+                QKeyEvent press(QEvent::KeyPress, Qt::Key_A + (c.toUpper().unicode() - 'A'), Qt::NoModifier, QString(c));
+                QApplication::sendEvent(other, &press);
+            }
+            emit other->editingFinished();
+        }
+        wait(300);
+        const qsizetype waiting = grid->editModel()->changes().size();
+        const qsizetype after = text().size();
+        if (single)
+            single->setChecked(false);
+        wait(300);
+        data->save();
+        waitUntil([&] { return !grid->editModel()->changed(); }, 15);
+        data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        const QString stored = otherSession(held);
+        step("Data tab, single record view: a field typed and left writes that field alone, and a long text beside it stays whole",
+             single && other && inForm == length && waiting == 1 && after == length && stored == QString("%1/new/E").arg(length),
+             QString("the form's field held %1 characters; changes waiting %2; the text then %3; the table holds [%4]")
+             .arg(inForm).arg(waiting).arg(after).arg(stored));
+    }
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    wait(300);
+    otherSession("drop table " + table);
+}
+
 void toSmokeTest::editTypesTest(toBrowser *browser)
 {
     // MySQL and PostgreSQL. PostgreSQL: the key from an identity column

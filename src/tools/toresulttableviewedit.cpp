@@ -134,13 +134,15 @@ void toResultTableViewEdit::slotHandleDoubleClick(const QModelIndex &)
 
 bool toResultTableViewEdit::edit(const QModelIndex &index, EditTrigger trigger, QEvent *event)
 {
-    if (trigger == QAbstractItemView::DoubleClicked && index.isValid() && (model()->flags(index) & Qt::ItemIsEditable))
+    const bool twice = trigger == QAbstractItemView::DoubleClicked;
+    if ((twice || trigger == QAbstractItemView::EditKeyPressed) && index.isValid() && (model()->flags(index) & Qt::ItemIsEditable))
     {
         const toQValue value = model()->data(index, Qt::UserRole).value<toQValue>();
         const QString text = model()->data(index, Qt::EditRole).toString();
-        // a LOB, text of several lines, or more than the cell can show
+        // a LOB, text of several lines, or more than the cell can show; by the
+        // key, a text longer than a line editor is made for
         const bool fits = fontMetrics().horizontalAdvance(text.left(2000)) <= qMax(60, columnWidth(index.column()) - 8);
-        if (value.isComplexType() || text.contains(QLatin1Char('\n')) || !fits)
+        if (twice ? value.isComplexType() || text.contains(QLatin1Char('\n')) || !fits : text.size() > 32767)
         {
             toModelEditor *ed = new toModelEditor(this, model(), index);
             ed->exec();

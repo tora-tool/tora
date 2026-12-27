@@ -42,6 +42,7 @@
 #include "tools/toresulttableview.h"
 #include "core/tocolumnfit.h"
 #include <QtWidgets/QStyledItemDelegate>
+#include <limits>
 #include <QMouseEvent>
 
 #include "widgets/toresultmodel.h"
@@ -106,6 +107,16 @@ class toResultOneLine : public QStyledItemDelegate
             if (end == text.size())
                 return text;
             return text.left(end) + QChar(0x2026);
+        }
+        // A line editor takes 32767 characters unless told otherwise and cuts
+        // the rest when it is given a text: the value would be written back
+        // shorter than it was.
+        void setEditorData(QWidget *editor, const QModelIndex &index) const override
+        {
+            if (QLineEdit *line = qobject_cast<QLineEdit*>(editor))
+                if (index.data(Qt::EditRole).toString().size() > line->maxLength())
+                    line->setMaxLength(std::numeric_limits<int>::max());
+            QStyledItemDelegate::setEditorData(editor, index);
         }
         // A cell the user emptied in place is NULL where the column takes one: an
         // empty text there is seldom what was meant, and a date or a number

@@ -45,6 +45,7 @@
 #include <QGridLayout>
 #include <QLabel>
 #include <QProgressBar>
+#include <limits>
 #include "tools/toparamget.h"
 
 toResultDataSingle::toResultDataSingle(QWidget *parent)
@@ -161,7 +162,12 @@ void toResultDataSingle::changeRow(int row)
         if (!str.isNull())
             any = true;
         (*chk)->setChecked(str.isNull());
-        (*val)->setText(str.toString());
+        // a line takes 32767 characters unless told otherwise and cuts the
+        // rest: what it holds is written back when a field is left
+        const QString whole = str.toString();
+        if (whole.size() > (*val)->maxLength())
+            (*val)->setMaxLength(std::numeric_limits<int>::max());
+        (*val)->setText(whole);
     }
 
     if (!any)
