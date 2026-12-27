@@ -216,6 +216,17 @@ void oracle()
     expect(out(t, date, text("2024-02-29T13:05:09")), "=2024-02-29 13:05:09", "ISO text with T");
     expect(out(t, tstz, text("2024-02-29 13:05:09.123456")), "=2024-02-29 13:05:09.123456", "microseconds");
     expect(out(t, ts3, text("2024-02-29 13:05:09.123456")), bad(Failure::TimeLost), "microseconds into TIMESTAMP(3)");
+    // a time with a zone: the import carries none, so the time is refused and not loaded as if it had none
+    expect(out(t, tstz, text("2026-07-01T10:00:00Z")), bad(Failure::NotDate), "Z is a zone, and is not dropped");
+    expect(out(t, tstz, text("2026-07-01 10:00:00.5 z")), bad(Failure::NotDate), "a small z behind a fraction");
+    expect(out(t, date, text("2026-07-01 10:00Z")), bad(Failure::NotDate), "Z behind hours and minutes");
+    expect(out(t, tstz, text("2026-07-01T10:00:00+02:00")), bad(Failure::NotDate), "an offset");
+    check(convert(t, tstz, Transform(), text("2026-07-01T10:00:00Z")).reason.contains("zone \"Z\""), "the failure names Z as a zone");
+    check(convert(t, tstz, Transform(), text("2026-07-01T10:00:00+02:00")).reason.contains("zone \"+02:00\""), "the failure names the offset");
+    check(convert(t, tstz, Transform(), text("2026-07-01 10:00:00 -0500")).reason.contains("zone \"-0500\""), "an offset without its colon");
+    check(convert(t, tstz, Transform(), text("2026-07-01 10:00:00 UTC")).reason.contains("zone \"UTC\""), "UTC written out");
+    check(!convert(t, date, Transform(), text("2023-02-29 10:00:00Z")).reason.contains("zone"), "a date that is none is not blamed on its zone");
+    check(!convert(t, date, Transform(), text("2023-02-29")).reason.contains("zone"), "nor is one without a zone");
     expect(out(t, date, text("2023-02-29")), bad(Failure::NotDate), "29 February of a common year");
     expect(out(t, date, text("29/02/2024")), bad(Failure::NotDate), "day first without the format");
     Transform dmy; dmy.dateFormat = "DD/MM/YYYY";
@@ -306,6 +317,9 @@ void postgres()
     check(postgresColumn("at", "timestamp with time zone", "b", false, false, "", "", {}).fraction == 6, "timestamptz keeps six digits");
     const Column tm = postgresColumn("t", "time without time zone", "b", false, false, "", "", {});
     check(tm.kind == Column::Time && tm.fraction == 6, "time");
+    expect(out(t, tm, text("10:00:00")), "=10:00:00.000000", "a time of day");
+    expect(out(t, tm, text("10:00:00Z")), bad(Failure::NotTime), "a time of day with Z");
+    check(convert(t, tm, Transform(), text("10:00:00+02")).reason.contains("zone \"+02\""), "a time of day with an offset says so");
     const Column b = postgresColumn("ok", "boolean", "b", false, false, "", "", {});
     expect(out(t, b, text("Yes")), "=true", "yes");
     expect(out(t, b, text("f")), "=false", "f");

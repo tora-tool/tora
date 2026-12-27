@@ -31,6 +31,11 @@ formula without its value: such a cell fails the check, since TOra does
 not work formulas out. Open the workbook in a spreadsheet program and
 save it, and the values are in it.
 
+A time written with a zone, such as `2026-07-01T10:00:00Z` or one that
+ends in `+02:00`, fails the check, in a text file and in a workbook. The
+import carries no zone into the table, and loading the time as if it had
+none would store another moment than the file means.
+
 ## The table and the mapping {#mapping}
 <!-- index: mapping, import -->
 

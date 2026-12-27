@@ -388,14 +388,26 @@ bool timeAt(const QString &t, int at, QTime &time, QString &fraction)
             return false;
         h = h % 12 + (rest == QLatin1String("pm") ? 12 : 0);
     }
-    else if (rest == QLatin1String("z"))
-        ;   // UTC said, taken as written
     else if (!rest.isEmpty())
-        return false;
+        return false;   // a zone too: nothing here carries one
     while (fraction.endsWith(QLatin1Char('0')))
         fraction.chop(1);
     time = QTime(h, m, s);
     return time.isValid();
+}
+
+// The zone behind a time ("Z", "UTC", "+02:00", "-0500"), or nothing
+QString zoneBehind(const QString &text)
+{
+    static const QRegularExpression zone(QStringLiteral("\\d{1,2}:\\d{2}(?::\\d{2}(?:[.,]\\d+)?)?\\s*(Z|UTC|GMT|[+-]\\d{2}(?::?\\d{2})?)$"),
+                                         QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch match = zone.match(text.trimmed());
+    return match.hasMatch() ? match.captured(1) : QString();
+}
+
+QString zoneRefused(const QString &zone)
+{
+    return tr("a time with the zone \"%1\": no zone is carried into the table, and the time is not loaded as if it had none").arg(zone);
 }
 
 bool dateOf(const QString &text, const QString &formatGiven, QDate &date, QTime &time, bool &hasTime, QString &fraction)
@@ -1145,7 +1157,13 @@ static Converted convertPlain(const Table &table, const Column &column, const Tr
             bool hasTime = false;
             QString fraction;
             if (!dateOf(text, transform.dateFormat, date, time, hasTime, fraction))
+            {
+                // a date and time but for the zone behind it: say that, and not that it is no date
+                const QString zone = zoneBehind(text);
+                if (!zone.isEmpty() && dateOf(text.trimmed().chopped(zone.size()), transform.dateFormat, date, time, hasTime, fraction))
+                    return failed(Failure::NotDate, zoneRefused(zone));
                 return failed(Failure::NotDate, tr("not a date in %1").arg(transform.dateFormat.isEmpty() ? QStringLiteral("YYYY-MM-DD") : transform.dateFormat));
+            }
             return dateValue(column, date, time, hasTime, fraction);
         }
         case Column::Time:
@@ -1158,7 +1176,12 @@ static Converted convertPlain(const Table &table, const Column &column, const Tr
                 fraction = milliseconds(v.time);
             }
             else if (v.kind != toImportValue::Text || !timeAt(text, 0, time, fraction))
+            {
+                const QString zone = v.kind == toImportValue::Text ? zoneBehind(text) : QString();
+                if (!zone.isEmpty() && timeAt(text.trimmed().chopped(zone.size()), 0, time, fraction))
+                    return failed(Failure::NotTime, zoneRefused(zone));
                 return failed(Failure::NotTime, tr("not a time of day"));
+            }
             QString tail;
             Converted failure;
             if (!fractionFor(column, fraction, tail, failure))
