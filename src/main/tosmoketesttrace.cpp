@@ -825,6 +825,37 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         return finish();
     }
 
+    if (scenario == "long")
+    {
+        // A capture of more than 32 MB: one cursor read a row at a time,
+        // about 125 bytes of records for each row. It leaves a file of that
+        // size in the server's trace folder, so only this scenario makes one.
+        const int rows = 600000;
+        sheet->editor()->setText(QString("declare cursor c is select level from dual connect by level <= %1; n number; "
+                                         "begin open c; loop fetch c into n; exit when c%notfound; end loop; close c; end;").arg(rows));
+        sheet->editor()->selectAll();
+        QMetaObject::invokeMethod(sheet, "slotExecute");
+        const bool ran = waitRan(sheet, 240);
+        sheet->editor()->setModified(false);
+        page->pageAction->trigger();
+        page->bannerStop->click();
+        QElapsedTimer reading;
+        reading.start();
+        const bool stopped = waitUntil([&] { return page->state == State::Ready; }, 600);
+        qint64 fetches = 0, lines = 0;
+        for (const auto &s : page->report.statements)
+        {
+            lines = std::max(lines, s.lastLine);
+            if (s.sql.contains(QString::number(rows)) && s.depth == 1)
+                fetches += s.calls[toSqlTrace::Fetch].count;
+        }
+        step("SQL Trace reads a capture of more than 32 MB whole", ran && stopped && page->reportPane->isVisible()
+             && !page->report.partial() && fetches >= rows,
+             QString("%1 fetches of the inner cursor counted for %2 rows, %3 lines, read in %4 s; %5")
+             .arg(fetches).arg(rows).arg(lines).arg(reading.elapsed() / 1000).arg(page->reportPane->isVisible() ? page->summary->text() : page->status->text()));
+        return finish();
+    }
+
     if (scenario == "whole")
     {
         // Nothing is missing from these traces: statements that fail, LOB

@@ -245,6 +245,24 @@ int test(const QString &dir)
     CHECK(pieces.elapsed == 17 && pieces.statements.last().plans.size() == 1);
     CHECK(pieces.statements.last().sql.contains(QString::fromUtf8("xx\u2026\nyy"))
           && pieces.statements.last().sql.endsWith(QString::fromUtf8("yy\u2026\nz' from dual")));
+    // More records than 32 MB hold: they are read as they arrive.
+    Capture big = capture;
+    const QString wait = "WAIT #9: nam='db file sequential read' ela= 10 file#=1 block#=2 blocks=1 obj#=3 tim=123456789";
+    qint64 bytes = 0;
+    for (int i = 0; i < 450000; ++i, bytes += wait.size() + 1)
+        big.append(11 + i, true, wait);
+    big.append(500000, true, "PARSING IN CURSOR #10 dep=0");
+    CHECK(!big.finished());
+    big.append(500001, true, big.stopSql());
+    const auto whole = big.report();
+    CHECK(bytes > 32 * 1024 * 1024 && big.finished() && !whole.partial() && whole.statements.size() == 1);
+    CHECK(whole.statements.first().waits["db file sequential read"].count == 450000 && whole.elapsed == 10);
+    // A limit of the reader's own ends the reading, and is named.
+    Capture texts = capture;
+    texts.append(11, true, "PARSING IN CURSOR #7 dep=0");
+    for (int i = 0; i < 9000 && !texts.finished(); ++i)
+        texts.append(12 + i, true, QString(4000, 'x'));
+    CHECK(texts.finished() && texts.report().error == "SQL text limit reached");
     capture.append(10, true, "STAT #9 id=1 cnt=1 pid=0 op='FAST DUAL (cr=0 time=3 us)'");
     capture.append(11, true, "PARSING IN CURSOR #10 dep=0");
     capture.append(12, true, capture.stopSql());

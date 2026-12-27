@@ -14,6 +14,7 @@
 #include <QList>
 #include <QString>
 #include <array>
+#include <memory>
 #include <stop_token>
 
 namespace toSqlTrace
@@ -73,22 +74,31 @@ namespace toSqlTrace
 
 namespace toSqlTrace
 {
+    struct Reader;
+
     // Decode only the records bracketed by this capture. Diagnostic files
-    // can contain previous uses of the same server process.
+    // can contain previous uses of the same server process. The records are
+    // read as they arrive, so a capture has no size of its own to outgrow.
     class Capture
     {
     public:
         Capture();
+        Capture(const Capture &other);
+        Capture &operator=(const Capture &other);
+        ~Capture();
         QString startSql() const;
         QString stopSql() const;
         // cut: the server left out what follows this payload
         void append(qint64 line, bool ownSession, const QString &payload, bool cut = false);
-        bool finished() const { return done || invalid; }
-        Report report(std::stop_token stop = {});
+        // Nothing more is taken: the end was found, the order broke, or
+        // the reader met one of its limits.
+        bool finished() const;
+        Report report(std::stop_token stop = {}) const;
 
     private:
+        void take(const QString &text);
         QString marker, header, closePrefix;
-        QByteArray data;
+        std::unique_ptr<Reader> reader;
         qint64 last = -1, cuts = 0;
         bool started = false, done = false, invalid = false, headerOwned = false;
     };

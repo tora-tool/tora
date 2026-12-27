@@ -9,7 +9,6 @@
 #include "core/tosqltrace.h"
 
 #include <QHash>
-#include <QBuffer>
 #include <QUuid>
 #include <QRegularExpression>
 #include <QSet>
@@ -85,7 +84,10 @@ struct Fields
     QHash<QString, qint64> numbers;
 };
 
-struct Reader
+}
+
+// What has been read of one trace so far.
+struct toSqlTrace::Reader
 {
     Report report;
     QHash<QString, qsizetype> cursors;
@@ -332,14 +334,32 @@ struct Reader
         if (st->depth == 0)
             report.elapsed += delta.elapsed;
     }
+
+    // The report once the last record is in. Nothing is read after it.
+    Report finish()
+    {
+        if (inSql && pending.error && failedBytes <= 0)
+            endSql();
+        report.truncated |= inSql;
+        std::stable_sort(report.statements.begin(), report.statements.end(),
+                         [](const Statement &a, const Statement &b) {
+            if (!!a.depth != !!b.depth)
+                return !a.depth;
+            return a.total.elapsed > b.total.elapsed;
+        });
+        return std::move(report);
+    }
 };
+
+namespace
+{
+constexpr qint64 maxLine = 1024 * 1024;
 }
 
 toSqlTrace::Report toSqlTrace::read(QIODevice &source, std::stop_token stop)
 {
     Reader reader;
     auto &result = reader.report;
-    constexpr qint64 maxLine = 1024 * 1024;
     if (!source.isReadable())
         result.error = "Trace file is not readable";
     while (result.error.isEmpty() && !source.atEnd())
@@ -369,23 +389,64 @@ toSqlTrace::Report toSqlTrace::read(QIODevice &source, std::stop_token stop)
             line.chop(1);
         reader.process(QString::fromUtf8(line));
     }
-    if (reader.inSql && reader.pending.error && reader.failedBytes <= 0)
-        reader.endSql();
-    result.truncated |= reader.inSql;
-    std::stable_sort(result.statements.begin(), result.statements.end(),
-                     [](const Statement &a, const Statement &b) {
-        if (!!a.depth != !!b.depth)
-            return !a.depth;
-        return a.total.elapsed > b.total.elapsed;
-    });
-    return std::move(result);
+    return reader.finish();
 }
 
 
 namespace toSqlTrace
 {
-Capture::Capture() : marker(QUuid::createUuid().toString(QUuid::Id128))
+Capture::Capture() : marker(QUuid::createUuid().toString(QUuid::Id128)), reader(new Reader)
 {
+}
+
+Capture::Capture(const Capture &other)
+    : marker(other.marker), header(other.header), closePrefix(other.closePrefix), reader(new Reader(*other.reader))
+    , last(other.last), cuts(other.cuts), started(other.started), done(other.done), invalid(other.invalid)
+    , headerOwned(other.headerOwned)
+{
+}
+
+Capture &Capture::operator=(const Capture &other)
+{
+    if (this != &other)
+    {
+        marker = other.marker;
+        header = other.header;
+        closePrefix = other.closePrefix;
+        *reader = *other.reader;
+        last = other.last;
+        cuts = other.cuts;
+        started = other.started;
+        done = other.done;
+        invalid = other.invalid;
+        headerOwned = other.headerOwned;
+    }
+    return *this;
+}
+
+Capture::~Capture() = default;
+
+bool Capture::finished() const
+{
+    return done || invalid || !reader->report.error.isEmpty();
+}
+
+// As read() takes a file: line by line, a SQL text with its line breaks.
+void Capture::take(const QString &text)
+{
+    for (const QStringView part : QStringView(text).split(u'\n'))
+    {
+        if (!reader->report.error.isEmpty())
+            return;
+        ++reader->line;
+        const QStringView line = part.endsWith(u'\r') ? part.chopped(1) : part;
+        if (line.size() > maxLine / 4 && line.toUtf8().size() > maxLine)
+        {
+            reader->report.error = "Trace line exceeds 1 MiB";
+            return;
+        }
+        reader->process(line.toString());
+    }
 }
 
 QString Capture::startSql() const
@@ -440,7 +501,7 @@ void Capture::append(qint64 number, bool ownSession, const QString &payload, boo
             done = true;
             return;
         }
-        data += header.toUtf8() + '\n';
+        take(header);
         header.clear();
     }
     cuts += cut;
@@ -448,27 +509,26 @@ void Capture::append(qint64 number, bool ownSession, const QString &payload, boo
     if (parsing)
         header = text;
     else
-        data += text.toUtf8() + '\n';
-    if (data.size() > 32 * 1024 * 1024)
-        invalid = true;
+        take(text);
 }
 
-Report Capture::report(std::stop_token stop)
+Report Capture::report(std::stop_token stop) const
 {
-    if (!done || invalid)
+    // A limit of the reader ends the reading before the end is found: what
+    // was read is the capture's own, and the report says which limit.
+    if (invalid || (!done && reader->report.error.isEmpty()))
     {
         Report missing;
         missing.error = QStringLiteral("The trace boundaries or record order could not be verified.");
         return missing;
     }
-    QBuffer input(&data);
-    if (!input.open(QIODevice::ReadOnly))
+    if (stop.stop_requested())
     {
-        Report failure;
-        failure.error = input.errorString();
-        return failure;
+        Report canceled;
+        canceled.canceled = true;
+        return canceled;
     }
-    auto result = read(input, stop);
+    auto result = Reader(*reader).finish();
     result.cuts = cuts;
     return result;
 }
