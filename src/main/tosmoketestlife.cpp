@@ -1750,3 +1750,50 @@ void toSmokeTest::stopAtEndTest()
     }
     waitQuiet();
 }
+
+// PostgreSQL: a session keeps the time zone the server gives its login, or
+// the PGTZ of the computer, as a session of psql does
+void toSmokeTest::pgZoneTest()
+{
+    m_doing = "PostgreSQL: the session's time zone";
+    const QString ask = "select current_setting('TimeZone') || '|' || (select source from pg_settings where name = 'TimeZone')"
+                        " || '|' || (timestamptz '2026-12-27 10:00' = timestamptz '2026-12-27 10:00-05')::text"
+                        " || '|' || (timestamptz '2026-12-26 23:30:00-05')::date::text";
+    // the sessions that are open were made without a wish of the computer: theirs is the server's
+    const QString open = otherSession("select source || '|' || (setting = reset_val)::text from pg_settings where name = 'TimeZone'");
+    // PGTZ is what libpq asks the server for; a zone that is not UTC, so that one put there afterwards shows
+    const bool had = qEnvironmentVariableIsSet("PGTZ");
+    const QByteArray before = qgetenv("PGTZ");
+    qputenv("PGTZ", "America/New_York");
+    QString answer, shown;
+    try
+    {
+        // (ended through the registry, as every connection is)
+        struct Tried
+        {
+            toConnection *connection;
+            ~Tried()
+            {
+                toConnectionRegistry::discard(connection);
+            }
+        } other{new toConnection(m_connection->connectionOptions())};
+        toConnectionSubLoan session(*other.connection);
+        {
+            toQuery query(session, ask, toQueryParams());
+            answer = query.readValue().displayData();
+        }
+        toQuery query(session, "select timestamptz '2026-12-27 10:00'", toQueryParams());
+        shown = query.readValue().displayData();
+    }
+    catch (const QString &problem)
+    {
+        answer = problem.simplified().left(200);
+    }
+    if (had)
+        qputenv("PGTZ", before);
+    else
+        qunsetenv("PGTZ");
+    step("PostgreSQL: a session runs in its own time zone, not in UTC: a time typed without a zone is the moment psql stores, and one with a zone is shown in the session's",
+         answer == "America/New_York|client|true|2026-12-26" && shown == "2026-12-27 10:00:00-05" && !open.startsWith("session") && open.endsWith("|true"),
+         QString("a new session with PGTZ=America/New_York: %1, shows %2; an open session's zone comes from \"%3\"").arg(answer, shown, open));
+}

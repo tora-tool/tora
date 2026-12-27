@@ -63,6 +63,11 @@ also checks the certificate and the server's name and needs the root
 certificate where PostgreSQL's client looks for it
 (`~/.postgresql/root.crt`).
 
+A PostgreSQL session runs in the time zone the server gives the login, or
+in the one the `PGTZ` variable of the computer names, as a session of psql
+does. A time you type without a zone is taken in that zone, and a time
+with a zone is shown in it; `set time zone` changes it for the session.
+
 ## Saved connections {#saved}
 <!-- index: saved connections; passwords, saving; import connections -->
 

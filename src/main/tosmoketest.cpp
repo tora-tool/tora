@@ -1611,6 +1611,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=pgzone: the time zone of a PostgreSQL session, alone
+    if (m_pg && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("pgzone"))
+    {
+        pgZoneTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=recordform: the Data tab's single record view, alone
     if (!m_oracle && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("recordform"))
     {
@@ -1631,6 +1640,8 @@ void toSmokeTest::run()
     assistantOneStatementTest();
     assistantPlanGuardTest();
     assistantOwnFilesTest();
+    if (m_pg)
+        pgZoneTest();
     assistantStopTest();
     assistantLossTest();
     if (m_oracle)

@@ -165,6 +165,22 @@ static QSqlDatabase openSession(toConnection const &conn, QString const &name)
         QSqlDatabase::removeDatabase(name);
         throw t;
     }
+    // Qt's driver puts each session into UTC. The session gets back the zone
+    // the server gives this login: a time typed without a zone is then the
+    // moment it is in psql, and a time with one is shown in that zone.
+    QString refused;
+    {
+        QSqlQuery zone(db);
+        if (!zone.exec(QString::fromLatin1("RESET TIME ZONE")))
+            refused = toQPSqlConnectionSub::ErrorString(zone.lastError());
+    }
+    if (!refused.isEmpty())
+    {
+        db.close();
+        db = QSqlDatabase();
+        QSqlDatabase::removeDatabase(name);
+        throw refused;
+    }
     return db;
 }
 
