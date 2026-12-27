@@ -338,9 +338,24 @@ void toEventQuery::stop(void)
     {
         Utils::toBusy busy;
         TLOG(7, toDecorator, __HERE__) << "toEventQuery stop Thread is running" << std::endl;
+        // with the mutex held: until the worker says that its statement is
+        // off the session, or the time is up
+        const auto over = [this](int milliseconds)
+        {
+            const QDeadlineTimer limit(milliseconds);
+            while (!CancelCondition->Over && CancelCondition->WaitCondition.wait(&CancelCondition->Mutex, limit))
+                ;
+            return CancelCondition->Over;
+        };
         CancelCondition->Mutex.lock();
-        emit stopRequested();
-        bool succeeded = CancelCondition->WaitCondition.wait(&CancelCondition->Mutex, 1000); // possible wait for 1 sec
+        // a statement that ended by itself has said so, and its worker is
+        // not asked: it may be gone, and nobody would answer
+        bool succeeded = CancelCondition->Over;
+        if (!succeeded)
+        {
+            emit stopRequested();
+            succeeded = over(1000); // possible wait for 1 sec
+        }
         CancelCondition->Mutex.unlock();
         // a statement that failed is over: cancelling it threw its error once
         // more, into TOra's window of warnings, after a second's wait
@@ -354,14 +369,18 @@ void toEventQuery::stop(void)
                 // statement on this session.
                 CancelCondition->Mutex.lock();
                 bool broken = false;
-                try
+                // ended since the wait: a break now would find no statement
+                if (!CancelCondition->Over)
                 {
-                    (*Connection)->cancel();
-                    broken = true;
+                    try
+                    {
+                        (*Connection)->cancel();
+                        broken = true;
+                    }
+                    TOCATCH;
                 }
-                TOCATCH;
                 if (broken)
-                    CancelCondition->WaitCondition.wait(&CancelCondition->Mutex, 10000);
+                    over(10000);
                 CancelCondition->Mutex.unlock();
             }
         }

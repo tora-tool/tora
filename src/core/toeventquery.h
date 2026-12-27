@@ -115,6 +115,9 @@ class toEventQuery : public QObject
             public:
                 QMutex Mutex;
                 QWaitCondition WaitCondition;
+                // under Mutex: the worker has ended its statement on the
+                // session, by a stop or by itself, and answers no more
+                bool Over = false;
         };
 
         /**

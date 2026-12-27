@@ -1669,3 +1669,84 @@ void toSmokeTest::ownershipTest()
             step("Disconnect before the debugger's background read has borrowed", false, why);
     }
 }
+
+// Stop of a statement that has just ended by itself: the interface thread is
+// busy and has not heard of the end, and the statement's worker is gone, so
+// nobody answers the stop. Once without rows (from the moment its columns
+// are told), once after the last row.
+void toSmokeTest::stopAtEndTest()
+{
+    m_doing = "Stop as a statement ends";
+    const QString one = m_mysql || m_pg ? "select 1" : "select 1 from dual";
+    const QString none = m_mysql ? "do 1" : m_pg ? "do $$ begin null; end $$" : "begin null; end;";
+    for (const bool rows : { false, true })
+    {
+        const QString title = rows ? QString("Stop just after a query's last row returns at once, and its session runs the next statement")
+                                   : QString("Stop of a statement that has just ended by itself returns at once, and its session runs the next statement");
+        waitQuiet();
+        QSharedPointer<toConnectionSubLoan> lent;
+        try
+        {
+            lent.reset(new toConnectionSubLoan(*m_connection));
+        }
+        catch (const QString &error)
+        {
+            step(title, false, error);
+            continue;
+        }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        qint64 took = -1;
+        bool held = false, entered = false;
+        int dones = 0, errors = 0;
+        QString failure;
+        toEventQuery *query = new toEventQuery(this, lent, rows ? one : none, toQueryParams(), toEventQuery::READ_ALL);
+        // the interface thread stays in here, as one that draws a grid does,
+        // until the statement is over and its worker has been deleted
+        const auto stop = [&]
+        {
+            if (entered)
+                return;
+            entered = true;
+            QElapsedTimer limit;
+            limit.start();
+            while (!(held = toTestBarrier::reached("query.over")) && limit.elapsed() < 20000)
+                QThread::msleep(2);
+            toTestBarrier::open("query.over");
+            QThread::msleep(200);
+            QElapsedTimer timer;
+            timer.start();
+            query->stop();
+            took = timer.elapsed();
+        };
+        connect(query, &toEventQuery::error, this, [&](toEventQuery*, const toConnection::exception &problem) { failure = problem; ++errors; });
+        connect(query, &toEventQuery::done, this, [&](toEventQuery*, unsigned long) { ++dones; });
+        connect(query, rows ? &toEventQuery::dataAvailable : &toEventQuery::descriptionAvailable, this, [&](toEventQuery*) { stop(); });
+        toTestBarrier::arm("query.over");
+        query->start();
+        waitUntil([&] { return took >= 0; }, 40);
+        // never left armed: a statement of TOra's own would wait at it
+        if (!entered)
+            toTestBarrier::open("query.over");
+        wait(300);
+        const QString said = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        disconnect(query, nullptr, this, nullptr);
+        delete query;
+        wait(300);
+        QString after;
+        try
+        {
+            toQuery next(*lent, one, toQueryParams());
+            after = (QString) next.readValue();
+        }
+        catch (const QString &error)
+        {
+            after = error;
+        }
+        step(title, held && took >= 0 && took < 500 && errors == 0 && !said.contains("Cancelled") && after == "1",
+             QString("the statement was over before the stop: %1; the stop took %2 ms; errors told: %3%4; done told %5 time(s); status line \"%6\"; then \"%7\" on the same session gave %8")
+             .arg(held ? "yes" : "no").arg(took).arg(errors).arg(failure.isEmpty() ? QString() : " (" + failure.simplified().left(80) + ")")
+             .arg(dones).arg(said.left(80), one, after.simplified().left(80)));
+    }
+    waitQuiet();
+}

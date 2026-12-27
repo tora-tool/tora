@@ -249,12 +249,6 @@ void toEventQueryWorker::slotStop()
     Stopped = true;
     // the statement is off the session before whoever stopped it goes on
     close();
-    {
-        // under the mutex: stop() holds it until it waits, so the wake
-        // cannot fall between its break and its wait
-        QMutexLocker lock(&CancelCondition->Mutex);
-        CancelCondition->WaitCondition.wakeAll();
-    }
 }
 
 void toEventQueryWorker::release()
@@ -303,6 +297,15 @@ void toEventQueryWorker::close()
 
     Closed = true;
     emit finished();
+    {
+        // Said under the mutex, which stop() holds until it waits: a stop
+        // that waits is woken, and one that comes later finds it said. This
+        // worker is deleted next and would never answer.
+        QMutexLocker lock(&CancelCondition->Mutex);
+        CancelCondition->Over = true;
+        CancelCondition->WaitCondition.wakeAll();
+    }
+    toTestBarrier::at("query.over");
     TLOG(7, toDecorator, __HERE__) << "toEventQueryWorker close b" << std::endl;
 }
 

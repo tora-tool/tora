@@ -118,6 +118,7 @@ class toSmokeTest : public QObject
         void pgTransactionTest();
         void storeExportTest();
         void ownershipTest();
+        void stopAtEndTest();
         void lobLifeTest();
         void exitTest();
         bool debuggerJdwpTest(const QString &owner);
