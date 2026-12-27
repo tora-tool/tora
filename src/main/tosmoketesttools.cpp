@@ -4534,7 +4534,8 @@ void toSmokeTest::connectionTypeTest()
         if (sheet)
         {
             sheet->editor()->setModified(false);
-            sheet->close();
+            // through the workspace, which takes the tab away with the window
+            toWorkSpaceSingle::Instance().closeToolWidget(sheet);
             wait(200);
         }
     }
@@ -4549,7 +4550,7 @@ void toSmokeTest::connectionTypeTest()
 #ifdef Q_OS_WIN
         settings.setValue("Assistant/CustomCommand", "cmd.exe /c exit");
 #else
-        settings.setValue("Assistant/CustomCommand", "/bin/true");
+        settings.setValue("Assistant/CustomCommand", "/bin/sh -c true");
 #endif
         for (QAction *action : agents->menu()->actions())
             if (action->text().startsWith(toAssistantAgent::find("custom").name))

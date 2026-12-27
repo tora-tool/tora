@@ -561,6 +561,15 @@ void toSmokeTest::assistantLossTest()
             all << one.title + " / " + one.text + " / " + one.inform;
         return QString("%1 asked [%2]").arg(asked.size()).arg(all.join(" ; "));
     };
+    // (macOS shows a message box without its title)
+    const auto titled = [](const QString &seen, const QString &title)
+    {
+#ifdef Q_OS_MACOS
+        return seen.isEmpty() || seen == title;
+#else
+        return seen == title;
+#endif
+    };
     // It was asked once, about this, as agreed; the safe answer is the default
     const auto question = [&](const QString &what, const QString &title, const QString &sentence, const QString &no)
     {
@@ -568,7 +577,7 @@ void toSmokeTest::assistantLossTest()
         QTextDocument plain;
         plain.setHtml(one.inform);
         const QString said = plain.toPlainText().simplified();
-        expect(what + ", the question", asked.size() == 1 && one.title == title && one.text.contains(m_connection->description(false).toHtmlEscaped())
+        expect(what + ", the question", asked.size() == 1 && titled(one.title, title) && one.text.contains(m_connection->description(false).toHtmlEscaped())
                && said.contains(sentence) && one.standard == no && one.escape == no && one.icon == QMessageBox::Warning,
                heard() + ", the default is " + one.standard + ", Escape is " + one.escape);
         return said;
@@ -1280,7 +1289,7 @@ void toSmokeTest::assistantLossTest()
             const QString kind = m_pg ? "function" : "view", what = m_pg ? "() returns int language sql as 'select 1'" : " as select 1 as gives";
             autoCommit(true);
             QJsonObject told = execute("create " + kind + " " + function + what, "Create");
-            expect("Test, new code", asked.size() == 1 && asked.value(0).title == "The assistant asks to create code" && there(function), heard() + " " + json(told));
+            expect("Test, new code", asked.size() == 1 && titled(asked.value(0).title, "The assistant asks to create code") && there(function), heard() + " " + json(told));
             told = execute("create or replace " + kind + " " + function + what, "Run it");
             question("Test, replaced", statementTitle, "This replaces the " + kind + " " + function + ".", "Don't run");
             expect("Test, replaced", told.value("ran").toBool(), json(told));
