@@ -792,6 +792,15 @@ void toImportData::showNote()
         note = tr("%1 columns, separated by %2, %3.").arg(Preview.columns)
                .arg(d == QLatin1Char('\t') ? tr("tabs") : d == QLatin1Char(',') ? tr("commas") : d == QLatin1Char(';') ? tr("semicolons") : tr("\"%1\"").arg(d))
                .arg(QLatin1String(encodings[qBound(0, int(Preview.format.encoding), 3)]));
+        // A delimiter that was found, not chosen, while another fits as well
+        if (DelimiterCombo->currentData().toString().isEmpty() && !Preview.format.alsoFits.isEmpty())
+        {
+            QStringList others;
+            for (const QChar other : Preview.format.alsoFits)
+                others << (other == QLatin1Char('\t') ? tr("tabs") : other == QLatin1Char(',') ? tr("commas") : other == QLatin1Char(';') ? tr("semicolons")
+                           : tr("\"%1\"").arg(other));
+            note += QLatin1Char(' ') + tr("The file could be separated by %1 as well: if it is, choose that under Delimiter.").arg(others.join(tr(" or ")));
+        }
     }
     else
         note = tr("%1 columns.").arg(Preview.columns);

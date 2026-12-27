@@ -24,7 +24,7 @@ code, pre { font-family: monospace; }
 <tr><td><b>Sheet</b></td><td>The sheet of a workbook to load.</td></tr>
 <tr><td><b>Heading row</b></td><td>The row that holds the column headings, or <b>none</b>. TOra proposes it: a first row that holds names of the table&#x27;s columns is taken for headings.</td></tr>
 <tr><td><b>First data row</b>, <b>Last row</b></td><td>The rows to load. The last row is the end of the file unless you set it.</td></tr>
-<tr><td><b>Delimiter</b>, <b>Encoding</b></td><td>For text files. Both are detected; set them when the detection is wrong. The line under the fields says what was found.</td></tr>
+<tr><td><b>Delimiter</b>, <b>Encoding</b></td><td>For text files. Both are detected; set them when the detection is wrong. The line under the fields says what was found, and names another delimiter when it would fit the file as well.</td></tr>
 </table>
 <p>Only .xlsx workbooks are read, not the older .xls. A date in a workbook is read as a date whatever the cell&#x27;s format; a formula gives the value Excel last stored for it.</p>
 <h2><a name="mapping"></a>The table and the mapping</h2>

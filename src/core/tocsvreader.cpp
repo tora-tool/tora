@@ -385,6 +385,7 @@ toCsvReader::Format toCsvReader::detect(const QByteArray &start)
     // that cuts every record is taken before one that needs a title for it.
     int best = 1;
     bool bestTitled = true;
+    QList<QChar> fits, fitsTitled;
     for (const QChar candidate : { QLatin1Char(','), QLatin1Char(';'), QLatin1Char('\t'), QLatin1Char('|') })
     {
         Splitter splitter;
@@ -421,6 +422,8 @@ toCsvReader::Format toCsvReader::detect(const QByteArray &start)
                 titled = from > 0;
             }
         }
+        if (fields > 1)
+            (titled ? fitsTitled : fits).append(candidate);
         if (fields > 1 && (titled == bestTitled ? fields > best : bestTitled))
         {
             best = fields;
@@ -428,6 +431,9 @@ toCsvReader::Format toCsvReader::detect(const QByteArray &start)
             format.delimiter = candidate;
         }
     }
+    // The others that fit as the one taken does
+    format.alsoFits = bestTitled ? fitsTitled : fits;
+    format.alsoFits.removeAll(format.delimiter);
     return format;
 }
 

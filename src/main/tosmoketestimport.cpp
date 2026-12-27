@@ -825,6 +825,23 @@ void toSmokeTest::importTest()
              QString("%1 [%2], then %3").arg(two, says, sources()));
     }
 
+    {
+        // two delimiters cut the records alike: the note under the file says so
+        // until one is chosen
+        QLabel *note = window->findChild<QLabel*>("importFileNote");
+        window->setFile(write("decimal.csv", "1,5;2,5;3,5\n4,5;5,5;6,5\n"));
+        settle();
+        const QString found = note ? note->text() : QString("(no note)");
+        pick("importDelimiter", 2);
+        settle();
+        const QString chosen = note ? note->text() : QString("(no note)");
+        pick("importDelimiter", 0);
+        settle();
+        step("Import window: a file that two delimiters fit says so under the file, until one is chosen",
+             found.contains("4 columns") && found.contains("semicolons as well") && chosen.contains("3 columns") && !chosen.contains("as well"),
+             found + " | " + chosen);
+    }
+
     // Update, by the table's key
     window->setFile(write("update.csv", "ID,NAME\n51,changed\n99,nobody\n"));
     pick("importMode", 1);

@@ -189,6 +189,18 @@ int main(int argc, char **argv)
         check(format.encoding == toCsvReader::Utf8, "one zero byte in a text does not make it UTF-16");
     }
 
+    // more than one delimiter cuts the records alike: one is taken, and the others are named
+    {
+        shown("1,5;2,5;3,5\n4,5;5,5;6,5\n", &format);
+        check(format.delimiter == ',' && format.alsoFits == QList<QChar> { QLatin1Char(';') },
+              "two delimiters that both fit: the one with the most fields is taken, and the other is named",
+              QString("taken [%1], also %2").arg(format.delimiter).arg(format.alsoFits.size()));
+        shown("a;b;c\n1,5;2;3\n", &format);
+        check(format.delimiter == ';' && format.alsoFits.isEmpty(), "a delimiter that alone cuts the records alike is in no doubt");
+        shown("a,b,c\n1,2,3\n", &format);
+        check(format.delimiter == ',' && format.alsoFits.isEmpty(), "nor is the comma of a plain file");
+    }
+
     // a file that ends inside a character: said, on the last record or for the file
     {
         QStringList problems;

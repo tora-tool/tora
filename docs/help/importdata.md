@@ -22,7 +22,7 @@ to load rows copied from a spreadsheet.
 | **Sheet** | The sheet of a workbook to load. |
 | **Heading row** | The row that holds the column headings, or **none**. TOra proposes it: a first row that holds names of the table's columns is taken for headings. |
 | **First data row**, **Last row** | The rows to load. The last row is the end of the file unless you set it. |
-| **Delimiter**, **Encoding** | For text files. Both are detected; set them when the detection is wrong. The line under the fields says what was found. |
+| **Delimiter**, **Encoding** | For text files. Both are detected; set them when the detection is wrong. The line under the fields says what was found, and names another delimiter when it would fit the file as well. |
 
 Only .xlsx workbooks are read, not the older .xls. A date in a workbook is
 read as a date whatever the cell's format; a formula gives the value

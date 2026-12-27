@@ -36,6 +36,9 @@ public:
     {
         Encoding encoding = Utf8;
         QChar delimiter = QLatin1Char(',');
+        // Found by detect() only: the other delimiters that cut the first
+        // records alike as well, so that the one taken is a guess
+        QList<QChar> alsoFits;
     };
 
     toCsvReader();
@@ -53,6 +56,7 @@ public:
     // the first records
     // into the same number of fields, the most of them. Up to five lines of
     // title above the records, which the delimiter does not cut, are let be.
+    // When another delimiter does the same with fewer fields, it is named.
     Format format() const;
     // Another one, chosen by the user. Reading starts again with select(0).
     void setFormat(const Format &format);
