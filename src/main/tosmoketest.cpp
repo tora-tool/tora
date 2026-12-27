@@ -1631,7 +1631,7 @@ void toSmokeTest::run()
         return;
     }
     // TORA_SMOKE_ONLY=recordform: the Data tab's single record view, alone
-    if (!m_oracle && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("recordform"))
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("recordform"))
     {
         recordFormAlone();
         printf("%d of %d steps failed\n", m_failed, m_steps);

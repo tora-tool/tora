@@ -120,6 +120,8 @@ class toResultModelEdit : public toResultModel
 
         /** True if the row (of this model) was edited or added and not posted */
         bool rowChanged(int row) const;
+        /** True if the row (of this model) was added and not posted */
+        bool rowAdded(int row) const;
         /** True while a row that was only added is taken out of the grid. */
         bool removing() const { return Removing; }
 

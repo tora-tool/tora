@@ -465,6 +465,13 @@ bool toResultModelEdit::rowChanged(int row) const
     return status == ADDED || status == MODIFIED;
 }
 
+bool toResultModelEdit::rowAdded(int row) const
+{
+    if (row < 0 || row >= Rows.size() || Rows.at(row).isEmpty())
+        return false;
+    return Rows.at(row).at(0).getRowDesc().status == ADDED;
+}
+
 void toResultModelEdit::recordAdd(const toQueryAbstr::Row &row, bool duplicated)
 {
     struct ChangeSet change;

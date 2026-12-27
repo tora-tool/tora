@@ -75,6 +75,7 @@ class toResultDataSingle : public QWidget
         bool Filling = false;
         // the values the NULL boxes of this row took away, by column
         QHash<int, QVariant> Before;
+        void bringBack(int column);
         QScrollArea *Container;
         QList<QCheckBox *> Null;
         QList<QLineEdit *> Value;

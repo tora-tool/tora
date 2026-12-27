@@ -121,6 +121,12 @@ void toResultDataSingle::changeSource(toResultModelEdit *model, int _row)
         connect(btn, &toParamGetButton::clicked, this, &toResultDataSingle::showMemo);
         connect(box, &QAbstractButton::toggled, btn, &QWidget::setDisabled);
         connect(box, &QAbstractButton::toggled, this, &toResultDataSingle::saveRow);
+        // (after saveRow, which stores what the other fields hold first)
+        connect(box, &QAbstractButton::toggled, this, [this, row](bool ticked)
+        {
+            if (!ticked)
+                bringBack(row);
+        });
         connect(edit, &QLineEdit::editingFinished, this, &toResultDataSingle::saveRow);
         grid->addWidget(btn, row, col++);
 
@@ -188,10 +194,15 @@ void toResultDataSingle::changeRow(int row)
         (*val)->setText(bytes ? Model->data(row, i, Qt::DisplayRole).toString() : str.toString());
     }
 
-    if (!any)
+    // A row just added that holds nothing yet is there to be typed into: its
+    // boxes are open, but for one the user ticked. A row of the table shows
+    // every NULL as one.
+    if (!any && Model->rowAdded(row))
     {
-        for (chk = Null.begin(); chk != Null.end(); chk++)
-            (*chk)->setChecked(false);
+        int i = 1 + Model->getPriKeys().size();
+        for (chk = Null.begin(); chk != Null.end(); chk++, i++)
+            if (!Before.contains(i))
+                (*chk)->setChecked(false);
     }
 
     Row = row;
@@ -203,13 +214,20 @@ void toResultDataSingle::saveRow()
     if (Row < 0 || Filling || !Model)
         return;
 
+    // Every field is read before any is stored: a value stored puts the row
+    // into the form again, over what the fields not yet read hold
+    struct Change
+    {
+        int column;
+        QVariant value;
+    };
+    QList<Change> changes;
     QList<QLineEdit *>::iterator val = Value.begin();
     for (int i = 1 + Model->getPriKeys().size() ; i < Model->columnCount() && val != Value.end(); i++, val++)
     {
         // (bytes: the field only shows them)
         if ((*val)->isReadOnly())
             continue;
-        QModelIndex index = Model->createIndex(Row, i);
         const bool wasNull = Model->data(Row, i, Qt::UserRole).isNull();
         if (!(*val)->isEnabled())
         {
@@ -220,22 +238,34 @@ void toResultDataSingle::saveRow()
                 const QVariant value = Model->data(Row, i, Qt::UserRole);
                 if (value.typeId() < QMetaType::User)
                     Before.insert(i, value);
-                Model->setData(index, QVariant());
+                changes << Change { i, QVariant() };
             }
             continue;
         }
         const QString v = (*val)->text();
-        // NULL unticked again with nothing typed: the value the box took away is back
-        if (wasNull && v.isEmpty() && Before.contains(i))
-        {
-            Model->setData(index, Before.take(i));
-            continue;
-        }
-        // An empty field where NULL is stays NULL: a row without any value
-        // shows all its boxes unticked, to be typed into
+        // An empty field where NULL is stays NULL: a row just added shows
+        // its boxes unticked, to be typed into
         if (wasNull ? !v.isEmpty() : v != Model->data(Row, i).toString())
-            Model->setData(index, v);
+            changes << Change { i, v };
     }
+    const int row = Row;
+    for (const Change &change : std::as_const(changes))
+    {
+        if (!Model || Row != row)
+            break;
+        Model->setData(Model->createIndex(row, change.column), change.value);
+    }
+}
+
+// The user unticked a NULL box: the value that box took away is back. Only
+// then: a box the form sets while it shows a row says nothing of what is wanted.
+void toResultDataSingle::bringBack(int column)
+{
+    if (Row < 0 || Filling || !Model || !Before.contains(column))
+        return;
+    const QVariant value = Before.take(column);
+    if (Model->data(Row, column, Qt::UserRole).isNull())
+        Model->setData(Model->createIndex(Row, column), value);
 }
 
 

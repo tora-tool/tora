@@ -2563,6 +2563,10 @@ void toSmokeTest::runPart2()
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         recordFormUntickTest(browser);
     if (alive && browser && !editTable.isEmpty())
+        recordFormClicksTest(browser);
+    if (alive && browser && !editTable.isEmpty() && !m_oracle)
+        recordFormTwoFieldsTest(browser);
+    if (alive && browser && !editTable.isEmpty())
         dataFailuresTest(browser);
     // TORA_SMOKE_ONLY=datatab: the steps up to here, which end with the Data tab's
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("datatab"))
