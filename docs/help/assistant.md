@@ -111,6 +111,10 @@ anew.
   `pg_reload_conf` and their like) are not run when the query calls them. A
   function can still do what no transaction holds back: take a number from
   a sequence, write a file, send something over the network.
+  The estimated plan of a statement is read under the same guard, since a
+  server may run a function of the statement while it plans. MySQL and
+  MariaDB give no plan of a statement that changes rows there: the agent
+  is told to ask for the plan of a SELECT with the same conditions.
 - **Write**: put text into an editor or a new tab, save an editor to a
   file, export a grid. The files go into the agent's working folder, never
   through a link that leads out of it, and never under a name that begins
