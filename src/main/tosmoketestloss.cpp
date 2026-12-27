@@ -1127,7 +1127,9 @@ void toSmokeTest::assistantLossTest()
         int stopped = 0;
         connect(&stops, &QTimer::timeout, this, [&]()
         {
-            if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()); box && box->windowTitle() == "Direct Execute Error")
+            // (macOS shows the question without its title)
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                box && titled(box->windowTitle(), "Direct Execute Error") && (box->text() + box->informativeText()).contains("Stop the script here"))
                 if (QAbstractButton *stop = box->button(QMessageBox::Yes))
                 {
                     ++stopped;
