@@ -162,8 +162,10 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
          *  transaction, and DDL that fails has committed before it ran */
         void statementFailed(const Noted &before, const QSqlError &error);
 
-        /** MariaDB: 1 when a transaction is open, 0 when none. -1: the
-         *  server does not say (MySQL). Under the session lock. */
+        /** 1 when a transaction is open on the server, 0 when none: by
+         *  the status the server sends with its answers, where the driver's
+         *  client library gives it, else by asking MariaDB. -1: not to be
+         *  had (MySQL without that library). Under the session lock. */
         int transactionOnServer();
 
         /** Whether the error says the server closed the session (2006 gone
@@ -180,5 +182,12 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         bool Locked = false;   // LOCK TABLES ran: UNLOCK TABLES will commit
         int InTransaction = -1; // whether @@in_transaction can be read (MariaDB): -1 not yet tried, 0 no, 1 yes
         bool AutoCommit = false; // the session's autocommit, as last read: off unless a statement of the user's set it
+        bool Status = false;    // the client library gives the server's status, and it was seen to be this session's
+        /** The status flags of the server's last answer; -1 when the
+         *  client library does not give them */
+        int statusNow();
+        /** MariaDB's own answer (@@in_transaction): 1, 0, or -1 on MySQL,
+         *  which has no such variable */
+        int transactionAsked();
         bool Explicit = false;  // START TRANSACTION, BEGIN or XA START opened the transaction
 };

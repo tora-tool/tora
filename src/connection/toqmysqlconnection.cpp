@@ -42,6 +42,8 @@
 #include "core/tosql.h"
 #include "core/utils.h"
 
+#include <QtCore/QLibrary>
+#include <QtSql/QSqlDriver>
 #include <QtSql/QSqlError>
 #include <QtSql/QSqlQuery>
 
@@ -130,6 +132,53 @@ static QSqlDatabase openSession(toConnection const &conn, QString const &name)
     return db;
 }
 
+namespace
+{
+    // The status the server sends with each answer (SERVER_STATUS_*): the
+    // protocol's own word on whether a transaction is open.
+    const int InTrans = 1, AutoCommitOn = 2;
+
+    // Qt's driver does not pass the status on. The client library it is
+    // built on does, when that is MariaDB Connector/C:
+    //   my_bool mariadb_get_infov(MYSQL *, enum mariadb_value, void *, ...)
+    // It is looked up in the library the driver has loaded; TOra is not
+    // linked with it. Null: this driver's library has no such call.
+    typedef char (*ClientInfo)(void *, int, void *, ...);
+    const int ServerStatus = 30;    // MARIADB_CONNECTION_SERVER_STATUS: unsigned int
+
+    ClientInfo clientInfo()
+    {
+        static const ClientInfo found = []() -> ClientInfo
+        {
+            for (const char *name : { "mariadb", "libmariadb" })
+            {
+                QLibrary library(QString::fromLatin1(name), 3);
+                if (!library.load())
+                    library.setFileName(QString::fromLatin1(name));
+                if (QFunctionPointer call = library.resolve("mariadb_get_infov"))
+                    return reinterpret_cast<ClientInfo>(call);
+            }
+            return nullptr;
+        }();
+        return found;
+    }
+}
+
+int toQMySqlConnectionSub::statusNow()
+{
+    const ClientInfo info = clientInfo();
+    if (!info)
+        return -1;
+    QVariant handle = Connection.driver()->handle();
+    if (!handle.isValid() || (qstrcmp(handle.typeName(), "MYSQL*") != 0 && qstrcmp(handle.typeName(), "st_mysql*") != 0))
+        return -1;
+    void *mysql = *static_cast<void **>(handle.data());
+    unsigned int flags = 0;
+    if (!mysql || info(mysql, ServerStatus, &flags) != 0)
+        return -1;
+    return int(flags);
+}
+
 toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
 {
     // TODO shouldn't be this method reenteant?
@@ -144,17 +193,22 @@ toConnectionSub *toQMySqlConnectionImpl::createConnection(void)
     ret->Owner.call([&]
     {
         ret->Connection = openSession(parentConnection(), dbName);
+        const int opened = ret->statusNow();
         // Every change waits for Commit or Rollback.
         QSqlQuery manual(ret->Connection);
         if (!manual.exec(QString::fromLatin1("SET autocommit = 0")))
             throw toQMySqlConnectionSub::ErrorString(manual.lastError());
+        // The status is believed once it has been seen to follow the
+        // session: autocommit on as the session opened, off after this.
+        const int set = ret->statusNow();
+        ret->Status = opened >= 0 && set >= 0 && (opened & AutoCommitOn) && !(set & (AutoCommitOn | InTrans));
         QSqlQuery id(ret->Connection);
         if (id.exec(QString::fromLatin1("SELECT connection_id()")) && id.next())
             ret->ConnectionID = id.value(0).toString();
         id.finish();
         ret->readTextModes();
         // (which of the two servers it is, by what it can be asked)
-        ret->transactionOnServer();
+        ret->transactionAsked();
     });
     OpenedWith = ret->textModes();
     return ret.release();
@@ -323,12 +377,14 @@ void toQMySqlConnectionSub::statementFailed(const Noted &before, const QSqlError
     if (!Changed && !Open)
         return;
     // Not so when the server undid the transaction (a deadlock), or had
-    // committed before the statement failed. MariaDB says which it is.
+    // committed before the statement failed. The server's status says
+    // which it is; without it, MariaDB can be asked.
     const int open = transactionOnServer();
     bool ended = open == 0;
     if (open < 0)
     {
-        // MySQL does not. 1213: the deadlock's victim is rolled back as a
+        // MySQL does not, and the driver's library did not give the
+        // server's status. 1213: the deadlock's victim is rolled back as a
         // whole. The others: errors of DDL that is past its commit (the
         // table is there already, is not there, a column or key likewise,
         // no right to the database).
@@ -342,6 +398,19 @@ void toQMySqlConnectionSub::statementFailed(const Noted &before, const QSqlError
 }
 
 int toQMySqlConnectionSub::transactionOnServer()
+{
+    if (Status)
+    {
+        // An error comes without the status: a statement that does
+        // nothing brings the status as it is now.
+        QSqlQuery nothing(Connection);
+        if (const int status = nothing.exec(QString::fromLatin1("DO 0")) ? statusNow() : -1; status >= 0)
+            return (status & InTrans) ? 1 : 0;
+    }
+    return transactionAsked();
+}
+
+int toQMySqlConnectionSub::transactionAsked()
 {
     if (InTransaction == 0)
         return -1;
@@ -362,7 +431,7 @@ bool toQMySqlConnectionSub::hasTransaction()
         return Owner.call([this] { return hasTransaction(); });
     if (Broken)
         return false;
-    if (Unsure && InTransaction != 0)
+    if (Unsure && (Status || InTransaction != 0))
     {
         try
         {

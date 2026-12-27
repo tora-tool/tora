@@ -1919,6 +1919,7 @@ void toSmokeTest::mysqlOpenWorkTest()
             { change, "alter table " + table + " add n int" },
             { change, "alter table " + table + " drop column no_such_c" },
             { change, "create index tora_work_i on " + table + " (n)" },
+            { change, "alter table " + table + " add primary key (id)" },
             { change, "truncate table " + none },
             { change, "rename table " + none + " to tora_no_such_u" },
             { change, "create database " + otherSession("select database()") },
@@ -1977,6 +1978,22 @@ void toSmokeTest::mysqlOpenWorkTest()
         tried({ "set autocommit = 1", "start transaction", change, "set autocommit = 1" }, true, "10");
         tried({ "set autocommit = 1", "begin", change, "commit", change }, false, "12");
         step("MySQL: with autocommit switched on, in any spelling, nothing waits but what a transaction opened after it holds", wrong.isEmpty(), wrong.join(" || "));
+    }
+
+    // ---- a procedure that commits, and one that does not
+    {
+        const QString commits = "TORA_WORK_COMMITS", leaves = "TORA_WORK_LEAVES";
+        for (const QString &name : { commits, leaves })
+            otherSession("drop procedure if exists " + name);
+        otherSession("create procedure " + commits + "() begin " + change + "; commit; end");
+        otherSession("create procedure " + leaves + "() begin " + change + "; end");
+        const Ran committed = ran({ change, "call " + commits + "()" }), left = ran({ "call " + leaves + "()" });
+        for (const QString &name : { commits, leaves })
+            otherSession("drop procedure if exists " + name);
+        step("MySQL: after a CALL of a procedure that commits nothing waits; what a procedure changes without a commit does",
+             !committed.waits && committed.row == "12" && committed.problem.isEmpty() && left.waits && left.row == "10" && left.problem.isEmpty(),
+             QString("the one that commits: TOra says %1, after the rollback n is %2 %3; the other: TOra says %4, after the rollback n is %5 %6")
+             .arg(committed.waits ? "it waits" : "nothing waits", committed.row, committed.problem, left.waits ? "it waits" : "nothing waits", left.row, left.problem));
     }
 
     // ---- LOAD INDEX INTO CACHE commits on MySQL, and not on MariaDB
