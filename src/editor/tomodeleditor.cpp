@@ -160,8 +160,10 @@ toModelEditor::toModelEditor(QWidget *parent,
     {
         // why nothing can be typed here
         setWindowTitle(tr("Memo Editor (read-only)"));
-        QLabel *hint = new QLabel(tr("Read-only: this value cannot be changed here. "
-                                     "The rows of a table are edited on the Data tab of the Schema Browser."), this);
+        const bool bytes = Model->data(Current, Qt::UserRole).typeId() == QMetaType::QByteArray;
+        QLabel *hint = new QLabel(bytes ? tr("Read-only: these are bytes, shown as hexadecimal digits. They are not edited as a text.")
+                                  : tr("Read-only: this value cannot be changed here. "
+                                       "The rows of a table are edited on the Data tab of the Schema Browser."), this);
         hint->setObjectName("memoReadOnlyHint");
         hint->setWordWrap(true);
         hint->setContentsMargins(6, 4, 6, 4);
@@ -523,6 +525,10 @@ void toModelEditor::changePosition(QModelIndex index)
 	try
 	{
 		QVariant const &data = Model->data(Current, Qt::UserRole);
+		// Bytes are shown as hexadecimal digits, and what would be typed over
+		// those is another value: read only, whichever column this came from
+		const bool bytes = data.typeId() == QMetaType::QByteArray;
+		Editor->setReadOnly(!Editable || bytes);
 		if (data.typeId() >= QMetaType::User && data.canConvert<toQValue::complexType*>())
 		{
 			toQValue::complexType *i = data.value<toQValue::complexType*>();
@@ -532,7 +538,7 @@ void toModelEditor::changePosition(QModelIndex index)
 			return;
 		}
 
-		if (Editable)
+		if (Editable && !bytes)
 			setText(Model->data(Current, Qt::EditRole).toString());
 		else
 		{

@@ -135,6 +135,14 @@ void toResultTableViewEdit::slotHandleDoubleClick(const QModelIndex &)
 bool toResultTableViewEdit::edit(const QModelIndex &index, EditTrigger trigger, QEvent *event)
 {
     const bool twice = trigger == QAbstractItemView::DoubleClicked;
+    // bytes are looked at in the large editor, which does not change them
+    if ((twice || trigger == QAbstractItemView::EditKeyPressed) && index.isValid()
+        && model()->data(index, Qt::UserRole).typeId() == QMetaType::QByteArray)
+    {
+        toModelEditor *ed = new toModelEditor(this, model(), index);
+        ed->exec();
+        return false;
+    }
     if ((twice || trigger == QAbstractItemView::EditKeyPressed) && index.isValid() && (model()->flags(index) & Qt::ItemIsEditable))
     {
         const toQValue value = model()->data(index, Qt::UserRole).value<toQValue>();

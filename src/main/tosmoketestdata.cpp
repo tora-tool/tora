@@ -1804,6 +1804,7 @@ void toSmokeTest::recordFormAlone()
     recordFormRowsTest(browser);
     recordFormNullTest(browser);
     recordFormRefreshTest(browser);
+    binaryNotTextTest(browser);
 }
 
 // Posts what is edited and commits it
@@ -1991,6 +1992,107 @@ void toSmokeTest::recordFormRefreshTest(toBrowser *browser)
          QString("all pressed %1; %2 rows shown, edited %3; the table holds [%4]").arg(all).arg(rows).arg(edited).arg(stored));
     if (edited)
         grid->revertChanges();
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+// Bytes are shown as hexadecimal digits. As a text they are another value:
+// no editor may take them for one and write that back.
+void toSmokeTest::binaryNotTextTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_form_bytes" : "TORA_FORM_BYTES";
+    m_doing = "bytes of " + table;
+    otherSession("drop table if exists " + table);
+    otherSession("create table " + table + " (id int primary key, b " + (m_pg ? "bytea" : "blob") + ", t varchar(20))");
+    otherSession("insert into " + table + " values (1, " + (m_pg ? "decode('41ff8042', 'hex')" : "x'41FF8042'") + ", 'old')");
+    const QString held = m_pg ? "select encode(b, 'hex') || '/' || t from " + table : "select concat(lower(hex(b)), '/', t) from " + table;
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        otherSession("drop table " + table);
+        return;
+    }
+    RecordForm form(data, grid);
+    // (asked for anew each time: putting edits back may read the rows again)
+    const auto cell = [&](const char *heading) { return grid->editModel()->index(0, form.column(heading)); };
+    const auto hex = [&]() { return QString::fromLatin1(form.value(0, "b").toByteArray().toHex()); };
+    QStringList wrong;
+    if (form.value(0, "b").typeId() != QMetaType::QByteArray)
+        wrong << QString("the value is no bytes here but %1").arg(form.value(0, "b").typeName());
+
+    // the grid: no editor in the cell, and no text taken for the value
+    if (grid->editModel()->flags(cell("b")) & Qt::ItemIsEditable)
+        wrong << "the cell is open for typing";
+    if (grid->editModel()->setData(cell("b"), QString("A?B"), Qt::EditRole) || hex() != "41ff8042")
+        wrong << "a text was taken for the value: " + hex();
+    grid->revertChanges();
+    waitQuiet(15);
+
+    // the large editor: read only on the value, also when it comes to it from the column beside it
+    const auto editorOf = [](toModelEditor &memo) -> QsciScintilla*
+    {
+        for (QsciScintilla *each : memo.findChildren<QsciScintilla*>())
+            if (each->objectName() != "memoJson")
+                return each;
+        return nullptr;
+    };
+    {
+        toModelEditor memo(grid, grid->editModel(), cell("b"), false, false);
+        QsciScintilla *editor = editorOf(memo);
+        if (!editor || !editor->isReadOnly() || editor->text() != "41ff8042")
+            wrong << QString("the large editor on the value: read only %1, shows [%2]").arg(editor && editor->isReadOnly()).arg(editor ? editor->text().left(20) : QString());
+    }
+    {
+        toModelEditor memo(grid, grid->editModel(), cell("t"), false, false);
+        memo.previousColumn();
+        QsciScintilla *editor = editorOf(memo);
+        const bool closed = editor && editor->isReadOnly();
+        const QString shows = editor ? editor->text().left(20) : QString();
+        if (editor)
+        {
+            editor->setText("typed");
+            editor->setModified(true);
+        }
+        memo.store();
+        if (!closed || shows != "41ff8042" || hex() != "41ff8042")
+            wrong << QString("the large editor come from the next column: read only %1, shows [%2], the value then %3").arg(closed).arg(shows, hex());
+    }
+    grid->revertChanges();
+    waitQuiet(15);
+
+    // the single record view: the field shows the digits and is closed; leaving it writes nothing
+    qsizetype waiting = -1;
+    if (form.show("id", "1"))
+    {
+        wait(300);
+        QLineEdit *field = form.field("b");
+        QCheckBox *box = form.null("b");
+        if (!field || !field->isReadOnly() || field->text() != "41ff8042" || !box || box->isEnabled())
+            wrong << QString("the form's field: read only %1, shows [%2], NULL box open %3").arg(field && field->isReadOnly())
+                  .arg(field ? field->text().left(20) : QString()).arg(box && box->isEnabled());
+        if (field)
+        {
+            field->setFocus();
+            emit field->editingFinished();
+        }
+        if (QLineEdit *other = form.field("t"))
+            form.type(other, "new");
+        wait(300);
+        waiting = grid->editModel()->changes().size();
+        form.single->setChecked(false);
+        wait(300);
+    }
+    else
+        wrong << "the form did not show";
+    recordFormStore(data, grid);
+    const QString stored = otherSession(held);
+    step("Data tab: bytes are shown as hexadecimal digits and never edited as a text, in the grid, the large editor and the single record view",
+         wrong.isEmpty() && waiting == 1 && stored == "41ff8042/new", QString("%1; changes waiting %2; the table holds [%3]").arg(wrong.join("; ")).arg(waiting).arg(stored));
     if (data->hasUncommitted())
         data->rollbackPosted();
     wait(300);

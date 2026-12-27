@@ -174,7 +174,12 @@ void toResultDataSingle::changeRow(int row)
         (*chk)->setChecked(null);
         // a line takes 32767 characters unless told otherwise and cuts the
         // rest: what it holds is written back when a field is left
-        const QString whole = str.toString();
+        // Bytes are shown as the grid shows them, in hexadecimal digits, and
+        // cannot be typed over: as a text they are another value
+        const bool bytes = Model->data(row, i, Qt::UserRole).typeId() == QMetaType::QByteArray;
+        (*val)->setReadOnly(bytes);
+        (*chk)->setEnabled(!bytes);
+        const QString whole = bytes ? Model->data(row, i, Qt::DisplayRole).toString() : str.toString();
         if (whole.size() > (*val)->maxLength())
             (*val)->setMaxLength(std::numeric_limits<int>::max());
         (*val)->setText(whole);
@@ -198,6 +203,9 @@ void toResultDataSingle::saveRow()
     QList<QLineEdit *>::iterator val = Value.begin();
     for (int i = 1 + Model->getPriKeys().size() ; i < Model->columnCount() && val != Value.end(); i++, val++)
     {
+        // (bytes: the field only shows them)
+        if ((*val)->isReadOnly())
+            continue;
         QModelIndex index = Model->createIndex(Row, i);
         const bool wasNull = Model->data(Row, i, Qt::UserRole).isNull();
         if (!(*val)->isEnabled())

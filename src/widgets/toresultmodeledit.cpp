@@ -316,6 +316,10 @@ bool toResultModelEdit::setData(const QModelIndex &index,
 
     toQueryAbstr::Row &row = Rows[index.row()];
     toQValue newValue = toQValue::fromVariant(_value);
+    // Bytes are never given a text: what a line or a memo holds of them is
+    // another value. NULL and other bytes are taken.
+    if (index.column() < row.size() && row[index.column()].isBinary() && !newValue.isNull() && !newValue.isBinary())
+        return false;
     toRowDesc rowDesc = Rows.at(index.row())[0].getRowDesc();
     if (rowDesc.status == EXISTED && !(row[index.column()] == newValue))
     {
@@ -361,7 +365,8 @@ Qt::ItemFlags toResultModelEdit::flags(const QModelIndex &index) const
         return defaultFlags;
 
     toQValue const &data = row.at(index.column());
-    if (data.isComplexType())
+    // (bytes are shown as hexadecimal digits, which is not what would be typed)
+    if (data.isComplexType() || data.isBinary())
     {
         return ( defaultFlags | fl ) & ~Qt::ItemIsEditable;
     }
