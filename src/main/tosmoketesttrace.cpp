@@ -12,7 +12,6 @@
 #include "tools/toresulttableview.h"
 #include "widgets/totabwidget.h"
 #include "widgets/toresultmodel.h"
-#include <numeric>
 #include <QThreadPool>
 #include <QUuid>
 #include <QToolButton>
@@ -909,9 +908,10 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
     if (scenario == "loop")
     {
         // A cursor the session keeps is run again without its SQL in the
-        // trace. One statement run in a loop is one line with its count,
-        // and of more statements than the session keeps, each has its runs
-        // (on a line for each time the server was given the SQL anew).
+        // trace, and SQL the session does not keep is given to the server
+        // anew. Either way a statement is one line with its runs and its
+        // parses: one run in a loop, and each of more statements than the
+        // session keeps.
         const int times = 100000, kinds = 120, rounds = 6;
         sheet->editor()->setText(QString(
             "declare n number; begin "
@@ -927,11 +927,11 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         page->pageAction->trigger();
         page->bannerStop->click();
         const bool stopped = waitUntil([&] { return page->state == State::Ready; }, 600);
-        const auto runs = [&](const QString &mark) {
+        const auto runs = [&](const QString &mark, toSqlTrace::Phase phase = toSqlTrace::Execute) {
             QList<qint64> counts;
             for (const auto &s : page->report.statements)
                 if (s.depth == 1 && s.sql.contains(mark))
-                    counts << s.calls[toSqlTrace::Execute].count;
+                    counts << s.calls[phase].count;
             return counts;
         };
         int nameless = 0, wrong = 0, lines = 0;
@@ -939,9 +939,9 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
             nameless += s.sql.isEmpty();
         for (int kind = 1; kind <= kinds; ++kind)
         {
-            const QList<qint64> counts = runs(QString("tora_trace_kind_%1_").arg(kind));
-            lines += counts.size();
-            wrong += std::accumulate(counts.begin(), counts.end(), qint64(0)) != rounds;
+            const QString mark = QString("tora_trace_kind_%1_").arg(kind);
+            lines += runs(mark).size();
+            wrong += runs(mark) != QList<qint64>{rounds} || runs(mark, toSqlTrace::Parse) != QList<qint64>{rounds};
         }
         const QList<qint64> dynamic = runs("tora_trace_loop"), fixed = runs("'tora_trace_static'");
         const auto said = [](const QList<qint64> &counts) {
@@ -953,9 +953,58 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         step("SQL Trace lists a statement run in a loop once, with its SQL and its count",
              ran && stopped && page->reportPane->isVisible() && !page->report.partial()
              && dynamic == QList<qint64>{times} && fixed == QList<qint64>{times} && !wrong && !nameless,
-             QString("dynamic SQL %1, static SQL %2, of %3 other statements %4 without their %5 runs (on %6 lines), "
-                     "%7 lines without SQL, %8 statements; %9")
-             .arg(said(dynamic), said(fixed)).arg(kinds).arg(wrong).arg(rounds).arg(lines).arg(nameless).arg(page->report.statements.size())
+             QString("dynamic SQL %1 with parses %2, static SQL %3 with parses %4, of %5 other statements %6 without one line of "
+                     "%7 runs and %7 parses (%8 lines), %9 lines without SQL, %10 statements; %11")
+             .arg(said(dynamic), said(runs("tora_trace_loop", toSqlTrace::Parse)), said(fixed), said(runs("'tora_trace_static'", toSqlTrace::Parse)))
+             .arg(kinds).arg(wrong).arg(rounds).arg(lines).arg(nameless).arg(page->report.statements.size())
+             .arg(page->reportPane->isVisible() ? page->summary->text() : page->status->text()));
+        return finish();
+    }
+
+    if (scenario == "plans")
+    {
+        // The same SQL with another plan: its index goes out of the
+        // optimizer's sight between the runs. One SQL ID, a line for each
+        // plan, each with its own runs.
+        const QString table = "TORA_SMOKE_TRACE_PLAN";
+        otherSession("drop table " + table + " purge");
+        otherSession("create table " + table + " (id number, pad varchar2(20))");
+        otherSession("insert into " + table + " select level, 'x' from dual connect by level <= 1000");
+        otherSession("create unique index " + table + "_I on " + table + " (id)");
+        const QString sql = "select /* tora_trace_plan */ count(pad) from " + table + " where id = 7";
+        const auto run = [&](int times) {
+            bool all = true;
+            for (int i = 0; i < times; ++i)
+                all = execute(sheet, sql) && all;
+            return all;
+        };
+        const bool first = run(2);
+        otherSession("alter index " + table + "_I invisible");
+        const bool second = run(3);
+        page->pageAction->trigger();
+        page->bannerStop->click();
+        const bool stopped = waitUntil([&] { return page->state == State::Ready; }, 120);
+        QStringList ids, said;
+        QList<qint64> plans, counts;
+        int told = 0;
+        for (int row = 0; row < page->report.statements.size(); ++row)
+        {
+            const auto &s = page->report.statements.at(row);
+            if (s.depth || !s.sql.contains("tora_trace_plan"))
+                continue;
+            ids << s.sqlId;
+            plans << s.plan;
+            counts << s.calls[toSqlTrace::Execute].count;
+            told += s.plan && page->statements->model()->index(row, 1).data(Qt::ToolTipRole).toString().contains(QString::number(s.plan));
+            said << QString("%1 plan %2: %3 runs, %4 parses").arg(s.sqlId).arg(s.plan).arg(counts.last()).arg(s.calls[toSqlTrace::Parse].count);
+        }
+        std::sort(counts.begin(), counts.end());
+        otherSession("drop table " + table + " purge");
+        step("SQL Trace lists the same SQL once for each plan it ran with",
+             first && second && stopped && page->reportPane->isVisible() && !page->report.partial()
+             && ids.size() == 2 && !ids.at(0).isEmpty() && ids.at(0) == ids.at(1) && plans.at(0) && plans.at(1) && plans.at(0) != plans.at(1)
+             && counts == QList<qint64>{2, 3} && told == 2,
+             QString("%1 lines: %2; plan in the tooltip of %3; %4").arg(ids.size()).arg(said.join(" | ")).arg(told)
              .arg(page->reportPane->isVisible() ? page->summary->text() : page->status->text()));
         return finish();
     }

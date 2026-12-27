@@ -470,12 +470,12 @@ toWorksheetTrace::toWorksheetTrace(toWorksheet &owner) : QWidget(owner.ResultTab
     summary = label({});
     summary->setObjectName("traceSummary");
     detail->addWidget(summary, 0, 0, 1, 2);
-    statements = table({tr("SQL"), tr("SQL ID"), tr("Execs"), tr("Elapsed ms ↓"), tr("CPU ms"),
+    statements = table({tr("SQL"), tr("SQL ID"), tr("Execs"), tr("Parses"), tr("Elapsed ms ↓"), tr("CPU ms"),
                        tr("Wait ms"), tr("Buffer gets"), tr("Reads"), tr("Rows")}, 2);
     statements->setObjectName("traceStatements");
     statements->setColumnWidth(1, 142);
-    statements->setColumnWidth(3, 112);
-    statements->setColumnWidth(6, 100);
+    statements->setColumnWidth(4, 112);
+    statements->setColumnWidth(7, 100);
     statements->setMinimumWidth(920);
     detail->addWidget(statements, 1, 0, 1, 2);
     connect(statements->selectionModel(), &QItemSelectionModel::currentRowChanged, this, &toWorksheetTrace::selectStatement);
@@ -1184,7 +1184,8 @@ void toWorksheetTrace::showReport(Report result)
             if (col == 0 && !s.sql.isEmpty())
                 return QStringLiteral("<pre>%1</pre>").arg(s.sql.toHtmlEscaped());
             if (col == 1)
-                return tr("Lines %1–%2 · Depth %3").arg(number(s.firstLine), number(s.lastLine), number(s.depth));
+                return tr("Lines %1–%2 · Depth %3").arg(number(s.firstLine), number(s.lastLine), number(s.depth))
+                       + (s.plan ? tr(" · Plan hash value %1").arg(s.plan) : QString());
             return {};
         }
         switch (col)
@@ -1196,18 +1197,19 @@ void toWorksheetTrace::showReport(Report result)
             }
             case 1: return idOf(s);
             case 2: return number(s.calls[Execute].count);
-            case 3: return ms(s.total.elapsed);
-            case 4: return ms(s.total.cpu);
-            case 5:
+            case 3: return number(s.calls[Parse].count);
+            case 4: return ms(s.total.elapsed);
+            case 5: return ms(s.total.cpu);
+            case 6:
             {
                 double waited = 0;
                 for (const auto &event : s.waits)
                     waited += event.total;
                 return s.waits.isEmpty() ? QStringLiteral("—") : ms(waited);
             }
-            case 6: return number(s.total.gets);
-            case 7: return number(s.total.reads);
-            case 8: return number(s.total.rows);
+            case 7: return number(s.total.gets);
+            case 8: return number(s.total.reads);
+            case 9: return number(s.total.rows);
         }
         return {};
     });

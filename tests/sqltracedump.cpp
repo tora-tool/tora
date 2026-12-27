@@ -255,6 +255,29 @@ int test(const QString &dir)
     const auto given = parse(head + again + kept + QByteArray(head).replace("café", "tea") + again);
     CHECK(!given.partial() && given.statements.size() == 2);
     CHECK(given.statements.first().calls[Execute].count == 1 && given.statements.last().calls[Execute].count == 1);
+    // SQL with an SQL ID is one statement however often the server is given
+    // it, with its runs and parses added up: more often than there may be
+    // statements, and with more text than may be kept.
+    const QByteArray named = "PARSING IN CURSOR #9 len=12 dep=0 uid=7 oct=3 sqlid='9usnwhxk592q3'\nselect 1 tea\nEND OF STMT\n";
+    const QByteArray ran = "PARSE #9:c=1,e=2,p=0,cr=0,cu=0,mis=0,r=0,dep=0,plh=77\n"
+                           "EXEC #9:c=2,e=8,p=0,cr=1,cu=2,r=1,dep=0,plh=77\nCLOSE #9:c=0,e=1,dep=0,type=0\n";
+    const auto often = parse((named + ran).repeated(120000));
+    CHECK(!often.partial() && often.statements.size() == 1 && often.elapsed == 1200000);
+    CHECK(often.statements.first().calls[Execute].count == 120000 && often.statements.first().calls[Parse].count == 120000);
+    CHECK(often.statements.first().sql == "select 1 tea" && often.statements.first().plan == 77);
+    const QByteArray wide = QByteArray(named).replace("len=12", "len=40011").replace("tea", "tea" + QByteArray(39999, 'x'));
+    const auto much = parse((wide + ran).repeated(1000));
+    CHECK(!much.partial() && much.statements.size() == 1 && much.statements.first().calls[Execute].count == 1000);
+    // Another plan, and another depth, is a statement of its own; each
+    // plan has its runs, in whatever order they came.
+    const QByteArray second = QByteArray(ran).replace("plh=77", "plh=78").replace("e=8", "e=9");
+    const auto plans = parse(named + ran + named + second + named + ran + named + second + named + second);
+    CHECK(!plans.partial() && plans.statements.size() == 2 && plans.statements.first().sql == plans.statements.last().sql);
+    CHECK(plans.statements.first().plan == 78 && plans.statements.first().calls[Execute].count == 3
+          && plans.statements.first().calls[Execute].elapsed == 27);
+    CHECK(plans.statements.last().plan == 77 && plans.statements.last().calls[Execute].count == 2);
+    const auto deep = parse(named + ran + QByteArray(named + ran).replace("dep=0", "dep=1"));
+    CHECK(!deep.partial() && deep.statements.size() == 2 && deep.statements.first().depth != deep.statements.last().depth);
     // A cursor opened before the trace is one statement too.
     const auto before = parse("*** SESSION ID:(8.3)\n" + (again + kept).repeated(3));
     CHECK(!before.partial() && before.statements.size() == 1 && before.statements.first().calls[Execute].count == 3);

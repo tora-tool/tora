@@ -49,6 +49,7 @@ namespace toSqlTrace
         QString sqlId, sql;
         qint64 firstLine = 0, lastLine = 0, depth = 0;
         qint64 error = 0;   // the ORA- number of its last failure
+        qint64 plan = 0;    // the hash value of the plan it ran with, when the trace gives one
         std::array<Call, 3> calls;
         Call total;
         QMap<QString, Wait> waits;
@@ -67,8 +68,10 @@ namespace toSqlTrace
         bool partial() const { return truncated || skipped || canceled || !error.isEmpty(); }
     };
 
-    // A separate entry for each cursor generation avoids merging different
-    // plans or recursive executions that happen to have the same SQL ID.
+    // SQL with an SQL ID is one entry however often the server was given it,
+    // with its calls added up. It is an entry of its own for each plan it ran
+    // with and for each depth, so that different plans and recursive
+    // executions are not merged. A cursor without an SQL ID stays by itself.
     Report read(QIODevice &source, std::stop_token stop = {});
 }
 

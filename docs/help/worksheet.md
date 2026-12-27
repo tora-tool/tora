@@ -391,7 +391,10 @@ file from the administrator. **Open local trace** reads the whole file.
 It can include earlier activity. Treat it as sensitive.
 
 Select a statement to inspect its SQL, calls, recorded row counts, times
-and waits. The same SQL ID can appear more than once. The summary compares
+and waits. A statement is listed once, with its executions and parses added
+up, however often it ran. The same SQL ID appears more than once when it
+ran with different plans, or both directly and from within PL/SQL; the
+tooltip of the SQL ID gives the plan's hash value. The summary compares
 elapsed time for top-level calls. Idle and unclassified waits, and LOB
 calls and waits that belong to no statement, are listed as excluded from it.
 A statement Oracle could not parse shows its ORA- number and has no times.

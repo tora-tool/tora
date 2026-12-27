@@ -1460,9 +1460,9 @@ void toSmokeTest::run()
                      && first.data().toString().contains("ORDER BY")
                      && first.data(Qt::ToolTipRole).toString().contains(page->report.statements.first().sql.toHtmlEscaped()));
                 step("SQL Trace aligned numeric headings and grouped numbers",
-                     model->index(0, 6).data().toString() == "12,418"
+                     model->index(0, 7).data().toString() == "12,418"
                      && page->other->topLevelItemCount() && page->other->topLevelItem(0)->text(2) == "16,400"
-                     && (model->headerData(6, Qt::Horizontal, Qt::TextAlignmentRole).toInt() & Qt::AlignRight)
+                     && (model->headerData(7, Qt::Horizontal, Qt::TextAlignmentRole).toInt() & Qt::AlignRight)
                      && (page->events->headerItem()->textAlignment(2) & Qt::AlignRight));
                 const auto last = page->operations->model()->index(4, 0);
                 step("SQL Trace five plan steps fit", last.isValid()
