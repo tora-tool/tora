@@ -42,7 +42,7 @@ line each:
 | **Key** | The columns rows are found by for Update, Merge and Delete. The primary key is ticked to begin with. |
 | **Source** | Where the value comes from: nothing, a column of the file (by letter and heading), a constant, or with Oracle and PostgreSQL a sequence. |
 | **Constant** | The value, when the source is a constant. |
-| **Format** | For dates and times, how the file writes them (`YYYY-MM-DD`, `DD/MM/YYYY HH24:MI`, `DD-MON-YY` and so on; you can type your own). For numbers, the decimal sign and the sign between thousands. TOra proposes the format that reads the file's first rows. |
+| **Format** | For dates and times, how the file writes them (`YYYY-MM-DD`, `DD/MM/YYYY HH24:MI`, `DD-MON-YY` and so on; you can type your own). For numbers, the decimal sign and the sign between thousands. TOra proposes the format that reads the file's first rows. A sign between thousands is taken out only where it has three digits behind it: with `1.234,56` as the format, `10.50` fails the check and is not read as 1050. |
 | **Options** | Trim spaces, upper or lower case, cut a text that is too long, whether an empty text is NULL, whether the word NULL is NULL. |
 | **Check** | What the check found for this column. |
 

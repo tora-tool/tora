@@ -258,8 +258,39 @@ Converted number(const Table &table, const Column &column, Digits d)
     return value(plainOf(d));
 }
 
+// A thousands sign stands between groups of digits only: three behind each one, or two in all but the last
+// group, and none behind the decimal sign. Anywhere else it would turn 10.50 into 1050.
+bool groupedBy(const QString &t, const QString &sign, QChar decimal)
+{
+    int at = 0;
+    if (at < t.size() && (t.at(at) == QLatin1Char('+') || t.at(at) == QLatin1Char('-')))
+        ++at;
+    qsizetype end = t.indexOf(decimal, at);
+    if (end < 0)
+        end = t.indexOf(QLatin1Char('e'), at, Qt::CaseInsensitive);
+    if (end < 0)
+        end = t.size();
+    if (t.indexOf(sign, end) >= 0)
+        return false;
+    const QStringList groups = t.mid(at, end - at).split(sign);
+    for (const QString &group : groups)
+        for (const QChar c : group)
+            if (c < QLatin1Char('0') || c > QLatin1Char('9'))
+                return false;
+    const qsizetype first = groups.first().size();
+    if (first < 1 || first > 3 || groups.last().size() != 3)
+        return false;
+    bool threes = true, twos = first <= 2;
+    for (qsizetype i = 1; i + 1 < groups.size(); ++i)
+    {
+        threes = threes && groups.at(i).size() == 3;
+        twos = twos && groups.at(i).size() == 2;
+    }
+    return threes || twos;
+}
+
 // a text as the user wrote a number: currency, thousands, the decimal sign, (negative)
-bool numberOfText(const QString &text, const Transform &transform, Digits &d)
+bool numberOfText(const QString &text, const Transform &transform, Digits &d, bool *misplaced = nullptr)
 {
     QString t = text.trimmed();
     bool negative = false;
@@ -275,8 +306,16 @@ bool numberOfText(const QString &text, const Transform &transform, Digits &d)
         negative = !negative;
         t.chop(1);
     }
-    if (!transform.thousands.isEmpty())
+    if (!transform.thousands.isEmpty() && t.contains(transform.thousands))
+    {
+        if (!groupedBy(t, transform.thousands, transform.decimal))
+        {
+            if (misplaced)
+                *misplaced = true;
+            return false;
+        }
         t.remove(transform.thousands);
+    }
     if (transform.decimal != QLatin1Char('.'))
     {
         if (t.contains(QLatin1Char('.')))
@@ -1079,9 +1118,12 @@ static Converted convertPlain(const Table &table, const Column &column, const Tr
                 digitsOf(v.truth ? QStringLiteral("1") : QStringLiteral("0"), d);
             else if (v.kind == toImportValue::Text)
             {
-                if (!numberOfText(text, transform, d))
-                    return failed(Failure::NotNumber, transform.decimal == QLatin1Char('.') ? tr("not a number")
-                                                                                              : tr("not a number with \"%1\" as its decimal sign").arg(transform.decimal));
+                bool misplaced = false;
+                if (!numberOfText(text, transform, d, &misplaced))
+                    return failed(Failure::NotNumber,
+                                  misplaced ? tr("\"%1\" is the thousands sign, and does not stand where one does").arg(transform.thousands)
+                                  : transform.decimal == QLatin1Char('.') ? tr("not a number")
+                                  : tr("not a number with \"%1\" as its decimal sign").arg(transform.decimal));
             }
             else
                 return failed(Failure::NotNumber, tr("a date or a time, the column holds numbers"));

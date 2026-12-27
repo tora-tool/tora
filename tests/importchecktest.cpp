@@ -173,7 +173,24 @@ void oracle()
     expect(out(t, n82, text("($1,250.75)"), us), "=-1250.75", "brackets are negative");
     Transform eu; eu.decimal = ','; eu.thousands = ".";
     expect(out(t, n82, text("1.250,75"), eu), "=1250.75", "comma as the decimal sign");
-    expect(out(t, n82, text("1250.75"), eu), "=125075", "the point is the thousands sign there, and is taken out");
+    // a thousands sign counts only where one stands: three digits behind it, none behind the decimal sign
+    expect(out(t, n82, text("1250.75"), eu), bad(Failure::NotNumber), "a point with two digits behind it is no thousands sign");
+    expect(out(t, n82, text("10.50"), eu), bad(Failure::NotNumber), "10.50 is not 1050");
+    expect(out(t, n82, text("0.99"), eu), bad(Failure::NotNumber), "0.99 is not 99");
+    expect(out(t, n82, text("1.234"), eu), "=1234", "a point with three digits behind it");
+    expect(out(t, n82, text("1.234,5"), eu), "=1234.5", "thousands, then one decimal");
+    expect(out(t, n82, text("1,234.5"), eu), bad(Failure::NotNumber), "a thousands sign behind the decimal sign");
+    Transform plainUs; plainUs.thousands = ",";
+    expect(out(t, n82, text("1,50"), plainUs), bad(Failure::NotNumber), "1,50 is not 150");
+    expect(out(t, n82, text("12,5"), plainUs), bad(Failure::NotNumber), "12,5 is not 125");
+    expect(out(t, n82, text("1,2,3"), plainUs), bad(Failure::NotNumber), "1,2,3 is not 123");
+    expect(out(t, n82, text(",,5"), plainUs), bad(Failure::NotNumber), ",,5 is not 5");
+    expect(out(t, n82, text("1234,567"), plainUs), bad(Failure::NotNumber), "four digits before the first sign");
+    expect(out(t, n82, text("-12,345.5"), plainUs), "=-12345.5", "a sign before the groups");
+    expect(out(t, n82, text("123,456"), plainUs), "=123456", "two groups of three");
+    expect(out(t, n82, text("1,23,456"), plainUs), "=123456", "groups of two before the last three");
+    expect(out(t, n82, text("1,23,45"), plainUs), bad(Failure::NotNumber), "groups of two need three digits at the end");
+    check(convert(t, n82, plainUs, text("1,50")).reason.contains("thousands"), "the failure names the thousands sign");
     Transform comma; comma.decimal = ',';
     expect(out(t, n82, text("1250.75"), comma), bad(Failure::NotNumber), "a point where the comma is the decimal sign");
     expect(out(t, n82, num("1250.7500000000002")), "=1250.75", "the noise of a binary double is rounded away");
