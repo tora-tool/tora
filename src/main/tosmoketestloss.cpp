@@ -623,6 +623,83 @@ void toSmokeTest::assistantOwnFilesTest()
         wrong << "pictures/window.png: " + QString::fromUtf8(QJsonDocument(shot).toJson(QJsonDocument::Compact)).left(200);
     step("Assistant, files: no tool writes a file an agent takes its settings or commands from, or through a link out of the project folder; "
          "other files are written as before", wrong.isEmpty(), wrong.join(" || "));
+
+    // ---- a file that is there already is the user's to replace
+    {
+        const QScopedValueRollback<bool> answering(m_answersOwn, true);
+        QStringList asked, seen;
+        QString press = "Don't";
+        QTimer answers;
+        answers.setInterval(100);
+        connect(&answers, &QTimer::timeout, this, [&]()
+        {
+            for (QWidget *top : QApplication::topLevelWidgets())
+            {
+                QMessageBox *box = qobject_cast<QMessageBox*>(top);
+                if (!box || !box->isVisible() || !box->property("assistantGate").toBool() || box->property("asksSeen").toBool())
+                    continue;
+                box->setProperty("asksSeen", true);
+                asked << box->text() + " " + box->informativeText();
+                const QString folder = qEnvironmentVariable("TORA_TEST_PICTURES");
+                if (!folder.isEmpty())
+                    box->grab().save(folder + "/asks-replace.png");
+                for (QAbstractButton *button : box->buttons())
+                    if (button->text().remove('&') == press)
+                        return button->click();
+            }
+        });
+        answers.start();
+        const auto holds = [&](const QString &path)
+        {
+            QFile file(project.absoluteFilePath(path));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("(not there)");
+        };
+        const auto json = [](const QJsonObject &told) { return QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(200); };
+        // files of the user's: one that was there before the assistant, and one it wrote that the user changed since
+        {
+            QFile theirs(project.absoluteFilePath("sql/theirs.sql"));
+            theirs.open(QIODevice::WriteOnly);
+            theirs.write("the user's own script\n");
+            QFile changed(project.absoluteFilePath("sql/kept.sql"));
+            changed.open(QIODevice::WriteOnly | QIODevice::Append);
+            changed.write("-- a line the user added\n");
+            QFile picture(project.absoluteFilePath("pictures/theirs.png"));
+            picture.open(QIODevice::WriteOnly);
+            picture.write("the user's own picture");
+        }
+        const QByteArray theirs = holds("sql/theirs.sql"), changed = holds("sql/kept.sql"), picture = holds("pictures/theirs.png");
+        sheet->editor()->setText("select 2 from dual\n");
+        QStringList wrongNow;
+        const auto declined = [&](const char *tool, QJsonObject input, const QString &path, const QByteArray &before)
+        {
+            const qsizetype questions = asked.size();
+            input.insert("path", path);
+            const QJsonObject told = call(tool, input);
+            if (!told.value("error").toString().contains("did not agree") || asked.size() != questions + 1 || !asked.last().contains(QFileInfo(path).fileName())
+                    || holds(path) != before)
+                wrongNow << QString("%1 %2: %3, %4 question(s), the file %5").arg(tool, path, json(told)).arg(asked.size() - questions)
+                         .arg(holds(path) == before ? "as it was" : "changed");
+        };
+        declined("save_editor_to_file", {}, "sql/theirs.sql", theirs);
+        declined("save_editor_to_file", {}, "sql/kept.sql", changed);
+        declined("export_results", { { "format", "csv" } }, "sql/theirs.sql", theirs);
+        declined("screenshot", {}, "pictures/theirs.png", picture);
+        // with a yes it is replaced
+        press = "Replace it";
+        qsizetype questions = asked.size();
+        QJsonObject told = call("save_editor_to_file", { { "path", "sql/theirs.sql" } });
+        if (told.contains("error") || asked.size() != questions + 1 || holds("sql/theirs.sql") != "select 2 from dual\n")
+            wrongNow << QString("replaced with a yes: %1, %2 question(s), the file holds %3").arg(json(told)).arg(asked.size() - questions)
+                     .arg(QString::fromUtf8(holds("sql/theirs.sql")).left(40));
+        // the assistant's own file, unchanged since it wrote it: no question
+        press = "Don't";
+        questions = asked.size();
+        told = call("screenshot", { { "path", "pictures/window.png" } });
+        if (told.contains("error") || asked.size() != questions)
+            wrongNow << QString("its own picture again: %1, %2 question(s)").arg(json(told)).arg(asked.size() - questions);
+        step("Assistant, files: a file that is there already is replaced only after the user's yes; one the assistant wrote itself, unchanged since, is written again",
+             wrongNow.isEmpty(), wrongNow.join(" || ") + (asked.isEmpty() ? QString() : " [" + asked.first().left(200) + "]"));
+    }
     sheet->editor()->setModified(false);
     toWorkSpaceSingle::Instance().closeToolWidget(sheet);
 }

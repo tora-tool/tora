@@ -120,6 +120,8 @@ anew.
   through a link that leads out of it, and never under a name that begins
   with a dot or into `CLAUDE.md`, `AGENTS.md` and their like: an agent
   takes settings, instructions and commands from such files when it starts.
+  Before a file that is there already is replaced, TOra asks you; a file
+  the agent wrote itself in this chat, unchanged since, it may write again.
   This holds for TOra's tools; what the agent writes with tools of its own
   is asked about by the agent.
 - **Change**: run a statement or a script, compile an object, and use

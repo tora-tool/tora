@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <QtCore/QPair>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
 #include <QtCore/QHash>
@@ -291,6 +292,12 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         bool m_running = false;
         // objects the user has agreed to have compiled, on a test connection: once for the session
         QStringList m_agreed;
+        // the files this assistant wrote, as it left them: to replace one of
+        // these again is not asked about
+        QHash<QString, QPair<QDateTime, qint64>> m_written;
+        /** Asks the user before a file that is there is replaced. @return why not, or empty */
+        QString mayReplace(const QString &target);
+        void wrote(const QString &target);
         // the last compile: what it replaced, to put back, and where
         Unit m_lastUnit;
         QPointer<toConnection> m_lastUnitConnection;

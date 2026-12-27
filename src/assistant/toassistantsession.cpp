@@ -1970,6 +1970,41 @@ bool toAssistantSession::writeEditor(const QString &text, WriteMode mode)
     return true;
 }
 
+// A file that is there already is the user's to replace: they are asked, on
+// every type of connection. One this assistant wrote itself and nobody
+// changed since holds nothing of the user's.
+QString toAssistantSession::mayReplace(const QString &target)
+{
+    const QFileInfo there(target);
+    if (!there.exists() && !there.isSymLink())
+        return QString();
+    if (const auto own = m_written.constFind(target); own != m_written.constEnd() && own->first == there.lastModified() && own->second == there.size())
+        return QString();
+    const QString name = QDir::toNativeSeparators(target);
+    QMessageBox box(QMessageBox::Warning, tr("The assistant asks to use TOra"), tr("The assistant wants to write a file that already exists:"),
+                    QMessageBox::NoButton, QApplication::activeWindow());
+    box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
+    box.setInformativeText("<b>" + name.toHtmlEscaped() + "</b><p>" + tr("What the file holds now is replaced.") + "</p>");
+    box.setTextFormat(Qt::RichText);
+    QPushButton *yes = box.addButton(tr("Replace it"), QMessageBox::ActionRole);
+    QPushButton *no = box.addButton(tr("Don't"), QMessageBox::RejectRole);
+    box.setDefaultButton(no);
+    box.setEscapeButton(no);
+    emit activity(tr("Waiting for your answer about replacing %1 ...").arg(name));
+    if (!askUser(box))
+        return "not written: the assistant was closed";
+    if (box.clickedButton() == yes)
+        return QString();
+    emit activity(tr("You declined to replace %1.").arg(name));
+    return "not written: " + target + " exists already, and the user did not agree to replace it. Write under another name unless they ask for this one";
+}
+
+void toAssistantSession::wrote(const QString &target)
+{
+    const QFileInfo now(target);
+    m_written.insert(target, { now.lastModified(), now.size() });
+}
+
 QString toAssistantSession::saveEditor(const QString &path, QString &saved)
 {
     if (!worksheet() && !plsqlEditor())
@@ -1977,6 +2012,8 @@ QString toAssistantSession::saveEditor(const QString &path, QString &saved)
     QString target;
     if (const QString refused = toAssistantTools::writeTarget(toAssistantPermissions::projectFolder(), path, target); !refused.isEmpty())
         return refused;
+    if (const QString kept = mayReplace(target); !kept.isEmpty())
+        return kept;
     QDir().mkpath(QFileInfo(target).absolutePath());
     if (toPLSQLEditor *code = worksheet() ? nullptr : plsqlEditor())
     {
@@ -1993,6 +2030,7 @@ QString toAssistantSession::saveEditor(const QString &path, QString &saved)
             return "the file could not be written: " + file.errorString();
     }
     saved = target;
+    wrote(target);
     emit activity(tr("The editor's text was saved as %1.").arg(QDir::toNativeSeparators(target)));
     return QString();
 }
@@ -3885,11 +3923,14 @@ QString toAssistantSession::exportResults(const QString &format, const QString &
     QString target;
     if (const QString refused = toAssistantTools::writeTarget(toAssistantPermissions::projectFolder(), path, target); !refused.isEmpty())
         return refused;
+    if (const QString kept = mayReplace(target); !kept.isEmpty())
+        return kept;
     QDir().mkpath(QFileInfo(target).absolutePath());
     const QString problem = toAssistantGui::exportGrid(toWorkSpaceSingle::Instance().currentTool(), format, target, &notes, &partial);
     if (problem.isEmpty())
     {
         saved = target;
+        wrote(target);
         // the user reads it here, whatever the agent goes on to say
         emit activity(partial.isEmpty() ? tr("The results were saved as %1.").arg(QDir::toNativeSeparators(target))
                       : tr("Rows of the grid were saved as %1. %2").arg(QDir::toNativeSeparators(target), partial));
@@ -3926,12 +3967,15 @@ QString toAssistantSession::screenshot(const QString &what, const QString &path,
     const QPixmap picture = widget->grab();
     if (picture.isNull())
         return "the picture could not be taken";
+    if (const QString kept = mayReplace(target); !kept.isEmpty())
+        return kept;
     QDir().mkpath(QFileInfo(target).absolutePath());
     // whole or not at all: who reads the file at once never gets half of it
     QSaveFile file(target);
     if (!file.open(QIODevice::WriteOnly) || !picture.save(&file, "PNG") || !file.commit())
         return "the picture could not be written to " + target;
     saved = target;
+    wrote(target);
     width = picture.width();
     height = picture.height();
     emit activity(tr("A picture of TOra was saved as %1.").arg(QDir::toNativeSeparators(target)));
