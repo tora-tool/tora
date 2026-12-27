@@ -106,6 +106,8 @@ struct toSqlTrace::Reader
     bool seen = false, inSql = false, inBinds = false;
     qsizetype textSize = 0, planRows = 0;
     qint64 failedChars = 0, failedBytes = 0;   // of a failed statement's text, still to come
+    QString held;                              // a line of "=" in such a text: the next line says whose it is
+    bool holding = false;
 
     void skip()
     {
@@ -157,34 +159,62 @@ struct toSqlTrace::Reader
         report.statements.append(std::move(pending));
     }
 
+    // A line of the SQL text that is open.
+    void text(const QString &s)
+    {
+        textSize += s.size() + 1;
+        if (textSize > 32 * 1024 * 1024)
+        {
+            report.error = "SQL text limit reached";
+            return;
+        }
+        pending.sql += s + '\n';
+        if (pending.error)
+        {
+            failedChars -= s.size() + 1;
+            failedBytes -= s.toUtf8().size() + 1;
+            if (failedChars <= 0)
+                endSql();
+        }
+    }
+
     void process(const QString &s)
     {
         // The text of a failed statement has a length and no end record. The
         // length is in bytes of the server's character set: the text is over
-        // with that many characters, else with the next record.
+        // with that many characters, else with the next record. A line of
+        // the text can look like the server's own: one of "=" is the
+        // server's when a statement follows it, and one that begins "***"
+        // when it is a time, a name with its value or a note in capitals.
         static const QRegularExpression record(
-            R"(^(?:[A-Z][A-Z ]+ #[0-9]+[: ]|={5}|\*\*\* |XCTEND |APPNAME |LOB[A-Z]+: ))");
-        if (inSql && pending.error && !pending.sql.isEmpty() && record.match(s).hasMatch())
-            endSql();
+            R"(^(?:[A-Z][A-Z ]+ #[0-9]+[: ]|\*\*\* (?:\d{4}-\d\d-\d\d|[A-Z][A-Z ]+:|[A-Z][A-Z0-9 ]+\*\*\*$)|XCTEND |APPNAME |LOB[A-Z]+: ))");
+        static const QRegularExpression rule(R"(^={5,}$)");
+        if (holding)
+        {
+            holding = false;
+            if (s.startsWith("PARSING IN CURSOR #") || s.startsWith("PARSE ERROR #"))
+                endSql();
+            else
+                text(held);
+            if (!report.error.isEmpty())
+                return;
+        }
+        if (inSql && pending.error && !pending.sql.isEmpty())
+        {
+            if (record.match(s).hasMatch())
+                endSql();
+            else if (rule.match(s).hasMatch())
+            {
+                held = s;
+                holding = true;
+                return;
+            }
+        }
         if (inSql)
         {
             if (!pending.error && s == "END OF STMT")
                 return endSql();
-            textSize += s.size() + 1;
-            if (textSize > 32 * 1024 * 1024)
-            {
-                report.error = "SQL text limit reached";
-                return;
-            }
-            pending.sql += s + '\n';
-            if (pending.error)
-            {
-                failedChars -= s.size() + 1;
-                failedBytes -= s.toUtf8().size() + 1;
-                if (failedChars <= 0)
-                    endSql();
-            }
-            return;
+            return text(s);
         }
 
         if (s.startsWith("*** SESSION ID:"))

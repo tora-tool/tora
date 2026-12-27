@@ -174,6 +174,18 @@ int test(const QString &dir)
         CHECK(failed.statements.last().sql.endsWith("\n\n  frm dual") && !failed.statements.first().error);
     }
     CHECK(!parse(QByteArray(wrong).replace("%1", "27")).partial());
+    // Lines of the text that look like the server's own stay in the text;
+    // the server's line of "=" before the next statement ends it.
+    const QByteArray ruled = "PARSE ERROR #9:len=%1 dep=0 uid=7 oct=3 lid=7 tim=1 err=923\nselect /*\n==========\n*** a title\n"
+                             "===== and more =====\n*/ 1\n  frm dual\n";
+    const auto own = parse(QByteArray(ruled).replace("%1", "70") + "=====================\n" + head + call);
+    CHECK(!own.partial() && own.statements.size() == 2 && own.statements.last().error == 923);
+    CHECK(own.statements.last().sql == "select /*\n==========\n*** a title\n===== and more =====\n*/ 1\n  frm dual");
+    const auto early = parse(QByteArray(ruled).replace("%1", "70").replace("*** a title\n", "")
+                             .replace("==========\n", "=====================\n" + head + call));
+    CHECK(early.statements.size() == 2 && early.statements.last().sql == "select /*");
+    CHECK(parse(QByteArray(ruled).replace("%1", "200") + "*** 2026-01-05T10:00:00.000000+00:00\n" + head + call)
+              .statements.last().sql.endsWith("frm dual"));
     CHECK(parse(QByteArray(wrong).replace("%1", "90")).truncated);
     CHECK(parse(QByteArray(wrong).replace("%1", "bad")).partial());
     const auto thrown = parse(head + "ERROR #9:err=1476 tim=5\n" + call);
