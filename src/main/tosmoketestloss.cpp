@@ -533,6 +533,25 @@ void toSmokeTest::assistantAsksTest()
         step("Assistant in Preferences: a page is opened without a question; a setting is changed only after the user's yes, and stays when they say no",
              page && declined && changed && closed && kept, seen.join("; "));
     }
+
+    // ---- run_query: what acts outside its read-only transaction is not sent
+    if (m_pg || m_mysql)
+    {
+        const QStringList sent = m_pg ? QStringList { "select ts_rewrite('a'::tsquery, 'select ''a''::tsquery, ''b''::tsquery')", "select pg_advisory_lock(7411)" }
+                                 : QStringList { "select 1 into/**/outfile '/tmp/tora_smoke_never'", "select 1 into -- to a file\n dumpfile '/tmp/tora_smoke_never'" };
+        QStringList wrong;
+        for (const QString &sql : sent)
+        {
+            const QJsonObject told = call("run_query", { { "sql", sql } });
+            if (!told.value("error").toString().contains(m_pg ? "not run:" : "OUTFILE"))
+                wrong << sql.simplified() + ": " + json(told);
+        }
+        if (m_pg)
+            if (const QString held = otherSession("select count(*) from pg_locks where locktype = 'advisory' and objid = 7411"); held != "0")
+                wrong << "advisory locks held: " + held;
+        step(m_pg ? "Assistant, run_query: a function that runs SQL given as a text, and a lock that outlives the transaction, are not sent"
+             : "Assistant, run_query: INTO OUTFILE with a comment between its words is not sent", wrong.isEmpty(), wrong.join(" || "));
+    }
 }
 
 // The assistant's tools write files into the project folder. None of them

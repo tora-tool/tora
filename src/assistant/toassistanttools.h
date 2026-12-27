@@ -832,6 +832,8 @@ namespace toAssistantTools
 
     /** A query that locks the rows it reads: SELECT ... FOR UPDATE */
     bool locksRows(const QString &sql, toAssistantContext::Dialect dialect = toAssistantContext::Oracle);
+    /** MySQL: SELECT ... INTO OUTFILE or DUMPFILE, which writes a file on the database server */
+    bool writesServerFile(const QString &sql, toAssistantContext::Dialect dialect);
     /** What in a statement can end the user's transaction behind their
      * back, each as a few words for the user: COMMIT, ROLLBACK, EXECUTE
      * IMMEDIATE, a database link, a call of a procedure. Empty if nothing

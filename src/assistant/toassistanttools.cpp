@@ -2963,8 +2963,7 @@ QList<toAssistantTool> makeTools()
         else if (locks)
             done(error("SELECT ... FOR UPDATE locks rows and is not run here; leave FOR UPDATE out"));
         // a file written on the database server: no transaction keeps that back
-        else if (context.dialect() == toAssistantContext::MySql
-                 && QRegularExpression("\\bINTO\\s+(OUTFILE|DUMPFILE)\\b", QRegularExpression::CaseInsensitiveOption).match(sql).hasMatch())
+        else if (toAssistantTools::writesServerFile(sql, context.dialect()))
             done(error("SELECT ... INTO OUTFILE writes a file on the database server and is not run here"));
         else if (const QString outside = context.dialect() == toAssistantContext::Postgres ? toAssistantTools::actsOutside(sql) : QString(); !outside.isEmpty())
             done(error(QString("not run: %1 acts on the server or on other sessions at once, whatever the transaction, or runs SQL that is not seen here. "
@@ -3909,9 +3908,10 @@ QString toAssistantTools::actsOutside(const QString &sql)
         "pg_sync_replication_slots", "pg_logical_emit_message", "pg_log_backend_memory_contexts", "pg_log_standby_snapshot",
         "pg_stat_statements_reset", "lo_export",
         // SQL as a text, which is not looked into
-        "query_to_xml", "query_to_xmlschema", "query_to_xml_and_xmlschema", "ts_stat", "crosstab"
+        "query_to_xml", "query_to_xmlschema", "query_to_xml_and_xmlschema", "ts_stat", "ts_rewrite", "crosstab", "connectby"
     };
-    static const QRegularExpression families("^(pg_stat_reset|pg_replication_origin_|pg_logical_slot_get_|pg_file_|dblink)");
+    // (a lock of the session outlives the transaction: pg_advisory_xact_lock does not)
+    static const QRegularExpression families("^(pg_stat_reset|pg_replication_origin_|pg_logical_slot_get_|pg_file_|dblink|crosstab|pg_(try_)?advisory_lock)");
     const QStringList tokens = toPgStatement::tokens(sql);
     for (qsizetype i = 0; i + 1 < tokens.size(); ++i)
     {
@@ -4383,6 +4383,13 @@ bool toAssistantTools::locksRows(const QString &sql, toAssistantContext::Dialect
 {
     static const QRegularExpression forUpdate("\\bFOR UPDATE\\b");
     return forUpdate.match(bareSql(sql, dialect)).hasMatch();
+}
+
+bool toAssistantTools::writesServerFile(const QString &sql, toAssistantContext::Dialect dialect)
+{
+    // on the text without its comments: one between the two words is a space to the server
+    static const QRegularExpression into("\\bINTO ?(OUTFILE|DUMPFILE)\\b");
+    return dialect == toAssistantContext::MySql && into.match(bareSql(sql, dialect)).hasMatch();
 }
 
 QStringList toAssistantTools::mayCommit(const QString &sql, toAssistantContext::Dialect dialect)

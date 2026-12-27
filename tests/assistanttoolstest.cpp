@@ -433,6 +433,13 @@ int main(int argc, char **argv)
                   && actsOutside("with x as (select pg_stat_reset_shared('io')) select * from x") == "pg_stat_reset_shared"
                   && actsOutside("select * from dblink('a', 'delete from t') as t(n int)") == "dblink"
                   && !actsOutside("select U&\"pg\\005fterminate\\005fbackend\"(12)").isEmpty(), "PostgreSQL: functions that act outside the transaction are found");
+            check(actsOutside("select ts_rewrite('a'::tsquery, 'select pg_terminate_backend(12)::text::tsquery, ''b''::tsquery')") == "ts_rewrite"
+                  && actsOutside("select * from connectby('t', 'id', 'up', '1', 0) as c(id int, up int, level int)") == "connectby"
+                  && actsOutside("select * from crosstab2('select 1, 2, 3')") == "crosstab2",
+                  "PostgreSQL: a function that runs SQL given as a text is found");
+            check(actsOutside("select pg_advisory_lock(7)") == "pg_advisory_lock" && actsOutside("select pg_try_advisory_lock_shared(7)") == "pg_try_advisory_lock_shared"
+                  && actsOutside("select pg_advisory_xact_lock(7)").isEmpty() && actsOutside("select pg_advisory_unlock(7)").isEmpty(),
+                  "PostgreSQL: a lock of the session is found, one of the transaction is not");
             check(actsOutside("select 'pg_terminate_backend(12)', $$pg_reload_conf()$$ -- pg_cancel_backend(1)").isEmpty()
                   && actsOutside("select pg_terminate_backend from t").isEmpty() && actsOutside("select \"PG_RELOAD_CONF\"()").isEmpty()
                   && actsOutside("select count(*), now(), pg_backend_pid() from pg_stat_activity").isEmpty(), "and their names in texts, comments and columns are not");
@@ -597,6 +604,20 @@ int main(int argc, char **argv)
         check(fake.queries.size() == 2, "MySQL: SHOW and EXPLAIN are queries");
         check(call("run_query", { { "sql", "select * from t into outfile '/tmp/x'" } }, fake).value("error").toString().contains("OUTFILE"),
               "MySQL: SELECT ... INTO OUTFILE is refused");
+        for (const char *file : { "select * from t into/**/outfile '/tmp/x'", "select 1 into\n-- to a file\n dumpfile '/tmp/x'",
+                                  "select 1 INTO /* a */ /* b */ OUTFILE '/tmp/x'", "select 1 /*!50000 into outfile '/tmp/x' */" })
+        {
+            Fake files;
+            files.kind = toAssistantContext::MySql;
+            check(call("run_query", { { "sql", file } }, files).value("error").toString().contains("OUTFILE") && files.queries.isEmpty(),
+                  QString("MySQL: INTO OUTFILE with a comment in it is refused: %1").arg(QString(file).simplified()));
+        }
+        {
+            Fake reads;
+            reads.kind = toAssistantContext::MySql;
+            check(!call("run_query", { { "sql", "select 'into outfile' as note, outfile from t -- into outfile" } }, reads).value("error").toString().contains("OUTFILE"),
+                  "MySQL: the words in a text, a comment or a column name are not");
+        }
         check(call("run_query", { { "sql", "replace into t values (1)" } }, fake).contains("error"), "MySQL: REPLACE is no query");
         Fake oracle;
         check(call("run_query", { { "sql", "show tables" } }, oracle).contains("error"), "Oracle: SHOW is no query");
