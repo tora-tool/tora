@@ -15,6 +15,8 @@
 #include <QtCore/QRegularExpression>
 #include <QtCore/QSet>
 
+#include <algorithm>
+
 namespace
 {
     toMySqlStatement::State noteAs(const QString &rest, toMySqlStatement::State state);
@@ -75,24 +77,34 @@ namespace
 
     // The names followed by "(" in a statement that reads, by its text, that
     // can be a stored function's
-    QStringList called(const QString &all)
+    QStringList called(const QString &all, bool folded)
     {
         const QString rest = all.mid(putBefore(all));
         static const QRegularExpression reads(QString::fromLatin1("^(?:SELECT|SET|DO|WITH|VALUES|TABLE)\\b|^\\("));
         if (!reads.match(rest).hasMatch())
             return QStringList();
         // (a name in quotes is blanked to '' in this form of the text)
-        static const QRegularExpression call(QString::fromLatin1("([A-Z_$][A-Z0-9_$]*|'')(\\s*)\\("));
+        static const QRegularExpression call(QString::fromLatin1("([\\p{L}\\p{N}_$]+|'')(\\s*)\\("));
+        static const QRegularExpression number(QString::fromLatin1("^[0-9]+$"));
         QStringList names;
+        // a letter in the text whose capital is a plain one: a name here
+        // may not be the one that was written
+        if (folded)
+            names << QString();
         for (QRegularExpressionMatchIterator each = call.globalMatch(rest); each.hasNext();)
         {
             const QRegularExpressionMatch found = each.next();
             const QString name = found.captured(1);
-            if (name == QLatin1String("''"))
+            // In quotes, or with a letter outside A to Z: it is not looked
+            // up, as the server may not compare it the way this does
+            const bool plain = std::all_of(name.cbegin(), name.cend(), [](QChar c) { return c.unicode() < 128; });
+            if (name == QLatin1String("''") || !plain)
             {
                 names << QString();
                 continue;
             }
+            if (number.match(name).hasMatch())
+                continue;
             // after a schema's name and its point any name is a stored one's
             qsizetype before = found.capturedStart(1) - 1;
             while (before >= 0 && rest.at(before).isSpace())
@@ -143,13 +155,17 @@ toMySqlStatement::State toMySqlStatement::note(const QString &sql, State state, 
     QList<bool> comments { true };
     if (sql.contains(QLatin1String("/*!")) || sql.contains(QLatin1String("/*M!")))
         comments << false;
+    // \u00df, dotless i, long s, the Kelvin sign and the ligatures: put in
+    // capitals they are plain letters
+    static const QRegularExpression plainCapital(QString::fromUtf8("[\u00df\u0131\u017f\u212a\ufb00-\ufb06]"));
+    const bool folded = sql.contains(plainCapital);
     State either;
     for (const int reading : std::as_const(readings))
         for (const bool executable : std::as_const(comments))
         {
             const QString rest = toScriptSplit::bare(sql, toScriptSplit::MySql, executable, reading);
             const State each = withAutoCommit(rest, state, noteAs(rest, state));
-            for (const QString &name : called(rest))
+            for (const QString &name : called(rest, folded))
                 if (!either.Called.contains(name))
                     either.Called << name;
             either.Functions = either.Functions || definesFunction(rest);

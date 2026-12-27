@@ -2003,6 +2003,10 @@ void toSmokeTest::mysqlOpenWorkTest()
             otherSession("drop function if exists " + name);
         otherSession("create function " + writes + "() returns int deterministic begin " + change + "; return 1; end");
         otherSession("create function " + counts + "() returns int deterministic return 1");
+        // (a name with a letter outside A to Z)
+        const QString accented = QString::fromUtf8("TORA_WORK_\u00c9CRIT");
+        otherSession("drop function if exists " + accented);
+        otherSession("create function " + accented + "() returns int deterministic begin " + change + "; return 1; end");
         QStringList wrong;
         const auto tried = [&](const QString &statement, bool waits)
         {
@@ -2015,11 +2019,12 @@ void toSmokeTest::mysqlOpenWorkTest()
         tried("select `" + writes + "`()", true);
         tried("set @tora_work_x = " + writes + "()", true);
         tried("do " + writes + "()", true);
+        tried("select " + accented.toLower() + "()", true);
         tried("with x as (select " + writes + "() as n) select n from x", true);
         // a function that touches no table opens no transaction, and a built-in one is none of the user's
         tried("select " + counts + "()", false);
         tried("select count(*), max(n) from " + table, false);
-        for (const QString &name : { writes, reads, counts })
+        for (const QString &name : { writes, reads, counts, accented })
             otherSession("drop function if exists " + name);
         step("MySQL: what a stored function changed, called in a SELECT, SET or DO, waits and is taken back by a rollback; a query without one leaves nothing waiting",
              wrong.isEmpty(), wrong.join(" || "));

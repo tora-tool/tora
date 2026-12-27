@@ -87,6 +87,13 @@ int main()
     only("select shop . now()", {"NOW"});
     only("select count (*) from t", {"COUNT"});
     only("select 1 from t where id in (1)", {});
+    // a name with a letter outside A to Z is not looked up: it may be one
+    only(QString::fromUtf8("select caf\u00e9(7)"), {QString()});
+    only(QString::fromUtf8("select \u00e9crire(), now()"), {QString()});
+    only(QString::fromUtf8("select shop.\u8a08\u7b97(1)"), {QString()});
+    calls(QString::fromUtf8("select stra\u00dfe (1)"), {QString()});
+    // one that starts with a digit is a name as a whole
+    only("select 2fast()", {"2FAST"});
 
     // CREATE, DROP and ALTER FUNCTION: the stored functions are others afterwards
     const auto defines = [&](const QString &sql, bool wanted)
