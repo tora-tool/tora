@@ -416,8 +416,9 @@ bool toQMySqlConnectionSub::storedAmong(const QStringList &names)
     return false;
 }
 
-void toQMySqlConnectionSub::statementDone()
+void toQMySqlConnectionSub::statementDone(bool executed)
 {
+    Stale = !executed;
     if (!Defines || !Functions)
         return;
     Defines = false;
@@ -464,10 +465,19 @@ int toQMySqlConnectionSub::transactionOnServer()
 {
     if (Status)
     {
-        // An error comes without the status: a statement that does
-        // nothing brings the status as it is now.
-        QSqlQuery nothing(Connection);
-        if (const int status = nothing.exec(QString::fromLatin1("DO 0")) ? statusNow() : -1; status >= 0)
+        // The status came with the last answer, unless that was an error.
+        // Then a statement has to bring it: one that reads the warnings,
+        // the only kind that leaves them, the errors and their counts
+        // as they are for the user to read.
+        int status = -1;
+        if (!Stale)
+            status = statusNow();
+        else if (QSqlQuery reads(Connection); reads.exec(QString::fromLatin1("SHOW WARNINGS LIMIT 0")))
+        {
+            status = statusNow();
+            Stale = false;
+        }
+        if (status >= 0)
             return (status & InTrans) ? 1 : 0;
     }
     return transactionAsked();

@@ -100,7 +100,7 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
     {
         executed = ret->exec(sql);
     }
-    Connection->statementDone();
+    Connection->statementDone(executed);
     if (!executed)
         Connection->statementFailed(before, ret->lastError());
     // What may have changed how the next statement is read: one that names

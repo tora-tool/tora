@@ -2072,6 +2072,15 @@ void toSmokeTest::mysqlOpenWorkTest()
         otherSession("update " + table + " set n = 20 where id = 2");
         step("MySQL: ROW_COUNT() and FOUND_ROWS() answer for the user's statement before them, not for a question of TOra's",
              counted == "2" && found == "2", QString("row_count() after an update of 2 rows: %1; found_rows() after a query that found 2: %2").arg(counted, found));
+
+        const QString none = "TORA_WORK_NONE";
+        const QString errors = last({ change, "select * from " + none, "show errors" });
+        const QString warnings = last({ change, "select * from " + none, "show warnings" });
+        const QString number = last({ change, "select * from " + none, "select @@error_count" });
+        const QString still = last({ change, "select sql_calc_found_rows id from " + table + " order by id limit 1", "select * from " + none, "select found_rows()" });
+        step("MySQL: after a statement that failed while work waits, SHOW ERRORS, SHOW WARNINGS, @@error_count and FOUND_ROWS() tell what they told before TOra asked",
+             errors.contains("1146") && warnings.contains("1146") && number == "1" && still == "2",
+             QString("show errors: [%1]; show warnings: [%2]; @@error_count: %3; found_rows() of the query before: %4").arg(errors, warnings, number, still));
     }
 
     // ---- a function made in this connection is known at once

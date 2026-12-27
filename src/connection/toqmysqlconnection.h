@@ -175,7 +175,7 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         }
         /** After the statement noted last has run or failed: the list of
          *  stored functions is read anew when it made, dropped or altered one */
-        void statementDone();
+        void statementDone(bool executed);
 
         /** @param error what the server said: a deadlock undoes the whole
          *  transaction, and DDL that fails has committed before it ran */
@@ -202,6 +202,7 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         int InTransaction = -1; // whether @@in_transaction can be read (MariaDB): -1 not yet tried, 0 no, 1 yes
         bool AutoCommit = false; // the session's autocommit, as last read: off unless a statement of the user's set it
         bool Status = false;    // the client library gives the server's status, and it was seen to be this session's
+        bool Stale = false;     // the last answer was an error, which comes without the status
         std::shared_ptr<toQMySqlFunctions> Functions; // the connection's
         bool Defines = false;   // the statement noted last creates, drops or alters a function
         /** Whether one of the names a statement calls is a stored function.
