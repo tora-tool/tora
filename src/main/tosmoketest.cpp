@@ -1602,6 +1602,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=schemaearly: a statement sent before the list of schemas is read, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("schemaearly"))
+    {
+        schemaBeforeListTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=mysqlwork: what TOra says of the work that waits in a MySQL or MariaDB session, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("mysqlwork"))
     {
@@ -1674,6 +1683,7 @@ void toSmokeTest::run()
     assistantOwnFilesTest();
     assistantAsksTest();
     mysqlOpenWorkTest();
+    schemaBeforeListTest();
     if (m_pg)
         pgZoneTest();
     assistantStopTest();

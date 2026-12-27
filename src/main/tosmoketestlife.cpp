@@ -2208,3 +2208,42 @@ void toSmokeTest::mysqlOpenWorkTest()
     }
 }
 
+// A statement sent right after a connection opens, before the list of
+// schemas is read, runs in the schema the tab is for.
+void toSmokeTest::schemaBeforeListTest()
+{
+    m_doing = "SQL Editor: the schema before the list is read";
+    const QString other = m_oracle ? "SYSTEM" : "information_schema";
+    QString own, meant, ran;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+            if (auto *sheet = qobject_cast<toWorksheet *>(tool->createWindow()))
+            {
+                waitQuiet(15);
+                own = sheet->schema();
+                if (toResultSchema *box = sheet->findChild<toResultSchema *>())
+                {
+                    // as the box is while its list is on the way: nothing shown, the schema to show known
+                    box->setSelected(other);
+                    box->clear();
+                }
+                meant = sheet->schema();
+                sheet->editor()->setText(m_oracle ? "select sys_context('userenv', 'current_schema') from dual"
+                                         : m_pg ? "select current_schema()" : "select database()");
+                QMetaObject::invokeMethod(sheet, "slotExecute");
+                wait(500);
+                waitQuiet(15);
+                for (QTableView *view : sheet->findChildren<QTableView *>())
+                    if (view->isVisible() && view->model() && view->model()->rowCount() > 0)
+                        for (int column = 0; column < view->model()->columnCount(); ++column)
+                            ran += view->model()->index(0, column).data().toString() + " ";
+                sheet->editor()->setModified(false);
+                toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+                wait(300);
+                break;
+            }
+    step("SQL Editor: a statement sent before the list of schemas is read runs in the schema the tab is for",
+         meant.compare(other, Qt::CaseInsensitive) == 0 && ran.contains(other, Qt::CaseInsensitive),
+         QString("the tab's schema was %1; with the list not read and %2 to be shown it answers [%3]; the statement ran in [%4]")
+         .arg(own, other, meant, ran.simplified()));
+}

@@ -1643,7 +1643,12 @@ bool toWorksheet::describe(toSyntaxAnalyzer::statement const& query)
 
 QString toWorksheet::schema() const
 {
-    return Schema->currentText();
+    // Until the list of schemas is read the box shows nothing: the schema it
+    // is going to show is the one a statement sent now is meant for.
+    const QString shown = Schema->currentText();
+    if (shown.isEmpty() && Schema->selected() != QLatin1String("unsupported"))
+        return Schema->selected();
+    return shown;
 }
 
 static toSQL SQLCheckMySQLRoutine("toWorksheet:CheckRoutine",
