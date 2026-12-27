@@ -1802,6 +1802,7 @@ void toSmokeTest::recordFormAlone()
         return;
     }
     recordFormRowsTest(browser);
+    recordFormNullTest(browser);
 }
 
 // Posts what is edited and commits it
@@ -1858,6 +1859,76 @@ void toSmokeTest::recordFormRowsTest(toBrowser *browser)
     const QString stored = otherSession(held);
     step("Data tab, single record view: going to another row writes nothing of one row into the other",
          shown && now == "Bob" && stored == "Ann/Oslo/NULL Bob/Rome/c2", QString("the form then showed %1; the table holds [%2]").arg(now, stored));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+void toSmokeTest::recordFormNullTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_form_null" : "TORA_FORM_NULL";
+    m_doing = "record form " + table;
+    otherSession("drop table if exists " + table);
+    otherSession("create table " + table + " (id int primary key, city varchar(20), c varchar(20))");
+    otherSession("insert into " + table + " values (1, 'Oslo', 'c1'), (2, '', 'c2'), (3, 'Rome', null)");
+    const QString held = m_pg ? "select string_agg(id || '/' || coalesce(city, 'NULL') || '/' || coalesce(c, 'NULL'), ' ' order by id) from " + table
+                         : "select group_concat(concat(id, '/', coalesce(city, 'NULL'), '/', coalesce(c, 'NULL')) order by id separator ' ') from " + table;
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        otherSession("drop table " + table);
+        return;
+    }
+    RecordForm form(data, grid);
+    QStringList wrong;
+    // NULL ticked on a value: the box stays ticked, the field is closed, and the row holds NULL
+    const auto tick = [&](const QString &id, const char *heading)
+    {
+        if (!form.show("id", id))
+        {
+            wrong << "no row " + id;
+            return;
+        }
+        wait(300);
+        QCheckBox *box = form.null(heading);
+        if (box)
+            box->click();
+        wait(300);
+        box = form.null(heading);
+        QLineEdit *edit = form.field(heading);
+        const int row = form.rowOf("id", id);
+        if (!box || !edit || !box->isChecked() || edit->isEnabled() || !form.value(row, heading).isNull())
+            wrong << QString("row %1, %2: box ticked %3, field open %4, the row holds %5").arg(id, heading).arg(box && box->isChecked()).arg(edit && edit->isEnabled())
+                  .arg(form.value(row, heading).isNull() ? QString("NULL") : "[" + form.value(row, heading).toString() + "]");
+    };
+    tick("1", "c");
+    tick("2", "city");   // an empty text
+    // a value typed where NULL was: the box shows NULL, is unticked, and the text is stored
+    if (form.show("id", "3"))
+    {
+        wait(300);
+        QCheckBox *box = form.null("c");
+        const bool said = box && box->isChecked();
+        if (box)
+            box->click();
+        wait(200);
+        if (QLineEdit *edit = form.field("c"))
+            form.type(edit, "new");
+        wait(300);
+        if (!said)
+            wrong << "row 3: the box of a NULL was not ticked";
+    }
+    if (form.single)
+        form.single->setChecked(false);
+    wait(300);
+    recordFormStore(data, grid);
+    const QString stored = otherSession(held);
+    step("Data tab, single record view: the NULL box stores NULL, for an empty text too, and a value typed where NULL was is stored",
+         wrong.isEmpty() && stored == "1/Oslo/NULL 2/NULL/c2 3/Rome/new", wrong.join("; ") + " the table holds [" + stored + "]");
     if (data->hasUncommitted())
         data->rollbackPosted();
     wait(300);

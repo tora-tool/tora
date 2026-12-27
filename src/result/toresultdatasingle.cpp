@@ -164,9 +164,11 @@ void toResultDataSingle::changeRow(int row)
             i++, chk++, val++)
     {
         QVariant str = Model->data(row, i);
-        if (!str.isNull())
+        // (the text of a NULL is as empty as an empty text: the value says which of the two it is)
+        const bool null = Model->data(row, i, Qt::UserRole).isNull();
+        if (!null)
             any = true;
-        (*chk)->setChecked(str.isNull());
+        (*chk)->setChecked(null);
         // a line takes 32767 characters unless told otherwise and cuts the
         // rest: what it holds is written back when a field is left
         const QString whole = str.toString();
@@ -193,14 +195,19 @@ void toResultDataSingle::saveRow()
     QList<QLineEdit *>::iterator val = Value.begin();
     for (int i = 1 + Model->getPriKeys().size() ; i < Model->columnCount() && val != Value.end(); i++, val++)
     {
-        QString v = QString();
-        if ((*val)->isEnabled())
-            v = (*val)->text();
-
         QModelIndex index = Model->createIndex(Row, i);
-        QVariant orig = Model->data(Row, i).toString();
-
-        if (!((v.isNull() && orig.isNull()) || v == orig))
+        const bool wasNull = Model->data(Row, i, Qt::UserRole).isNull();
+        if (!(*val)->isEnabled())
+        {
+            // NULL is ticked: no value at all, which a variant that holds an empty text is not
+            if (!wasNull)
+                Model->setData(index, QVariant());
+            continue;
+        }
+        const QString v = (*val)->text();
+        // An empty field where NULL is stays NULL: a row without any value
+        // shows all its boxes unticked, to be typed into
+        if (wasNull ? !v.isEmpty() : v != Model->data(Row, i).toString())
             Model->setData(index, v);
     }
 }
