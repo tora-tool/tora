@@ -301,13 +301,137 @@ void toSmokeTest::assistantOneStatementTest()
         {
             const QJsonObject told = plan(sql);
             const QString left = rows();
-            expect(sql, !told.contains("error") && !told.value("plan").toVariant().toString().trimmed().isEmpty() && left == "3", left + " rows left, " + json(told));
+            // (MySQL and MariaDB give no plan of a change in the read-only transaction it is read in)
+            const bool change = m_mysql && !sql.startsWith("select") && !sql.startsWith("(");
+            expect(sql, (change ? told.value("error").toString().contains("plan of a SELECT")
+                         : !told.contains("error") && !told.value("plan").toVariant().toString().trimmed().isEmpty()) && left == "3", left + " rows left, " + json(told));
         }
         step("Assistant, explain_plan: one statement gives its plan and is not run", wrong.isEmpty(), wrong.join(" || "));
         wrong.clear();
         sheet->editor()->setModified(false);
         toWorkSpaceSingle::Instance().closeToolWidget(sheet);
     }
+}
+
+// A server may run a function of a statement while it only plans it.
+// explain_plan sends a text of the agent's, so nothing may be changed through
+// it, as nothing is through run_query.
+void toSmokeTest::assistantPlanGuardTest()
+{
+    m_doing = "the assistant's plan of a statement whose function writes";
+    const QString tag = lossTag() + "_plan";
+    const QString table = tag + "_t", inner = tag + "_in", function = tag + "_f", sequence = tag + "_s";
+    const AtEnd always { [=, this]()
+    {
+        if (m_pg)
+            otherSession("drop sequence if exists " + sequence);
+        if (m_oracle && otherSession("select count(*) from user_objects where object_type = 'PACKAGE' and object_name = '" + function.toUpper() + "'") == "1")
+            otherSession("drop package " + function);
+        lossCleanUp();
+    } };
+    const auto json = [](const QJsonObject &told) { return QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(500); };
+
+    // a table of three rows, and a function that deletes one of them; on
+    // PostgreSQL it sets a sequence back as well, which no rollback undoes
+    QStringList made;
+    QString text, untouched = "3";
+    if (m_pg)
+    {
+        made << "create table " + table + " as select 1 as a union all select 2 union all select 3"
+             << "create sequence " + sequence + " start 5000"
+             << "create function " + inner + "() returns int language plpgsql as $$ begin perform setval('" + sequence + "', 1); delete from " + table
+             + " where a = 1; return 1; end $$"
+             << "create function " + function + "() returns int immutable language plpgsql as $$ begin return " + inner + "(); end $$";
+        text = "select " + function + "()";
+        untouched = "3/5000";
+    }
+    else if (m_oracle)
+    {
+        // a polymorphic table function: what describes its columns runs when the statement is parsed
+        made << "create table " + table + " as select level a from dual connect by level <= 3"
+             << "create package " + function + " as\n  function describe(tab in out dbms_tf.table_t) return dbms_tf.describe_t;\n"
+             "  function rows_of(tab table) return table pipelined row polymorphic using " + function + ";\nend;"
+             << "create package body " + function + " as\n  function describe(tab in out dbms_tf.table_t) return dbms_tf.describe_t is\n"
+             "    pragma autonomous_transaction;\n  begin\n    delete from " + table + " where a = 1;\n    commit;\n    return null;\n  end;\nend;";
+        text = "select * from " + function + ".rows_of(dual)";
+    }
+    else
+    {
+        // (a table without transactions: what is deleted from it stays deleted)
+        made << "create table " + table + " (a int) engine = MyISAM" << "insert into " + table + " values (1), (2), (3)"
+             << "create function " + function + "() returns int modifies sql data begin delete from " + table + " where a = 1; return 1; end";
+        // MariaDB works out a derived table of one row while it plans. MySQL 8.4
+        // does not run a stored function then: there the step shows only that
+        // nothing is changed
+        text = "select * from (select " + function + "() as v) as x";
+    }
+    QStringList setUp;
+    for (const QString &sql : std::as_const(made))
+        if (const QString said = otherSession(sql); said.startsWith("error"))
+            setUp << said.simplified();
+    const auto state = [&]()
+    {
+        return otherSession(m_pg ? "select (select count(*) from " + table + ") || '/' || (select last_value from " + sequence + ")"
+                            : "select count(*) from " + table);
+    };
+    if (!setUp.isEmpty() || state() != untouched)
+    {
+        step("Assistant, explain_plan: the test's own table and function are made", false, setUp.join("; ") + " " + state());
+        return;
+    }
+
+    toAssistantSession session(*m_connection, nullptr);
+    const auto call = [&](const char *tool, const QJsonObject &input)
+    {
+        struct Answer { QJsonObject told; bool came = false; };
+        const auto answer = std::make_shared<Answer>();
+        toAssistantTools::find(tool)->run(input, session, [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
+        if (!waitUntil([&] { return answer->came; }, 30))
+            answer->told.insert("error", "no answer");
+        return answer->told;
+    };
+    QPointer<toWorksheet> sheet;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    if (!sheet)
+    {
+        step("Assistant, explain_plan: an editor is there", false);
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    waitQuiet(15);
+    const auto plan = [&](const QString &sql)
+    {
+        sheet->editor()->setText(sql);
+        sheet->editor()->selectAll();
+        return call("explain_plan", {});
+    };
+
+    QJsonObject told = plan(text);
+    QString after = state();
+    step("Assistant, explain_plan: a function that the server runs while it plans changes nothing",
+         after == untouched, QString("%1, was %2; %3").arg(after, untouched, json(told)));
+
+    // and what it is for works as before, for a statement that changes rows too
+    QStringList wrong;
+    for (const QString &sql : { "select a from " + table + " where a > 1", "delete from " + table + " where a = 2", "update " + table + " set a = 9" })
+    {
+        told = plan(sql);
+        // MySQL and MariaDB give no plan of a change in a read-only transaction: said, with the way out
+        const bool refused = m_mysql && !sql.startsWith("select");
+        if (refused ? !told.value("error").toString().contains("plan of a SELECT")
+            : told.contains("error") || told.value("plan").toVariant().toString().trimmed().isEmpty())
+            wrong << sql + ": " + json(told);
+    }
+    told = call("run_query", { { "sql", "select count(*) from " + table } });
+    after = state();
+    if (told.contains("error") || after != untouched)
+        wrong << "run_query after it: " + after + ", " + json(told);
+    step(m_mysql ? "Assistant, explain_plan: after it a query's plan is given as before, a change is refused with the way out, and run_query reads"
+         : "Assistant, explain_plan: after it a plan is given as before, for a change too, and run_query reads", wrong.isEmpty(), wrong.join(" || "));
+    sheet->editor()->setModified(false);
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
 }
 
 void toSmokeTest::assistantLossTest()

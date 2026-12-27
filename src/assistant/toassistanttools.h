@@ -560,6 +560,16 @@ class toAssistantContext
         virtual void run(const toAssistantStatement &statement, const QString &statementText, const QStringList &binds,
                          int maxRows, std::function<void(const Rows &)> done) = 0;
 
+        /** As run(), for the statement that asks the server for the plan
+         * of a text the agent wrote. The server may run a function of that
+         * text while it plans, so nothing may be changed through it, as
+         * with runQuery(). */
+        virtual void runPlan(const toAssistantStatement &statement, const QString &statementText, const QStringList &binds,
+                             int maxRows, std::function<void(const Rows &)> done)
+        {
+            run(statement, statementText, binds, maxRows, std::move(done));
+        }
+
         /** The schema that names without one are looked up in */
         virtual QString currentSchema() const = 0;
         /** The text of the last statement run in the worksheet's session, by

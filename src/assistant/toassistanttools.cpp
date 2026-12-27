@@ -1329,7 +1329,8 @@ QJsonArray routineRows(const QList<toCompletionSchema::Routine> &routines)
 }
 
 // The estimated plan of a statement, from EXPLAIN PLAN. The rows that writes
-// are removed again by rolling back.
+// are removed again by rolling back. What asks for the plan goes through
+// runPlan(): a server may run a function of the statement while it plans.
 void explainSql(const QString &sql, toAssistantContext &context, const Done &done)
 {
         // Prefer MySQL FORMAT=TREE and fall back to tabular EXPLAIN for
@@ -1338,7 +1339,7 @@ void explainSql(const QString &sql, toAssistantContext &context, const Done &don
         if (context.dialect() == toAssistantContext::Postgres)
         {
             const toAssistantStatement *plan = toAssistantTools::statement("plan_text", toAssistantContext::Postgres);
-            context.run(*plan, QString::fromLatin1(plan->sql).arg(sql), {}, 500, [done](const Rows &rows)
+            context.runPlan(*plan, QString::fromLatin1(plan->sql).arg(sql), {}, 500, [done](const Rows &rows)
             {
                 if (!rows.ok)
                 {
@@ -1357,18 +1358,24 @@ void explainSql(const QString &sql, toAssistantContext &context, const Done &don
             const toAssistantStatement *tree = toAssistantTools::statement("plan_tree", toAssistantContext::MySql, context.mariaDb());
             const toAssistantStatement *traditional = toAssistantTools::statement("plan_traditional", toAssistantContext::MySql);
             const QString format = context.mariaDb() ? QString("EXPLAIN FORMAT=JSON") : QString("EXPLAIN FORMAT=TREE");
-            context.run(*tree, QString::fromLatin1(tree->sql).arg(sql), {}, 1, [&context, traditional, sql, done, format](const Rows &plan)
+            context.runPlan(*tree, QString::fromLatin1(tree->sql).arg(sql), {}, 1, [&context, traditional, sql, done, format](const Rows &plan)
             {
                 if (plan.ok)
                 {
                     done(QJsonObject { { "plan", plan.rows.value(0).value(0) }, { "format", format } });
                     return;
                 }
-                context.run(*traditional, QString::fromLatin1(traditional->sql).arg(sql), {}, 200, [plan, done](const Rows &table)
+                context.runPlan(*traditional, QString::fromLatin1(traditional->sql).arg(sql), {}, 200, [plan, done](const Rows &table)
                 {
                     if (!table.ok)
                     {
-                        done(error(plan.error));
+                        // the server's word, and what it means here
+                        QString why = plan.error;
+                        if (why.contains("1792") || why.contains("READ ONLY transaction", Qt::CaseInsensitive))
+                            why += " - the plan is read in a read-only transaction, so that a function the server runs while it plans can change "
+                                   "nothing. No plan is given there of a statement that changes rows, or that calls a function which does: "
+                                   "ask for the plan of a SELECT with the same conditions.";
+                        done(error(why));
                         return;
                     }
                     QJsonArray rows;
@@ -1402,7 +1409,7 @@ void explainSql(const QString &sql, toAssistantContext &context, const Done &don
         };
         const auto explainAndShow = [&context, explain, display, id, sql, finish]
         {
-            context.run(*explain, QString::fromLatin1(explain->sql).arg(id, sql), {}, 0, [&context, display, id, finish](const Rows &explained_)
+            context.runPlan(*explain, QString::fromLatin1(explain->sql).arg(id, sql), {}, 0, [&context, display, id, finish](const Rows &explained_)
             {
                 if (!explained_.ok)
                 {
@@ -2695,7 +2702,9 @@ QList<toAssistantTool> makeTools()
 
     add("explain_plan",
         "The estimated execution plan of the statement in the editor (see read_editor), from EXPLAIN PLAN (on MySQL EXPLAIN FORMAT=TREE, on PostgreSQL EXPLAIN). "
-        "One statement; nothing is executed. To see the plan of SQL you wrote, put it into the editor with write_editor first.",
+        "One statement; nothing is executed, and what the server runs of it while it plans can change nothing. On MySQL and MariaDB that is a read-only "
+        "transaction, which gives no plan of a statement that changes rows: ask for the plan of a SELECT with the same conditions. "
+        "To see the plan of SQL you wrote, put it into the editor with write_editor first.",
         inputSchema({}), true,
         { "plan_savepoint", "plan_explain", "plan_display", "plan_rollback_to_savepoint", "plan_rollback", "plan_tree", "plan_traditional",
           "plan_text" },

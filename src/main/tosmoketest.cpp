@@ -1593,6 +1593,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=planguard: the assistant's plan of a statement whose function writes, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("planguard"))
+    {
+        assistantPlanGuardTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // what a new profile looks like, and the ways back and forth
     lookTest();
     connectionsPanelTest();
@@ -1602,6 +1611,7 @@ void toSmokeTest::run()
         assistantCopyTest();
     assistantQueryTest();
     assistantOneStatementTest();
+    assistantPlanGuardTest();
     assistantStopTest();
     assistantLossTest();
     if (m_oracle)

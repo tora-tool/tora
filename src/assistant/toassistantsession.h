@@ -136,6 +136,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QString connectionLabel() const override;
         bool proposeSql(const QString &sql, const QString &note) override;
         void runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done) override;
+        void runPlan(const toAssistantStatement &statement, const QString &statementText, const QStringList &binds,
+                     int maxRows, std::function<void(const Rows &)> done) override;
         Situation situation() const override;
         void endSession(const QString &id, std::function<void(const QJsonObject &)> done) override;
         bool openTab(const QString &text) override;
@@ -229,6 +231,10 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
             std::function<void(const Rows &)> done;
         };
         void next();
+        /** Sends the agent's query so that it can change nothing: in a
+         *  read-only transaction that is rolled back; plan on Oracle, with
+         *  commits inside functions refused and nothing rolled back */
+        void guarded(Job query, bool plan, std::function<void(const Rows &)> done);
         void dropWork();
         /** Ask the user. False: the session ended meanwhile, or its
          * connection closed; then there is nobody to answer and nothing of

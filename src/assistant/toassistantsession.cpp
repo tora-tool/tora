@@ -757,8 +757,34 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
     QString statement = sql.trimmed();
     while (statement.endsWith(';') || statement.endsWith('/'))
         statement.chop(1);
+    Job query;
+    query.sql = statement;
+    query.one = true;
+    query.maxRows = maxRows;
+    query.timeoutSeconds = timeoutSeconds;
+    emit activity(tr("Query running (read only) ..."));
+    guarded(query, false, std::move(done));
+}
 
-    Job readOnly, query, end;
+// The statement that asks for the plan of the agent's text. The server may
+// run a function of that text while it plans, so it is sent as a query is.
+// Oracle writes the plan into a table, which a read-only transaction
+// refuses: there the session only refuses commits inside a function, and
+// the caller reads the plan and rolls back.
+void toAssistantSession::runPlan(const toAssistantStatement &statement, const QString &statementText, const QStringList &binds,
+                                 int maxRows, std::function<void(const Rows &)> done)
+{
+    Job query;
+    query.sql = toAssistantTools::positionalBinds(statementText, binds, query.values);
+    query.one = statement.one;
+    query.maxRows = maxRows;
+    guarded(query, true, std::move(done));
+}
+
+void toAssistantSession::guarded(Job query, bool plan, std::function<void(const Rows &)> done)
+{
+    Job readOnly, end;
+    const int timeoutSeconds = query.timeoutSeconds;
     auto result = std::make_shared<Rows>();
     const bool mysql = dialect() == MySql;
     // MySQL reads can start a transaction, making SET TRANSACTION invalid. START
@@ -767,7 +793,7 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
     Job limit, unlimit;
     if (mysql)
     {
-        limit.sql = QString("set session max_execution_time = %1").arg(qMax(1, timeoutSeconds) * 1000);
+        limit.sql = QString("set session max_execution_time = %1").arg(qMax(0, timeoutSeconds) * 1000);   // 0: none
         limit.done = [](const Rows &) {};
         unlimit.sql = "set session max_execution_time = default";
         unlimit.done = [](const Rows &) {};
@@ -819,19 +845,16 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
         }
     };
     query.unless = refused;
-    query.sql = statement;
-    query.one = true;
-    query.maxRows = maxRows;
-    query.timeoutSeconds = timeoutSeconds;
-    query.done = [result](const Rows &rows)
+    query.done = [result, oracle, plan](const Rows &rows)
     {
         if (result->ok)
             *result = rows;
         else
         {
-            // no read-only transaction, so the query was not sent
+            // no guard, so the query was not sent
             result->rows.clear();
-            result->error = "the read-only transaction could not be started: " + result->error;
+            result->error = (oracle && plan ? "commits inside functions could not be refused, so nothing was sent: "
+                             : "the read-only transaction could not be started: ") + result->error;
         }
     };
     end.sql = "rollback";
@@ -844,6 +867,8 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
         };
         m_jobs << limit << readOnly << query << end << unlimit;
     }
+    else if (oracle && plan)
+        m_jobs << noCommits << query << commits;
     else if (oracle)
     {
         end.done = [](const Rows &) {};
@@ -857,7 +882,6 @@ void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSe
         };
         m_jobs << readOnly << query << end;
     }
-    emit activity(tr("Query running (read only) ..."));
     if (!m_running)
         next();
 }

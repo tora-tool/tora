@@ -196,6 +196,14 @@ class Fake : public toAssistantContext
         IndexStatus indexState;
         QStringList refreshed;
         QStringList queries, asked;
+        // the statements sent as a plan's are: where nothing can be changed
+        QStringList plans;
+        void runPlan(const toAssistantStatement &statement, const QString &statementText, const QStringList &binds,
+                     int maxRows, std::function<void(const Rows &)> done) override
+        {
+            plans << QString::fromLatin1(statement.id);
+            run(statement, statementText, binds, maxRows, std::move(done));
+        }
         Rows queryAnswer;
         Outcome consent;
         QString editorText() const override { return whole; }
@@ -697,6 +705,29 @@ int main(int argc, char **argv)
         check(fake.bound.value(1).size() == 1 && fake.texts.value(0).contains(fake.bound.value(1).value(0)),
               "the plan is read by the statement ID it was written with");
         check(result.value("plan").toString().contains("TABLE ACCESS FULL"), "explain_plan gives the plan");
+    }
+    // the server may run a function of the statement while it plans: what asks
+    // for the plan goes where nothing can be changed, on every database
+    {
+        Fake oracle;
+        oracle.editor = "select * from table(f())";
+        oracle.answer("plan_display", { { "Plan hash value: 1" } });
+        call("explain_plan", {}, oracle);
+        Fake postgres;
+        postgres.kind = toAssistantContext::Postgres;
+        postgres.editor = "select f()";
+        postgres.answer("plan_text", { { "Result" } });
+        call("explain_plan", {}, postgres);
+        Fake mysql;
+        mysql.kind = toAssistantContext::MySql;
+        mysql.editor = "select * from (select f()) x";
+        mysql.fail("plan_tree", "not here");
+        mysql.answer("plan_traditional", { { "1" } });
+        call("explain_plan", {}, mysql);
+        check(oracle.plans == QStringList({ "plan_explain" }) && postgres.plans == QStringList({ "plan_text" })
+              && mysql.plans == QStringList({ "plan_tree", "plan_traditional" }),
+              "explain_plan sends what asks for the plan where nothing can be changed: " + oracle.plans.join(' ') + " | " + postgres.plans.join(' ')
+              + " | " + mysql.plans.join(' '));
     }
     {
         Fake fake;
