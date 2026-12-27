@@ -1166,6 +1166,24 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
     timer.start(30);
     QElapsedTimer spent;
     spent.start();
+    // The longest time the interface answered nothing meanwhile: a timer
+    // goes on in a question's own loop, and stands still in a wait.
+    QElapsedTimer beat;
+    qint64 pause = 0;
+    QTimer pulse;
+    connect(&pulse, &QTimer::timeout, this, [&] { pause = std::max(pause, beat.restart()); });
+    beat.start();
+    pulse.start(10);
+    // The close waits for no call of Oracle's. What it may wait for has an
+    // end of its own: a connection that closes gives its sessions three
+    // seconds to come back, and Stop gives the tab's own statement one
+    // second, then the server the time to act on the break.
+    const qint64 limit = 500 + (disconnect || slowExit ? 3000 : 0) + (own ? 5000 : 0);
+    const auto paused = [&] {
+        pulse.stop();
+        pause = std::max(pause, beat.elapsed());
+        return QString("%1 ms, the interface silent for %2 ms at most, %3 allowed").arg(spent.elapsed()).arg(pause).arg(limit);
+    };
     if (tabOnly || disconnect)
     {
         bool closed = false;
@@ -1174,9 +1192,10 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
         else
             closed = workspace.closeToolWidget(sheet);
         timer.stop();
+        const QString took = paused();
         step("SQL Trace " + scenario + " returns during Oracle wait",
-             closed && !traced && prompts == 1 && !returned->load() && !loan.isNull(),
-             QString("%1 ms").arg(spent.elapsed()));
+             closed && !traced && prompts == 1 && !returned->load() && !loan.isNull() && pause <= limit,
+             took);
         const bool released = waitUntil([&] { return loan.isNull() && (!disconnect || !database); }, 30);
         step("SQL Trace " + scenario + " drains the worker and session", released && (own || returned->load()));
         if (own)
@@ -1187,10 +1206,11 @@ void toSmokeTest::sqlTraceClose(toWorksheet *sheet, const QString &scenario)
     // A normal deferred close explicitly asks the user to retry Exit.
     // A forced close instead lets the main window watch outstanding work.
     const bool immediate = m_window->close();
+    const QString took = paused();
     if (slowExit)
         step("SQL Trace Exit stays responsive during Oracle wait",
-             !immediate && !traced && prompts == 1 && !returned->load() && !loan.isNull(),
-             QString("%1 ms").arg(spent.elapsed()));
+             !immediate && !traced && prompts == 1 && !returned->load() && !loan.isNull() && pause <= limit,
+             took);
     else
     {
         const bool gone = waitUntil([&] { return !traced; }, 40);
