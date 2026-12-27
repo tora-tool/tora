@@ -47,7 +47,8 @@ public:
     bool open(QIODevice *device);
 
     // As found on opening: the encoding from a byte order mark, else UTF-8
-    // when the start of the file is valid UTF-8, else Windows-1252; the
+    // when the start of the file is UTF-8 but for a stray byte, else
+    // Windows-1252; the
     // delimiter (comma, semicolon, tab or pipe) that cuts the first records
     // into the same number of fields, the most of them.
     Format format() const;

@@ -152,6 +152,22 @@ int main(int argc, char **argv)
               "each record with bytes that are not text says it, and only those", problems.join("; "));
     }
 
+    // one byte that is no UTF-8 among much that is: the file stays UTF-8, and the record says it
+    {
+        QByteArray file = "name,town\n";
+        for (int i = 0; i < 40; ++i)
+            file += QString("Ren\u00e9e %1,K\u00f8benhavn\n").arg(i).toUtf8();
+        file += "x,na\xefve\n";
+        QStringList problems;
+        QString error;
+        shown(file, &format, &error, &problems);
+        check(format.encoding == toCsvReader::Utf8 && problems.size() == 1 && problems.first().startsWith("42: ") && problems.first().contains("UTF-8"),
+              "one byte that is no UTF-8 in a file that clearly is leaves it UTF-8, said on its record",
+              QString("encoding %1; %2").arg(int(format.encoding)).arg(problems.join("; ")));
+        check(shown("caf\xe9,na\xefve\nRen\xc3\xa9" "e,x\n", &format).startsWith(QString::fromUtf8("[caf\xc3\xa9]")) && format.encoding == toCsvReader::Windows1252,
+              "a file that is not clearly UTF-8 is read as Windows-1252 as before");
+    }
+
     // a file that ends inside a character: said, on the last record or for the file
     {
         QStringList problems;

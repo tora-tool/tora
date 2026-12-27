@@ -261,6 +261,41 @@ private:
     bool m_any = false;
     bool m_skipLineFeed = false;
 };
+
+// How much of these bytes is UTF-8: the characters of several bytes that are
+// well formed, and the places where bytes fit none. A character the end of
+// the bytes cuts is neither.
+struct Utf8Count
+{
+    qsizetype formed = 0, broken = 0;
+};
+
+Utf8Count utf8Count(const QByteArray &bytes)
+{
+    Utf8Count count;
+    const qsizetype size = bytes.size();
+    for (qsizetype i = 0; i < size;)
+    {
+        const uchar lead = uchar(bytes.at(i));
+        if (lead < 0x80)
+        {
+            ++i;
+            continue;
+        }
+        const int length = lead >= 0xF5 ? 0 : lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC2 ? 2 : 0;
+        int have = 1;
+        while (have < length && i + have < size && (uchar(bytes.at(i + have)) & 0xC0) == 0x80)
+            ++have;
+        if (length && have == length)
+            ++count.formed;
+        else if (length && i + have == size)
+            break;
+        else
+            ++count.broken;
+        i += have;
+    }
+    return count;
+}
 }
 
 struct toCsvReader::Private
@@ -304,7 +339,17 @@ toCsvReader::Format toCsvReader::detect(const QByteArray &start)
         // A sequence cut by the end of the sample is no error.
         Decoder utf8(Utf8);
         utf8.decode(body);
-        format.encoding = utf8.invalid() ? Windows1252 : Utf8;
+        format.encoding = Utf8;
+        if (utf8.invalid())
+        {
+            // A byte here and there that fits no character does not make
+            // another encoding of a file that is plainly UTF-8 otherwise: read
+            // as Windows-1252 every accented letter of it would come out as
+            // two wrong ones. The record that holds such a byte says so.
+            const Utf8Count count = utf8Count(body);
+            if (count.formed < 10 * count.broken)
+                format.encoding = Windows1252;
+        }
     }
     Decoder decoder(format.encoding);
     const QString text = decoder.decode(body);
