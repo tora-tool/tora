@@ -2806,7 +2806,7 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
         ? "create table " + table + " (id int generated always as identity primary key, \"order\" varchar(40), \"my col\" varchar(40),"
           " d date, ts timestamp, amount numeric(10,2), note text, \"Flag\" boolean, doc jsonb)"
         : "create table " + table + " (id int auto_increment primary key, `order` varchar(40), `my col` varchar(40),"
-          " d date, ts datetime, amount decimal(10,2), note text)");
+          " d date, ts datetime, amount decimal(10,2), note text, b8 bit(8), b1 bit(1))");
     try
     {
         // one session for the row and its commit: a session given back to the pool rolls back
@@ -2908,6 +2908,17 @@ void toSmokeTest::editTypesTest(toBrowser *browser)
          ok && otherSession(one.arg("d")).startsWith("2026-12-03") && otherSession(one.arg("ts")).startsWith("2026-12-03 10:11:12")
          && otherSession(one.arg("amount")) == "12.50",
          QString("the database has: %1 | %2 | %3; %4").arg(otherSession(one.arg("d")), otherSession(one.arg("ts")), otherSession(one.arg("amount")), log()));
+
+    if (!m_pg)
+    {
+        // BIT takes the number typed: MySQL stores a text given to it as the text's bytes
+        ok = set(0, "b8", "7") && set(0, "b1", "1") && post();
+        const QString bits = otherSession(one.arg("concat(cast(b8 as unsigned), '|', cast(b1 as unsigned))"));
+        ok = ok && set(0, "b8", "255") && set(0, "b1", "0") && post();
+        const QString again = otherSession(one.arg("concat(cast(b8 as unsigned), '|', cast(b1 as unsigned))"));
+        step("edit types: a number typed into a BIT column is the number stored, in BIT(1) too",
+             ok && bits == "7|1" && again == "255|0", QString("the database has: %1, then %2; %3").arg(bits, again, log()));
+    }
 
     // a value that looks like a place to fill: "50%4" took the key's condition into itself
     ok = set(0, "my col", "50%4 of %1 %2 %3") && post();

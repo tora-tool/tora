@@ -294,6 +294,29 @@ void toSmokeTest::importTest()
              .arg(madePeople, keyed.problem, refused.left(120), kept).arg(loaded.done).arg(loaded.error.left(120), merged));
         otherSession("drop table " + people);
     }
+    if (m_mysql)
+    {
+        // BIT columns take the numbers of the file, not the codes of their characters
+        const QString bits = "TORA_IMPORT_BIT";
+        otherSession("drop table if exists " + bits);
+        const QString madeBits = runAll({ "create table " + bits + " (ID int primary key, B bit(8), F bit(1))" });
+        const toImport::Table bitted = toImportEngine::readTable(*m_connection, schema, bits);
+        const QStringList three = { "ID", "B", "F" };
+        const toImport::Mapping plain = toImport::mapByHeading(bitted, three);
+        toImportFile numbers = file;
+        numbers.path = write("bits.csv", "ID,B,F\n1,5,1\n2,0,0\n3,255,1\n");
+        done(engine.load(numbers, bitted, plain, toImportOptions(), 3, three));
+        const QString stored = otherSession("select group_concat(concat(cast(B as unsigned), '/', cast(F as unsigned)) order by ID) from " + bits);
+        const QString loadedSays = loaded.error;
+        const int rows = loaded.done;
+        // a number the column has no room for fails the check
+        numbers.path = write("bits2.csv", "ID,B,F\n4,256,1\n5,1,2\n6,7,0\n");
+        done(engine.check(numbers, bitted, plain, toImport::Insert, 3));
+        step("Import: BIT columns get the numbers of the file, and a number too large for its bits fails the check",
+             madeBits.isEmpty() && loadedSays.isEmpty() && rows == 3 && stored == "5/1,0/0,255/1" && checked.rows == 3 && checked.failingRows == 2,
+             QString("%1 %2 %3 loaded: [%4]; of the second file %5 of %6 rows fail").arg(madeBits, bitted.problem, loadedSays, stored).arg(checked.failingRows).arg(checked.rows));
+        otherSession("drop table " + bits);
+    }
     file.path = write("delete.csv", "ID\n7\n98\n");
     const QStringList one_ = { "ID" };
     options.mode = toImport::Delete;

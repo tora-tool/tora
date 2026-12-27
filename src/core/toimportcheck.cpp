@@ -860,7 +860,17 @@ Column mysqlColumn(const QString &name, const QString &columnType, const QString
         c.kind = base == QLatin1String("enum") ? Column::Enum : Column::Set;
         c.values = quotedList(columnType);
     }
-    else if (base == QLatin1String("json") || base == QLatin1String("bit") || base == QLatin1String("uuid") || base == QLatin1String("inet"))
+    else if (base == QLatin1String("bit"))
+    {
+        // a whole number of as many bits (1 to 64): a text is stored as its bytes
+        const int bits = qBound(1, bracketed(t, 1), 64);
+        c.kind = Column::Number;
+        c.lowest = QStringLiteral("0");
+        c.highest = QString::number(bits == 64 ? ~quint64(0) : (quint64(1) << bits) - 1);
+        c.precision = int(c.highest.size());
+        c.scale = 0;
+    }
+    else if (base == QLatin1String("json") || base == QLatin1String("uuid") || base == QLatin1String("inet"))
         c.kind = Column::Other;
     else
         c.kind = Column::Unsupported;   // binary, blobs, geometry

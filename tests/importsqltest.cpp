@@ -181,6 +181,17 @@ void mysql()
         same(alone.then, "", "and no second statement");
     }
     same(Statements(t, m, Update).literal(row), "UPDATE `shop`.`it``em` SET `name` = 'O''Neil', `at` = '2024-02-29 13:05:09' WHERE `id` = 7", "MySQL update");
+    {
+        // BIT stores a text as its bytes: the bound text is made a number first
+        Table bits;
+        bits.dialect = MySql;
+        bits.name = "b";
+        bits.columns << mysqlColumn("id", "int", "", "10", "0", "", "NO", false, "", "PRI") << mysqlColumn("flags", "bit(8)", "", "8", "", "", "YES", false, "", "");
+        const Mapping all = files(bits);
+        same(Statements(bits, all, Insert).bound({ v("1"), v("5") }).sql, "INSERT INTO `b` (`id`, `flags`) VALUES (:b1<char[4000]>, CAST(:b2<char[4000]> AS UNSIGNED))",
+             "MySQL insert into a BIT column, bound");
+        same(Statements(bits, all, Insert).literal({ v("1"), v("5") }), "INSERT INTO `b` (`id`, `flags`) VALUES (1, 5)", "MySQL insert into a BIT column, literal");
+    }
     same(Statements(t, m, Insert).emptyTable(true, false), "TRUNCATE TABLE `shop`.`it``em`", "MySQL truncate");
 }
 

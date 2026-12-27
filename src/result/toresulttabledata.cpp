@@ -57,6 +57,7 @@
 #include <QAction>
 #include <QVBoxLayout>
 #include <QMessageBox>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QSet>
 #include <exception>
 #include <mutex>
@@ -134,6 +135,22 @@ namespace
                                         : connection.providerIs("Oracle") ? toSqlLiteral::Oracle : toSqlLiteral::Other,
                                         value.toByteArray());
         return textLiteral(connection, traits, value.editData());
+    }
+
+    // The value for a column of the given type. MySQL reads a text given to
+    // a BIT column as its bytes ('7' is stored as 55, the code of the
+    // character), and Qt's driver shows BIT as a whole number like any
+    // other: a whole number for such a column is written as a number.
+    QString valueLiteral(toConnection const &connection, toConnectionTraits const &traits, QString const &datatype, toQValue const &value)
+    {
+        if (connection.providerIs("QMYSQL") && datatype.startsWith(QLatin1String("INTEGER"), Qt::CaseInsensitive) && !value.isBinary())
+        {
+            static const QRegularExpression whole(QStringLiteral("^-?[0-9]+$"));
+            const QString number = value.editData().trimmed();
+            if (whole.match(number).hasMatch())
+                return number;
+        }
+        return rowLiteral(connection, traits, value);
     }
 }
 
@@ -1490,7 +1507,8 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
         // row: the database turns it into the type of the column. It stood
         // there bare, which only a number survived.
         sqlValuePlaceHolders = ASSIGNMENT.arg(connTraits.quote(change.columnName),
-                                              textLiteral(conn.ParentConnection, connTraits, change.newValue.editData()));
+                                              valueLiteral(conn.ParentConnection, connTraits, Model->headers().value(change.column).datatype,
+                                                           toQValue(change.newValue.editData())));
 
     for (int i = 1; i < Model->getPriKeys().size() + 1; i++)
     {
@@ -1499,7 +1517,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
                                            i,
                                            Qt::Horizontal,
                                            Qt::DisplayRole).toString()),
-                                    rowLiteral(conn.ParentConnection, connTraits, change.row[i]));
+                                    valueLiteral(conn.ParentConnection, connTraits, Model->headers().value(i).datatype, change.row[i]));
     }
 
     // every place filled in one step: filled one after the other, a "%4" in
@@ -1528,7 +1546,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
                 for (int i = 1; i < Model->getPriKeys().size() + 1; i++)
                     if (i - 1 != mark)
                         byAddress += CONJUNCTION.arg(connTraits.quote(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString()),
-                                                     rowLiteral(conn.ParentConnection, connTraits, change.row[i]));
+                                                     valueLiteral(conn.ParentConnection, connTraits, Model->headers().value(i).datatype, change.row[i]));
                 // read with the row locked, so that nobody changes the cell
                 // between this look and the change; a lock somebody holds is
                 // met here and told. The step may be given up while it still
@@ -1699,7 +1717,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
                 sqlValuePlaceHolders += toSqlLiteral::longText(toSqlLiteral::Oracle, val.editData());
                 continue;
             }
-            sqlValuePlaceHolders += rowLiteral(conn.ParentConnection, connTraits, val);
+            sqlValuePlaceHolders += valueLiteral(conn.ParentConnection, connTraits, Headers[i].datatype, val);
             continue;
         }
     }
@@ -1738,7 +1756,7 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, toResultMode
                                             i,
                                             Qt::Horizontal,
                                             Qt::DisplayRole).toString()),
-                                     rowLiteral(conn.ParentConnection, connTraits, change.row[i]));
+                                     valueLiteral(conn.ParentConnection, connTraits, Model->headers().value(i).datatype, change.row[i]));
     }
 
     QString sql = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders);

@@ -266,6 +266,18 @@ void mysql()
     check(big.key && big.hasDefault && !big.required(), "auto_increment primary key");
     expect(out(t, big, text("9223372036854775807")), "=9223372036854775807", "bigint max");
     expect(out(t, big, text("9223372036854775808")), bad(Failure::OutOfRange), "bigint max + 1");
+    // BIT is a whole number of as many bits
+    const Column bit8 = mysqlColumn("flags", "bit(8)", "", "8", "", "", "YES", false, "", "");
+    expect(out(t, bit8, text("255")), "=255", "bit(8) 255");
+    expect(out(t, bit8, text("256")), bad(Failure::OutOfRange), "bit(8) 256");
+    expect(out(t, bit8, text("-1")), bad(Failure::OutOfRange), "bit(8) -1");
+    expect(out(t, bit8, text("b'101'")), bad(Failure::NotNumber), "bit(8), a bit literal as text");
+    const Column bit1 = mysqlColumn("flag", "bit(1)", "", "1", "", "", "YES", false, "", "");
+    expect(out(t, bit1, text("1")), "=1", "bit(1) 1");
+    expect(out(t, bit1, text("2")), bad(Failure::OutOfRange), "bit(1) 2");
+    const Column bit64 = mysqlColumn("mask", "bit(64)", "", "64", "", "", "YES", false, "", "");
+    expect(out(t, bit64, text("18446744073709551615")), "=18446744073709551615", "bit(64) at its largest");
+    expect(out(t, bit64, text("18446744073709551616")), bad(Failure::OutOfRange), "bit(64) one more");
     const Column dec = mysqlColumn("amount", "decimal(8,2) unsigned", "", "8", "2", "", "YES", false, "", "");
     expect(out(t, dec, text("-1.5")), bad(Failure::OutOfRange), "unsigned decimal");
     const Column vc = mysqlColumn("name", "varchar(40)", "40", "", "", "", "NO", false, "", "");

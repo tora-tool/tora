@@ -130,7 +130,12 @@ QString Statements::expression(const Column &column, const Converted &value, QSt
     // MySQL, MariaDB, PostgreSQL: the text in its fixed form is read by the
     // column's own type
     if (binds)
+    {
+        // but for BIT on MySQL and MariaDB, which stores a text as its bytes
+        if ((T.dialect == MySql || T.dialect == MariaDb) && column.kind == Column::Number && column.type.startsWith(QLatin1String("bit"), Qt::CaseInsensitive))
+            return QStringLiteral("CAST(%1 AS UNSIGNED)").arg(bind(value.text));
         return bind(value.text);
+    }
     if (column.kind == Column::Number)
         return value.text;
     if (column.kind == Column::Boolean)
