@@ -119,6 +119,8 @@ class toResultTableData
          * end the transaction. After a rollback the rows are read again. */
         void commitPosted();
         void rollbackPosted();
+        /** Add an empty row, after what is in edit was posted */
+        void newRecord();
         // the last Commit here was refused, or its answer never came
         bool commitRefused() const { return CommitRefused; }
         /** Put back what is edited and not posted: the changes go, the rows are read again */

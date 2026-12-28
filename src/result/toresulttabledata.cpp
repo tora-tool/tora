@@ -330,7 +330,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     addAct = toolbar->addAction(
                  toIcons::icon("addrecord"),
                  tr("Add a new record"));
-    connect(addAct, &QAction::triggered, Edit, &toResultTableViewEdit::addRecord);
+    connect(addAct, &QAction::triggered, this, &toResultTableData::newRecord);
 
     deleteAct = toolbar->addAction(
                     toIcons::icon("minus"),
@@ -642,6 +642,54 @@ void toResultTableData::rowLeft(const QModelIndex &current, const QModelIndex &p
         emit changesSaved();
     else if (Model && previous.model() == Model && previous.row() < Model->rowCount())
         Edit->setCurrentIndex(Model->index(previous.row(), qMax(1, previous.column())));
+}
+
+// A new, empty row. What is in edit is posted first, as leaving its row
+// posts it: the cursor goes into the new row, and the post that follows
+// would take the new row with it, before anything is typed into it. A post
+// the database refuses adds no row.
+void toResultTableData::newRecord()
+{
+    if (Posting || PostRuns || !Model)
+        return;
+    // (a field of the single record view that was typed into and not left yet)
+    if (Form->isVisible())
+        Form->store();
+    // The single record view shows the new row: left on the row before, it
+    // had the grid leave the new row when it was closed, which posted it
+    const auto add = [this]()
+    {
+        Edit->addRecord();
+        if (Form->isVisible() && Edit->currentIndex().isValid())
+            Form->changeRow(Edit->currentIndex().row());
+    };
+    if (Model->changed())
+    {
+        bool adds = false;
+        for (const toResultModelEdit::ChangeSet &change : std::as_const(Model->changes()))
+            adds = adds || change.kind == toResultModelEdit::Add;
+        bool posted = false;
+        {
+            const Flagged posting(Posting);
+            posted = commitChanges();
+        }
+        if (!posted)
+            return;
+        emit changesSaved();
+        if (adds)
+        {
+            // the rows are read again for the key of the row just posted, and
+            // a row added now would go with the old ones: it comes when they are here
+            auto once = std::make_shared<QMetaObject::Connection>();
+            *once = connect(Edit, &toResultTableViewEdit::firstResult, this, [this, once, add]()
+            {
+                disconnect(*once);
+                add();
+            });
+            return;
+        }
+    }
+    add();
 }
 
 // The session is there from the first post to the commit or rollback: that

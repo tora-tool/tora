@@ -65,6 +65,9 @@ class toResultDataSingle : public QWidget
             return Row;
         }
 
+        /** What the fields hold goes into the row, as when a field is left */
+        void store() { saveRow(); }
+
     private slots:
         virtual void showMemo(int col);
         void saveRow(void);

@@ -11,7 +11,9 @@ the table, then **Commit** or **Roll back**.
 
 - Click a cell and type to change it.
 - **Add a new record** adds an empty row; **Duplicate an existing record**
-  adds a copy of the row under the cursor.
+  adds a copy of the row under the cursor. Add posts what was edited before
+  it first, as leaving the edited row does, and the single record view
+  shows the new row.
 - **Delete current record from table** deletes the row under the cursor.
   The **Delete** key deletes the selected rows too, after asking.
 
