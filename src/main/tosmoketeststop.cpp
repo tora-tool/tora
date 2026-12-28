@@ -363,7 +363,8 @@ void toSmokeTest::assistantStopTest()
     step("Assistant: Reload, the agent's end, its bridge killed and its connection closed while TOra asks: nothing is done, and TOra goes on",
          wrong.isEmpty(), wrong.join(" || "));
 
-    // ---- the question of the start itself: Start pressed again meanwhile
+    // ---- the question of the start itself is in the panel and holds nothing:
+    // Start pressed again meanwhile starts the agent again, once
     {
         QMetaObject::invokeMethod(dock, "stop", Qt::DirectConnection, Q_ARG(bool, false));
         QSettings settings;
@@ -372,25 +373,20 @@ void toSmokeTest::assistantStopTest()
                 settings.remove(key);
         settings.sync();
         asked = 0;
-        int second = 0;
-        meanwhile = [&](QMessageBox *box)
-        {
-            start->click();
-            QTimer::singleShot(500, box, [&, box]()
-            {
-                for (QWidget *top : QApplication::topLevelWidgets())
-                    second += top != box && top->isVisible() && qobject_cast<QMessageBox*>(top);
-                box->reject();
-            });
-        };
+        meanwhile = nullptr;
+        QWidget *strip = dock->findChild<QWidget*>("assistantTypeAsk");
+        start->click();
+        waitUntil([&] { return current() != nullptr; }, 15);
+        const bool first = strip && strip->isVisible() && current() != nullptr;
         start->click();
         waitUntil([&] { return current() != nullptr; }, 15);
         wait(500);
-        meanwhile = nullptr;
         const qsizetype sessions = dock->findChildren<toAssistantSession*>().size();
-        step("Assistant's start: Start pressed again while TOra asks for the connection's type asks once and starts one agent",
-             asked == 1 && second == 0 && sessions == 1 && !toQuestion::open(),
-             QString("%1 asked, %2 more questions, %3 sessions").arg(asked).arg(second).arg(sessions));
+        const bool second = strip && strip->isVisible();
+        step("Assistant's start with the connection's type not said: no window asks, the question is in the panel, and Start pressed again starts one agent",
+             asked == 0 && first && second && sessions == 1 && !toQuestion::open() && !QApplication::activeModalWidget(),
+             QString("%1 windows asked, the question in the panel after the first start %2 and after the second %3, %4 sessions")
+                 .arg(asked).arg(first ? "yes" : "no", second ? "yes" : "no").arg(sessions));
     }
 
 #ifndef Q_OS_WIN

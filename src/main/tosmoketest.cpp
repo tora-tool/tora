@@ -1667,6 +1667,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=type: the type of a connection and the question for it, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("type"))
+    {
+        connectionTypeTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=compilekeep: what the assistant's compile and Undo keep of a trigger, alone
     if (m_oracle && qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("compilekeep"))
     {

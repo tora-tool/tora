@@ -13,6 +13,7 @@
 #include "core/toshellpart.h"
 #include <QDir>
 #include <QElapsedTimer>
+#include <QWindow>
 #include <QProcess>
 #include <QTimer>
 #include <QStackedWidget>
@@ -56,6 +57,10 @@
 #include <signal.h>
 #include <cerrno>
 #endif
+
+// The mouse as the window system delivers it (what QTest's functions call), declared as Qt's qtestmouse.h declares it
+Q_GUI_EXPORT void qt_handleMouseEvent(QWindow *window, const QPointF &local, const QPointF &global, Qt::MouseButtons state, Qt::MouseButton button,
+                                      QEvent::Type type, Qt::KeyboardModifiers mods, int timestamp);
 
 // A theme chosen in Preferences is for the next start. The steps that look at several themes in one run
 // take it at once, as a start would.
@@ -4564,26 +4569,67 @@ void toSmokeTest::connectionTypeTest()
         for (QAction *action : agents->menu()->actions())
             if (action->text().startsWith(toAssistantAgent::find("custom").name))
                 action->trigger();
-        const auto started = [&](const QString &button)
+        // the question is a strip in the panel: looked at after each start,
+        // answered with the mouse, and no window of TOra's may come up for it
+        QWidget *strip = dock->findChild<QWidget*>("assistantTypeAsk");
+        QLabel *says = dock->findChild<QLabel*>("assistantMessage");
+        const auto mouse = [&](QWidget *on)
         {
-            asked.clear();
-            press = button;
-            start->click();
-            wait(1500);
-            const QString cut = asked.join(" ").contains("is cut off") ? ", a button cut off" : "";
-            return QString("%1 asked, badge %2").arg(asked.size()).arg(badge->text()) + cut;
+            static int stamp = 700000;
+            QWindow *native = on && on->isVisible() ? on->window()->windowHandle() : nullptr;
+            if (!native)
+                return false;
+            const QPoint at = on->rect().center();
+            const QPoint local = on->mapTo(on->window(), at), global = on->mapToGlobal(at);
+            stamp += 1000;
+            qt_handleMouseEvent(native, local, global, Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, Qt::NoModifier, stamp);
+            QApplication::processEvents();
+            stamp += 50;
+            qt_handleMouseEvent(native, local, global, Qt::NoButton, Qt::LeftButton, QEvent::MouseButtonRelease, Qt::NoModifier, stamp);
+            QApplication::processEvents();
+            wait(300);
+            return true;
+        };
+        const auto answer = [&](const char *name) { return mouse(dock->findChild<QPushButton*>(name)); };
+        asked.clear();
+        press.clear();
+        // a start by the mouse on the button, as the user does it; the agent
+        // of this test ends at once, which the panel says when the start was not held
+        const auto started = [&]()
+        {
+            if (says)
+                says->clear();
+            wait(200);      // the button moves up as the text goes: clicked where it is then
+            const bool clicked = mouse(start);
+            const bool ran = waitUntil([&]() { return says && says->text().contains("has ended"); }, 10);
+            return QString("%1%2strip %3, badge %4%5").arg(clicked ? "" : "no click, ", ran ? "ran, " : "did not run, ", strip && strip->isVisible() ? "shown" : "hidden",
+                                                         badge->text(), QApplication::activeModalWidget() ? ", a window holds the input" : "");
         };
         clear(false);
-        const QString first = started("Not Now"), second = started("Not Now");
+        // not answered: the agent runs all the same, and again, the question staying where it is
+        const QString first = started(), second = started();
+        picture("assistant-type-question");
+        const bool later = answer("assistantTypeLater");
+        const QString third = started();
         clear(false);
-        const QString third = started("Test"), fourth = started("Not Now");
-        // the badge's menu: to development, which was the default and now is a choice that is kept
+        const QString fourth = started();
+        const bool test = answer("assistantTypeTest");
+        const QString fifth = started();
+        // next door: the question up, and the type said through the badge's menu
+        // instead (development, which was the default once and is a choice that is kept)
+        clear(false);
+        const QString sixth = started();
         badge->menu()->actions().at(0)->trigger();
+        wait(200);
+        const QString seventh = QString("strip %1, badge %2").arg(strip && strip->isVisible() ? "shown" : "hidden", badge->text());
         const toAssistantPermissions said = toAssistantPermissions::of(*m_connection);
-        step("Assistant's start on a connection without a type: asked once, an answer is kept, and no answer leaves production's rules",
-             first == "1 asked, badge NOT SET" && second == "0 asked, badge NOT SET" && third == "1 asked, badge TEST" && fourth == "0 asked, badge TEST"
-                 && said.known && said.type == toAssistantContext::Development && badge->text() == "DEV",
-             QStringList({ first, second, third, fourth, "then " + badge->text() }).join("; "));
+        step("Assistant's start on a connection without a type: asked in the panel and not in a window, the agent starts without the answer, "
+             "an answer is kept, and no answer leaves production's rules",
+             first == "ran, strip shown, badge NOT SET" && second == first && later && third == "ran, strip hidden, badge NOT SET"
+                 && fourth == first && test && fifth == "ran, strip hidden, badge TEST" && sixth == first && seventh == "strip hidden, badge DEV"
+                 && said.known && said.type == toAssistantContext::Development && asked.isEmpty(),
+             QStringList({ first, second, QString("Not Now %1").arg(later ? "clicked" : "not there"), third, fourth, QString("Test %1").arg(test ? "clicked" : "not there"),
+                           fifth, sixth, "development by the badge: " + seventh, QString("%1 windows asked").arg(asked.size()) }).join("; "));
         dock->setVisible(visible);
     }
 

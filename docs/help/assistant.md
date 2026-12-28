@@ -58,7 +58,10 @@ change it. You can also choose it in the New Connection dialog, under
 | **NOT SET** (you have not chosen) | The same as **PROD**. |
 
 The first time you start the agent on a connection without a type, TOra
-asks you what kind of database it is. **Not Now** leaves it not set.
+asks you what kind of database it is, in a strip under the panel's header.
+Nothing waits for the answer: the agent starts, held to production's rules,
+and the rest of TOra works as before. **Not Now** leaves it not set and
+takes the question away; the badge sets the type at any time.
 
 If you stop the agent, or its turn, while TOra asks you something for it,
 the question goes away and nothing is run.

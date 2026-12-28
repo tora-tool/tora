@@ -290,6 +290,48 @@ toAssistantDock::toAssistantDock(QWidget *parent, toWFlags flags)
     rule->setFixedHeight(1);
     layout->addWidget(rule);
 
+    // ---- What kind of database this is, asked here and not in a window: the
+    // agent starts meanwhile, held to production's rules until it is answered
+    m_typeAsk = new QFrame(body);
+    m_typeAsk->setObjectName("assistantTypeAsk");
+    m_typeAsk->setProperty("assistantGate", true);   // the user's to answer, never the agent's
+    m_typeAsk->setStyleSheet("QFrame#assistantTypeAsk { background-color: palette(alternate-base); border-bottom: 1px solid palette(mid); }");
+    QVBoxLayout *ask = new QVBoxLayout(m_typeAsk);
+    ask->setContentsMargins(12, 8, 12, 8);
+    ask->setSpacing(6);
+    m_typeQuestion = new QLabel(m_typeAsk);
+    m_typeQuestion->setObjectName("assistantTypeQuestion");
+    m_typeQuestion->setWordWrap(true);
+    m_typeQuestion->setTextFormat(Qt::RichText);
+    ask->addWidget(m_typeQuestion);
+    QHBoxLayout *answers = new QHBoxLayout;
+    answers->setSpacing(6);
+    static const char *const answerNames[] = { QT_TR_NOOP("Development"), QT_TR_NOOP("Test"), QT_TR_NOOP("Production"), QT_TR_NOOP("Not Now") };
+    static const char *const answerIds[] = { "assistantTypeDevelopment", "assistantTypeTest", "assistantTypeProduction", "assistantTypeLater" };
+    for (int answer = 0; answer < 4; ++answer)
+    {
+        QPushButton *button = new QPushButton(tr(answerNames[answer]), m_typeAsk);
+        button->setObjectName(answerIds[answer]);
+        button->setFocusPolicy(Qt::TabFocus);   // a click does not take the keys from the agent
+        button->setAutoDefault(false);
+        connect(button, &QPushButton::clicked, this, [this, answer]()
+        {
+            toConnection *connection = shownConnection();
+            if (!connection)
+                return;
+            toAssistantPermissions::noteAsked(*connection);
+            m_typeAsked.removeAll(connection->description(false));
+            if (answer < 3)
+                setType(*connection, answer);
+            showConnection();
+        });
+        answers->addWidget(button);
+    }
+    answers->addStretch(1);
+    ask->addLayout(answers);
+    m_typeAsk->hide();
+    layout->addWidget(m_typeAsk);
+
     // ---- The agent, or what is said in its place
     m_pages = new QStackedWidget(body);
     QWidget *messagePage = new QWidget(m_pages);
@@ -469,38 +511,16 @@ void toAssistantDock::setType(toConnection &connection, int type)
     showConnection();
 }
 
-// The assistant is about to start on a connection nobody said the type of.
-// Asked once; left unanswered it stays production until the badge says else.
+// The assistant starts on a connection nobody said the type of. Asked once,
+// in the panel; left unanswered it stays production until the badge says else.
 void toAssistantDock::askType(toConnection &connection)
 {
     if (toAssistantPermissions::of(connection).known || toAssistantPermissions::asked(connection))
         return;
-    QMessageBox box(QMessageBox::Question, tr("Connection type"), tr("What kind of database is %1?").arg(connection.description(false)), QMessageBox::NoButton, this);
-    box.setProperty("assistantGate", true);   // the user's to answer, never the agent's
-    box.setInformativeText(tr("The type decides what TOra asks you before the assistant changes something: on a development database only what could lose data or code "
-                              "for good, on a test database also each object it compiles, once, and on a production database every change. "
-                              "Until you choose, it is treated as production. The badge at the top of the Assistant panel changes it."));
-    const QPushButton *const types[] = { box.addButton(tr("Development"), QMessageBox::ActionRole), box.addButton(tr("Test"), QMessageBox::ActionRole),
-                                         box.addButton(tr("Production"), QMessageBox::ActionRole) };
-    QPushButton *later = box.addButton(tr("Not Now"), QMessageBox::RejectRole);
-    box.setDefaultButton(later);
-    box.setEscapeButton(later);
-    // a look's minimum width for buttons lets four of them shrink below their words
-    for (QAbstractButton *button : box.buttons())
-    {
-        button->ensurePolished();
-        button->setMinimumWidth(button->sizeHint().width());
-    }
-    const QPointer<toConnection> there(&connection);
-    m_asksType = true;
-    toQuestion::exec(&box);
-    m_asksType = false;
-    if (!there)
-        return;
-    toAssistantPermissions::noteAsked(*there);
-    for (int type = 0; type < 3; ++type)
-        if (box.clickedButton() == types[type])
-            setType(*there, type);
+    const QString which = connection.description(false);
+    if (!m_typeAsked.contains(which))
+        m_typeAsked << which;
+    showConnection();
 }
 
 bool toAssistantDock::providerSetup()
@@ -541,6 +561,7 @@ void toAssistantDock::showConnection()
     if (!shown)
     {
         m_badge->hide();
+        m_typeAsk->hide();
         m_connectionLabel->clear();
         return;
     }
@@ -559,6 +580,14 @@ void toAssistantDock::showConnection()
                          : tr("%1 is a production connection: TOra shows you every change before it runs. Click to change."))
                         .arg(connection.description(false)));
     m_badge->show();
+    // the question for its type, while it is open for this connection
+    const bool asks = !permissions.known && m_typeAsked.contains(connection.description(false)) && !toAssistantPermissions::asked(connection);
+    if (asks)
+        m_typeQuestion->setText(tr("<b>What kind of database is %1?</b> Until you choose, TOra treats it as production: it shows you every change "
+                                   "the assistant makes before it runs. On a development database it asks only before what could lose data or code "
+                                   "for good, on a test database also once for each object the assistant compiles. The badge above changes it later.")
+                                .arg(connection.description(false).toHtmlEscaped()));
+    m_typeAsk->setVisible(asks);
     m_connectionLabel->setText(connection.label());
     m_connectionLabel->setToolTip(connection.description(true));
 }
@@ -888,12 +917,6 @@ void toAssistantDock::setupCustom()
 
 void toAssistantDock::start()
 {
-    // the start before this one still asks for the type of the connection
-    if (m_asksType)
-    {
-        m_resume = false;
-        return;
-    }
     stop();
     const toAssistantAgent agent = toAssistantAgent::find(m_agentId);
     const QString again = startText();
