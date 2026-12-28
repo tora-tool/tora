@@ -25,15 +25,19 @@ to load rows copied from a spreadsheet.
 | **Delimiter**, **Encoding** | For text files. Both are detected; set them when the detection is wrong. The line under the fields says what was found, and names another delimiter when it would fit the file as well. |
 
 Only .xlsx workbooks are read, not the older .xls. A date in a workbook is
-read as a date whatever the cell's format; a formula gives the value
-Excel last stored for it. A workbook written by a program may hold a
-formula without its value, or with a 0 in place of every value and a
-mark that asks the spreadsheet program to calculate the formulas when
-the workbook is opened: such a cell fails the check, since TOra does
-not work formulas out and cannot tell a 0 that stands for "not
-calculated" from a result. Open the workbook in a spreadsheet program
-and save it, and the values are in it. Cells without a formula are read
-from such a workbook as from any other.
+read as a date whatever the cell's format. TOra does not work formulas
+out: a formula gives the result that is stored in the workbook beside it,
+and that result is taken only when a program known to calculate its
+formulas wrote the workbook. Those are Microsoft Excel and LibreOffice, by
+the name the workbook carries, and the workbook must not carry the mark
+that asks for every formula to be calculated when it is opened. A workbook
+written by another program or by a library may hold a formula without its
+result, or with a 0 in place of it, and TOra cannot tell such a 0 from a
+result. There every cell with a formula fails the check and says who
+wrote the workbook, and so does every cell in the range of an array
+formula, where only the first cell holds the formula. Open the workbook
+in Excel or LibreOffice and save it, and the results are in it. Cells
+without a formula are read from such a workbook as from any other.
 
 A time written with a zone, such as `2026-07-01T10:00:00Z` or one that
 ends in `+02:00`, fails the check, in a text file and in a workbook. The

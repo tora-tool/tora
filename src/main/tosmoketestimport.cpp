@@ -9,6 +9,8 @@
 // The smoke test, part: import. See tosmoketest.cpp.
 
 #include "main/tosmoketestparts.h"
+// workbooks made part by part, as the tests of the readers make them
+#include "../../tests/zipmaker.h"
 #ifdef TORA_HAVE_XLSXWRITER
 #include <xlsxwriter.h>
 #endif
@@ -2030,6 +2032,7 @@ void toSmokeTest::importTest()
     importNumbersTest();
     importUndecidedTest();
     importFormulaTest();
+    importWriterTest();
     importDeadlockTest();
     importSeveralTest();
 }
@@ -2411,6 +2414,155 @@ void toSmokeTest::importUndecidedTest()
          "different ones hold Load until the format is chosen, a value only one reading takes settles it, one that fits none fails its row and says nothing, "
          "and the user's choice stands",
          wrong.isEmpty(), wrong.isEmpty() ? did.join(" | ") : wrong.join(" | "));
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+// A formula's stored result is taken only from a workbook that a program
+// known to calculate its formulas wrote, by the name the workbook carries,
+// and that is not marked for calculation. From any other, the cells of a
+// formula fail the check, the 0 a library put there and a true result
+// alike. The cells in the range of an array formula count as such cells.
+void toSmokeTest::importWriterTest()
+{
+    m_doing = "Import window: who wrote the workbook";
+    const QString table = m_pg ? "tora_import_writer" : "TORA_IMPORT_WRITER";
+    otherSession("drop table " + table);
+    const QString made = otherSession(m_oracle ? "create table " + table + " (ID number(6) primary key, AMOUNT number(12,3), TOTAL number(12,3))"
+                                      : m_pg ? "create table " + table + " (id integer primary key, amount numeric(12,3), total numeric(12,3))"
+                                             : "create table " + table + " (ID int primary key, AMOUNT decimal(12,3), TOTAL decimal(12,3))");
+    if (made.startsWith("error"))
+    {
+        step("Import window, the workbook's writer: the test's table", false, made);
+        return;
+    }
+    QTemporaryDir folder;
+    int files = 0;
+    // Rows of ID, AMOUNT and TOTAL = AMOUNT * 3. How TOTAL is written, a
+    // letter a row: 'n' a number; 'r' a formula with its result; 'z' a
+    // formula with a 0 in place of its result; 'a' an array formula for this
+    // row and every row below, with its result; 'v' a result of the array
+    // formula above, a plain number in the file; 'o' a 0 in place of that.
+    // application: the writer the workbook names; a null one: no such part.
+    const auto book = [&](const QByteArray &application, bool marked, const QByteArray &totals)
+    {
+        const QByteArray main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+                         rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+                         package = "http://schemas.openxmlformats.org/package/2006/relationships";
+        const QByteArray last = QByteArray::number(totals.size() + 1);
+        QByteArray rows = "<row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>ID</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t>AMOUNT</t></is></c>"
+                          "<c r=\"C1\" t=\"inlineStr\"><is><t>TOTAL</t></is></c></row>";
+        for (int i = 1; i <= totals.size(); ++i)
+        {
+            const QByteArray r = QByteArray::number(i + 1), value = QByteArray::number(30 * i);
+            const char how = totals.at(i - 1);
+            const QByteArray total = how == 'r' ? "<f>B" + r + "*3</f><v>" + value + "</v>"
+                                     : how == 'z' ? "<f>B" + r + "*3</f><v>0</v>"
+                                     : how == 'a' ? "<f t=\"array\" ref=\"C" + r + ":C" + last + "\">B" + r + ":B" + last + "*3</f><v>" + value + "</v>"
+                                     : how == 'o' ? QByteArray("<v>0</v>")
+                                                  : "<v>" + value + "</v>";
+            rows += "<row r=\"" + r + "\"><c r=\"A" + r + "\"><v>" + QByteArray::number(i) + "</v></c><c r=\"B" + r + "\"><v>" + QByteArray::number(10 * i)
+                    + "</v></c><c r=\"C" + r + "\">" + total + "</c></row>";
+        }
+        ZipMaker maker;
+        maker.add("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>");
+        maker.add("_rels/.rels", "<Relationships xmlns=\"" + package + "\"><Relationship Id=\"rId1\" Type=\"" + rel + "/officeDocument\" Target=\"xl/workbook.xml\"/>"
+                                 + (application.isNull() ? QByteArray() : "<Relationship Id=\"rId2\" Type=\"" + rel + "/extended-properties\" Target=\"docProps/app.xml\"/>")
+                                 + "</Relationships>");
+        if (!application.isNull())
+            maker.add("docProps/app.xml", "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Application>" + application
+                                          + "</Application></Properties>");
+        maker.add("xl/workbook.xml", "<workbook xmlns=\"" + main + "\" xmlns:r=\"" + rel + "\"><sheets><sheet name=\"Totals\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+                                     + (marked ? QByteArray("<calcPr fullCalcOnLoad=\"1\"/>") : QByteArray()) + "</workbook>");
+        maker.add("xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"" + package + "\"><Relationship Id=\"rId1\" Type=\"" + rel
+                                                + "/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>");
+        maker.add("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + main + "\"><sheetData>" + rows + "</sheetData></worksheet>");
+        QFile file(folder.filePath(QString("writer%1.xlsx").arg(++files)));
+        if (!file.open(QIODevice::WriteOnly))
+            return QString();
+        file.write(maker.finish());
+        return file.fileName();
+    };
+    toImportData *window = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(*m_connection))
+            window = qobject_cast<toImportData*>(tool->createWindow());
+    if (!window)
+    {
+        step("Import window, the workbook's writer: the window opens", false);
+        otherSession("drop table " + table);
+        return;
+    }
+    const auto settle = [&]() { return waitUntil([&]() { return window->idle(); }, 60); };
+    const auto pick = [&](const char *name, int index)
+    {
+        QComboBox *combo = window->findChild<QComboBox*>(name);
+        combo->setCurrentIndex(index);
+        emit combo->activated(index);
+    };
+    QPushButton *loadButton = window->findChild<QPushButton*>("importLoadButton");
+    QLabel *status = window->findChild<QLabel*>("importStatus");
+    QTableWidget *failures = window->findChild<QTableWidget*>("importFailures");
+    const QString holds = m_pg ? "select string_agg(id || '=' || trim(trailing '.' from trim(trailing '0' from total::text)), ' ' order by id) from " + table
+                          : m_oracle ? "select listagg(ID || '=' || rtrim(to_char(TOTAL, 'FM999999990.999', 'nls_numeric_characters=''.,'''), '.'), ' ') within group (order by ID) from " + table
+                          : "select group_concat(concat(ID, '=', trim(trailing '.' from trim(trailing '0' from TOTAL))) order by ID separator ' ') from " + table;
+    QStringList wrong, did;
+    window->setTable(table);
+    // failing: the rows the check must refuse, for the reason given; what
+    // the table then holds after Load, with "good rows only" where rows fail
+    const auto file = [&](const QString &what, const QByteArray &application, bool marked, const QByteArray &totals, int failing, const QString &why, const QString &expected)
+    {
+        otherChange("delete from " + table);
+        pick("importLoad", 0);
+        const QString path = book(application, marked, totals);
+        window->setFile(path);
+        const bool settled = settle();
+        const QString said = status->text();
+        const int failed = int(window->checkResult().failingRows);
+        const QString reason = failures && failures->rowCount() > 0 && failures->item(0, 3) ? failures->item(0, 3)->text() : QString();
+        const bool held = failing == 0 ? loadButton->isEnabled() && said.contains("all good")
+                                       : !loadButton->isEnabled() && !said.contains("all good") && reason.contains(why);
+        // pressed all the same: nothing is loaded while rows fail
+        if (failing > 0)
+        {
+            loadButton->click();
+            settle();
+        }
+        const QString before = failing > 0 ? otherSession(holds) : QString();
+        if (failing > 0)
+            pick("importLoad", 1);
+        if (loadButton->isEnabled())
+            loadButton->click();
+        const bool loaded = settle();
+        QString got = otherSession(holds);
+        if (got == "(none)" || got.isEmpty())
+            got = "nothing";
+        if (path.isEmpty() || !settled || !loaded || failed != failing || !held || got != expected || (before != "(none)" && !before.isEmpty()))
+            wrong << QString("%1: %2 failing rows (expected %3); before Load the window said \"%4\", Load was %5, the first failure reads \"%6\"; the table holds [%7] (expected [%8])")
+                     .arg(what).arg(failed).arg(failing).arg(said.left(80), held ? "as expected" : "not as expected", reason.left(170), got, expected);
+        else
+            did << QString("%1: %2 refused, [%3]").arg(what).arg(failing).arg(got);
+    };
+    const QByteArray excel = "Microsoft Excel", office = "LibreOffice/26.8.4.1$Linux_X86_64 LibreOffice_project/680$Build-1", library = "Apache POI";
+    const QString all = "1=30 2=60 3=90 4=120", unknown = "cannot be confirmed";
+    file("formulas with their results, written by Microsoft Excel", excel, false, "rrrr", 0, QString(), all);
+    file("the same written by LibreOffice", office, false, "rrrr", 0, QString(), all);
+    file("formulas with a 0 in place of each result, written by a library and not marked", library, false, "zzzz", 4, unknown, "nothing");
+    file("true results written by that library", library, false, "rrrr", 4, unknown, "nothing");
+    file("a workbook that names no writer, two totals numbers and two formulas", QByteArray(), false, "rnrn", 2, unknown, "2=60 4=120");
+    file("a writer whose name only starts like one that calculates", "Microsoft Excel Compatible / Openpyxl 3.1.5", false, "rrrr", 4, unknown, "nothing");
+    // an array formula: only the first cell of its range holds the formula
+    file("an array formula with a 0 in the rest of its range, in a workbook marked for calculation", excel, true, "aooo", 4, "not calculated", "nothing");
+    file("an array formula with its results, written by Microsoft Excel", excel, false, "avvv", 0, QString(), all);
+    file("the same written by the library", library, false, "avvv", 4, unknown, "nothing");
+    file("an array formula from the second row on, written by the library: the row above it is read", library, false, "navv", 3, unknown, "1=30");
+    // next door: cells without a formula are read whoever wrote the workbook
+    file("numbers only, written by the library", library, false, "nnnn", 0, QString(), all);
+    file("numbers only, no writer named, marked for calculation", QByteArray(), true, "nnnn", 0, QString(), all);
+    step("Import window: a formula's result is loaded only from a workbook whose writer is known to calculate and that is not marked for calculation; from any other "
+         "the cells of a formula and those in the range of an array formula fail the check and say why, and cells without a formula load",
+         wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
     otherSession("drop table " + table);

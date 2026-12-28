@@ -50,7 +50,11 @@ QMap<QByteArray, QByteArray> book()
     parts["_rels/.rels"] = QByteArray("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
                                       "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
                                       "<Relationship Id=\"rId1\" Type=\"")
-                           + Rel + "/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>";
+                           + Rel + "/officeDocument\" Target=\"xl/workbook.xml\"/><Relationship Id=\"rId2\" Type=\"" + Rel
+                           + "/extended-properties\" Target=\"docProps/app.xml\"/></Relationships>";
+    // written by a program that calculates its formulas, as that program names itself
+    parts["docProps/app.xml"] = "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">"
+                                "<Application>Microsoft Excel</Application><AppVersion>16.0300</AppVersion></Properties>";
     parts["xl/workbook.xml"] = QByteArray("<workbook xmlns=\"") + Main + "\" xmlns:r=\"" + Rel
                                + "\"><workbookPr/><sheets>"
                                  "<sheet name=\"Accounts\" sheetId=\"1\" r:id=\"rId1\"/>"
@@ -322,6 +326,107 @@ int main(int argc, char **argv)
             const QString row = rowWith(mark);
             check(row == "N:10|N:0|T:text|N:6|B:true|T:plain", "not marked: the stored results are read", QString::fromLatin1(mark) + " " + row);
         }
+    }
+
+    // A formula's stored result is taken only from a workbook whose writer is known to calculate: the workbook names it.
+    // Any other writer, none named, or a part that cannot be read: the result is an error in the cell. Cells without a
+    // formula are read whoever wrote them.
+    {
+        const QByteArray cells = "<c r=\"A1\"><v>10</v></c><c r=\"B1\"><f>A1*3</f><v>30</v></c><c r=\"C1\" t=\"str\"><f>A1&amp;\"x\"</f><v>10x</v></c>"
+                                 "<c r=\"D1\" t=\"inlineStr\"><is><t>plain</t></is></c>";
+        const QByteArray open = "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">";
+        // app: the part as it stands; empty: no such part; "-": the part is there and the package does not name it
+        const auto rowBy = [&](const QByteArray &app)
+        {
+            QMap<QByteArray, QByteArray> parts = book();
+            parts["xl/worksheets/data.xml"] = QByteArray("<worksheet xmlns=\"") + Main + "\"><sheetData><row r=\"1\">" + cells + "</row></sheetData></worksheet>";
+            if (app.isEmpty())
+                parts.remove("docProps/app.xml");
+            else if (app == "-")
+                parts["_rels/.rels"].replace("/extended-properties", "/other-properties");
+            else
+                parts["docProps/app.xml"] = app;
+            Opened file(parts);
+            return file.ok ? rowsOf(file.reader, 0).value(0).mid(3) : QString("not opened: " + file.reader.error());
+        };
+        for (const QByteArray &name : { QByteArray("Microsoft Excel"), QByteArray("Microsoft Macintosh Excel"), QByteArray("  Microsoft Excel\n"),
+                                        QByteArray("LibreOffice/26.8.4.1$Linux_X86_64 LibreOffice_project/680$Build-1") })
+        {
+            const QString row = rowBy(open + "<Application>" + name + "</Application></Properties>");
+            check(row == "N:10|N:30|T:10x|T:plain", "a writer that calculates: the stored results are read", QString::fromLatin1(name) + " " + row);
+        }
+        for (const QByteArray &name : { QByteArray("Apache POI"), QByteArray("Microsoft Excel Compatible / Openpyxl 3.1.5"), QByteArray("SheetJS"), QByteArray("LibreOffice"),
+                                        QByteArray("Not Microsoft Excel"), QByteArray("microsoft excel") })
+        {
+            const QString row = rowBy(open + "<Application>" + name + "</Application></Properties>");
+            const QStringList got = row.split('|');
+            check(got.size() == 4 && got.at(0) == "N:10" && got.at(1).startsWith("E:") && got.at(1).contains("not known to calculate") && got.at(1).contains("cannot be confirmed")
+                      && got.at(2) == got.at(1) && got.at(3) == "T:plain",
+                  "another writer: a formula's stored result is an error in the cell that names the writer", QString::fromLatin1(name) + " " + row);
+        }
+        for (const QByteArray &app : { QByteArray(), QByteArray("-"), open + "</Properties>", open + "<Application></Application></Properties>",
+                                       open + "<Application>Microsoft Excel", QByteArray("<!DOCTYPE x [<!ENTITY e \"Microsoft Excel\">]>") + open
+                                       + "<Application>&e;</Application></Properties>" })
+        {
+            const QString row = rowBy(app);
+            const QStringList got = row.split('|');
+            check(got.size() == 4 && got.at(0) == "N:10" && got.at(1).startsWith("E:") && got.at(1).contains("does not name the program") && got.at(2) == got.at(1)
+                      && got.at(3) == "T:plain",
+                  "no writer named, or the part cannot be read: the workbook opens, and a formula's stored result is an error in the cell", QString::fromLatin1(app.left(60)) + " " + row);
+        }
+        // the name comes from the file and goes into a message: its signs do not
+        const QString row = rowBy(open + "<Application>&lt;b&gt;Sheet &amp; \"Co\" 9.1_x-y&lt;/b&gt;</Application></Properties>");
+        check(row.contains("written by bSheet  Co 9.1_x-y/b,"), "of the writer's name only letters, digits and a few signs are shown", row);
+    }
+
+    // An array formula stands in the first cell of its range; the other cells of the range hold its results as plain
+    // numbers. They count as results of a formula: taken from a writer that calculates, an error in the cell otherwise.
+    {
+        // column C: C2 holds the formula for C2:C4, C5 is outside; D2:E3 is a range two columns wide; B is never in a range
+        const QByteArray sheet = QByteArray("<worksheet xmlns=\"") + Main + "\"><sheetData>"
+                                 "<row r=\"1\"><c r=\"B1\"><v>1</v></c><c r=\"C1\"><v>5</v></c></row>"
+                                 "<row r=\"2\"><c r=\"B2\"><v>10</v></c><c r=\"C2\"><f t=\"array\" ref=\"C2:C4\">B2:B4*3</f><v>30</v></c>"
+                                 "<c r=\"D2\"><f t=\"array\" ref=\"$D$2:$E$3\">B2:C3*2</f><v>20</v></c><c r=\"E2\"><v>60</v></c><c r=\"F2\"><v>7</v></c></row>"
+                                 "<row r=\"3\"><c r=\"B3\"><v>20</v></c><c r=\"C3\"><v>60</v></c><c r=\"D3\"><v>40</v></c><c r=\"E3\"><v>120</v></c><c r=\"F3\"><v>8</v></c></row>"
+                                 "<row r=\"4\"><c r=\"B4\"><v>30</v></c><c r=\"C4\"><v>90</v></c><c r=\"D4\"><v>4</v></c><c r=\"E4\"><v>5</v></c></row>"
+                                 "<row r=\"5\"><c r=\"B5\"><v>40</v></c><c r=\"C5\"><v>9</v></c><c r=\"D5\"><f t=\"array\" ref=\"D5\">1+1</f><v>2</v></c><c r=\"E5\"><v>6</v></c></row>"
+                                 "</sheetData></worksheet>";
+        const auto rowsBy = [&](bool marked, bool known)
+        {
+            QMap<QByteArray, QByteArray> parts = book();
+            parts["xl/worksheets/data.xml"] = sheet;
+            if (marked)
+                parts["xl/workbook.xml"].replace("</sheets>", "</sheets><calcPr fullCalcOnLoad=\"1\"/>");
+            if (!known)
+                parts["docProps/app.xml"].replace("Microsoft Excel", "Apache POI");
+            Opened file(parts);
+            // E for a cell that is refused, with a for one that says it is a result of an array formula
+            QStringList lines;
+            for (const QString &line : rowsOf(file.reader, 0))
+            {
+                QStringList cells;
+                for (const QString &cell : line.section(": ", 1).split('|'))
+                    cells << (cell.startsWith("E:") ? (cell.contains("array formula") ? "Ea" : "E") : cell);
+                lines << cells.join('|');
+            }
+            // the second sheet starts with no range open
+            const QStringList second = rowsOf(file.reader, 1);
+            return lines.join(" / ") + " // " + second.join(" / ");
+        };
+        const QString read = "-|N:1|N:5 / -|N:10|N:30|N:20|N:60|N:7 / -|N:20|N:60|N:40|N:120|N:8 / -|N:30|N:90|N:4|N:5 / -|N:40|N:9|N:2|N:6 // 3: -|T:plain";
+        const QString refused = "-|N:1|N:5 / -|N:10|E|E|Ea|N:7 / -|N:20|Ea|Ea|Ea|N:8 / -|N:30|Ea|N:4|N:5 / -|N:40|N:9|E|N:6 // 3: -|T:plain";
+        check(rowsBy(false, true) == read, "an array formula of a writer that calculates: every cell of its range is read", rowsBy(false, true));
+        check(rowsBy(true, true) == refused, "marked for calculation: the cells of the range are errors, the first and the others; cells outside it are read", rowsBy(true, true));
+        check(rowsBy(false, false) == refused, "another writer: the same", rowsBy(false, false));
+        // a range that cannot be read: nothing below it in the sheet is taken for a plain value
+        QMap<QByteArray, QByteArray> parts = book();
+        parts["xl/worksheets/data.xml"] = sheet;
+        parts["xl/worksheets/data.xml"].replace("ref=\"C2:C4\"", "ref=\"C2:4C\"");
+        parts["docProps/app.xml"].replace("Microsoft Excel", "Apache POI");
+        Opened file(parts);
+        const QStringList lines = rowsOf(file.reader, 0);
+        check(lines.size() == 5 && lines.at(0) == "1: -|N:1|N:5" && lines.at(1).startsWith("2: -|N:10|E:") && !lines.at(4).contains("N:"),
+              "a range that cannot be read: every cell behind it is an error", lines.join(" / "));
     }
 
     // The 1904 calendar

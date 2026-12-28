@@ -94,6 +94,7 @@ class toSmokeTest : public QObject
         void importNumbersTest();
         void importUndecidedTest();
         void importFormulaTest();
+        void importWriterTest();
         void importDeadlockTest();
         void importSeveralTest();
         /** The table chosen in the Schema Browser and its rows on the Data

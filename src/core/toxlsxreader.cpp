@@ -41,6 +41,8 @@ const qint64 DefaultStringLimit = 256LL * 1024 * 1024;
 const quint64 SmallPart = 256ULL * 1024 * 1024;
 const quint64 StringsPart = 8ULL * 1024 * 1024 * 1024;
 const quint64 SheetPart = 64ULL * 1024 * 1024 * 1024;
+// Array formulas whose ranges are open at one row
+const qsizetype MaxRanges = 4096;
 
 struct Relation
 {
@@ -157,6 +159,11 @@ struct toXlsxReader::Private
     // (calcPr fullCalcOnLoad): the program that wrote it calculated none, and
     // the results in the file are whatever it put there, a 0 as a rule.
     bool resultsNotCalculated = false;
+    // The program that wrote the workbook, as the workbook names it, and
+    // whether it is one that calculates its formulas: only of such a one
+    // is a formula's stored result taken for the result.
+    QString writer;
+    bool writerCalculates = false;
     qint64 stringLimit = DefaultStringLimit;
     QString error;
 
@@ -165,6 +172,82 @@ struct toXlsxReader::Private
     std::unique_ptr<QXmlStreamReader> xml;
     QString partName;
     qint64 lastRow = 0;
+    // The ranges of the array formulas met in that sheet which reach below
+    // the row being read. Only the first cell of a range holds the formula;
+    // the others hold what it gave, and count as results of a formula too.
+    struct Range
+    {
+        qint64 lastRow = 0;
+        int firstColumn = 0, lastColumn = 0;
+    };
+    QList<Range> ranges;
+    bool rangesLost = false;    // more of them than are kept: every later cell counts as a result
+
+    // "C4:D9", as the first cell of an array formula names its range
+    void noteRange(QStringView reference)
+    {
+        const qsizetype colon = reference.indexOf(QLatin1Char(':'));
+        if (colon < 0)
+            return;     // one cell: the one that holds the formula
+        const auto corner = [](QStringView text, qint64 &line, int &at)
+        {
+            QString letters, digits;
+            for (QChar each : text)
+                if (each == QLatin1Char('$'))
+                    continue;
+                else if (each.isDigit())
+                    digits += each;
+                else if (digits.isEmpty())
+                    letters += each;
+                else
+                    return false;
+            bool ok = false;
+            line = digits.toLongLong(&ok);
+            at = toXlsxReader::columnOf(letters);
+            return ok && at >= 0;
+        };
+        qint64 firstRow = 0, lastOf = 0;
+        int firstColumn = 0, lastColumn = 0;
+        // a range that cannot be read, or too many of them: nothing below is taken for a plain value
+        if (!corner(reference.left(colon), firstRow, firstColumn) || !corner(reference.mid(colon + 1), lastOf, lastColumn) || ranges.size() >= MaxRanges)
+        {
+            rangesLost = true;
+            return;
+        }
+        ranges.append({ qMax(firstRow, lastOf), qMin(firstColumn, lastColumn), qMax(firstColumn, lastColumn) });
+    }
+
+    bool inRange(qint64 row, int column) const
+    {
+        if (rangesLost)
+            return true;
+        for (const Range &each : ranges)
+            if (row <= each.lastRow && column >= each.firstColumn && column <= each.lastColumn)
+                return true;
+        return false;
+    }
+
+    // What the cell of a formula's result says when the result is not taken
+    toImportValue notConfirmed(bool hasFormula) const
+    {
+        const QString cell = hasFormula ? toXlsxReader::tr("The cell holds a formula") : toXlsxReader::tr("The cell holds a result of an array formula");
+        if (resultsNotCalculated)
+            return toImportValue::ofError(toXlsxReader::tr("%1, and the workbook says that its formulas were not calculated yet: "
+                                                           "the result in the file may be a placeholder. "
+                                                           "Open the workbook in a spreadsheet program and save it.").arg(cell));
+        // the name comes from the file: letters, digits and a few signs of it
+        QString name;
+        for (QChar each : writer.left(60))
+            if (each.isLetterOrNumber() || QStringLiteral(" ./_-").contains(each))
+                name += each;
+        name = name.trimmed();
+        return toImportValue::ofError(name.isEmpty() ? toXlsxReader::tr("%1, and the workbook does not name the program that wrote it: "
+                                                                        "that the result was calculated cannot be confirmed. "
+                                                                        "Open the workbook in Microsoft Excel or LibreOffice and save it.").arg(cell)
+                                                     : toXlsxReader::tr("%1, and the workbook was written by %2, which is not known to calculate formulas: "
+                                                                        "that the result was calculated cannot be confirmed. "
+                                                                        "Open the workbook in Microsoft Excel or LibreOffice and save it.").arg(cell, name));
+    }
 
     bool fail(const QString &why)
     {
@@ -238,6 +321,26 @@ bool toXlsxReader::Private::load()
     for (const Relation &relation : std::as_const(package))
         if (relation.type.endsWith(QLatin1String("/officeDocument")) && !relation.external)
             workbook = resolved(QString(), relation.target);
+    // Who wrote it. A workbook without this part, or with one that cannot
+    // be read, names nobody.
+    for (const Relation &relation : std::as_const(package))
+        if (relation.type.endsWith(QLatin1String("/extended-properties")) && !relation.external)
+        {
+            const QString properties = resolved(QString(), relation.target);
+            QString named;
+            if (zip.find(properties) && read(properties, SmallPart, [&](QXmlStreamReader &xml) {
+                    while (!xml.atEnd())
+                        if (step(xml) == QXmlStreamReader::StartElement && xml.name() == QLatin1String("Application"))
+                            named = xml.readElementText(QXmlStreamReader::IncludeChildElements).trimmed();
+                }))
+                writer = named;
+            error.clear();
+        }
+    // As these programs name themselves. Libraries that calculate nothing
+    // take the first name as well, which is why the mark in the workbook
+    // (resultsNotCalculated) counts beside it.
+    writerCalculates = writer == QLatin1String("Microsoft Excel") || writer == QLatin1String("Microsoft Macintosh Excel")
+                       || writer.startsWith(QLatin1String("LibreOffice/"));
     if (workbook.isEmpty())
         return fail(toXlsxReader::tr("This is a zip file, but not an Excel workbook."));
     if (workbook.endsWith(QLatin1String(".bin"), Qt::CaseInsensitive))
@@ -432,6 +535,8 @@ bool toXlsxReader::select(int sheet)
         return d->fail(problem);
     d->xml = std::make_unique<QXmlStreamReader>(d->part.get());
     d->lastRow = 0;
+    d->ranges.clear();
+    d->rangesLost = false;
     return true;
 }
 
@@ -474,6 +579,7 @@ bool toXlsxReader::Private::row(toImportRow &row)
         return fail(toXlsxReader::tr("The workbook is damaged: %1 has row \"%2\" after row %3.").arg(partName, given.toString()).arg(lastRow));
     lastRow = number;
     row.number = number;
+    ranges.removeIf([number](const Range &each) { return each.lastRow < number; });
 
     int nextColumn = 0;
     while (!reader.atEnd())
@@ -519,18 +625,24 @@ bool toXlsxReader::Private::row(toImportRow &row)
             }
             else
             {
-                hasFormula = hasFormula || reader.name() == QLatin1String("f");
+                if (reader.name() == QLatin1String("f"))
+                {
+                    hasFormula = true;
+                    // an array formula or a data table fills a range with its results
+                    const QStringView kind = reader.attributes().value(QLatin1String("t"));
+                    if (kind == QLatin1String("array") || kind == QLatin1String("dataTable"))
+                        noteRange(reader.attributes().value(QLatin1String("ref")));
+                }
                 reader.skipCurrentElement();  // the formula: its value is what Excel stored
             }
         }
+        // a result of a formula: the cell's own, or of an array formula whose range the cell is in
+        const bool aResult = hasFormula || inRange(number, column);
         // A program that writes workbooks may leave the result out. The cell is not empty then: its value is not in the file.
         const bool noResult = hasFormula && type != QLatin1String("inlineStr") && (!hasValue || (stored.isEmpty() && type != QLatin1String("str")));
         const toImportValue cell = noResult ? toImportValue::ofError(toXlsxReader::tr("The cell holds a formula and the workbook does not hold its result. "
                                                                                     "Open the workbook in a spreadsheet program and save it."))
-                                   : hasFormula && resultsNotCalculated
-                                   ? toImportValue::ofError(toXlsxReader::tr("The cell holds a formula, and the workbook says that its formulas were not calculated yet: "
-                                                                            "the result in the file may be a placeholder. "
-                                                                            "Open the workbook in a spreadsheet program and save it."))
+                                   : aResult && (resultsNotCalculated || !writerCalculates) ? notConfirmed(hasFormula)
                                    : value(type, style, hasValue, stored, hasInline, inlined);
         if (cell.kind == toImportValue::Empty)
             continue;  // a cell with only a style
