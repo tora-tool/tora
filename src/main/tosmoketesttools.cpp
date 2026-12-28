@@ -6102,7 +6102,8 @@ void toSmokeTest::scriptEndTest()
             sheet->editor()->setModified(false);
         else
             wrong << "no sheet";
-        editor->close();
+        // (through the workspace, which takes the tab away with the tool)
+        toWorkSpaceSingle::Instance().closeToolWidget(editor);
         wait(300);
     }
     step("PL/SQL Editor: a procedure that ends in a comment, or has the line of a script behind it, compiles as its sheet holds it",
