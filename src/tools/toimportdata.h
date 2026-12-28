@@ -209,6 +209,7 @@ class toImportData : public toToolWidget
         toImport::Table Table;
         QList<toImport::Transform> Transforms;
         QStringList Notes;          // per table column: what a suggestion assumed
+        QList<bool> Undecided;      // per table column: two formats read its values, and the user has not chosen
         toImportCheckResult Check;
         toImportLoadResult Loaded;
         QString LoadedInto;     // the table of the last load, as its statements name it

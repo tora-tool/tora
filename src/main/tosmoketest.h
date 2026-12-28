@@ -96,6 +96,7 @@ class toSmokeTest : public QObject
         void exportSqlTest(class toBrowser *browser);
         void importTest();
         void importNumbersTest();
+        void importUndecidedTest();
         void importFormulaTest();
         void importDeadlockTest();
         void importSeveralTest();

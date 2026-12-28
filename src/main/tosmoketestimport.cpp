@@ -2028,6 +2028,7 @@ void toSmokeTest::importTest()
          QDir(toImportAssist::scratchFolder()).entryList(QStringList() << "import-*.sqlite", QDir::Files).isEmpty());
     drop();
     importNumbersTest();
+    importUndecidedTest();
     importFormulaTest();
     importDeadlockTest();
     importSeveralTest();
@@ -2127,6 +2128,135 @@ void toSmokeTest::importNumbersTest()
     file("1.234,50 10.500 100.000 0 and 0,5", { "1.234,50", "10.500", "100.000", "0", "0,5" }, 0, "0 0.5 1234.5 10500 100000", 5);
     step("Import window: a lone 0 before the sign is a decimal: 0,125 among amounts like 1,234.50 is refused and never loaded as 125, a file of such values alone is read as decimals",
          wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+// A column whose values two formats read alike, "03/04/2026" or "1,234":
+// nothing is loaded on TOra's guess. Load waits until the user has chosen
+// the format in the mapping, and what is chosen is what is loaded.
+void toSmokeTest::importUndecidedTest()
+{
+    m_doing = "Import window: undecided formats";
+    const QString table = m_pg ? "tora_import_two" : "TORA_IMPORT_TWO";
+    otherSession("drop table " + table);
+    const QString made = otherSession(m_oracle ? "create table " + table + " (ID number(6) primary key, AMOUNT number(12,3), DAY date)"
+                                      : m_pg ? "create table " + table + " (id integer primary key, amount numeric(12,3), day date)"
+                                             : "create table " + table + " (ID int primary key, AMOUNT decimal(12,3), DAY date)");
+    if (made.startsWith("error"))
+    {
+        step("Import window, undecided formats: the test's table", false, made);
+        return;
+    }
+    QTemporaryDir folder;
+    int files = 0;
+    const auto write = [&](const QStringList &amounts, const QStringList &days)
+    {
+        QString content = "ID,AMOUNT,DAY\n";
+        for (int i = 0; i < amounts.size(); ++i)
+            content += QString("%1,\"%2\",\"%3\"\n").arg(i + 1).arg(amounts.at(i), days.at(i));
+        QFile file(folder.filePath(QString("two%1.csv").arg(++files)));
+        if (!file.open(QIODevice::WriteOnly))
+            step("Import window, undecided formats: the test file is written", false, file.errorString());
+        file.write(content.toUtf8());
+        return file.fileName();
+    };
+    toImportData *window = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(*m_connection))
+            window = qobject_cast<toImportData*>(tool->createWindow());
+    if (!window)
+    {
+        step("Import window, undecided formats: the window opens", false);
+        otherSession("drop table " + table);
+        return;
+    }
+    const auto settle = [&]() { return waitUntil([&]() { return window->idle(); }, 60); };
+    QPushButton *loadButton = window->findChild<QPushButton*>("importLoadButton");
+    QLabel *status = window->findChild<QLabel*>("importStatus");
+    // the format list of a table column, chosen from as the user does
+    const auto choose = [&](int row, const QString &text)
+    {
+        QComboBox *combo = window->findChild<QComboBox*>(QString("importFormat%1").arg(row));
+        const int index = combo ? combo->findText(text) : -1;
+        if (index < 0)
+            return false;
+        combo->setCurrentIndex(index);
+        emit combo->activated(index);
+        return settle();
+    };
+    // what the table holds, by ID
+    const QString holds = m_oracle ? "select listagg(rtrim(to_char(AMOUNT, 'FM999999990.999', 'nls_numeric_characters=''.,'''), '.') || ' ' || to_char(DAY, 'YYYY-MM-DD'), ', ') "
+                                     "within group (order by ID) from " + table
+                          : m_pg ? "select string_agg(trim(trailing '.' from trim(trailing '0' from amount::text)) || ' ' || to_char(day, 'YYYY-MM-DD'), ', ' order by id) from " + table
+                                 : "select group_concat(concat(trim(trailing '.' from trim(trailing '0' from AMOUNT)), ' ', date_format(DAY, '%Y-%m-%d')) order by ID separator ', ') from "
+                                   + table;
+    QStringList wrong, did;
+    window->setTable(table);
+    // One file. waits: the words the window must say while Load is off, per
+    // undecided column. Then each choice in turn: Load comes on with the
+    // last one, and the table holds what was chosen.
+    struct Choice
+    {
+        int row;
+        QString text;
+    };
+    const auto file = [&](const QString &what, const QStringList &amounts, const QStringList &days, const QStringList &waits,
+                          const QList<Choice> &choices, const QString &expected)
+    {
+        otherChange("delete from " + table);
+        window->setFile(write(amounts, days));
+        bool good = settle();
+        const QString said = status->text();
+        QStringList seen;
+        seen << QString("Load %1, \"%2\"").arg(loadButton->isEnabled() ? "on" : "off", said.left(150));
+        if (waits.isEmpty())
+            good = good && loadButton->isEnabled() && said.contains("all good");
+        else
+        {
+            good = good && !loadButton->isEnabled() && !said.contains("all good");
+            for (const QString &w : waits)
+                good = good && said.contains(w);
+            // pressed all the same: nothing is loaded
+            loadButton->click();
+            good = good && settle() && otherSession("select count(*) from " + table) == "0";
+        }
+        for (int i = 0; i < choices.size(); ++i)
+        {
+            good = choose(choices.at(i).row, choices.at(i).text) && good;
+            const bool last = i + 1 == choices.size();
+            seen << QString("%1 chosen: Load %2").arg(choices.at(i).text, loadButton->isEnabled() ? "on" : "off");
+            good = good && loadButton->isEnabled() == last;
+        }
+        loadButton->click();
+        good = settle() && good;
+        const QString got = otherSession(holds);
+        seen << QString("the table holds [%1]").arg(got);
+        if (!good || got != expected)
+            wrong << QString("%1: %2 (expected [%3]); %4").arg(what, seen.join("; "), expected, status->text().left(120));
+        else
+            did << QString("%1: %2").arg(what, seen.join("; "));
+    };
+    const QString dates = "day first and month first both read these dates", numbers = "may be a thousand or a decimal";
+    // the columns as the window names them
+    const QString day = m_pg ? "day: " : "DAY: ", amount = m_pg ? "amount: " : "AMOUNT: ";
+    file("dates 03/04/2026 and 05/06/2026, the format shown confirmed", { "1", "2" }, { "03/04/2026", "05/06/2026" }, { day, dates },
+         { { 2, "DD/MM/YYYY" } }, "1 2026-04-03, 2 2026-06-05");
+    file("the same dates, month first chosen", { "1", "2" }, { "03/04/2026", "05/06/2026" }, { day, dates },
+         { { 2, "MM/DD/YYYY" } }, "1 2026-03-04, 2 2026-05-06");
+    file("amounts 1,234 and 2,500, the format shown confirmed", { "1,234", "2,500" }, { "2026-01-31", "2026-02-28" }, { amount, numbers },
+         { { 1, "1,234.56" } }, "1234 2026-01-31, 2500 2026-02-28");
+    file("the same amounts, the comma chosen as the decimal sign", { "1,234", "2,500" }, { "2026-01-31", "2026-02-28" }, { amount, numbers },
+         { { 1, "1234,56" } }, "1.234 2026-01-31, 2.5 2026-02-28");
+    file("both undecided in one file: one choice is not enough", { "1.234", "2.500" }, { "03/04/2026", "05/06/2026" }, { amount, numbers, day, dates },
+         { { 1, "1.234,56" }, { 2, "MM/DD/YYYY" } }, "1234 2026-03-04, 2500 2026-05-06");
+    // next door: values that settle it are loaded with no control touched
+    file("a day over 12 among the dates", { "1", "2" }, { "03/04/2026", "13/04/2026" }, {}, {}, "1 2026-04-03, 2 2026-04-13");
+    file("an amount with two digits behind the comma among them", { "1,234", "2,50" }, { "2026-01-31", "2026-02-28" }, {}, {}, "1.234 2026-01-31, 2.5 2026-02-28");
+    file("amounts without a sign and dates as YYYY-MM-DD", { "1234", "2500" }, { "2026-01-31", "2026-02-28" }, {}, {}, "1234 2026-01-31, 2500 2026-02-28");
+    step("Import window: a date or number format that two readings fit holds Load until it is chosen in the mapping, and what is chosen is loaded",
+         wrong.isEmpty(), wrong.isEmpty() ? did.join(" | ") : wrong.join(" | "));
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
     otherSession("drop table " + table);

@@ -594,6 +594,11 @@ QStringList toImportData::problems() const
               ? tr("TRUNCATE commits at once and cannot be taken back. With a commit once at the end \"delete all rows\" is taken back with the rest "
                    "where the table's storage engine keeps transactions, which could not be confirmed for this table.")
               : tr("TRUNCATE commits at once and cannot be taken back: with a commit once at the end choose \"delete all rows\", which is taken back with the rest."));
+    // a format TOra could not tell from the values is the user's to choose: nothing is loaded on a guess
+    for (int row = 0; row < Table.columns.size(); ++row)
+        if (Undecided.value(row))
+            p << tr("%1: %2. Nothing is loaded until its format is chosen in the Format column; choosing the one shown confirms it.")
+                 .arg(Table.columns.at(row).name, Notes.value(row));
     return p;
 }
 
@@ -939,6 +944,7 @@ void toImportData::fillMapping(const Mapping &mapping)
     Map->setRowCount(int(Table.columns.size()));
     Transforms = mapping.transforms;
     Notes = QStringList(Table.columns.size());
+    Undecided = QList<bool>(Table.columns.size(), false);
     for (int row = 0; row < Table.columns.size(); ++row)
     {
         const Column &c = Table.columns.at(row);
@@ -1016,6 +1022,16 @@ void toImportData::fillMapping(const Mapping &mapping)
                     return;
                 Transforms[row].dateFormat = text.trimmed();
                 Notes[row].clear();
+                Undecided[row] = false;
+                changed();
+            });
+            // the format shown, chosen from the list as it stands: the user's word for it
+            connect(format, &QComboBox::activated, this, [this, row]()
+            {
+                if (Filling || !Undecided.value(row))
+                    return;
+                Notes[row].clear();
+                Undecided[row] = false;
                 changed();
             });
         }
@@ -1029,6 +1045,7 @@ void toImportData::fillMapping(const Mapping &mapping)
                 Transforms[row].decimal = QLatin1Char(NumberFormats[index].decimal);
                 Transforms[row].thousands = QLatin1String(NumberFormats[index].thousands);
                 Notes[row].clear();
+                Undecided[row] = false;
                 changed();
             });
         }
@@ -1106,6 +1123,7 @@ void toImportData::suggestFormats(int row)
     const Column &c = Table.columns.at(row);
     const QComboBox *source = qobject_cast<QComboBox*>(Map->cellWidget(row, MapSource));
     Notes[row].clear();
+    Undecided[row] = false;
     if (!source || source->currentData(SourceKind).toInt() != int(Source::File))
         return;
     const int column = source->currentData(SourceColumn).toInt();
@@ -1123,6 +1141,7 @@ void toImportData::suggestFormats(int row)
         Transforms[row].currency = s.transform.currency;
     }
     Notes[row] = s.note;
+    Undecided[row] = s.ambiguous;
     showFormat(row);
 }
 
