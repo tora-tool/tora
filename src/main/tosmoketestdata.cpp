@@ -35,6 +35,13 @@
 #include "assistant/toassistanttools.h"
 #include "assistant/toassistantsession.h"
 #include "main/tosmoketestparts.h"
+#include "main/toapplication.h"
+#include "main/tomessage.h"
+#include <QtCore/QThread>
+#include <QtWidgets/QDialog>
+#include <QtWidgets/QToolButton>
+#include <atomic>
+#include <stdexcept>
 
 QString toSmokeTest::otherSession(const QString &sql)
 {
@@ -1902,6 +1909,7 @@ void toSmokeTest::recordFormAlone()
     if (m_oracle)
     {
         recordFormClicksTest(browser);
+        errorAtEventTest();
         return;
     }
     recordFormRowsTest(browser);
@@ -1915,6 +1923,8 @@ void toSmokeTest::recordFormAlone()
     recordFormTwoFieldsTest(browser);
     keyTimeTest(browser);
     addAfterEditTest(browser);
+    errorAtEventTest();
+    lostSessionTest(browser);
 }
 
 // The assistant's set_control and the single record view: its fields are the
@@ -3653,6 +3663,371 @@ void toSmokeTest::exportSqlTest(toBrowser *browser)
     if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
         filter->clear();
     drop();
+    browser->refresh();
+    waitQuiet(15);
+}
+
+namespace
+{
+    // A click as the window system delivers it
+    void clickOn(QWidget *on, QPoint at)
+    {
+        static int stamp = 5000000;
+        QWidget *top = on->window();
+        if (QApplication::activeWindow() != top)
+        {
+            top->activateWindow();
+            if (top->windowHandle())
+                top->windowHandle()->requestActivate();
+            QApplication::processEvents();
+        }
+        QWindow *native = top->windowHandle();
+        if (!native)
+            return;
+        const QPoint local = on->mapTo(top, at);
+        const QPoint global = on->mapToGlobal(at);
+        stamp += 1000;
+        qt_handleMouseEvent(native, local, global, Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, Qt::NoModifier, stamp);
+        QApplication::processEvents();
+        stamp += 50;
+        qt_handleMouseEvent(native, local, global, Qt::NoButton, Qt::LeftButton, QEvent::MouseButtonRelease, Qt::NoModifier, stamp);
+        QApplication::processEvents();
+    }
+}
+
+// An error thrown while an event is handled ends at that event: TOra says it
+// and goes on, whatever was thrown and wherever
+void toSmokeTest::errorAtEventTest()
+{
+    m_doing = "errors at the event loop";
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    const auto tidy = [&]()
+    {
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    message->Message->clear();
+                    message->hide();
+                }
+    };
+    QStringList wrong, did;
+    // one error: caught once, said in the status line, the window still there
+    const auto thrown = [&](const QString &what, const QString &expected, int times, const std::function<void()> &start)
+    {
+        said();
+        const int before = toApplication::caught();
+        start();
+        const bool came = waitUntil([&] { return toApplication::caught() >= before + times; }, 10);
+        wait(400);
+        const QString heard = said();
+        tidy();
+        const int caught = toApplication::caught() - before;
+        if (!came || caught != times || !heard.contains(expected) || !m_window || !m_window->isVisible())
+        {
+            wrong << QString("%1: caught %2 (expected %3); the status line said \"%4\"").arg(what).arg(caught).arg(times).arg(heard.left(120));
+            return false;
+        }
+        did << what;
+        return true;
+    };
+    thrown("a text from a timer", "tora test: a text", 1, [] { QTimer::singleShot(0, qApp, [] { throw QString("tora test: a text"); }); });
+    thrown("a connection's error from a queued call", "tora test: a connection's error", 1, []
+    {
+        QMetaObject::invokeMethod(qApp, [] { throw toConnection::exception("tora test: a connection's error", 3); }, Qt::QueuedConnection);
+    });
+    thrown("std::runtime_error", "tora test: a runtime error", 1, [] { QTimer::singleShot(0, qApp, [] { throw std::runtime_error("tora test: a runtime error"); }); });
+    thrown("an int", "unknown kind", 1, [] { QTimer::singleShot(0, qApp, [] { throw 7; }); });
+
+    // a button whose slot throws: clicked, it comes up again and takes the next click
+    {
+        QPushButton *button = new QPushButton("throws", m_window);
+        button->setGeometry(8, 8, 90, 30);
+        button->show();
+        button->raise();
+        int clicks = 0;
+        connect(button, &QPushButton::clicked, button, [&clicks]
+        {
+            ++clicks;
+            throw QString("tora test: a button, click %1").arg(clicks);
+        });
+        QApplication::processEvents();
+        for (int click = 1; click <= 2; ++click)
+            if (thrown(QString("a button's slot, click %1").arg(click), QString("tora test: a button, click %1").arg(click), 1, [&] { clickOn(button, button->rect().center()); })
+                    && (button->isDown() || clicks != click))
+                wrong << QString("the button after click %1: down %2, clicks counted %3").arg(click).arg(button->isDown()).arg(clicks);
+        delete button;
+    }
+
+    // inside the loop of a dialog: the dialog stays, and closes as asked after
+    // (the timers run inside the dialog's loop, as the error does)
+    {
+        const bool answersBefore = m_answersOwn;
+        m_answersOwn = true;
+        QDialog *dialog = new QDialog(m_window);
+        dialog->setWindowTitle("tora test");
+        bool returned = false, up = false, stays = false;
+        int result = -1;
+        const bool caught = thrown("inside a dialog's loop", "tora test: in a dialog", 1, [&]
+        {
+            QTimer::singleShot(0, dialog, [&] { result = dialog->exec(); returned = true; });
+            QTimer::singleShot(300, dialog, [&] { up = dialog->isVisible(); throw QString("tora test: in a dialog"); });
+            QTimer::singleShot(900, dialog, [&] { stays = dialog->isVisible() && !returned; dialog->accept(); });
+        });
+        const bool closed = waitUntil([&] { return returned; }, 10);
+        if (caught && (!up || !stays || !closed || result != QDialog::Accepted))
+            wrong << QString("the dialog: shown %1, still open after the error %2, closed when accepted %3 with result %4").arg(up).arg(stays).arg(closed).arg(result);
+        delete dialog;
+        m_answersOwn = answersBefore;
+    }
+
+    // an event of a worker thread: the thread goes on with its next event
+    {
+        QThread worker;
+        QObject *there = new QObject;
+        there->moveToThread(&worker);
+        connect(&worker, &QThread::finished, there, &QObject::deleteLater);
+        worker.start();
+        thrown("an event of a worker thread", "tora test: in a worker", 1, [&]
+        {
+            QMetaObject::invokeMethod(there, [] { throw QString("tora test: in a worker"); }, Qt::QueuedConnection);
+        });
+        std::atomic<bool> next(false);
+        QMetaObject::invokeMethod(there, [&next] { next = true; }, Qt::QueuedConnection);
+        const bool goesOn = waitUntil([&] { return next.load(); }, 10);
+        worker.quit();
+        const bool ended = worker.wait(10000);
+        if (!goesOn || !ended)
+            wrong << QString("the worker thread after the error: took its next event %1, ended when asked %2").arg(goesOn).arg(ended);
+    }
+
+    // the same error many times at once: each is caught
+    thrown("the same error forty times at once", "tora test: again and again", 40, []
+    {
+        for (int i = 0; i < 40; ++i)
+            QTimer::singleShot(0, qApp, [] { throw QString("tora test: again and again"); });
+    });
+
+    step("An error thrown while an event is handled ends there: said in the status line, and TOra goes on",
+         wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+}
+
+// The server has closed the sessions of the pool, and the user goes on in the
+// Data tab: another table, Refresh, the single record view
+void toSmokeTest::lostSessionTest(toBrowser *browser)
+{
+    const QString a = m_pg ? "tora_lost_a" : "TORA_LOST_A", b = m_pg ? "tora_lost_b" : "TORA_LOST_B";
+    m_doing = "lost session " + a;
+    for (const QString &table : { a, b })
+    {
+        otherSession("drop table if exists " + table);
+        otherSession("create table " + table + " (id int primary key, note varchar(20))");
+        otherSession("insert into " + table + " values (1, '" + table.toLower() + " one'), (2, '" + table.toLower() + " two')");
+    }
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    const auto tidy = [&]()
+    {
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    message->Message->clear();
+                    message->hide();
+                }
+    };
+    // Every idle session of the pool, two at the least, is ended on the
+    // server: the last one lent ends the others, which are back in the pool
+    // by then, and then itself.
+    const auto lose = [&]() -> int
+    {
+        const QString mine = m_pg ? "select pg_backend_pid()" : "select connection_id()";
+        QStringList ids;
+        QList<QSharedPointer<toConnectionSubLoan>> held;
+        const int idle = qMax(2, m_connection->sessionsLeft() - m_connection->sessionsOut());
+        for (int tries = 0; held.size() < idle && tries < idle + 12; ++tries)
+            try
+            {
+                QSharedPointer<toConnectionSubLoan> loan(new toConnectionSubLoan(*m_connection));
+                toQuery query(*loan, mine, toQueryParams());
+                const QString id = (QString) query.readValue();
+                while (!query.eof())
+                    query.readValue();
+                ids << id;
+                held << loan;
+            }
+            catch (const QString &)
+            {
+                // (one the server had closed already: TOra drops it)
+            }
+        if (held.size() < 2)
+            return 0;
+        QSharedPointer<toConnectionSubLoan> last = held.takeLast();
+        held.clear();
+        wait(300);
+        int ended = 0;
+        for (const QString &id : std::as_const(ids))
+            try
+            {
+                toQuery kill(*last, m_pg ? QString("select pg_terminate_backend(%1)").arg(id.toLongLong()) : QString("kill %1").arg(id.toLongLong()), toQueryParams());
+                kill.eof();
+                ++ended;
+            }
+            catch (const QString &)
+            {
+                // its own end is an error to the session that asked for it
+                ended += id == ids.last() ? 1 : 0;
+            }
+        last.clear();
+        wait(500);
+        tidy();
+        said();
+        return ended;
+    };
+    // the table's row in the browser's list, clicked
+    const auto choose = [&](const QString &table)
+    {
+        for (QTableView *view : browser->findChildren<QTableView*>())
+            if (view->isVisible() && view->model() && !qobject_cast<toResultTableViewEdit*>(view))
+                for (int row = 0; row < view->model()->rowCount(); ++row)
+                    if (!view->isRowHidden(row) && view->model()->index(row, 1).data().toString() == table)
+                    {
+                        view->scrollTo(view->model()->index(row, 1));
+                        QApplication::processEvents();
+                        clickOn(view->viewport(), view->visualRect(view->model()->index(row, 1)).center());
+                        return true;
+                    }
+        return false;
+    };
+    browser->refresh();
+    waitQuiet(15);
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->clear();
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QStringList wrong, did;
+    if (!openData(browser, a, data, grid))
+        wrong << "the Data tab did not open";
+    else
+    {
+        if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+            filter->setText(m_pg ? "tora_lost_" : "TORA_LOST_");
+        wait(400);
+        waitQuiet(15);
+        RecordForm form(data, grid);
+        const auto rows = [&]() { return grid->editModel() ? grid->editModel()->rowCount() : 0; };
+        const auto first = [&]() { return rows() > 0 && form.column("note") >= 0 ? grid->editModel()->index(0, form.column("note")).data(Qt::EditRole).toString() : QString(); };
+        // What the user did met a session the server had closed: TOra is
+        // there, says so, shows no rows it could not read; and doing it
+        // again, a few times at the most, shows the rows from a new session.
+        const auto check = [&](const QString &what, int ended, const QString &expected, const std::function<void()> &act, const std::function<void()> &again)
+        {
+            const int caughtBefore = toApplication::caught();
+            act();
+            QString heard;
+            waitUntil([&] { heard = m_window->statusBar()->currentMessage().simplified(); return heard.contains("closed this session"); }, 15);
+            wait(500);
+            waitQuiet(15);
+            said();
+            tidy();
+            const bool alive = m_window && m_window->isVisible() && data->isVisible();
+            const int shown = rows();
+            // the Data tab did not deal with it: what it was doing was cut off
+            // in the middle, and the tries below would each wait their time out
+            if (toApplication::caught() != caughtBefore)
+            {
+                wrong << QString("%1: %2 sessions ended; the error left the Data tab and ended at the event loop (%3 times); the status line said \"%4\"")
+                         .arg(what).arg(ended).arg(toApplication::caught() - caughtBefore).arg(heard.left(90));
+                return;
+            }
+            int tries = 0;
+            for (; tries < 8 && first() != expected; ++tries)
+            {
+                again();
+                waitUntil([&] { return first() == expected; }, 6);
+                waitQuiet(15);
+            }
+            said();
+            tidy();
+            if (ended < 2 || !alive || !heard.contains("closed this session") || shown != 0 || first() != expected || toApplication::caught() != caughtBefore)
+                wrong << QString("%1: %2 sessions ended; TOra there: %3; the status line said \"%4\"; rows shown then: %5; after %6 more tries the first row is \"%7\" (expected \"%8\"); "
+                                 "errors that reached the event loop: %9")
+                         .arg(what).arg(ended).arg(alive).arg(heard.left(90)).arg(shown).arg(tries).arg(first(), expected).arg(toApplication::caught() - caughtBefore);
+            else
+                did << QString("%1: said, no rows, the rows after %2 more").arg(what).arg(tries);
+        };
+        QAction *refresh = form.act("Refresh data");
+        const auto press = [&](QAction *action)
+        {
+            for (QToolButton *button : data->findChildren<QToolButton*>())
+                if (button->defaultAction() == action && button->isVisible())
+                {
+                    clickOn(button, button->rect().center());
+                    return;
+                }
+            // (the bar is too narrow for the button: from an event, as the click is)
+            QMetaObject::invokeMethod(action, &QAction::trigger, Qt::QueuedConnection);
+            wait(100);
+        };
+        // another table is clicked in the list
+        int ended = lose();
+        check("another table chosen", ended, b.toLower() + " one", [&] { choose(b); }, [&] { choose(a); wait(300); waitQuiet(10); choose(b); });
+        // Refresh on the Data tab
+        ended = lose();
+        if (!refresh)
+            wrong << "the Data tab has no Refresh";
+        else
+            check("Refresh", ended, b.toLower() + " one", [&] { press(refresh); }, [&] { press(refresh); });
+        // with the single record view open on the row
+        if (form.single && rows() > 0)
+        {
+            grid->setCurrentIndex(grid->editModel()->index(0, form.column("note")));
+            form.single->setChecked(true);
+            wait(300);
+            ended = lose();
+            check("another table chosen with the single record view open", ended, a.toLower() + " one", [&] { choose(a); },
+                  [&] { choose(b); wait(300); waitQuiet(10); choose(a); });
+            form.single->setChecked(false);
+        }
+        // Auto Refresh off: the table is chosen, and Refresh reads it
+        // (the boxes of the single record view come and go with the rows)
+        QCheckBox *automatic = nullptr;
+        for (QCheckBox *box : data->findChildren<QCheckBox*>())
+            if (box->text().remove('&') == "Auto Refresh")
+                automatic = box;
+        if (automatic && automatic->isChecked() && refresh)
+        {
+            automatic->setChecked(false);
+            choose(b);
+            wait(400);
+            waitQuiet(10);
+            ended = lose();
+            check("Refresh with Auto Refresh off", ended, b.toLower() + " one", [&] { press(refresh); }, [&] { press(refresh); });
+            automatic->setChecked(true);
+        }
+    }
+    // the pool holds no session the server closed when the next step starts
+    for (int i = 0; i < 12 && otherSession("select 1") != "1"; ++i)
+        wait(100);
+    tidy();
+    said();
+    step("Data tab, the server has closed the sessions: another table, Refresh and the single record view say so, show no rows, and read them from a new session on the next try",
+         wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    for (const QString &table : { a, b })
+        otherSession("drop table if exists " + table);
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->clear();
     browser->refresh();
     waitQuiet(15);
 }

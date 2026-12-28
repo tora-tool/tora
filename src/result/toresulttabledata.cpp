@@ -529,7 +529,18 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
     toConnection &conn = connection();
     changeMark->setVisible(conn.providerIs("Oracle"));
     fitBar(this);
-    QList<QString> priKeys = conn.getTraits().primaryKeys(conn, toCache::ObjectRef(Owner, Table, Owner));
+    QList<QString> priKeys;
+    try
+    {
+        priKeys = conn.getTraits().primaryKeys(conn, toCache::ObjectRef(Owner, Table, Owner));
+    }
+    catch (const QString &problem)
+    {
+        // (a session the server has closed: the next try gets another)
+        Edit->clearData();
+        Utils::toStatusMessage(problem);
+        return;
+    }
     SQL = "SELECT ";
     for (const QString &c : std::as_const(priKeys))
     {

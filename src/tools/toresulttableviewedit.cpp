@@ -89,7 +89,18 @@ void toResultTableViewEdit::queryIn(QSharedPointer<toConnectionSubLoan> &session
         Owner = (QString)*par;
         par++;
         Table = (QString)*par;
-        PriKeys = connection().getTraits().primaryKeys(connection(), toCache::ObjectRef(Owner, Table, Owner));
+        try
+        {
+            PriKeys = connection().getTraits().primaryKeys(connection(), toCache::ObjectRef(Owner, Table, Owner));
+        }
+        catch (const QString &problem)
+        {
+            // without the key no row could be changed: nothing is shown
+            PriKeys.clear();
+            clearData();
+            Utils::toStatusMessage(problem);
+            return;
+        }
     }
 
     if (session)

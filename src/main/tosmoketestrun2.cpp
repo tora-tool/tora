@@ -2570,6 +2570,10 @@ void toSmokeTest::runPart2()
         keyTimeTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         addAfterEditTest(browser);
+    if (alive && browser)
+        errorAtEventTest();
+    if (alive && browser && !editTable.isEmpty() && !m_oracle)
+        lostSessionTest(browser);
     if (alive && browser && !editTable.isEmpty())
         dataFailuresTest(browser);
     // TORA_SMOKE_ONLY=datatab: the steps up to here, which end with the Data tab's

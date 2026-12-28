@@ -89,6 +89,7 @@
 #include <QStyleFactory>
 #include "core/toiconsizestyle.h"
 #include <QApplication>
+#include "main/toapplication.h"
 #include "assistant/toassistantmcp.h"
 #include "assistant/toassistantgui.h"
 #include "core/toownlibrary.h"
@@ -132,7 +133,7 @@ int main(int argc, char **argv)
         It's the same for global static stuff - some instances can
         break it (e.g. qscintilla lexers etc.).
      */
-    QApplication app(argc, argv);
+    toApplication app(argc, argv);
 #if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
     // TOra's message boxes stay Qt's own: a desktop's box (Plasma's) is out of
     // reach of the assistant's gate and of toQuestion; file dialogs are let
@@ -590,7 +591,7 @@ int main(int argc, char **argv)
         if (smokeTest)
         {
             toSmokeTest *smoke = new toSmokeTest(mainWindow);
-            QTimer::singleShot(1500, smoke, &toSmokeTest::run);
+            QTimer::singleShot(1500, smoke, &toSmokeTest::runGuarded);
         }
 
         // --check-actions lists menu and toolbar actions and exits with 1 for

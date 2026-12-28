@@ -356,6 +356,35 @@ bool toSmokeTest::waitForRows(toToolWidget *tool, int seconds, QStringList *firs
     return false;
 }
 
+// An error that leaves a step ends the run as a failure: the application
+// object would say it in the status line, and TOra would wait for a user
+void toSmokeTest::runGuarded()
+{
+    QString thrown;
+    try
+    {
+        run();
+        return;
+    }
+    catch (const QString &text)
+    {
+        thrown = text;
+    }
+    catch (const std::exception &error)
+    {
+        thrown = QString::fromLocal8Bit(error.what());
+    }
+    catch (...)
+    {
+        thrown = "an exception of an unknown kind";
+    }
+    m_thrown = true;
+    step(m_doing + ": the step threw", false, thrown);
+    printf("%d of %d steps failed\n", m_failed, m_steps);
+    fflush(stdout);
+    leave(1);
+}
+
 void toSmokeTest::run()
 {
     // "tora --smoke-test mysql" tests against MySQL, with TORA_TEST_MYSQL_*

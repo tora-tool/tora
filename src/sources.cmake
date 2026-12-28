@@ -188,6 +188,7 @@ set(TORA_HEADERS
   editor/toworksheettext.h
   main/toconnectionimport.h
   main/toconnectionexport.h
+  main/toapplication.h
   main/tomain.h
   main/tomessage.h
   main/tosmoketest.h
@@ -531,6 +532,7 @@ set(TORA_SOURCES
   editor/toworksheettext.cpp
   main/toconnectionimport.cpp
   main/toconnectionexport.cpp
+  main/toapplication.cpp
   main/tomain.cpp
   main/tomessage.cpp
   main/tosmoketest.cpp
