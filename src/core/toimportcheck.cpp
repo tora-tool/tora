@@ -1214,116 +1214,244 @@ QStringList dateFormats()
              QStringLiteral("YYYY-MM-DD HH24:MI:SS"), QStringLiteral("DD/MM/YYYY HH24:MI:SS"), QStringLiteral("MM/DD/YYYY HH:MI:SS AM") };
 }
 
-Suggestion suggest(const Column &column, const QList<toImportValue> &sample)
+// One reading of a column's values: every value is read in each way it
+// could be meant, and the readings that take every value are what is left.
+// No shape of a value is looked for: the reader that loads it is the test.
+struct Reading::Private
 {
-    Suggestion s;
-    QStringList texts;
-    for (const toImportValue &v : sample)
-        if (v.kind == toImportValue::Text && !v.text.trimmed().isEmpty())
-            texts << v.text.trimmed();
-    if (texts.isEmpty())
-        return s;
+    Column column;
+    Transform transform;
+    qint64 values = 0;
+    // numbers: read with a point as the decimal sign only, with a comma
+    // only, both ways and not alike. neither: values no reading takes, of
+    // numbers and of dates
+    qint64 onlyPoint = 0, onlyComma = 0, either = 0, neither = 0;
+    struct Seen { QString text; qint64 row = 0; QString point, comma; } aPoint, aComma, anEither, aNeither;
+    bool commas = false;
+    QStringList currencies;
+    // dates: per format of the list, how many values it read, whether it
+    // has read every one, and what it read (so that two formats that read
+    // the same dates count as one)
+    QStringList formats;
+    QList<qint64> fits;
+    QList<bool> alive;
+    QList<size_t> read;
+    QList<Seen> missed;     // per format: the first value it did not read
+};
+
+Reading::Reading(const Column &column, const Transform &transform)
+    : P(new Private)
+{
+    P->column = column;
+    P->transform = transform;
     if (column.kind == Column::Date || column.kind == Column::DateTime)
     {
-        QString best;
-        int bestCount = 0;
-        QStringList all;    // the formats that read every value
-        const QStringList formats = dateFormats();
-        for (const QString &format : formats)
-        {
-            int count = 0;
-            QDate date;
-            QTime time;
-            bool hasTime;
-            for (const QString &t : std::as_const(texts))
-                if (parseDate(t, format, date, time, hasTime))
-                    ++count;
-            if (count > bestCount)
+        P->formats = dateFormats();
+        P->fits = QList<qint64>(P->formats.size(), 0);
+        P->alive = QList<bool>(P->formats.size(), true);
+        P->read = QList<size_t>(P->formats.size(), 0);
+        P->missed = QList<Private::Seen>(P->formats.size());
+    }
+}
+
+Reading::~Reading() = default;
+Reading::Reading(const Reading &other) : P(new Private(*other.P)) {}
+Reading &Reading::operator=(const Reading &other)
+{
+    if (this != &other)
+        *P = *other.P;
+    return *this;
+}
+
+void Reading::add(const toImportValue &v, qint64 row)
+{
+    // a number or a date of a workbook is no text, and needs no format; nor does a column of another kind
+    if (v.kind != toImportValue::Text || (P->column.kind != Column::Number && P->column.kind != Column::Date && P->column.kind != Column::DateTime))
+        return;
+    const QString t = v.text.trimmed();
+    if (t.isEmpty() || (P->transform.nullWord && t.compare(QLatin1String("NULL"), Qt::CaseInsensitive) == 0))
+        return;
+    ++P->values;
+    const auto seen = [&](Private::Seen &one, const QString &point = QString(), const QString &comma = QString())
+    {
+        if (one.text.isEmpty())
+            one = Private::Seen { t, row, point, comma };
+    };
+    if (P->column.kind == Column::Number)
+    {
+        Transform point, comma;
+        point.thousands = QStringLiteral(",");
+        comma.decimal = QLatin1Char(',');
+        comma.thousands = QStringLiteral(".");
+        for (const QString &symbol : { QStringLiteral("$"), QStringLiteral("€"), QStringLiteral("£"), QStringLiteral("¥") })
+            if (t.contains(symbol))
             {
-                bestCount = count;
-                best = format;
+                if (point.currency.isEmpty())
+                    point.currency = comma.currency = symbol;
+                if (!P->currencies.contains(symbol))
+                    P->currencies << symbol;
             }
-            if (count == texts.size())
-                all << format;
-        }
-        if (bestCount > 0)
-            s.transform.dateFormat = best;
-        // day first and month first both fit: no day over 12 in the sample
-        const auto dayFirst = [](const QString &f) { return f.startsWith(QLatin1String("DD")) && f.contains(QLatin1String("MM")); };
-        const auto monthFirst = [](const QString &f) { return f.startsWith(QLatin1String("MM")); };
-        bool day = false, month = false;
-        for (const QString &f : std::as_const(all))
+        P->commas = P->commas || t.contains(QLatin1Char(','));
+        Digits dp, dc;
+        const bool byPoint = numberOfText(t, point, dp), byComma = numberOfText(t, comma, dc);
+        if (byPoint && byComma && plainOf(dp) != plainOf(dc))
         {
-            day = day || dayFirst(f);
-            month = month || monthFirst(f);
+            ++P->either;
+            seen(P->anEither, plainOf(dp), plainOf(dc));
         }
-        if (day && month)
+        else if (byPoint && !byComma)
         {
-            s.ambiguous = true;
-            s.note = tr("day first and month first both read these dates: choose the format");
+            ++P->onlyPoint;
+            seen(P->aPoint);
+        }
+        else if (byComma && !byPoint)
+        {
+            ++P->onlyComma;
+            seen(P->aComma);
+        }
+        else if (!byPoint)
+        {
+            ++P->neither;
+            seen(P->aNeither);
         }
     }
-    else if (column.kind == Column::Number)
+    else
     {
-        int point = 0, comma = 0;
-        Transform dot, com;
-        dot.thousands = QStringLiteral(",");
-        com.decimal = QLatin1Char(',');
-        com.thousands = QStringLiteral(".");
-        QString currency;
-        for (const QString &symbol : { QStringLiteral("$"), QStringLiteral("€"), QStringLiteral("£"), QStringLiteral("¥") })
-            for (const QString &t : std::as_const(texts))
-                if (currency.isEmpty() && t.contains(symbol))
-                    currency = symbol;
-        dot.currency = com.currency = currency;
-        bool separators = false;
-        for (const QString &t : std::as_const(texts))
+        QList<bool> reads(P->formats.size(), false);
+        QList<size_t> as(P->formats.size(), 0);
+        bool any = false;
+        for (int f = 0; f < P->formats.size(); ++f)
         {
-            Digits d;
-            // "1,234" alone says nothing; a value with both signs, or a sign and other than three digits behind it, does
-            static const QRegularExpression commaDecimal(QStringLiteral(",\\d{1,2}$|,\\d{4,}$|\\..*,")), pointDecimal(QStringLiteral("\\.\\d{1,2}$|\\.\\d{4,}$|,.*\\."));
-            // and so does a lone 0 in front of the sign: "0,125" is no thousand
-            if ((commaDecimal.match(t).hasMatch() || toImportNumber::zeroBefore(t, QLatin1Char(','))) && numberOfText(t, com, d))
-                ++comma;
-            else if ((pointDecimal.match(t).hasMatch() || toImportNumber::zeroBefore(t, QLatin1Char('.'))) && numberOfText(t, dot, d))
-                ++point;
-            if (t.contains(QLatin1Char(',')) || t.contains(QLatin1Char('.')))
-                separators = true;
+            QDate date;
+            QTime time;
+            bool hasTime = false;
+            reads[f] = parseDate(t, P->formats.at(f), date, time, hasTime);
+            if (reads.at(f))
+                as[f] = qHashMulti(P->read.at(f), date.toJulianDay(), hasTime ? time.msecsSinceStartOfDay() : -1);
+            any = any || reads.at(f);
         }
-        if (comma > point)
+        // a value no format reads says nothing of the format: its row fails the check
+        if (!any)
         {
-            s.transform = com;
-            s.note = point > 0 ? tr("a comma taken as the decimal sign; %1 of the values looked at have a point as theirs, and fail").arg(point)
-                     : tr("a comma taken as the decimal sign");
+            ++P->neither;
+            seen(P->aNeither);
+            return;
+        }
+        for (int f = 0; f < P->formats.size(); ++f)
+            if (reads.at(f))
+            {
+                ++P->fits[f];
+                P->read[f] = as.at(f);
+            }
+            else
+            {
+                P->alive[f] = false;
+                seen(P->missed[f]);
+            }
+    }
+}
+
+Suggestion Reading::result() const
+{
+    Suggestion s;
+    if (P->values == 0)
+        return s;
+    s.seen = true;
+    const auto where = [](const Private::Seen &one)
+    {
+        return one.row > 0 ? tr("\"%1\" in row %2").arg(one.text).arg(one.row) : tr("\"%1\"").arg(one.text);
+    };
+    if (P->column.kind == Column::Number)
+    {
+        const QString currency = P->currencies.value(0);
+        Transform point, comma;
+        point.currency = comma.currency = currency;
+        if (P->commas)
+            point.thousands = QStringLiteral(",");
+        comma.decimal = QLatin1Char(',');
+        comma.thousands = QStringLiteral(".");
+        // what is shown until the user has chosen: the reading most values take
+        s.transform = P->onlyComma > P->onlyPoint ? comma : point;
+        // A value neither way reads says nothing of the format: its row
+        // fails the check. A column of nothing else has no format yet.
+        if (P->neither == P->values)
+        {
+            s.ambiguous = true;
+            s.note = tr("no value is a number with a point or with a comma as the decimal sign (%1): choose the format to check the file by").arg(where(P->aNeither));
+        }
+        else if (P->onlyPoint > 0 && P->onlyComma > 0)
+        {
+            s.ambiguous = true;
+            s.note = tr("%1 has a point as the decimal sign and %2 a comma: choose the format to check the file by").arg(where(P->aPoint), where(P->aComma));
+        }
+        else if (P->currencies.size() > 1)
+        {
+            s.ambiguous = true;
+            s.note = tr("the values carry more than one currency sign (%1): choose the format to check the file by").arg(P->currencies.join(QLatin1Char(' ')));
+        }
+        else if (P->onlyPoint == 0 && P->onlyComma == 0 && P->either > 0)
+        {
+            s.ambiguous = true;
+            s.note = tr("%1 may be a thousand or a decimal (%2 or %3): choose the decimal sign").arg(where(P->anEither), P->anEither.point, P->anEither.comma);
+        }
+        else if (P->onlyComma > 0)
+            s.note = tr("a comma taken as the decimal sign");
+    }
+    else
+    {
+        // the formats that read every value, those that read the same dates as one
+        QList<int> whole;
+        QList<size_t> kinds;
+        int best = 0;
+        for (int f = 0; f < P->formats.size(); ++f)
+        {
+            if (P->fits.at(f) > P->fits.at(best))
+                best = f;
+            if (P->alive.at(f) && !kinds.contains(P->read.at(f)))
+            {
+                kinds << P->read.at(f);
+                whole << f;
+            }
+        }
+        if (P->neither == P->values)
+        {
+            s.ambiguous = true;
+            s.note = tr("no format of the list reads these dates (%1): type the format").arg(where(P->aNeither));
+        }
+        else if (whole.isEmpty())
+        {
+            s.transform.dateFormat = P->formats.at(best);
+            s.ambiguous = true;
+            s.note = tr("no format reads every date: %1 reads the most and not %2. Choose the format to check the file by").arg(P->formats.at(best), where(P->missed.at(best)));
         }
         else
         {
-            s.transform.currency = currency;
-            // a comma among the digits can only be a thousands sign then
-            bool commas = false;
-            for (const QString &t : std::as_const(texts))
-                commas = commas || t.contains(QLatin1Char(','));
-            if (commas)
-                s.transform.thousands = QStringLiteral(",");
-            if (comma > 0)
-                s.note = tr("a point taken as the decimal sign; %1 of the values looked at have a comma as theirs, and fail").arg(comma);
-        }
-        // "1.234" and "1,234" everywhere, and nothing that settles it
-        if (separators && comma == 0 && point == 0)
-        {
-            bool onlyThrees = true;
-            static const QRegularExpression three(QStringLiteral("^[^.,]*[.,]\\d{3}$"));
-            for (const QString &t : std::as_const(texts))
-                if ((t.contains(QLatin1Char(',')) || t.contains(QLatin1Char('.'))) && !three.match(t).hasMatch())
-                    onlyThrees = false;
-            if (onlyThrees)
+            s.transform.dateFormat = P->formats.at(whole.first());
+            if (whole.size() > 1)
             {
                 s.ambiguous = true;
-                s.note = tr("\"1,234\" may be a thousand or a decimal: choose the decimal sign");
+                const auto dayFirst = [](const QString &f) { return f.startsWith(QLatin1String("DD")) && f.contains(QLatin1String("MM")); };
+                const auto monthFirst = [](const QString &f) { return f.startsWith(QLatin1String("MM")); };
+                bool day = false, month = false;
+                for (int f : std::as_const(whole))
+                {
+                    day = day || dayFirst(P->formats.at(f));
+                    month = month || monthFirst(P->formats.at(f));
+                }
+                s.note = day && month ? tr("day first and month first both read these dates: choose the format")
+                         : tr("%1 and %2 both read every date, and not as the same days: choose the format").arg(P->formats.at(whole.at(0)), P->formats.at(whole.at(1)));
             }
         }
     }
     return s;
+}
+
+Suggestion suggest(const Column &column, const QList<toImportValue> &sample)
+{
+    Reading reading(column, Transform());
+    for (const toImportValue &v : sample)
+        reading.add(v, 0);
+    return reading.result();
 }
 
 // ---------------------------------------------------------------- mapping
@@ -1584,6 +1712,9 @@ Checker::Checker(const Table &table, const Mapping &mapping, Mode mode, int file
         // primary key when the file gives all of it
         if (M.keys.value(i))
             KeyColumns << i;
+        const Column::Kind kind = T.columns.at(i).kind;
+        if (M.sources.value(i).kind == Source::File && (kind == Column::Number || kind == Column::Date || kind == Column::DateTime))
+            Readings.insert(i, Reading(T.columns.at(i), M.transforms.value(i)));
     }
     for (int i : std::as_const(KeyColumns))
         if (M.sources.value(i).kind != Source::File && M.sources.value(i).kind != Source::Constant)
@@ -1628,6 +1759,8 @@ RowResult Checker::check(const toImportRow &row)
             else if (s.kind == Source::File)
             {
                 const toImportValue v = s.column >= 0 && s.column < row.values.size() ? row.values.at(s.column) : toImportValue();
+                if (const auto reading = Readings.find(i); reading != Readings.end())
+                    reading->add(v, row.number);
                 Converted c = convert(T, T.columns.at(i), M.transforms.value(i), v);
                 if (c.failed != Failure::None)
                     fail(c.failed, i, shown(v), c.reason);
@@ -1674,6 +1807,14 @@ RowResult Checker::check(const toImportRow &row)
     if (!result.failures.isEmpty())
         ++FailingRows;
     return result;
+}
+
+QList<Suggestion> Checker::readings() const
+{
+    QList<Suggestion> all(T.columns.size());
+    for (auto each = Readings.constBegin(); each != Readings.constEnd(); ++each)
+        all[each.key()] = each.value().result();
+    return all;
 }
 
 QList<Checker::Count> Checker::counts() const

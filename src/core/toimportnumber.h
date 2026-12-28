@@ -51,27 +51,4 @@ namespace toImportNumber
         }
         return threes || twos;
     }
-
-    /** Whether t is a lone 0, the sign, and digits: a decimal whatever the
-     * number of digits ("0,125", "-0,5", "$0,750").
-     */
-    inline bool zeroBefore(const QString &t, QChar sign)
-    {
-        const qsizetype at = t.indexOf(sign);
-        if (at < 1 || t.at(at - 1) != QLatin1Char('0'))
-            return false;
-        // nothing of a number in front of the 0
-        if (at > 1 && (t.at(at - 2).isDigit() || t.at(at - 2) == QLatin1Char('.') || t.at(at - 2) == QLatin1Char(',')))
-            return false;
-        qsizetype digits = 0;
-        for (qsizetype i = at + 1; i < t.size() && t.at(i).isDigit(); ++i)
-            ++digits;
-        if (digits == 0)
-            return false;
-        // and no other sign behind the digits
-        for (qsizetype i = at + 1 + digits; i < t.size(); ++i)
-            if (t.at(i).isDigit() || t.at(i) == QLatin1Char('.') || t.at(i) == QLatin1Char(','))
-                return false;
-        return true;
-    }
 }

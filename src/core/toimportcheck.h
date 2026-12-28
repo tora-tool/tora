@@ -17,6 +17,7 @@
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 
+#include <memory>
 #include <utility>
 
 // Validate and convert input using supplied dictionary rows. Keep this
@@ -189,11 +190,35 @@ namespace toImport
     struct Suggestion
     {
         Transform transform;
-        // DD/MM and MM/DD both read every value (no day over 12): the user has to say which
+        // No one reading takes every value, or more than one does and they
+        // differ (DD/MM and MM/DD with no day over 12, "1,234"): the user
+        // has to say which, and nothing is loaded until then
         bool ambiguous = false;
-        QString note;   // what was assumed, for the user
+        QString note;   // what was assumed or what is in doubt, for the user
+        bool seen = false;  // a text value was read: without one there is nothing to say
     };
-    // From a sample of a file column's values, for the column they feed
+    // How a file column's values are written, found by reading every value
+    // given in each way it could be meant: a point or a comma as the decimal
+    // sign, each date format of the list. A format is settled when it is
+    // the only reading that takes every value (readings that give the same
+    // result count as one). The check feeds it the whole file; the first
+    // rows give what is shown until then.
+    class Reading
+    {
+    public:
+        // transform: for what counts as no value (the word NULL)
+        Reading(const Column &column, const Transform &transform);
+        ~Reading();
+        Reading(const Reading &other);
+        Reading &operator=(const Reading &other);
+        // row: of the file, for the value named in a doubt; 0 for none
+        void add(const toImportValue &value, qint64 row);
+        Suggestion result() const;
+    private:
+        struct Private;
+        std::unique_ptr<Private> P;
+    };
+    // The same over a sample of a file column's values, for the column they feed
     Suggestion suggest(const Column &column, const QList<toImportValue> &sample);
     // The date formats offered in the lists
     QStringList dateFormats();
@@ -273,6 +298,10 @@ namespace toImport
             qint64 count;
         };
         QList<Count> counts() const;
+        // Per table column: how the values of its file column are written,
+        // by every row checked (Reading). Not seen: the column takes no
+        // number or date from the file, or the file gave it no text.
+        QList<Suggestion> readings() const;
         qint64 rows() const { return Rows; }
         qint64 failingRows() const { return FailingRows; }
 
@@ -285,6 +314,7 @@ namespace toImport
         QList<int> KeyColumns;
         QSet<std::pair<quint64, quint64>> Keys;   // digests of the key values seen
         QHash<quint64, qint64> Counts;  // column * 64 + kind
+        QHash<int, Reading> Readings;   // by table column
         qint64 Rows = 0, FailingRows = 0;
     };
 

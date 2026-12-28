@@ -945,6 +945,7 @@ void toImportData::fillMapping(const Mapping &mapping)
     Transforms = mapping.transforms;
     Notes = QStringList(Table.columns.size());
     Undecided = QList<bool>(Table.columns.size(), false);
+    Chosen = QList<bool>(Table.columns.size(), false);
     for (int row = 0; row < Table.columns.size(); ++row)
     {
         const Column &c = Table.columns.at(row);
@@ -1023,12 +1024,16 @@ void toImportData::fillMapping(const Mapping &mapping)
                 Transforms[row].dateFormat = text.trimmed();
                 Notes[row].clear();
                 Undecided[row] = false;
+                Chosen[row] = true;
                 changed();
             });
             // the format shown, chosen from the list as it stands: the user's word for it
             connect(format, &QComboBox::activated, this, [this, row]()
             {
-                if (Filling || !Undecided.value(row))
+                if (Filling)
+                    return;
+                Chosen[row] = true;
+                if (!Undecided.value(row))
                     return;
                 Notes[row].clear();
                 Undecided[row] = false;
@@ -1046,6 +1051,7 @@ void toImportData::fillMapping(const Mapping &mapping)
                 Transforms[row].thousands = QLatin1String(NumberFormats[index].thousands);
                 Notes[row].clear();
                 Undecided[row] = false;
+                Chosen[row] = true;
                 changed();
             });
         }
@@ -1124,6 +1130,7 @@ void toImportData::suggestFormats(int row)
     const QComboBox *source = qobject_cast<QComboBox*>(Map->cellWidget(row, MapSource));
     Notes[row].clear();
     Undecided[row] = false;
+    Chosen[row] = false;
     if (!source || source->currentData(SourceKind).toInt() != int(Source::File))
         return;
     const int column = source->currentData(SourceColumn).toInt();
@@ -1236,11 +1243,54 @@ void toImportData::checkDone(const toImportCheckResult &result)
     }
     Check = result;
     Checked = result.error.isEmpty();
+    if (Checked && takeReadings())
+    {
+        // the file's rows say another format than the first rows did: checked again by it
+        Checked = false;
+        WantCheck = true;
+        showChecks();
+        updateButtons();
+        pump();
+        return;
+    }
     showChecks();
     showRows();
     showFailures();
     updateButtons();
     pump();
+}
+
+bool toImportData::takeReadings()
+{
+    bool another = false;
+    for (int row = 0; row < Table.columns.size() && row < Check.readings.size(); ++row)
+    {
+        const Suggestion &s = Check.readings.at(row);
+        if (!s.seen || Chosen.value(row))
+            continue;
+        const Column &c = Table.columns.at(row);
+        Transform &t = Transforms[row];
+        // in doubt: Load waits for the user's choice (problems())
+        Notes[row] = s.note;
+        Undecided[row] = s.ambiguous;
+        if (c.kind == Column::Date || c.kind == Column::DateTime)
+        {
+            if (t.dateFormat == s.transform.dateFormat || (t.dateFormat.isEmpty() && s.transform.dateFormat == QLatin1String("YYYY-MM-DD")))
+                continue;
+            t.dateFormat = s.transform.dateFormat;
+        }
+        else
+        {
+            if (t.decimal == s.transform.decimal && t.thousands == s.transform.thousands && t.currency == s.transform.currency)
+                continue;
+            t.decimal = s.transform.decimal;
+            t.thousands = s.transform.thousands;
+            t.currency = s.transform.currency;
+        }
+        showFormat(row);
+        another = true;
+    }
+    return another;
 }
 
 QJsonArray toImportData::checkLines() const

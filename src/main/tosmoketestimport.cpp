@@ -2091,16 +2091,35 @@ void toSmokeTest::importNumbersTest()
     QStringList wrong, did;
     window->setTable(table);
     // One file: what the check says of it with no control touched, and what
-    // the table holds after Load (with "good rows only" where rows fail)
-    const auto file = [&](const QString &what, const QStringList &amounts, int failing, const QString &expected, int rows)
+    // the table holds after Load (with "good rows only" where rows fail).
+    // format: the file has values written both ways, so Load waits for this
+    // format to be chosen, and the check that follows refuses the others.
+    const auto file = [&](const QString &what, const QStringList &amounts, int failing, const QString &expected, int rows, const QString &format = QString())
     {
         otherChange("delete from " + table);
         pick("importLoad", 0);
         window->setFile(write(QString("numbers%1.csv").arg(did.size() + wrong.size()), amounts));
-        const bool settled = settle();
+        bool settled = settle();
         const QString said = status->text();
+        bool held = failing == 0 ? loadButton->isEnabled() && said.contains("all good") : !loadButton->isEnabled() && !said.contains("all good");
+        if (!format.isEmpty())
+        {
+            // "good rows only" does not get past the question
+            pick("importLoad", 1);
+            settled = settle() && settled;
+            held = held && !loadButton->isEnabled() && said.contains("a point as the decimal sign");
+            pick("importLoad", 0);
+            QComboBox *combo = window->findChild<QComboBox*>("importFormat1");
+            const int index = combo ? combo->findText(format) : -1;
+            if (index >= 0)
+            {
+                combo->setCurrentIndex(index);
+                emit combo->activated(index);
+            }
+            settled = index >= 0 && settle() && settled;
+            held = held && !loadButton->isEnabled();
+        }
         const int failed = int(window->checkResult().failingRows);
-        const bool held = failing == 0 ? loadButton->isEnabled() && said.contains("all good") : !loadButton->isEnabled() && !said.contains("all good");
         if (failing > 0)
             pick("importLoad", 1);
         loadButton->click();
@@ -2118,15 +2137,16 @@ void toSmokeTest::importNumbersTest()
         us << "1,234.50";
         german << "1.234,56";
     }
-    file("1,500 amounts like 1,234.50, then 0,125 0,500 0,750 and -0,125", us + QStringList { "0,125", "0,500", "0,750", "-0,125" }, 4, "1234.5", 1500);
-    file("1,500 amounts like 1.234,56, then 0.125 0.500 and 0.750", german + QStringList { "0.125", "0.500", "0.750" }, 3, "1234.56", 1500);
+    file("1,500 amounts like 1,234.50, then 0,125 0,500 0,750 and -0,125", us + QStringList { "0,125", "0,500", "0,750", "-0,125" }, 4, "1234.5", 1500, "1,234.56");
+    file("1,500 amounts like 1.234,56, then 0.125 0.500 and 0.750", german + QStringList { "0.125", "0.500", "0.750" }, 3, "1234.56", 1500, "1.234,56");
     file("only 0,125 0,250 and 12,500", { "0,125", "0,250", "12,500" }, 0, "0.125 0.25 12.5", 3);
     file("only 0.125 0.250 and 12.500", { "0.125", "0.250", "12.500" }, 0, "0.125 0.25 12.5", 3);
-    file("1.234,56 0.125 2.345,67 and 0.500", { "1.234,56", "0.125", "2.345,67", "0.500" }, 2, "0.125 0.5", 2);
+    file("1.234,56 0.125 2.345,67 and 0.500", { "1.234,56", "0.125", "2.345,67", "0.500" }, 2, "1234.56 2345.67", 2, "1.234,56");
     // next door: thousands that are thousands, and a 0 that stands alone
     file("1,234.50 10,500 100,000 0 and 0.5", { "1,234.50", "10,500", "100,000", "0", "0.5" }, 0, "0 0.5 1234.5 10500 100000", 5);
     file("1.234,50 10.500 100.000 0 and 0,5", { "1.234,50", "10.500", "100.000", "0", "0,5" }, 0, "0 0.5 1234.5 10500 100000", 5);
-    step("Import window: a lone 0 before the sign is a decimal: 0,125 among amounts like 1,234.50 is refused and never loaded as 125, a file of such values alone is read as decimals",
+    step("Import window: a lone 0 before the sign is a decimal: 0,125 among amounts like 1,234.50 holds Load until the format is chosen, is then refused and never loaded as 125; "
+         "a file of such values alone is read as decimals",
          wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
@@ -2256,6 +2276,140 @@ void toSmokeTest::importUndecidedTest()
     file("an amount with two digits behind the comma among them", { "1,234", "2,50" }, { "2026-01-31", "2026-02-28" }, {}, {}, "1.234 2026-01-31, 2.5 2026-02-28");
     file("amounts without a sign and dates as YYYY-MM-DD", { "1234", "2500" }, { "2026-01-31", "2026-02-28" }, {}, {}, "1234 2026-01-31, 2500 2026-02-28");
     step("Import window: a date or number format that two readings fit holds Load until it is chosen in the mapping, and what is chosen is loaded",
+         wrong.isEmpty(), wrong.isEmpty() ? did.join(" | ") : wrong.join(" | "));
+
+    // The whole file says what the format is, not its first rows: 1,500
+    // rows first, the rows that matter behind them. plain: what the first
+    // rows hold, taken in turn. failing: the rows the check must refuse once
+    // the format stands; the others are then loaded as "good rows only".
+    // counted: conditions, and how many rows of the table meet each.
+    wrong.clear();
+    did.clear();
+    QComboBox *loadMode = window->findChild<QComboBox*>("importLoad");
+    const auto mode = [&](int index)
+    {
+        loadMode->setCurrentIndex(index);
+        emit loadMode->activated(index);
+        return settle();
+    };
+    const auto shown = [&](int row)
+    {
+        const QComboBox *combo = window->findChild<QComboBox*>(QString("importFormat%1").arg(row));
+        return combo ? combo->currentText() : QString("?");
+    };
+    struct Whole
+    {
+        QString what;
+        QStringList plainAmounts, plainDays, lastAmounts, lastDays, waits;
+        QList<Choice> choices;
+        int failing;
+        QString amountFormat, dayFormat;
+        QStringList counted;
+        QString expected;
+    };
+    const auto whole = [&](const Whole &w)
+    {
+        otherChange("delete from " + table);
+        bool good = loadMode && mode(0);
+        QStringList amounts, days;
+        for (int i = 0; i < 1500; ++i)
+        {
+            amounts << w.plainAmounts.at(i % w.plainAmounts.size());
+            days << w.plainDays.at(i % w.plainDays.size());
+        }
+        amounts << w.lastAmounts;
+        days << w.lastDays;
+        window->setFile(write(amounts, days));
+        good = settle() && good;
+        const QString said = status->text();
+        QStringList seen;
+        seen << QString("Load %1, \"%2\"").arg(loadButton->isEnabled() ? "on" : "off", said.left(170));
+        if (w.waits.isEmpty() && w.choices.isEmpty() && w.failing > 0)
+            // nothing is asked: the rows that fail hold Load, as failing rows do
+            good = good && !loadButton->isEnabled() && !said.contains("all good") && !said.contains("format is chosen");
+        else if (w.waits.isEmpty())
+            good = good && loadButton->isEnabled() && said.contains("all good");
+        else
+        {
+            good = good && !loadButton->isEnabled() && !said.contains("all good") && said.contains("format is chosen");
+            for (const QString &wait : w.waits)
+                good = good && said.contains(wait);
+            // pressed all the same, and with "good rows only" too: nothing is loaded
+            loadButton->click();
+            good = good && settle() && mode(1) && !loadButton->isEnabled();
+            loadButton->click();
+            good = good && settle() && mode(0) && otherSession("select count(*) from " + table) == "0";
+        }
+        for (const Choice &c : w.choices)
+            good = choose(c.row, c.text) && good;
+        // the format stands: it is the one shown, and it stays so after the check that followed
+        const int failed = int(window->checkResult().failingRows);
+        seen << QString("formats %1 and %2, %3 rows fail, Load %4").arg(shown(1), shown(2)).arg(failed).arg(loadButton->isEnabled() ? "on" : "off");
+        good = good && failed == w.failing && loadButton->isEnabled() == (w.failing == 0) && shown(1) == w.amountFormat && shown(2) == w.dayFormat;
+        if (w.failing > 0)
+            good = mode(1) && loadButton->isEnabled() && good;
+        loadButton->click();
+        good = settle() && good;
+        QStringList got;
+        got << otherSession("select count(*) from " + table);
+        for (const QString &condition : w.counted)
+            got << otherSession("select count(*) from " + table + " where " + condition);
+        seen << QString("the table holds [%1]").arg(got.join(' '));
+        if (!good || got.join(' ') != w.expected)
+            wrong << QString("%1: %2 (expected %3 failing rows, formats %4 and %5, [%6]); %7")
+                     .arg(w.what, seen.join("; ")).arg(w.failing).arg(w.amountFormat, w.dayFormat, w.expected, status->text().left(120));
+        else
+            did << QString("%1: %2").arg(w.what, seen.join("; "));
+    };
+    const QStringList below = { "100", "250", "899" }, iso = { "2026-01-31" }, either = { "01/02/2026", "03/04/2026", "05/06/2026" };
+    const QString is = m_pg ? "amount = " : "AMOUNT = ", on = m_pg ? "day = date '" : "DAY = date '";
+    const QString noDate = "no format reads every date";
+    whole({ "1,500 amounts below a thousand, then 1.234, 12.500 and 3.000", below, iso, { "1.234", "12.500", "3.000" }, { "2026-02-28", "2026-02-28", "2026-02-28" },
+            { amount, numbers, "1.234" }, { { 1, "1.234,56" } }, 0, "1.234,56", "YYYY-MM-DD", { is + "1234", is + "12500", is + "3000", is + "1.234" }, "1503 1 1 1 0" });
+    whole({ "the same, the decimal point chosen", below, iso, { "1.234", "12.500", "3.000" }, { "2026-02-28", "2026-02-28", "2026-02-28" },
+            { amount, numbers, "1.234" }, { { 1, "1234.56" } }, 0, "1234.56", "YYYY-MM-DD", { is + "1234", is + "1.234", is + "12.5", is + "3" }, "1503 0 1 1 1" });
+    whole({ "whole amounts with points, one negative with its minus behind", below, iso, { "1.234", "12.500", "3.000-", "250" },
+            { "2026-02-28", "2026-02-28", "2026-02-28", "2026-02-28" },
+            { amount, numbers }, { { 1, "1.234,56" } }, 0, "1.234,56", "YYYY-MM-DD", { is + "1234", is + "12500", is + "-3000", is + "-3" }, "1504 1 1 1 0" });
+    whole({ "the same with the negative in brackets", below, iso, { "1.234", "12.500", "(3.000)", "250" }, { "2026-02-28", "2026-02-28", "2026-02-28", "2026-02-28" },
+            { amount, numbers }, { { 1, "1.234,56" } }, 0, "1.234,56", "YYYY-MM-DD", { is + "1234", is + "12500", is + "-3000", is + "-3" }, "1504 1 1 1 0" });
+    whole({ "and with the minus in front", below, iso, { "1.234", "-3.000" }, { "2026-02-28", "2026-02-28" },
+            { amount, numbers }, { { 1, "1.234,56" } }, 0, "1.234,56", "YYYY-MM-DD", { is + "1234", is + "-3000", is + "-3" }, "1502 1 1 0" });
+    whole({ "one that is no number among them, n.a.", below, iso, { "1.234", "12.500", "n.a." }, { "2026-02-28", "2026-02-28", "2026-02-28" },
+            { amount, numbers, "1.234" }, { { 1, "1.234,56" } }, 1, "1.234,56", "YYYY-MM-DD", { is + "1234", is + "12500", is + "1.234" }, "1502 1 1 0" });
+    whole({ "one value written each way, 1.234,5 and 1,234.5", below, iso, { "1.234,5", "1,234.5" }, { "2026-02-28", "2026-02-28" },
+            { amount, "a point as the decimal sign", "1.234,5", "1,234.5" }, { { 1, "1,234.56" } }, 1, "1,234.56", "YYYY-MM-DD", { is + "1234.5" }, "1501 1" });
+    // next door: a value anywhere in the file that only one reading takes settles it, and nothing is asked
+    whole({ "1.234.567 in the last row", below, iso, { "1.234", "12.500", "3.000", "1.234.567" }, { "2026-02-28", "2026-02-28", "2026-02-28", "2026-02-28" },
+            {}, {}, 0, "1.234,56", "YYYY-MM-DD", { is + "1234", is + "12500", is + "3000", is + "1234567", is + "1.234" }, "1504 1 1 1 1 0" });
+    whole({ "1,234,567.5 in the last row", below, iso, { "1,234", "2,500", "1,234,567.5" }, { "2026-02-28", "2026-02-28", "2026-02-28" },
+            {}, {}, 0, "1,234.56", "YYYY-MM-DD", { is + "1234", is + "2500", is + "1234567.5", is + "1.234" }, "1503 1 1 1 0" });
+    whole({ "amounts like 1,234 from the first row on and 2,50 in the last: the first rows' doubt is gone", { "1,234", "2,500" }, iso, { "2,50" }, { "2026-02-28" },
+            {}, {}, 0, "1.234,56", "YYYY-MM-DD", { is + "1.234", is + "2.5", is + "1234" }, "1501 750 751 0" });
+    // and a value no reading takes says nothing: where the others settle the format nothing is asked, and its row fails
+    whole({ "amounts like 12.50 and one n.a.", below, iso, { "12.50", "n.a." }, { "2026-02-28", "2026-02-28" },
+            {}, {}, 1, "1234.56", "YYYY-MM-DD", { is + "12.5" }, "1501 1" });
+    whole({ "1.234.567 and one n.a.", below, iso, { "1.234", "1.234.567", "n.a." }, { "2026-02-28", "2026-02-28", "2026-02-28" },
+            {}, {}, 1, "1.234,56", "YYYY-MM-DD", { is + "1234", is + "1234567" }, "1502 1 1" });
+    // the user's choice stands against what the file says, in the check that follows it too
+    whole({ "1.234.567 in the last row and the decimal point chosen all the same", below, iso, { "12.500", "1.234.567" }, { "2026-02-28", "2026-02-28" },
+            {}, { { 1, "1234.56" } }, 1, "1234.56", "YYYY-MM-DD", { is + "12.5", is + "12500" }, "1501 1 0" });
+    // dates
+    whole({ "dates that read both ways and 13/04/2026 in the last row", below, either, { "5" }, { "13/04/2026" },
+            {}, {}, 0, "1234.56", "DD/MM/YYYY", { on + "2026-04-13'", on + "2026-02-01'", on + "2026-01-02'" }, "1501 1 500 0" });
+    whole({ "dates that read both ways and n/a in the last row", below, either, { "5" }, { "n/a" },
+            { day, dates }, { { 2, "MM/DD/YYYY" } }, 1, "1234.56", "MM/DD/YYYY", { on + "2026-01-02'", on + "2026-02-01'" }, "1500 500 0" });
+    whole({ "the same with 00/00/0000", below, either, { "5" }, { "00/00/0000" },
+            { day, dates }, { { 2, "DD/MM/YYYY" } }, 1, "1234.56", "DD/MM/YYYY", { on + "2026-02-01'", on + "2026-01-02'" }, "1500 500 0" });
+    whole({ "dates as YYYY-MM-DD and n/a in the last row: nothing is asked", below, iso, { "5" }, { "n/a" },
+            {}, {}, 1, "1234.56", "YYYY-MM-DD", { on + "2026-01-31'" }, "1500 1500" });
+    whole({ "13/04/2026 and n/a in the last rows: nothing is asked either", below, either, { "5", "5" }, { "13/04/2026", "n/a" },
+            {}, {}, 1, "1234.56", "DD/MM/YYYY", { on + "2026-04-13'", on + "2026-02-01'" }, "1501 1 500" });
+    whole({ "dates as YYYY-MM-DD and 13/04/2026 in the last row", below, iso, { "5" }, { "13/04/2026" },
+            { day, noDate, "13/04/2026" }, { { 2, "YYYY-MM-DD" } }, 1, "1234.56", "YYYY-MM-DD", { on + "2026-01-31'" }, "1500 1500" });
+    step("Import window: every row of the file says what a number or date format is, not the first rows: a value two readings fit or two values that fit "
+         "different ones hold Load until the format is chosen, a value only one reading takes settles it, one that fits none fails its row and says nothing, "
+         "and the user's choice stands",
          wrong.isEmpty(), wrong.isEmpty() ? did.join(" | ") : wrong.join(" | "));
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);

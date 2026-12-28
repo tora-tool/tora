@@ -91,6 +91,7 @@ struct toImportCheckResult
     qint64 rows = 0, failingRows = 0, failures = 0;
     QList<toImport::Failure> first; // the first failures, 500 at most
     QList<toImport::Checker::Count> counts;
+    QList<toImport::Suggestion> readings;   // per table column: its format as every row of the file has it (toImport::Reading)
     QList<toImportShownRow> sample;         // the first rows
     QList<toImportShownRow> failingSample;  // the first failing rows
     toImportRowsSeen seen;          // for the load that follows

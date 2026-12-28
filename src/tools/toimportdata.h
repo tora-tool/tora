@@ -209,7 +209,12 @@ class toImportData : public toToolWidget
         toImport::Table Table;
         QList<toImport::Transform> Transforms;
         QStringList Notes;          // per table column: what a suggestion assumed
-        QList<bool> Undecided;      // per table column: two formats read its values, and the user has not chosen
+        QList<bool> Undecided;      // per table column: no one format reads its values, or two do, and the user has not chosen
+        QList<bool> Chosen;         // per table column: the user chose its format, and what the file's values suggest is not taken
+        /** The formats as every row of the file has them (the check's
+         * readings), for the columns whose format the user has not chosen.
+         * True if one changed: the check ran with another format. */
+        bool takeReadings();
         toImportCheckResult Check;
         toImportLoadResult Loaded;
         QString LoadedInto;     // the table of the last load, as its statements name it

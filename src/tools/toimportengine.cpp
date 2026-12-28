@@ -720,6 +720,7 @@ bool toImportEngine::check(const toImportFile &file, const Table &table, const M
             result.rows = checker.rows();
             result.failingRows = checker.failingRows();
             result.counts = checker.counts();
+            result.readings = checker.readings();
             if (!result.canceled && result.error.isEmpty())
                 result.seen = read.seen();
         }

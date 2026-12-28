@@ -396,14 +396,91 @@ void suggestions()
     check(s.transform.decimal == '.' && s.transform.thousands.isEmpty() && !s.ambiguous, "0.125 makes the point the decimal sign");
     s = suggest(n, { text("-0,125"), text("12,500") });
     check(s.transform.decimal == ',' && !s.ambiguous, "-0,125 makes the comma the decimal sign");
+    // one value written the other way: no one format reads the column, and the note names both
     s = suggest(n, { text("1,234.50"), text("2,345.75"), text("0,125") });
-    check(s.transform.decimal == '.' && s.transform.thousands == "," && s.note.contains("comma"), "amounts like 1,234.50 with a 0,125: the point stays and the note names the comma: " + s.note);
+    check(s.ambiguous && s.note.contains("1,234.50") && s.note.contains("0,125"), "amounts like 1,234.50 with a 0,125: in doubt, both named: " + s.note);
     s = suggest(n, { text("1.234,56"), text("2.345,67"), text("0.125") });
-    check(s.transform.decimal == ',' && s.transform.thousands == "." && s.note.contains("point"), "amounts like 1.234,56 with a 0.125: the comma stays and the note names the point: " + s.note);
+    check(s.ambiguous && s.note.contains("1.234,56") && s.note.contains("0.125"), "amounts like 1.234,56 with a 0.125: in doubt, both named: " + s.note);
     s = suggest(n, { text("10,234"), text("0") });
     check(s.ambiguous, "10,234 and a 0 alone are ambiguous still");
     s = suggest(n, { text("100,125"), text("20,500") });
     check(s.ambiguous, "a 0 behind other digits settles nothing");
+
+    // Every value counts, wherever it stands and whatever its shape: the
+    // format is settled only when one reading takes them all
+    const auto many = [](int count, const QStringList &last)
+    {
+        QList<toImportValue> values;
+        for (int i = 0; i < count; ++i)
+            values << text(QString::number(100 + i % 800));
+        for (const QString &one : last)
+            values << text(one);
+        return values;
+    };
+    s = suggest(n, { text("1.234"), text("12.500"), text("3.000-"), text("250") });
+    check(s.ambiguous, "whole amounts with points, one of them negative behind: in doubt: " + s.note);
+    s = suggest(n, { text("1.234"), text("12.500"), text("(3.000)"), text("250") });
+    check(s.ambiguous, "the same with the negative in brackets: in doubt: " + s.note);
+    s = suggest(n, { text("-3.000"), text("1.234") });
+    check(s.ambiguous, "and with the minus in front: in doubt: " + s.note);
+    s = suggest(n, many(1500, { "1.234", "12.500", "3.000" }));
+    check(s.ambiguous && s.note.contains("1.234"), "1,500 amounts below a thousand, then 1.234: in doubt, the value named: " + s.note);
+    s = suggest(n, many(1500, { "1.234", "12.500", "1.234.567" }));
+    check(!s.ambiguous && s.transform.decimal == ',' && s.transform.thousands == ".", "1.234.567 can only be read with the point between thousands: settled: " + s.note);
+    s = suggest(n, many(1500, { "1,234", "1,234,567.5" }));
+    check(!s.ambiguous && s.transform.decimal == '.' && s.transform.thousands == ",", "1,234,567.5 settles the other way: " + s.note);
+    s = suggest(n, { text("1.234"), text("12.500"), text("3.000"), text("n.a.") });
+    check(s.ambiguous && s.note.contains("1.234") && !s.note.contains("n.a."), "a value that is no number says nothing: the others stay in doubt: " + s.note);
+    s = suggest(n, many(200, { "n.a." }));
+    check(!s.ambiguous && s.seen, "plain numbers and one that is none: nothing to choose, its row fails the check: " + s.note);
+    s = suggest(n, { text("1,234.50"), text("x"), text("2,500") });
+    check(!s.ambiguous && s.transform.decimal == '.' && s.transform.thousands == ",", "a format the other values settle stays settled: " + s.note);
+    s = suggest(n, { text("n.a."), text("x") });
+    check(s.ambiguous && s.note.contains("n.a."), "a column of nothing that is a number: in doubt, the first named: " + s.note);
+    s = suggest(n, { text("1.234,5"), text("1,234.5") });
+    check(s.ambiguous, "one value each way: in doubt: " + s.note);
+    s = suggest(n, { text("$5"), text("€6") });
+    check(s.ambiguous, "two currency signs: in doubt: " + s.note);
+    s = suggest(n, many(50, {}));
+    check(!s.ambiguous && s.seen && s.transform.decimal == '.' && s.transform.thousands.isEmpty(), "plain whole numbers: nothing to choose");
+    s = suggest(n, { toImportValue(), text("  ") });
+    check(!s.ambiguous && !s.seen, "no value: nothing said");
+    s = suggest(oracleColumn("NAME", "VARCHAR2", 80, 20, "C", "", "", "Y", false, "", "NO"), { text("1.234"), text("01/02/2026") });
+    check(!s.ambiguous && !s.seen, "a text column: nothing said, whatever it holds");
+    // the word NULL is no value where the column's option says so
+    {
+        Transform words;
+        words.nullWord = true;
+        Reading reading(n, words);
+        reading.add(text("12,5"), 2);
+        reading.add(text("NULL"), 3);
+        check(!reading.result().ambiguous && reading.result().transform.decimal == ',', "the word NULL says nothing of the format: " + reading.result().note);
+        Reading plain(n, Transform());
+        plain.add(text("12,5"), 2);
+        plain.add(text("NULL"), 3);
+        check(!plain.result().ambiguous && plain.result().transform.decimal == ',', "without the option it is a value that is no number, which says nothing either: " + plain.result().note);
+        Reading both(n, Transform());
+        both.add(text("12,5"), 2);
+        both.add(text("12.5"), 3);
+        check(both.result().ambiguous && both.result().note.contains("row 2") && both.result().note.contains("row 3"), "values are named with their rows: " + both.result().note);
+    }
+
+    s = suggest(date, { text("13/02/2026"), text("01/02/2026") });
+    check(!s.ambiguous && s.transform.dateFormat == "DD/MM/YYYY", "a day over 12 anywhere settles day first: " + s.transform.dateFormat + " " + s.note);
+    s = suggest(date, { text("01/02/2026"), text("03/04/2026"), text("n/a") });
+    check(s.ambiguous && s.note.contains("day first") && !s.note.contains("n/a"), "dates and one that is none: it says nothing, day or month first stays in doubt: " + s.note);
+    s = suggest(date, { text("13/02/2026"), text("n/a") });
+    check(!s.ambiguous && s.transform.dateFormat == "DD/MM/YYYY", "a format the other dates settle stays settled: " + s.note);
+    s = suggest(date, { text("2026-02-13"), text("13/02/2026") });
+    check(s.ambiguous && s.note.contains("no format reads every date"), "dates no one format reads: in doubt: " + s.note);
+    s = suggest(date, { text("n/a"), text("soon") });
+    check(s.ambiguous && s.note.contains("n/a"), "a column of nothing that is a date: in doubt, the first named: " + s.note);
+    s = suggest(date, { text("01/02/2026"), text("00/00/0000") });
+    check(s.ambiguous, "a date of zeros: in doubt: " + s.note);
+    s = suggest(date, { text("13/02/2026"), text("02/13/2026") });
+    check(s.ambiguous, "one date each way: in doubt: " + s.note);
+    s = suggest(date, { text("2026-02-13"), text("2026-02-14 10:30:00") });
+    check(!s.ambiguous && s.transform.dateFormat == "YYYY-MM-DD", "two formats that read the same dates are one: " + s.transform.dateFormat);
 }
 
 void mappings()
@@ -537,6 +614,29 @@ void checker()
     check(c.rows() == 5 && c.failingRows() == 4, "rows counted");
     const QList<Checker::Count> counts = c.counts();
     check(counts.size() == 4 && counts.first().column == -1 && counts.first().count == 2, "failures counted per column and kind");
+
+    // the check reads every row both ways for the format of a number column
+    {
+        Table amounts;
+        amounts.dialect = Oracle;
+        amounts.columns << oracleColumn("ID", "NUMBER", 22, 0, "", "6", "0", "N", false, "", "NO")
+                        << oracleColumn("AMOUNT", "NUMBER", 22, 0, "", "12", "3", "Y", false, "", "NO")
+                        << oracleColumn("NAME", "VARCHAR2", 5, 5, "B", "", "", "Y", false, "", "NO");
+        const Mapping byName = mapByHeading(amounts, { "ID", "AMOUNT", "NAME" });
+        Checker whole(amounts, byName, Insert, 3);
+        for (int i = 1; i <= 300; ++i)
+            whole.check(row(i + 1, { text(QString::number(i)), text(QString::number(i)), text("a") }));
+        QList<Suggestion> readings = whole.readings();
+        check(readings.size() == 3 && readings.at(1).seen && !readings.at(1).ambiguous && !readings.at(2).seen, "300 plain amounts: settled; a text column has no reading");
+        whole.check(row(302, { text("301"), text("3.000-"), text("a") }));
+        readings = whole.readings();
+        check(readings.at(1).ambiguous && readings.at(1).note.contains("3.000-") && readings.at(1).note.contains("row 302") && !readings.at(0).ambiguous,
+              "and one 3.000- in row 302: that column is in doubt, the value and its row named: " + readings.at(1).note);
+        // a number of a workbook is no text: it says nothing of a format
+        Checker sheetNumbers(amounts, byName, Insert, -1);
+        sheetNumbers.check(row(2, { num("1"), num("1234.5"), text("a") }));
+        check(!sheetNumbers.readings().at(1).seen, "a workbook's number gives no reading");
+    }
 
     // a sheet: rows end at their last cell
     Checker sheet(t, m, Insert, -1);
