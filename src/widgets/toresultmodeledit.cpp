@@ -62,6 +62,9 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
 {
     int newRowPos;
 
+    if (state() != Ready)
+        return -1;
+
     if (duplicate && (!ind.isValid() || ind.row() >= Rows.size()))
         return -1; // unable to duplicate a record if there are no records
 
@@ -128,10 +131,10 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
 } // addRow
 
 
-void toResultModelEdit::deleteRow(QModelIndex index)
+bool toResultModelEdit::deleteRow(QModelIndex index)
 {
-    if (!index.isValid() || index.row() >= Rows.size())
-        return;
+    if (state() != Ready || !index.isValid() || index.row() >= Rows.size())
+        return false;
 
     toQueryAbstr::Row deleted = Rows[index.row()];
     toRowDesc rowDesc = deleted[0].getRowDesc();
@@ -139,7 +142,7 @@ void toResultModelEdit::deleteRow(QModelIndex index)
     if (rowDesc.status == REMOVED)
     {
         //Make sure removed row can't be removed twice
-        return;
+        return false;
     }
     else if (rowDesc.status == ADDED)
     {
@@ -155,7 +158,7 @@ void toResultModelEdit::deleteRow(QModelIndex index)
         endRemoveRows();
         Removing = false;
         emit changed(changed());
-        return;
+        return true;
     }
     else  //Existed and Modified
     {
@@ -163,6 +166,7 @@ void toResultModelEdit::deleteRow(QModelIndex index)
         Rows[index.row()][0] = toQValue(rowDesc);
     }
     recordDelete(deleted);
+    return true;
 }
 
 void toResultModelEdit::clearStatus()
@@ -190,6 +194,15 @@ void toResultModelEdit::clearStatus()
     }
     if (!Rows.isEmpty())
         emit headerDataChanged(Qt::Vertical, 0, Rows.size() - 1);
+}
+
+QList<int> toResultModelEdit::ownColumns() const
+{
+    QList<int> columns;
+    if (state() == Ready)
+        for (int column = 1 + PriKeys.size(); column < Headers.size(); ++column)
+            columns << column;
+    return columns;
 }
 
 bool toResultModelEdit::changed(void)
@@ -256,7 +269,7 @@ bool toResultModelEdit::dropMimeData(const QMimeData *data,
         QDataStream stream(&source, QIODevice::ReadOnly);
 
         if (column < 0)
-            column = 1;
+            column = 1 + PriKeys.size();
 
         int rows;
         int columns;
@@ -311,10 +324,14 @@ bool toResultModelEdit::setData(const QModelIndex &index,
     if (index.column() == 0)
         return false;           // can't change number column
 
-    if (!index.isValid() || index.row() >= Rows.size() || index.column() >= Headers.size())
+    if (state() != Ready || !index.isValid() || index.row() >= Rows.size() || index.column() >= Headers.size())
         return false;
+    if (keyColumn(index.column()))
+        return false;           // the copy of the key says which row this is
 
     toQueryAbstr::Row &row = Rows[index.row()];
+    if (index.column() >= row.size())
+        return false;
     toQValue newValue = toQValue::fromVariant(_value);
     // Bytes are never given a text: what a line or a memo holds of them is
     // another value. NULL and other bytes are taken.
@@ -366,7 +383,7 @@ Qt::ItemFlags toResultModelEdit::flags(const QModelIndex &index) const
 
     toQValue const &data = row.at(index.column());
     // (bytes are shown as hexadecimal digits, which is not what would be typed)
-    if (data.isComplexType() || data.isBinary())
+    if (keyColumn(index.column()) || data.isComplexType() || data.isBinary())
     {
         return ( defaultFlags | fl ) & ~Qt::ItemIsEditable;
     }

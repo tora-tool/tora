@@ -276,6 +276,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
             &toResultTableViewEdit::firstResult,
             this,
             &toResultTableData::updateForm);
+    connect(Edit, &toResultTableViewEdit::firstResult, this, &toResultTableData::applyReadOnly);
 
     connect(Edit, &toResultTableView::modelChanged, this, &toResultTableData::setModel);
 
@@ -646,9 +647,12 @@ void toResultTableData::reload()
     Forced = false;
 }
 
+// What changes rows is off under Read Only, and while the model is reading:
+// there is nothing yet to add to, copy or delete. The buttons say what the
+// model would do.
 void toResultTableData::applyReadOnly()
 {
-    const bool change = !readOnly->isChecked();
+    const bool change = !readOnly->isChecked() && Model && Model->state() == toResultModelEdit::Ready;
     Edit->setEditTriggers(change ? EditTriggers : QAbstractItemView::NoEditTriggers);
     Record->setEditTriggers(Edit->editTriggers());
     addAct->setEnabled(change);
@@ -681,6 +685,18 @@ void toResultTableData::setModel(toResultModel *model)
     // (the rows of the model before are not shown any more; these come with firstResult)
     Record->show(Model, -1);
     showPosition();
+    applyReadOnly();
+    // a row wished for belongs to the reading that follows the wish: another
+    // one in its place, of this table or the next, ends it
+    if (Model)
+        ++Readings;
+    if (AddWished.set && Model)
+    {
+        if (!AddWished.bound)
+            AddWished = Wish { true, true, Readings };
+        else
+            AddWished = Wish();
+    }
     if (!Model)
     {
         // the old model is gone, and with it its connections and its changes
@@ -734,11 +750,6 @@ void toResultTableData::newRecord()
     if (Posting || PostRuns || !Model)
         return;
     endEdit();
-    // (the single record view shows the new row: the grid's cursor goes there)
-    const auto add = [this]()
-    {
-        Edit->addRecord();
-    };
     if (Model->changed())
     {
         bool adds = false;
@@ -755,17 +766,20 @@ void toResultTableData::newRecord()
         if (adds)
         {
             // the rows are read again for the key of the row just posted, and
-            // a row added now would go with the old ones: it comes when they are here
-            auto once = std::make_shared<QMetaObject::Connection>();
-            *once = connect(Edit, &toResultTableViewEdit::firstResult, this, [this, once, add]()
+            // a row added now would go with the old ones: it comes when they
+            // are here (updateForm)
+            AddWished = Wish { true, false, 0 };
+            // (the reading is asked for by the post, at once; if none begins, the wish is over)
+            QTimer::singleShot(0, this, [this]()
             {
-                disconnect(*once);
-                add();
+                if (AddWished.set && !AddWished.bound)
+                    AddWished = Wish();
             });
             return;
         }
     }
-    add();
+    // (the single record view shows the new row: the grid's cursor goes there)
+    Edit->addRecord();
 }
 
 // The session is there from the first post to the commit or rollback: that
@@ -1213,6 +1227,13 @@ bool toResultTableData::postChanges()
     if (!Model)
         return false;
 
+    // a model that is reading holds no row, and no change of one
+    if (Model->state() != toResultModelEdit::Ready)
+    {
+        Utils::toStatusMessage(tr("The rows are being read: there is nothing to post yet"), false, false);
+        return false;
+    }
+
     QList<struct toResultModelEdit::ChangeSet>& Changes = Model->changes();
 
     if (Changes.empty())
@@ -1419,7 +1440,7 @@ void toResultTableData::singleRecordForm(bool display)
 // cursor, as when the rows were read again, that is the row it showed last.
 void toResultTableData::showRecord()
 {
-    const int rows = Model && Edit->selectionModel() ? Model->rowCount() : 0;
+    const int rows = Model && Model->state() == toResultModelEdit::Ready && Edit->selectionModel() ? Model->rowCount() : 0;
     if (rows < 1)
     {
         // the rows are being read: the view gets them when they come (updateForm)
@@ -1428,11 +1449,9 @@ void toResultTableData::showRecord()
         return;
     }
     QModelIndex current = Edit->selectionModel()->currentIndex();
-    if (!current.isValid() || current.model() != Model || Edit->isColumnHidden(current.column()))
+    if (!current.isValid() || current.model() != Model || current.column() < 1 || Model->keyColumn(current.column()))
     {
-        int column = 1;
-        while (column + 1 < Model->columnCount() && Edit->isColumnHidden(column))
-            ++column;
+        const int column = Model->ownColumns().value(0, 1);
         current = Model->index(current.isValid() && current.model() == Model ? current.row() : qBound(0, RecordRow, rows - 1), column);
         Edit->selectionModel()->setCurrentIndex(current, QItemSelectionModel::ClearAndSelect);
         // (the cursor may have gone back to a row the database would not take as it is)
@@ -1479,7 +1498,14 @@ void toResultTableData::endEdit()
 
 void toResultTableData::updateForm()
 {
-    // the first rows are here
+    // the first rows are here, or the reading has failed
+    if (AddWished.set)
+    {
+        const bool here = AddWished.bound && Model && AddWished.reading == Readings && Model->state() == toResultModelEdit::Ready;
+        AddWished = Wish();
+        if (here)
+            Edit->addRecord();
+    }
     if (singleAct->isChecked())
         showRecord();
 }

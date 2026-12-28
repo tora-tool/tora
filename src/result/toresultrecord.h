@@ -86,8 +86,8 @@ class toResultRecord : public QTableView
         /** The grid whose row is shown: its rules are asked, its cursor follows */
         void attach(toResultTableViewEdit *grid);
 
-        /** Shows a row of the grid's model. The grid's columns are read anew:
-         * which are hidden is known when the first rows are there. */
+        /** Shows a row of the grid's model, in the model's own columns; no
+         * row and no line while the model is reading. */
         void show(toResultModelEdit *model, int row);
         /** Nothing to show: the rows are being read */
         void clear();
@@ -125,4 +125,6 @@ class toResultRecord : public QTableView
         toRecordModel *Lines;
         toRecordDelegate *Delegate;
         QPointer<toResultTableViewEdit> Grid;
+        // the name of the column the cursor stood on last
+        QString StoodOn;
 };

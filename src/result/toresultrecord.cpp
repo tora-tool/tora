@@ -76,7 +76,7 @@ void toRecordModel::setSource(toResultModelEdit *source, const QList<int> &colum
         if (stood)
             emit rowGone();
     });
-    // other columns: which of them are shown is the grid's to say (show())
+    // other columns: which of them are the table's own is asked again (show())
     const auto columnsChanged = [this]()
     {
         beginResetModel();
@@ -228,17 +228,21 @@ void toResultRecord::attach(toResultTableViewEdit *grid)
 
 void toResultRecord::show(toResultModelEdit *model, int row)
 {
-    QList<int> columns;
-    if (model && Grid)
-        for (int column = 1; column < model->columnCount(); ++column)
-            if (!Grid->isColumnHidden(column))
-                columns << column;
-    const int line = currentIndex().row();
+    // a model that is reading has no row to show, and no columns yet
+    const bool ready = model && model->state() == toResultModelEdit::Ready;
+    const QList<int> columns = ready ? model->ownColumns() : QList<int>();
     if (Lines->source() != model || Lines->columns() != columns)
         Lines->setSource(model, columns);
-    Lines->setRow(row);
+    Lines->setRow(ready ? row : -1);
     if (!currentIndex().isValid() && Lines->rowCount() > 0)
-        setCurrentIndex(Lines->index(qBound(0, line, Lines->rowCount() - 1), 0));
+    {
+        // on the column it stood on, found by its name: the rows may have been read again
+        int line = 0;
+        for (int i = 0; i < columns.size(); ++i)
+            if (model->headerData(columns.at(i), Qt::Horizontal, Qt::DisplayRole).toString() == StoodOn)
+                line = i;
+        setCurrentIndex(Lines->index(line, 0));
+    }
 }
 
 void toResultRecord::clear()
@@ -314,6 +318,8 @@ void toResultRecord::contextMenuEvent(QContextMenuEvent *event)
 void toResultRecord::currentChanged(const QModelIndex &current, const QModelIndex &previous)
 {
     QTableView::currentChanged(current, previous);
+    if (current.isValid())
+        StoodOn = Lines->headerData(current.row(), Qt::Vertical, Qt::DisplayRole).toString();
     const QModelIndex cell = Lines->toSource(current);
     if (Grid && cell.isValid() && Grid->currentIndex() != cell)
         Grid->setCurrentIndex(cell);

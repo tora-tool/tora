@@ -22,10 +22,18 @@ turned on its side for one row.
 
 | Part | What it does |
 |---|---|
-| `toRecordModel` | A model over the grid's model. Its rows are the grid's shown columns, its one column is the value of the row it stands on. It holds no values: every read, every flag and every write goes to the grid's model for that row and column. It keeps the row as a persistent index of the grid's model, so the row is still the same row when others are added or taken out above it. |
+| `toRecordModel` | A model over the grid's model. Its rows are the table's own columns as the grid's model names them (never a copy of the key), its one column is the value of the row it stands on. It holds no values: every read, every flag and every write goes to the grid's model for that row and column. It keeps the row as a persistent index of the grid's model, so the row is still the same row when others are added or taken out above it. |
 | `toRecordDelegate` | The grid's delegate class (`toResultOneLine`), given the grid's model and cell in place of the view's. An emptied field is NULL where the column takes one, a field entered and left writes nothing, and a long text is not cut, because it is the same code. |
 | `toResultRecord` | The table view. A cell opens for typing, or the large editor opens, by the grid's own rule (`toResultTableViewEdit::largeEditorFor`). Read Only is the grid's: the view asks the grid whether cells may be changed. Its menu holds the grid's entries for one cell. |
 | The gate, `toResultTableData::endEdit()` | Whatever is being typed, in the grid or in the view, is put into the model and its editor closed. It runs before the row shown changes (First, Previous, Next, Last), before the view opens or closes, before Add, Duplicate and Delete, before Post, Commit, Rollback, Refresh, a filter or sort change, and before the tab asks whether it may close. Nothing typed is dropped without the model knowing of it, so the questions the Data tab asks about changes cover it. |
+
+One reading, one model. The grid's model reads, and then it is ready: its columns are known and its
+first rows are in (`toResultModelEdit::state()`). Rows read again are another model. While a model
+reads it refuses to add, delete or set anything, and it never lets a copy of the key be set; the
+Data tab's Add, Duplicate and Delete are off, nothing is posted, and the view has no line. Which
+columns are the table's own is the model's to say, from the key columns it was made with, so it
+does not depend on when the grid hides them. A new row wished for while a post has the rows read
+again belongs to that reading and ends with it.
 
 Rows going and coming:
 

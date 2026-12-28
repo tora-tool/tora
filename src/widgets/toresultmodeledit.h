@@ -105,8 +105,42 @@ class toResultModelEdit : public toResultModel
          * Mark to delete a row internally. Emits rowDeleted on success.
          *
          * This is not an overridden method.
+         * @return false when the row is not there or was deleted before
          */
-        void deleteRow(QModelIndex);
+        bool deleteRow(QModelIndex);
+
+        /**
+         * A model reads, and then it is ready: its columns are known and its
+         * first rows are in. It stays ready; rows read again are another
+         * model, and a reading that fails is never ready. While it reads, a
+         * row has no shape: addRow, deleteRow and setData refuse, and there
+         * is nothing of it to show or to post. What offers these to the user
+         * goes by this.
+         */
+        enum State
+        {
+            Reading,
+            Ready
+        };
+        State state() const
+        {
+            return HeadersRead && !First ? Ready : Reading;
+        }
+
+        /**
+         * Whether a column is a copy of the key: the row is found again by
+         * it, and it is never shown or changed.
+         */
+        bool keyColumn(int column) const
+        {
+            return column >= 1 && column <= PriKeys.size();
+        }
+
+        /**
+         * The table's own columns in their order, behind the row number and
+         * the copies of the key. None while the model reads.
+         */
+        QList<int> ownColumns() const;
 
         /**
          * Clear the status of records.

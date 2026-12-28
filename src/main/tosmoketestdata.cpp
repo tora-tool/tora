@@ -2067,7 +2067,15 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
                          : m_pg ? "select string_agg(" + each + ", ' ' order by id) from " + table
                          : "select group_concat(concat(id, '/', coalesce(a, 'NULL'), '/', coalesce(b, 'NULL'), '/', coalesce(n, -1)) order by id separator ' ') from " + table;
     make();
-    const auto always = qScopeGuard([=, this]() { otherSession(dropped); });
+    // a second table, to go to while the first is read
+    const QString other = table + (m_pg ? "_b" : "_B");
+    const QString otherDropped = "drop table " + other + (m_oracle ? " purge" : "");
+    otherSession(m_oracle ? otherDropped : "drop table if exists " + other);
+    otherSession("create table " + other + (m_oracle ? " as select 1 id, cast('one' as varchar2(20)) a from dual union all select 2, 'two' from dual"
+                                                    : " (id int primary key, a varchar(20))"));
+    if (!m_oracle)
+        otherSession("insert into " + other + " values (1, 'one'), (2, 'two')");
+    const auto always = qScopeGuard([=, this]() { otherSession(dropped); otherSession(otherDropped); });
     browser->refresh();
     waitQuiet(15);
     toResultTableData *data = nullptr;
@@ -2105,7 +2113,12 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
     {
         form.single->setChecked(false);
         if (data->hasUncommitted())
+        {
+            // the rollback reads the table again: that is over before the table is made anew
             data->rollbackPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+        }
         make();
         data->refreshWarn();
         waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 4 && form.rowOf("id", "4") >= 0; }, 20);
@@ -2318,6 +2331,217 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
          "typed is that row's",
          wrong.isEmpty() && stored == "1/abc/NULL/7 3/abe/x/9 5/neu/NULL/-1 6/abe/copy/9" && counts.join(' ') == "3 2 1 0" && left == "0",
          QString("%1 the table held [%2]; rows left after each Delete: %3; in the table then: %4").arg(wrong.join("; "), stored, counts.join(' '), left));
+
+    // ---- rows still being read
+    wrong.clear();
+    again();
+    {
+        // The statement that reads the rows again is held before it is sent:
+        // the grid has its new model, and that has no columns yet.
+        toTestBarrier::arm("query.started");
+        data->refreshWarn();
+        const bool held = waitUntil([] { return toTestBarrier::reached("query.started"); }, 10);
+        const bool bare = grid->editModel() && grid->editModel()->state() == toResultModelEdit::Reading && grid->editModel()->columnCount() == 0;
+        const bool off = !add->isEnabled() && !duplicate->isEnabled() && !del->isEnabled();
+        // the buttons, and what does not go through them
+        add->trigger();
+        grid->addRecord();
+        duplicate->trigger();
+        grid->duplicateRecord();
+        const int early = grid->editModel() ? grid->editModel()->rowCount() : -1;
+        del->trigger();
+        grid->deleteRecord();
+        toTestBarrier::open("query.started");
+        waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() >= 4 && form.rowOf("id", "4") >= 0; }, 20);
+        waitQuiet(15);
+        wait(300);
+        const int rows = grid->editModel() ? grid->editModel()->rowCount() : -1;
+        if (!held || !bare)
+            wrong << QString("the step's own start: the statement was held %1, the grid's model was there without its columns %2").arg(held).arg(bare);
+        if (!off || early != 0 || rows != 4 || waiting() != 0 || !add->isEnabled() || !duplicate->isEnabled() || !del->isEnabled())
+            wrong << QString("while the rows were read: Add, Duplicate and Delete were off %1, the grid had %2 rows; when they came: %3 rows, %4 changes wait, "
+                             "Add, Duplicate and Delete are on %5 %6 %7").arg(off).arg(early).arg(rows).arg(waiting())
+                     .arg(add->isEnabled()).arg(duplicate->isEnabled()).arg(del->isEnabled());
+        else
+        {
+            // the rows that came are the table's: typed into in the view, and a row added
+            on("2");
+            form.typeLine("a", "late");
+            wait(200);
+            const QString typed = holds("2");
+            add->trigger();
+            wait(800);
+            waitQuiet(15);
+            const int at = grid->currentIndex().row();
+            if (typed != "late/old/8" || grid->editModel()->rowCount() != 5 || !grid->editModel()->rowAdded(at) || view->row() != at)
+                wrong << QString("after the rows came: row 2 holds [%1]; after Add the grid has %2 rows, the cursor's row %3 is %4 and the view is on row %5")
+                         .arg(typed).arg(grid->editModel()->rowCount()).arg(at).arg(grid->editModel()->rowAdded(at) ? "new" : "not new").arg(view->row());
+        }
+        form.single->setChecked(false);
+        if (grid->editModel() && grid->editModel()->changed())
+            grid->revertChanges();
+    }
+    step("Data tab: while the rows are being read nothing is added, copied or deleted, by button or otherwise; the rows that come are the table's, "
+         "with no blank row among them, and what is typed and added then is theirs",
+         wrong.isEmpty(), wrong.join("; "));
+
+    // ---- the rows read again with the view open
+    // a table of the list chosen, as a click on it does, without waiting for its rows
+    const auto choose = [&](const QString &name)
+    {
+        for (QTableView *list : browser->findChildren<QTableView*>())
+            if (list->isVisible() && list->model() && !qobject_cast<toResultTableViewEdit*>(list) && !qobject_cast<toResultRecord*>(list))
+                for (int r = 0; r < list->model()->rowCount(); ++r)
+                    if (!list->isRowHidden(r) && list->model()->index(r, 1).data().toString() == name)
+                    {
+                        list->setCurrentIndex(list->model()->index(r, 1));
+                        list->selectRow(r);
+                        return true;
+                    }
+        return false;
+    };
+    const auto ready = [&]()
+    {
+        wait(300);
+        waitUntil([&] { return grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready; }, 20);
+        waitQuiet(15);
+        wait(300);
+    };
+    // the lines of the view, by the names of their columns
+    const auto lines = [&]()
+    {
+        QStringList names;
+        for (int i = 0; i < view->lines()->rowCount(); ++i)
+            names << view->lines()->headerData(i, Qt::Vertical, Qt::DisplayRole).toString().toLower();
+        return names.join(',');
+    };
+    wrong.clear();
+    again();
+    {
+        QStringList seen;
+        on("2");
+        form.clickLine("a");
+        seen << "opened: " + lines();
+        data->refreshWarn();
+        ready();
+        seen << "Refresh: " + lines();
+        // a word typed, Commit, and the next word typed where the cursor stands
+        form.typeLine("a", "limma");
+        recordFormStore(data, grid);
+        ready();
+        seen << "Commit: " + lines();
+        const QString stands = view->currentIndex().isValid()
+                               ? view->lines()->headerData(view->currentIndex().row(), Qt::Vertical, Qt::DisplayRole).toString().toLower() : QString("no line");
+        const bool focused = view->hasFocus() || (QApplication::focusWidget() && view->isAncestorOf(QApplication::focusWidget()));
+        for (const QChar c : QString("lima"))
+            form.key(Qt::Key_A + (c.toUpper().unicode() - 'A'), QString(c));
+        form.key(Qt::Key_Return, "\r");
+        wait(200);
+        recordFormStore(data, grid);
+        ready();
+        const QString after = otherSession(held);
+        // the keys are the four there were; one row holds the word, none the mistake unless it is another row's
+        const QStringList rows = after.split(' ');
+        QStringList ids, words;
+        for (const QString &each : rows)
+        {
+            ids << each.section('/', 0, 0);
+            words << each.section('/', 1, 1);
+        }
+        if (ids.join(',') != "1,2,3,4" || !words.contains("lima") || stands != "a" || !focused)
+            wrong << QString("a word typed after Commit: the cursor stood on [%1], the view had the keys %2; the table holds [%3]").arg(stands).arg(focused).arg(after);
+        // a new row posted, Cancel edit, Rollback
+        add->trigger();
+        wait(500);
+        form.typeLine("id", "9");
+        form.typeLine("a", "neu");
+        data->save();
+        ready();
+        seen << "Post of a new row: " + lines();
+        data->cancelEdit();
+        ready();
+        seen << "Cancel edit: " + lines();
+        data->rollbackPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        ready();
+        seen << "Rollback: " + lines();
+        // another table, and back; another tab of the browser, and back
+        choose(other);
+        ready();
+        const QString otherLines = lines();
+        choose(table);
+        ready();
+        seen << "back from another table: " + lines();
+        for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
+            for (int i = 0; i < tabs->count() && tabs->isVisible(); ++i)
+                if (tabs->tabText(i).remove('&') == "Data" && tabs->currentIndex() == i && tabs->count() > 1)
+                {
+                    tabs->setCurrentIndex(i == 0 ? 1 : 0);
+                    wait(500);
+                    waitQuiet(15);
+                    tabs->setCurrentIndex(i);
+                    ready();
+                    seen << "back from another tab: " + lines();
+                    break;
+                }
+        for (const QString &each : std::as_const(seen))
+            if (!each.endsWith(": id,a,b,n"))
+                wrong << each;
+        if (seen.size() != 8 || otherLines != "id,a")
+            wrong << QString("%1 of 8 looks; the other table's lines: %2").arg(seen.size()).arg(otherLines);
+        // the copy of the key is the model's own: nobody sets it
+        toResultModelEdit *model = grid->editModel();
+        if (model && model->state() == toResultModelEdit::Ready && model->rowCount() > 0 && model->keyColumn(1))
+        {
+            const QModelIndex key = model->index(0, 1);
+            const bool editable = model->flags(key) & Qt::ItemIsEditable;
+            const bool set = model->setData(key, QString("x"), Qt::EditRole);
+            if (editable || set || model->changed())
+                wrong << QString("the copy of the key: can be edited %1, was set %2").arg(editable).arg(set);
+        }
+        else
+            wrong << "the model has no copy of the key to try";
+        form.single->setChecked(false);
+    }
+    step("Data tab, single record view: after Refresh, Commit, the Post of a new row, Cancel edit, Rollback, another table and another tab its lines are "
+         "the table's columns and no copy of the key; a word typed after Commit goes into the column the cursor stood on",
+         wrong.isEmpty(), wrong.join("; "));
+
+    // ---- a new row wished for while a post has the rows read again, and another table chosen meanwhile
+    wrong.clear();
+    again();
+    {
+        on("1");
+        add->trigger();
+        wait(500);
+        form.typeLine("id", "7");
+        form.typeLine("a", "wish");
+        toTestBarrier::arm("query.started");
+        add->trigger();
+        const bool stopped = waitUntil([] { return toTestBarrier::reached("query.started"); }, 10);
+        const bool chosen = choose(other);
+        wait(300);
+        toTestBarrier::open("query.started");
+        ready();
+        toResultModelEdit *model = grid->editModel();
+        const int rows = model ? model->rowCount() : -1;
+        bool added = false;
+        for (int r = 0; model && r < model->rowCount(); ++r)
+            added = added || model->rowAdded(r);
+        if (!stopped || !chosen || rows != 2 || added || waiting() != 0)
+            wrong << QString("the statement was held %1, the other table chosen %2; it shows %3 rows, one of them new %4, %5 changes wait")
+                     .arg(stopped).arg(chosen).arg(rows).arg(added).arg(waiting());
+        form.single->setChecked(false);
+        if (model && model->changed())
+            grid->revertChanges();
+        choose(table);
+        ready();
+        const QString theirs = otherSession("select count(*) from " + other);
+        if (theirs != "2")
+            wrong << "the other table holds " + theirs + " rows";
+    }
+    step("Data tab: a row wished for with Add while a post has the rows read again is not put into another table chosen meanwhile",
+         wrong.isEmpty(), wrong.join("; "));
 
     // ---- Read Only
     wrong.clear();

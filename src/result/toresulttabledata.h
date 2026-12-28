@@ -240,6 +240,17 @@ class toResultTableData
         // in the grid, the cell shown in the view and no other
         void selectShown();
 
+        // Each model the grid is given is one reading of a table, counted here.
+        int Readings = 0;
+        // A new row wished for while a post has the rows read again: it
+        // belongs to the reading that follows the wish and ends with it.
+        struct Wish
+        {
+            bool set = false, bound = false;
+            int reading = 0;
+        };
+        Wish AddWished;
+
         // how cells are edited when the table is not read only
         QAbstractItemView::EditTriggers EditTriggers;
 
