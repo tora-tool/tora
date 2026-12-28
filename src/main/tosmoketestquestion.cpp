@@ -435,6 +435,25 @@ void toSmokeTest::questionKeysTest()
     click(work);
     note(chose == 1, QString("the click on Rollback gave button %1").arg(chose));
 
+    // 12b. a click that came too soon leaves nothing behind: Return presses
+    // the caller's default, not the button the click was on
+    play(
+    {
+        { 100, [&](QDialog *box) { click(named(box, "No")); } },
+        { 700, [&](QDialog *box) { key(box, Qt::Key_Return, "\r"); } },
+    }, 600);
+    said = QMessageBox::NoButton;
+    click(plain);
+    note(said == QMessageBox::Yes, QString("after a click on No in the first half second Return gave %1, not the default Yes").arg(int(said)));
+    play(
+    {
+        { 100, [&](QDialog *box) { click(named(box, "Cancel")); } },
+        { 1300, [&](QDialog *box) { key(box, Qt::Key_Return, "\r"); } },
+    }, 600);
+    chose = -9;
+    click(work);
+    note(chose == 0, QString("after a click on Cancel in the first second Return gave button %1, not the default Commit").arg(chose));
+
     // 13. a window with a field: free when the user's click opened it
     play(
     {
@@ -516,7 +535,7 @@ void toSmokeTest::questionKeysTest()
 
     step("Questions, raised by the user's own click: one takes nothing for half a second with its buttons dim, then its keys as they were, "
          "Return on the caller's default included; one that destroys waits the second and its destroying button takes a click or its key, "
-         "while Commit beside Rollback keeps Return; a window with a field takes what is typed at once, and the same window come by itself "
+         "while Commit beside Rollback keeps Return; a click that came too soon does not choose the button for a later Return; a window with a field takes what is typed at once, and the same window come by itself "
          "takes nothing at once and no Return; the same question from a call that no key or click made is nobody's",
          wrong.isEmpty(), wrong.join("; "));
     // (whether a new window gets the keyboard is the window system's to say, and the test's own gives it to every one)

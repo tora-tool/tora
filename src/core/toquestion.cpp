@@ -695,6 +695,27 @@ namespace toQuestion
             frames().removeLast();
     }
 
+    bool tooSoon(QObject *receiver, QEvent *event)
+    {
+        switch (event->type())
+        {
+            case QEvent::MouseButtonPress:
+            case QEvent::MouseButtonDblClick:
+            case QEvent::TouchBegin:
+            case QEvent::TabletPress:
+                break;
+            default:
+                return false;
+        }
+        if (!receiver || !receiver->isWidgetType())
+            return false;
+        const Asked *one = askedOf(static_cast<QWidget*>(receiver));
+        if (!one || !early(*one))
+            return false;
+        event->ignore();
+        return true;
+    }
+
     void unbidden(QDialog *dialog)
     {
         if (!dialog)

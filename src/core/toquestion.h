@@ -78,6 +78,13 @@ namespace toQuestion
             bool m_counted;
     };
 
+    /** For the application's notify(), before the event goes on: true when
+     *  it is a click on a question that takes nothing yet. It is dropped
+     *  here, ahead of Qt, which gives the keyboard focus to the widget under
+     *  a click before any filter sees it: a later Return would press the
+     *  button the dropped click was on. */
+    TORA_EXPORT bool tooSoon(QObject *receiver, QEvent *event);
+
     /** A dialog that is no message box and comes up without the user having
      *  called for it: it is treated as a question, as described above. Call
      *  before it is shown. */

@@ -36,6 +36,8 @@ int toApplication::caught()
 bool toApplication::notify(QObject *receiver, QEvent *event)
 {
     const toQuestion::Dispatch handled(event);
+    if (toQuestion::tooSoon(receiver, event))
+        return true;
     try
     {
         return QApplication::notify(receiver, event);
