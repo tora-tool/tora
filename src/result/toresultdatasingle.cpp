@@ -61,6 +61,14 @@ toResultDataSingle::toResultDataSingle(QWidget *parent)
     QVBoxLayout *h = new QVBoxLayout;
     h->setContentsMargins(0, 0, 0, 0);
     h->setSpacing(0);
+    if (ViewOnly)
+    {
+        QLabel *note = new QLabel(tr("This view shows the row. To change it, close the view and edit the row in the grid."), this);
+        note->setObjectName("singleViewOnly");
+        note->setWordWrap(true);
+        note->setContentsMargins(6, 4, 6, 4);
+        h->addWidget(note);
+    }
     ProgressBar = new QProgressBar(this);
     ProgressBar->setFormat("%v / %m");
     h->addWidget(ProgressBar);
@@ -105,6 +113,7 @@ void toResultDataSingle::changeSource(toResultModelEdit *model, int _row)
         // (a line takes 32767 characters unless told otherwise and cuts the rest, of a text pasted too)
         edit->setMaxLength(std::numeric_limits<int>::max());
         edit->setObjectName(QString::number(row));
+        edit->setReadOnly(ViewOnly);
         edit->setSizePolicy(QSizePolicy(QSizePolicy::MinimumExpanding,
                                         QSizePolicy::Minimum));
         grid->addWidget(edit, row, col);
@@ -112,6 +121,7 @@ void toResultDataSingle::changeSource(toResultModelEdit *model, int _row)
         grid->setColumnStretch(col++, 1);
 
         QCheckBox *box = new QCheckBox(("NULL"), this);
+        box->setEnabled(!ViewOnly);
         connect(box, &QAbstractButton::toggled, edit, &QWidget::setDisabled);
         grid->addWidget(box, row, col++);
 
@@ -129,6 +139,8 @@ void toResultDataSingle::changeSource(toResultModelEdit *model, int _row)
         });
         connect(edit, &QLineEdit::editingFinished, this, &toResultDataSingle::saveRow);
         grid->addWidget(btn, row, col++);
+        // (its editor would change the row)
+        btn->setVisible(!ViewOnly);
 
         Value.append(edit);
         Null.append(box);
@@ -189,15 +201,15 @@ void toResultDataSingle::changeRow(int row)
         // Bytes are shown as the grid shows them, in hexadecimal digits, and
         // cannot be typed over: as a text they are another value
         const bool bytes = Model->data(row, i, Qt::UserRole).typeId() == QMetaType::QByteArray;
-        (*val)->setReadOnly(bytes);
-        (*chk)->setEnabled(!bytes);
+        (*val)->setReadOnly(ViewOnly || bytes);
+        (*chk)->setEnabled(!ViewOnly && !bytes);
         (*val)->setText(bytes ? Model->data(row, i, Qt::DisplayRole).toString() : str.toString());
     }
 
     // A row just added that holds nothing yet is there to be typed into: its
     // boxes are open, but for one the user ticked. A row of the table shows
     // every NULL as one.
-    if (!any && Model->rowAdded(row))
+    if (!ViewOnly && !any && Model->rowAdded(row))
     {
         int i = 1 + Model->getPriKeys().size();
         for (chk = Null.begin(); chk != Null.end(); chk++, i++)
@@ -211,7 +223,7 @@ void toResultDataSingle::changeRow(int row)
 
 void toResultDataSingle::saveRow()
 {
-    if (Row < 0 || Filling || !Model)
+    if (ViewOnly || Row < 0 || Filling || !Model)
         return;
 
     // Every field is read before any is stored: a value stored puts the row
@@ -261,7 +273,7 @@ void toResultDataSingle::saveRow()
 // then: a box the form sets while it shows a row says nothing of what is wanted.
 void toResultDataSingle::bringBack(int column)
 {
-    if (Row < 0 || Filling || !Model || !Before.contains(column))
+    if (ViewOnly || Row < 0 || Filling || !Model || !Before.contains(column))
         return;
     const QVariant value = Before.take(column);
     if (Model->data(Row, column, Qt::UserRole).isNull())
@@ -271,7 +283,7 @@ void toResultDataSingle::bringBack(int column)
 
 void toResultDataSingle::showMemo(int col)
 {
-    if (!Model)
+    if (ViewOnly || !Model)
         return;
     QModelIndex index = Model->index(Row, col);
     if (index.isValid())

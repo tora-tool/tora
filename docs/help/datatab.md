@@ -12,8 +12,8 @@ the table, then **Commit** or **Roll back**.
 - Click a cell and type to change it.
 - **Add a new record** adds an empty row; **Duplicate an existing record**
   adds a copy of the row under the cursor. Add posts what was edited before
-  it first, as leaving the edited row does, and the single record view
-  shows the new row.
+  it first, as leaving the edited row does. With the single record view
+  open, Add and Duplicate close it: the new row is typed into in the grid.
 - **Delete current record from table** deletes the row under the cursor.
   The **Delete** key deletes the selected rows too, after asking.
 
@@ -81,7 +81,7 @@ button's drop-down lists the filters kept for the table, to apply one, and
 
 | Button | Does |
 |---|---|
-| **Single record view** | Shows one row as a form, a field per column. |
+| **Single record view** | Shows one row as a form, a field per column, with **NULL** ticked where the row holds none. It shows the row and does not change it: rows are edited in the grid. |
 | **Export the rows to a file** | Opens the [export window](lists.html#export). |
 | **Stop reading rows** | Stops fetching a large table. |
 | First, previous, next and last row | Move through the rows. |

@@ -65,6 +65,11 @@ class toResultDataSingle : public QWidget
             return Row;
         }
 
+        // The form shows a row and changes none: it keeps a copy of the row's
+        // values, and what was typed into that copy went into other rows
+        // than the one it was typed for. Rows are edited in the grid.
+        static constexpr bool ViewOnly = true;
+
         /** What the fields hold goes into the row, as when a field is left */
         void store() { saveRow(); }
 

@@ -73,6 +73,7 @@ class toSmokeTest : public QObject
         void recordFormAlone();
         void recordFormStore(class toResultTableData *data, class toResultTableViewEdit *grid);
         void recordFormRowsTest(class toBrowser *browser);
+        void recordFormViewOnlyTest(class toBrowser *browser);
         void recordFormNullTest(class toBrowser *browser);
         void recordFormRefreshTest(class toBrowser *browser);
         void binaryNotTextTest(class toBrowser *browser);

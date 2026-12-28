@@ -1757,6 +1757,10 @@ Q_GUI_EXPORT void qt_handleKeyEvent(QWindow *window, QEvent::Type type, int key,
 
 namespace
 {
+    // The single record view shows a row and changes none. The steps and the
+    // parts of steps that type into it wait for the view that edits again.
+    const bool FormEdits = !toResultDataSingle::ViewOnly;
+
     // The parts of the Data tab that the steps of the single record view work with
     struct RecordForm
     {
@@ -1915,21 +1919,31 @@ void toSmokeTest::recordFormAlone()
         return;
     }
     // (Oracle: the steps below are written in the SQL of the other two)
+    if (!FormEdits)
+        step("Data tab, single record view: its steps that type into it: skipped", true,
+             "the view shows a row and changes none; held back are the NULL box, NULL unticked again, "
+             "the mouse and the keys, and two fields typed one after the other");
+    recordFormViewOnlyTest(browser);
     if (m_oracle)
     {
-        recordFormClicksTest(browser);
+        if (FormEdits)
+            recordFormClicksTest(browser);
         errorAtEventTest();
         return;
     }
     recordFormRowsTest(browser);
-    recordFormNullTest(browser);
+    if (FormEdits)
+        recordFormNullTest(browser);
     recordFormRefreshTest(browser);
     binaryNotTextTest(browser);
     editPasteTest(browser);
     memoNullTest(browser);
-    recordFormUntickTest(browser);
-    recordFormClicksTest(browser);
-    recordFormTwoFieldsTest(browser);
+    if (FormEdits)
+    {
+        recordFormUntickTest(browser);
+        recordFormClicksTest(browser);
+        recordFormTwoFieldsTest(browser);
+    }
     keyTimeTest(browser);
     keyTypesTest(browser);
     addAfterEditTest(browser);
@@ -2001,7 +2015,9 @@ void toSmokeTest::recordFormAssistantTest()
         edit = form.field("a");
         const QString field = edit ? edit->text() : QString("?"), row = form.value(form.rowOf("id", "1"), "a").toString();
         const bool waits = grid->editModel() && grid->editModel()->changed();
-        kept = told.value("error").toString().contains("single record view") && field == "abc" && row == "abc" && !waits;
+        // (a field that only shows is no control at all: any refusal will do then)
+        const QString refusal = told.value("error").toString();
+        kept = (FormEdits ? refusal.contains("single record view") : !refusal.isEmpty()) && field == "abc" && row == "abc" && !waits;
         seen = QString("%1; the field shows [%2], the row holds [%3], a change waits: %4").arg(said, field, row).arg(waits);
         // (what a tool typed is not left to be posted)
         if (waits)
@@ -2206,6 +2222,223 @@ void toSmokeTest::recordFormRefreshTest(toBrowser *browser)
     otherSession("drop table " + table);
 }
 
+// The single record view shows a row and changes none: with the mouse and the
+// keys nothing is typed or ticked in it, its buttons go from row to row, and
+// Delete, Add and Duplicate do to the grid's rows what they do there
+void toSmokeTest::recordFormViewOnlyTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_form_view" : "TORA_FORM_VIEW";
+    m_doing = "record form " + table;
+    QString held;
+    if (m_oracle)
+    {
+        otherSession("drop table " + table + " purge");
+        otherSession("create table " + table + " as select 1 id, cast('abc' as varchar2(20)) a, cast(null as varchar2(20)) b from dual"
+                     " union all select 2, 'abd', 'old' from dual union all select 3, 'abe', 'x' from dual union all select 4, 'abf', 'y' from dual");
+        held = "select listagg(id || '/' || coalesce(a, 'NULL') || '/' || coalesce(b, 'NULL'), ' ') within group (order by id) from " + table;
+    }
+    else
+    {
+        otherSession("drop table if exists " + table);
+        otherSession("create table " + table + " (id int primary key, a varchar(20), b varchar(20))");
+        otherSession("insert into " + table + " values (1, 'abc', null), (2, 'abd', 'old'), (3, 'abe', 'x'), (4, 'abf', 'y')");
+        held = m_pg ? "select string_agg(id || '/' || coalesce(a, 'NULL') || '/' || coalesce(b, 'NULL'), ' ' order by id) from " + table
+               : "select group_concat(concat(id, '/', coalesce(a, 'NULL'), '/', coalesce(b, 'NULL')) order by id separator ' ') from " + table;
+    }
+    const auto always = qScopeGuard([=, this]() { otherSession("drop table " + table + (m_oracle ? " purge" : "")); });
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+        return;
+    RecordForm form(data, grid);
+    toResultDataSingle *view = data->findChild<toResultDataSingle*>();
+    QStringList wrong;
+    // what the view shows of a and b
+    const auto shows = [&]()
+    {
+        QStringList values;
+        for (const char *heading : { "a", "b" })
+        {
+            QLineEdit *edit = form.field(heading);
+            QCheckBox *box = form.null(heading);
+            values << (!edit || !box ? QString("?") : box->isChecked() ? QString("NULL") : edit->text());
+        }
+        return values.join('/');
+    };
+    // and what the grid's row holds of them
+    const auto holds = [&](int row)
+    {
+        QStringList values;
+        for (const char *heading : { "a", "b" })
+            values << (form.value(row, heading).isNull() ? QString("NULL") : form.value(row, heading).toString());
+        return values.join('/');
+    };
+    const auto waiting = [&]() { return grid->editModel() ? grid->editModel()->changes().size() : -1; };
+
+    // nothing in it can be typed into or ticked
+    if (!view || !form.show("id", "1"))
+        wrong << "the view did not show";
+    else
+    {
+        wait(300);
+        QLabel *note = data->findChild<QLabel*>("singleViewOnly");
+        if (!note || !note->isVisible())
+            wrong << "the view does not say that it changes nothing";
+        picture("single-record-view");
+        int open = 0, buttons = 0;
+        for (QLineEdit *edit : view->findChildren<QLineEdit*>())
+            open += !edit->isReadOnly();
+        for (QCheckBox *box : view->findChildren<QCheckBox*>())
+            open += box->isEnabled();
+        for (QAbstractButton *button : view->findChildren<QAbstractButton*>())
+            buttons += button->isVisible() && !qobject_cast<QCheckBox*>(button);
+        if (open || buttons)
+            wrong << QString("%1 fields and boxes are open, %2 buttons of large editors are shown").arg(open).arg(buttons);
+        if (shows() != "abc/NULL")
+            wrong << "the row is shown as [" + shows() + "]";
+        // the mouse and the keys
+        if (QLineEdit *edit = form.field("a"))
+        {
+            form.click(edit);
+            form.keys("zz");
+            form.key(Qt::Key_Backspace);
+            form.key(Qt::Key_Tab, "\t");
+        }
+        for (const char *heading : { "a", "b" })
+            if (QCheckBox *box = form.null(heading))
+                form.click(box);
+        if (QLineEdit *edit = form.field("b"))
+        {
+            form.click(edit);
+            form.keys("new");
+            form.key(Qt::Key_Tab, "\t");
+        }
+        wait(300);
+        if (shows() != "abc/NULL" || holds(form.rowOf("id", "1")) != "abc/NULL" || waiting() != 0)
+            wrong << QString("after clicks and keys the view shows [%1], the row holds [%2] and %3 changes wait")
+                     .arg(shows(), holds(form.rowOf("id", "1"))).arg(waiting());
+
+        // from row to row
+        const int last = grid->editModel()->rowCount() - 1;
+        const auto go = [&](const char *button, int row)
+        {
+            if (QAction *action = form.act(button))
+                action->trigger();
+            wait(300);
+            if (view->currentRow() != row || shows() != holds(row))
+                wrong << QString("%1: the view is on row %2 and shows [%3], the grid's row %4 holds [%5]")
+                         .arg(button).arg(view->currentRow()).arg(shows()).arg(row).arg(holds(row));
+        };
+        go("Go to last row", last);
+        go("Go to next row", last);
+        go("Go to previous row", last - 1);
+        go("Go to first row", 0);
+        go("Go to previous row", 0);
+        go("Go to next row", 1);
+        if (waiting() != 0)
+            wrong << QString("going from row to row left %1 changes").arg(waiting());
+    }
+
+    // Delete with the view open: that row goes, and the others stay as they are
+    if (view && form.show("id", "2"))
+    {
+        wait(300);
+        if (QAction *del = form.act("Delete current record"))
+            del->trigger();
+        waitUntil([&] { return form.rowOf("id", "2") < 0 && waiting() == 0; }, 15);
+        waitQuiet(15);
+        wait(300);
+        QStringList left;
+        for (const char *id : { "1", "3", "4" })
+            left << holds(form.rowOf("id", id));
+        if (form.rowOf("id", "2") >= 0 || left.join(' ') != "abc/NULL abe/x abf/y" || waiting() != 0)
+            wrong << QString("Delete in the view: row 2 still there %1, the others hold [%2], %3 changes wait").arg(form.rowOf("id", "2") >= 0).arg(left.join(' ')).arg(waiting());
+        if (form.single->isChecked() && shows() != holds(view->currentRow()))
+            wrong << QString("after Delete the view shows [%1], its row holds [%2]").arg(shows(), holds(view->currentRow()));
+    }
+    else
+        wrong << "the view did not show row 2";
+
+    // Add and Duplicate with the view open: the grid comes back, and the new
+    // row is typed there
+    const auto fresh = [&](const char *button, const QString &id, const QString &a)
+    {
+        if (QAction *action = form.act(button))
+            action->trigger();
+        wait(800);
+        waitQuiet(15);
+        const int row = grid->currentIndex().row();
+        if (form.single->isChecked() || !grid->isVisible() || view->isVisible() || row < 0 || !grid->editModel()->rowAdded(row))
+        {
+            wrong << QString("%1: the view is still open %2, the grid is shown %3, the cursor's row is new %4")
+                     .arg(button).arg(form.single->isChecked()).arg(grid->isVisible()).arg(row >= 0 && grid->editModel()->rowAdded(row));
+            return;
+        }
+        grid->editModel()->setData(grid->editModel()->index(row, form.column("id")), id, Qt::EditRole);
+        if (!a.isEmpty())
+            grid->editModel()->setData(grid->editModel()->index(row, form.column("a")), a, Qt::EditRole);
+        data->save();
+        waitUntil([&] { return waiting() == 0; }, 15);
+        waitQuiet(15);
+    };
+    if (view && form.show("id", "1"))
+    {
+        wait(300);
+        fresh("Add a new record", "5", "new");
+    }
+    if (view && form.show("id", "3"))
+    {
+        wait(300);
+        fresh("Duplicate an existing record", "6", QString());
+    }
+    if (form.single)
+        form.single->setChecked(false);
+    wait(300);
+    recordFormStore(data, grid);
+    const QString stored = otherSession(held);
+
+    // Delete pressed again and again in the view: each time the row it shows
+    // then, one row and no more, and with the last row the view closes
+    QStringList counts;
+    QAction *del = form.act("Delete current record");
+    if (view && del && form.showRow(0))
+    {
+        wait(300);
+        for (int press = 0; press < 8 && grid->editModel() && grid->editModel()->rowCount() > 0; ++press)
+        {
+            const int before = grid->editModel()->rowCount();
+            del->trigger();
+            waitUntil([&] { return grid->editModel()->rowCount() < before && waiting() == 0; }, 15);
+            waitQuiet(15);
+            wait(200);
+            const int rows = grid->editModel()->rowCount();
+            counts << QString::number(rows);
+            if (rows > 0 && (!form.single->isChecked() || shows() != holds(view->currentRow())))
+                wrong << QString("Delete again, %1 rows left: the view is open %2 and shows [%3], its row holds [%4]")
+                         .arg(rows).arg(form.single->isChecked()).arg(shows(), holds(view->currentRow()));
+        }
+        if (form.single->isChecked() || view->isVisible() || !grid->isVisible())
+            wrong << "with the last row deleted the view is still open";
+    }
+    else
+        wrong << "the view did not show the first row";
+    if (form.single)
+        form.single->setChecked(false);
+    wait(300);
+    recordFormStore(data, grid);
+    const QString left = otherSession("select count(*) from " + table);
+    step("Data tab, single record view: it shows the row and changes none, with the mouse and the keys too; First, Previous, Next and Last show "
+         "their rows; Delete takes the row shown and no other, pressed again too, and the view closes with the last row; Add and Duplicate close "
+         "the view and the new row is typed in the grid",
+         wrong.isEmpty() && stored == "1/abc/NULL 3/abe/x 4/abf/y 5/new/NULL 6/abe/x" && counts.join(' ') == "4 3 2 1 0" && left == "0",
+         QString("%1 the table held [%2]; rows left after each Delete: %3; in the table then: %4").arg(wrong.join("; "), stored, counts.join(' '), left));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    wait(300);
+}
+
 // Bytes are shown as hexadecimal digits. As a text they are another value:
 // no editor may take them for one and write that back.
 void toSmokeTest::binaryNotTextTest(toBrowser *browser)
@@ -2288,8 +2521,18 @@ void toSmokeTest::binaryNotTextTest(toBrowser *browser)
             field->setFocus();
             emit field->editingFinished();
         }
-        if (QLineEdit *other = form.field("t"))
-            form.type(other, "new");
+        if (FormEdits)
+        {
+            if (QLineEdit *other = form.field("t"))
+                form.type(other, "new");
+        }
+        else
+        {
+            // (the column beside the bytes is changed in the grid)
+            form.single->setChecked(false);
+            wait(300);
+            grid->editModel()->setData(cell("t"), QString("new"), Qt::EditRole);
+        }
         wait(300);
         waiting = grid->editModel()->changes().size();
         form.single->setChecked(false);
@@ -2350,7 +2593,19 @@ void toSmokeTest::editPasteTest(toBrowser *browser)
     }
     // in the single record view
     QString inForm = "no field";
-    if (form.show("id", "1"))
+    if (!FormEdits)
+    {
+        // (it shows what the cell took, all of it)
+        if (form.show("id", "1"))
+        {
+            wait(300);
+            if (QLineEdit *note = form.field("note"))
+                inForm = ends(note->text());
+            form.single->setChecked(false);
+            wait(300);
+        }
+    }
+    else if (form.show("id", "1"))
     {
         wait(300);
         if (QLineEdit *other = form.field("other"))
@@ -2368,8 +2623,9 @@ void toSmokeTest::editPasteTest(toBrowser *browser)
     recordFormStore(data, grid);
     const QString stored = otherSession(held);
     const QString whole = QString("%1 characters ending in Z").arg(length);
-    step("Data tab: a text of 40,000 characters pasted over a short value is taken whole, in the cell and in the single record view",
-         inCell == whole && inForm == whole && stored == QString("%1Z/%1Z").arg(length),
+    step(FormEdits ? "Data tab: a text of 40,000 characters pasted over a short value is taken whole, in the cell and in the single record view"
+                   : "Data tab: a text of 40,000 characters pasted over a short value is taken whole in the cell, and the single record view shows all of it",
+         inCell == whole && inForm == whole && stored == (FormEdits ? QString("%1Z/%1Z").arg(length) : QString("%1Z/5f").arg(length)),
          QString("in the cell %1; in the form %2; the table holds [%3]").arg(inCell, inForm, stored));
     if (data->hasUncommitted())
         data->rollbackPosted();
@@ -2917,7 +3173,9 @@ void toSmokeTest::keyTimeTest(toBrowser *browser)
             data->save();
             refused("deleted in the grid");
 
-            if (form.show("note", "micro"))
+            if (!FormEdits)
+                ;
+            else if (form.show("note", "micro"))
             {
                 wait(300);
                 if (QLineEdit *edit = form.field("note"))
@@ -3052,7 +3310,9 @@ void toSmokeTest::keyTypesTest(toBrowser *browser)
         data->save();
         refused("deleted in the grid");
 
-        if (form.show("note", "first"))
+        if (!FormEdits)
+            ;
+        else if (form.show("note", "first"))
         {
             wait(300);
             if (QLineEdit *edit = form.field("note"))
@@ -3227,12 +3487,19 @@ void toSmokeTest::addAfterEditTest(toBrowser *browser)
             if (form.show("note", "two"))
             {
                 wait(300);
-                if (QLineEdit *edit = form.field("note"))
-                    form.type(edit, "form");
+                if (FormEdits)
+                    if (QLineEdit *edit = form.field("note"))
+                        form.type(edit, "form");
                 wait(300);
                 add->trigger();
-                const int fresh = added("Add in the single record view", "1 updated, 0 added, 0 deleted");
-                if (data->findChild<toResultDataSingle*>() && data->findChild<toResultDataSingle*>()->currentRow() != fresh)
+                const int fresh = added("Add in the single record view", FormEdits ? "1 updated, 0 added, 0 deleted" : "");
+                if (!FormEdits)
+                {
+                    // (the new row is typed into in the grid, which comes back for it)
+                    if (form.single->isChecked() || !grid->isVisible())
+                        wrong << "Add left the single record view open";
+                }
+                else if (data->findChild<toResultDataSingle*>() && data->findChild<toResultDataSingle*>()->currentRow() != fresh)
                     wrong << "the single record view does not show the new row";
                 form.single->setChecked(false);
                 wait(300);
@@ -3256,7 +3523,7 @@ void toSmokeTest::addAfterEditTest(toBrowser *browser)
     const QString after = otherSession(holds);
     step("Data tab: Add a new record with an edit still in the grid posts the edit and not the new row, in the grid and in the "
          "single record view: no empty row goes into the table",
-         wrong.isEmpty() && after == "edited form three",
+         wrong.isEmpty() && after == (FormEdits ? "edited form three" : "edited two three"),
          "the table holds [" + after + "]" + (wrong.isEmpty() ? QString() : " | " + wrong.join(" | ")));
     if (data && data->hasUncommitted())
         data->rollbackPosted();

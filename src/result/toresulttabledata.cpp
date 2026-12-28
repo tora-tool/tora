@@ -352,6 +352,12 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     duplicateAct = toolbar->addAction(
                        toIcons::icon("duplicaterecord"),
                        tr("Duplicate an existing record"));
+    // (the copy is typed into in the grid: the single record view shows a row and changes none)
+    connect(duplicateAct, &QAction::triggered, this, [this]()
+    {
+        if (singleAct->isChecked())
+            singleAct->setChecked(false);
+    });
     connect(duplicateAct, &QAction::triggered, Edit, &toResultTableViewEdit::duplicateRecord);
 
     // TOra writes the changes in a session of their own and commits them
@@ -644,6 +650,18 @@ void toResultTableData::setModel(toResultModel *model)
     connect(Model, qOverload<bool>(&toResultModelEdit::changed), discardAct, &QAction::setEnabled);
     // an edit not posted yet is something to commit or roll back too (as in Toad)
     connect(Model, qOverload<bool>(&toResultModelEdit::changed), this, [this](bool) { showUncommitted(); });
+    // The single record view shows the row the cursor is on. When a row is
+    // taken out that is another row, and with the last row gone there is
+    // none to show.
+    connect(Model, &QAbstractItemModel::rowsRemoved, this, [this]()
+    {
+        if (!singleAct->isChecked())
+            return;
+        if (Model && Model->rowCount() > 0)
+            singleRecordForm(true);
+        else
+            singleAct->setChecked(false);
+    });
     // the selection belongs to the model: with a new model there is a new one to listen to
     if (Model && Edit->selectionModel())
         connect(Edit->selectionModel(), &QItemSelectionModel::currentRowChanged, this, &toResultTableData::rowLeft, Qt::UniqueConnection);
@@ -675,16 +693,13 @@ void toResultTableData::newRecord()
 {
     if (Posting || PostRuns || !Model)
         return;
-    // (a field of the single record view that was typed into and not left yet)
-    if (Form->isVisible())
-        Form->store();
-    // The single record view shows the new row: left on the row before, it
-    // had the grid leave the new row when it was closed, which posted it
+    // The single record view shows a row and changes none: a new row is
+    // typed into in the grid, which comes back for it
+    if (singleAct->isChecked())
+        singleAct->setChecked(false);
     const auto add = [this]()
     {
         Edit->addRecord();
-        if (Form->isVisible() && Edit->currentIndex().isValid())
-            Form->changeRow(Edit->currentIndex().row());
     };
     if (Model->changed())
     {
