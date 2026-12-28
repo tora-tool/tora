@@ -1691,6 +1691,15 @@ void toSmokeTest::assistantLossTest()
             told = execute("create " + kind + " " + longer + what, "Create");
             expect("Test, new code of a longer name", asked.size() == 1 && titled(asked.value(0).title, "The assistant asks to create code")
                    && asked.value(0).text.contains(longer) && there(longer), heard() + " " + json(told));
+            if (m_mysql)
+            {
+                // an option with a bracket before the kind of object: it is still new code, asked about by its name
+                const QString bracket = name("code5");
+                told = execute("create definer=current_user() " + kind + " " + bracket + what, "Create");
+                expect("Test, new code behind an option with a bracket", asked.size() == 1
+                       && titled(asked.value(0).title, "The assistant asks to create code") && asked.value(0).text.contains(bracket)
+                       && there(bracket), heard() + " " + json(told));
+            }
             told = execute("create or replace " + kind + " " + function + what, "Run it");
             question("Test, replaced", statementTitle, "This replaces the " + kind + " " + function + ".", "Don't run");
             expect("Test, replaced", told.value("ran").toBool(), json(told));

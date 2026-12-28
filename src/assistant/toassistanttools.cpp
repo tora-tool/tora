@@ -4399,8 +4399,13 @@ QString toAssistantTools::madeCode(const QString &sql)
     // One read short would stand for another object in the question.
     const QString part = "(?:`(?:[^`]|``)+`|\"(?:[^\"]|\"\")+\"|[\\p{L}\\p{N}_$#]+)";
     const QString gap = "(?:\\s|--[^\\n]*\\n|#[^\\n]*\\n|/\\*.*?\\*/)*";
+    // Between CREATE and the kind of object stand its options: DEFINER =
+    // CURRENT_USER(), a user in quotes, a comment. A bracket that holds
+    // something, or a semicolon, ends it: that is another statement's
+    const QString option = "(?:'(?:[^']|'')*'|`(?:[^`]|``)*`|\"(?:[^\"]|\"\")*\"|/\\*(?:[^*]|\\*(?!/))*\\*/|--[^\\n]*\\n|#[^\\n]*\\n"
+                           "|\\(\\s*\\)|(?!/\\*|--)[^;('`\"#])";
     static const QRegularExpression makes(
-        "^" + gap + "CREATE\\b[^;(]*?\\b"
+        "^" + gap + "CREATE\\b" + option + "*?\\b"
         "(PACKAGE\\s+BODY|PACKAGE|PROCEDURE|FUNCTION|TRIGGER|TYPE\\s+BODY|TYPE|VIEW|EVENT)\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?"
         "(" + part + "(?:" + gap + "\\." + gap + part + ")*)",
         QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);

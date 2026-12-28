@@ -927,6 +927,20 @@ int main(int argc, char **argv)
                 { "create procedure a -- x\n . `b c`() select 1", "PROCEDURE a.`b c`" },
                 { "/* new */ create view if not exists v as select 1", "VIEW v" },
                 { "create or replace package body pkg as end;", "PACKAGE BODY pkg" },
+                // a bracket, a quote or a comment among the options before the kind
+                { "create definer=current_user() procedure p() select 1", "PROCEDURE p" },
+                { "create definer = current_user ( ) sql security invoker view shop.v as select 1", "VIEW shop.v" },
+                { "create definer=`a(b`@`%` function f() returns int return 1", "FUNCTION f" },
+                { "create definer='x;y'@'%' trigger t before insert on a for each row set new.b = 1", "TRIGGER t" },
+                { "create /* ( */ or replace procedure p() select 1", "PROCEDURE p" },
+                { "create -- (\n procedure p() select 1", "PROCEDURE p" },
+                { "create # (\n procedure p() select 1", "PROCEDURE p" },
+                { "create /* procedure x */ view v as select 1", "VIEW v" },
+                { "create definer=`procedure x`@`%` view v as select 1", "VIEW v" },
+                { "create table t (id int) comment 'procedure x'", "" },
+                { "create table t (id int comment 'view v') engine = innodb", "" },
+                { "create index i on t ((lower(name))) comment 'view v'", "" },
+                { "create /* a */ table t (/* b */ id int) comment 'procedure x'", "" },
                 { "create table t (id int)", "" },
                 { "select 'create procedure p'", "" }
             };
