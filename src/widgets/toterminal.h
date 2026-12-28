@@ -33,6 +33,14 @@ class toTerminal : public QWidget
          * otherwise, so that is what a terminal starts with. */
         virtual void setDark(bool dark) = 0;
 
+        /** Let go of the terminal: it is hidden, its program is ended, and the terminal
+         * deletes itself when the program is gone. Nothing is waited for, and finished()
+         * is not sent for this end. */
+        virtual void retire()
+        {
+            deleteLater();
+        }
+
     signals:
         /** The program has ended */
         void finished();

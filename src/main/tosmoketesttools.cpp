@@ -11,6 +11,10 @@
 #include "main/topreferences.h"
 #include "main/tosmoketestparts.h"
 #include "core/toshellpart.h"
+#include <QDir>
+#include <QElapsedTimer>
+#include <QProcess>
+#include <QTimer>
 #include <QStackedWidget>
 #include <QStyleFactory>
 #include <QtWidgets/QVBoxLayout>
@@ -47,6 +51,11 @@
 #include "tools/topiechart.h"
 #include "widgets/toterminal.h"
 #include "assistant/toassistantlaunch.h"
+
+#ifndef Q_OS_WIN
+#include <signal.h>
+#include <cerrno>
+#endif
 
 // A theme chosen in Preferences is for the next start. The steps that look at several themes in one run
 // take it at once, as a start would.
@@ -5257,7 +5266,7 @@ void toSmokeTest::connectionsPanelTest()
     wait(100);
 }
 
-// Whether the system still has a process of this id (Windows; elsewhere not asked)
+// Whether the system still has a process of this id
 static bool processThere(qulonglong id)
 {
 #ifdef Q_OS_WIN
@@ -5266,8 +5275,17 @@ static bool processThere(qulonglong id)
     list.waitForFinished(15000);
     return list.readAllStandardOutput().contains("\"" + QByteArray::number(id) + "\"");
 #else
-    Q_UNUSED(id);
-    return false;
+    // (a process that has ended and waits to be collected is over too)
+    if (id == 0 || (::kill(pid_t(id), 0) != 0 && errno != EPERM))
+        return false;
+    QFile state(QString("/proc/%1/stat").arg(id));
+    if (state.open(QIODevice::ReadOnly))
+        return !QString::fromLatin1(state.readAll()).section(')', -1).trimmed().startsWith('Z');
+    QProcess ps;
+    ps.start("ps", { "-o", "stat=", "-p", QString::number(id) });
+    ps.waitForFinished(5000);
+    const QByteArray stat = ps.readAllStandardOutput().trimmed();
+    return !stat.isEmpty() && !stat.startsWith('Z');
 #endif
 }
 
@@ -5376,10 +5394,9 @@ void toSmokeTest::terminalTest()
     if (reads)
         drawn = waitUntil([&]() { return !terminal() || screen().contains("TORA-TERMINAL-ONE"); }, 15) && terminal();
     const QString first = screen();
-    // QTermWidget off screen does not tell that its program ended: asked of TOra's own terminal only
-    const bool ended = began && waitUntil([&]() { return !terminal() && message->text().contains("has ended"); }, reads ? 30 : 6);
+    const bool ended = began && waitUntil([&]() { return !terminal() && message->text().contains("has ended"); }, 30);
     step("Assistant panel, terminal: a program's output is drawn, and when it ends by itself the panel says so",
-         chosen && began && drawn && (ended || !reads),
+         chosen && began && drawn && ended,
          QString("agent chosen %1, terminal %2, drawn %3 (%4), ended %5: %6").arg(chosen ? "yes" : "no", began ? "yes" : "no",
                  reads ? (drawn ? "yes" : "no") : "not read", first.simplified().left(80), ended ? "yes" : "no", message->text().left(80)));
 
@@ -5410,6 +5427,76 @@ void toSmokeTest::terminalTest()
          QString("terminal %1, typed %2 (%3), process %4 ran %5, new terminal %6, the old process gone %7").arg(again ? "yes" : "no",
                  typed ? "yes" : "no", second.simplified().right(60)).arg(id).arg(running ? "yes" : "no", replaced ? "yes" : "no",
                          id ? (gone ? "yes" : "no") : "not looked at"));
+
+#ifndef Q_OS_WIN
+    // a program that does not end when its terminal is closed, as an agent
+    // that takes its time: New chat ends it all the same, and TOra goes on
+    {
+        settings.setValue("Assistant/CustomCommand", "/bin/sh -c \"trap '' HUP TERM; echo TORA-TERMINAL-THREE; sleep 600\"");
+        choose(toAssistantAgent::find("custom").name);
+        start->click();
+        const bool there = waitUntil([&]() { return terminal() != nullptr; }, 20);
+        wait(1500);
+        const qulonglong stays = there ? terminal()->property("processId").toULongLong() : 0;
+        const bool ran = stays != 0 && processThere(stays);
+        const QPointer<toTerminal> before = terminal();
+        // the longest the interface stood still from here on: a timer that
+        // is due every 50 ms tells
+        QElapsedTimer since;
+        qint64 held = 0;
+        QTimer beat;
+        beat.setInterval(50);
+        connect(&beat, &QTimer::timeout, &beat, [&]() { held = qMax(held, since.restart()); });
+        since.start();
+        beat.start();
+        fresh->click();
+        const bool next = waitUntil([&]() { return terminal() && terminal() != before.data(); }, 20);
+        const bool ended = stays != 0 && waitUntil([&]() { return !processThere(stays); }, 15);
+        // and stopped outright, with the same kind of program in the new terminal
+        wait(1500);
+        const qulonglong second = terminal() ? terminal()->property("processId").toULongLong() : 0;
+        QMetaObject::invokeMethod(dock, "stop", Qt::DirectConnection, Q_ARG(bool, false));
+        const bool closed = waitUntil([&]() { return terminal() == nullptr; }, 10);
+        const bool secondEnded = second != 0 && waitUntil([&]() { return !processThere(second); }, 15);
+        wait(500);
+        beat.stop();
+        held = qMax(held, since.elapsed());
+        step("Assistant panel, terminal: a program that ignores the hang-up is ended by New chat and by a stop, and the interface is not held",
+             there && ran && next && ended && closed && secondEnded && held < 700,
+             QString("terminal %1, process %2 ran %3, new terminal %4, the old process gone %5; stop: terminal closed %6, process %7 gone %8; "
+                     "the interface stood still for at most %9 ms")
+                 .arg(there ? "yes" : "no").arg(stays).arg(ran ? "yes" : "no", next ? "yes" : "no", ended ? "yes" : "no", closed ? "yes" : "no")
+                 .arg(second).arg(secondEnded ? "yes" : "no").arg(held));
+    }
+
+    // a terminal destroyed with its program running, as when TOra closes:
+    // the program is ended, one that ignores the hang-up too, and TOra goes on
+    {
+        QString evidence;
+        bool good = true;
+        const QStringList programs = { "echo TORA-TERMINAL-FOUR; sleep 600", "trap '' HUP TERM; echo TORA-TERMINAL-FIVE; sleep 600" };
+        for (const QString &program : programs)
+        {
+            toTerminal *lone = toTerminal::create(dock);
+            lone->resize(400, 200);
+            lone->show();
+            lone->start("/bin/sh", { "-c", program }, QProcess::systemEnvironment(), QDir::homePath());
+            wait(1500);
+            const qulonglong id = lone->property("processId").toULongLong();
+            const bool ran = id != 0 && processThere(id);
+            QElapsedTimer took;
+            took.start();
+            delete lone;
+            const qint64 ms = took.elapsed();
+            const bool gone = id != 0 && waitUntil([&]() { return !processThere(id); }, 10);
+            wait(500);
+            good = good && ran && gone && ms < 1500;
+            evidence += QString("%1process %2 ran %3, destroyed in %4 ms, gone %5")
+                            .arg(evidence.isEmpty() ? "" : "; ").arg(id).arg(ran ? "yes" : "no").arg(ms).arg(gone ? "yes" : "no");
+        }
+        step("Assistant panel, terminal: a terminal destroyed with its program running ends the program, and TOra goes on", good, evidence);
+    }
+#endif
 
     if (qEnvironmentVariableIsSet("TORA_TEST_TERMINAL_CLAUDE"))
     {

@@ -572,7 +572,7 @@ void toAssistantDock::closeTerminalTab()
         return;
     disconnect(m_terminal, nullptr, this, nullptr);
     m_tabs->removeTab(m_tabs->indexOf(m_terminal));
-    m_terminal->deleteLater();
+    m_terminal->retire();
     m_terminal = nullptr;
     m_tabs->tabBar()->hide();
     m_dark->setVisible(false);
@@ -765,7 +765,7 @@ void toAssistantDock::stop(bool now)
     {
         // without the signal: the program is ended on purpose here
         disconnect(m_terminal, nullptr, this, nullptr);
-        m_terminal->deleteLater();
+        m_terminal->retire();
         m_terminal = nullptr;
     }
     if (m_chat)

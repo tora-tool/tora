@@ -10,6 +10,10 @@
 
 #ifdef TORA_HAVE_QTERMWIDGET
 
+#include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QThread>
+#include <QtCore/QTimer>
 #include <QtGui/QFontDatabase>
 #include <QtGui/QFontMetricsF>
 #include <QtGui/QClipboard>
@@ -18,10 +22,42 @@
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QVBoxLayout>
 
+#include <signal.h>
+#include <sys/wait.h>
+
 #include <qtermwidget6/qtermwidget.h>
 
 namespace
 {
+    // Whether the program has ended, looked for at most this long. It is
+    // not collected here: that is the library's.
+    bool endedWithin(pid_t pid, int milliseconds)
+    {
+        QElapsedTimer waited;
+        waited.start();
+        for (;;)
+        {
+            siginfo_t info;
+            info.si_pid = 0;
+            int options = WEXITED | WNOHANG | WNOWAIT;
+#ifdef __WALL
+            options |= __WALL;  // Qt starts its programs as children that a plain wait does not see
+#endif
+            if (::waitid(P_PID, id_t(pid), &info, options) != 0 || info.si_pid == pid)
+                return true;    // collected already, or ended
+            if (waited.elapsed() >= milliseconds)
+                return false;
+            QThread::msleep(20);
+        }
+    }
+
+    // The library ends a program that still runs from its destructor: it
+    // waits for it in the interface thread, up to three seconds, and is not
+    // safe with a program that outlives that. So its widget is never
+    // destroyed while the program runs. TOra ends the program itself, without
+    // waiting, and the terminal goes when the program is gone. The library
+    // tells of a program's end only in part, so that is asked of it: it has a
+    // process number for as long as the program runs.
     class QTermTerminal : public toTerminal
     {
         public:
@@ -29,6 +65,18 @@ namespace
                 : toTerminal(parent)
                 , m_widget(new QTermWidget(0, this)) // 0: nothing is started yet
             {
+                m_watch.setInterval(200);
+                connect(&m_watch, &QTimer::timeout, this, [this]()
+                {
+                    if (m_widget->getShellPID() > 0)
+                        return;
+                    m_watch.stop();
+                    m_pid = 0;
+                    if (m_retired)
+                        deleteLater();
+                    else
+                        emit finished();
+                });
                 QVBoxLayout *layout = new QVBoxLayout(this);
                 layout->setContentsMargins(0, 0, 0, 0);
                 layout->addWidget(m_widget);
@@ -88,7 +136,43 @@ namespace
                     hint->setEnabled(false);
                     menu.exec(m_widget->mapToGlobal(at));
                 });
-                connect(m_widget, &QTermWidget::finished, this, &toTerminal::finished);
+            }
+
+            ~QTermTerminal() override
+            {
+                // Destroyed with the program running, as when TOra closes: the
+                // program is ended here, and the library's widget is left
+                // undestroyed
+                const int pid = m_widget->getShellPID();
+                if (pid <= 0)
+                    return;
+                ::kill(pid, SIGHUP);
+                if (!endedWithin(pid, 1000))
+                    ::kill(pid, SIGKILL);
+                m_widget->setParent(nullptr);
+            }
+
+            void retire() override
+            {
+                hide();
+                // its owner may go before the program does
+                setParent(nullptr);
+                if (m_widget->getShellPID() <= 0)
+                {
+                    m_watch.stop();
+                    deleteLater();
+                    return;
+                }
+                m_retired = true;
+                ::kill(m_pid, SIGHUP);
+                // one that does not go at the hang-up, as other terminals do it
+                const auto end = [this]()
+                {
+                    if (m_pid > 0 && m_widget->getShellPID() == m_pid)
+                        ::kill(m_pid, SIGKILL);
+                };
+                QTimer::singleShot(2000, this, end);
+                connect(qApp, &QCoreApplication::aboutToQuit, this, end);
             }
 
             void start(const QString &program, const QStringList &arguments, const QStringList &environment,
@@ -99,6 +183,11 @@ namespace
                 m_widget->setEnvironment(environment);
                 m_widget->setWorkingDirectory(workingDirectory);
                 m_widget->startShellProgram();
+                m_pid = m_widget->getShellPID();
+                if (m_pid > 0)
+                    m_watch.start();
+                // which program this is, for a test that looks whether it is gone
+                setProperty("processId", qulonglong(m_pid > 0 ? m_pid : 0));
                 m_widget->setFocus();
             }
 
@@ -116,6 +205,9 @@ namespace
 
         private:
             QTermWidget *m_widget;
+            QTimer m_watch;         // asks whether the program still runs
+            int m_pid = 0;          // the program's, while it runs
+            bool m_retired = false;
     };
 }
 
