@@ -9,6 +9,10 @@
 #include "main/tosmoketest.h"
 #include "core/toquestion.h"
 #include "core/utils.h"
+#include "core/toconfiguration.h"
+#include "core/toeditorconfiguration.h"
+#include "shortcuteditor/shortcuteditordialog.h"
+#include "shortcuteditor/shortcutmodel.h"
 
 #include <QtCore/QScopedValueRollback>
 #include <QtCore/QTimer>
@@ -20,6 +24,7 @@
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QMessageBox>
 #include <QtWidgets/QPushButton>
+#include <QtWidgets/QTableView>
 #include <QtWidgets/QVBoxLayout>
 
 #include <functional>
@@ -81,7 +86,8 @@ namespace
         if (dialog->objectName() == "smokeForm")
             return true;
         return box && QStringList({ "Delete everything?", "Run this on PRODUCTION?", "What now?", "Done.", "Save the file?", "Drop the table?",
-                                    "Work waits." }).contains(box->text());
+                                    "Work waits.", "Some of key values are empty. These items will be lost. Do you want to return to the "
+                                    "shortcut editor to fix it?" }).contains(box->text());
     }
 
     void next(const QList<Then> &script, int at, int end, int mine, int wait = -1)
@@ -461,6 +467,52 @@ void toSmokeTest::questionKeysTest()
     plain->click();
     note(said == QMessageBox::No, QString("the same question not raised by a key or click gave %1 to Return, not No").arg(int(said)));
     panel.close();
+
+    // The question whose No is the answer that loses something: the editor of
+    // the editor's shortcuts, closed with a key left empty.
+    QStringList inverted;
+    {
+        const QVariant before = toConfigurationNewSingle::Instance().option(ToConfiguration::Editor::EditorShortcutsMap);
+        // what the question's keys and clicks leave of the editor: still open, or closed with the item gone
+        const auto closes = [&](const QList<Then> &script)
+        {
+            ShortcutEditorDialog editor(m_window);
+            editor.show();
+            wait(200);
+            // an item whose key is left empty
+            if (QTableView *table = editor.findChild<QTableView*>("tableView"))
+                if (ShortcutModel *model = qobject_cast<ShortcutModel*>(table->model()))
+                    model->insertRow(QString(), "smoke");
+            wait(100);
+            QDialogButtonBox *buttons = editor.findChild<QDialogButtonBox*>("buttonBox");
+            play(script, 1500);
+            // (the question stands inside this click)
+            if (buttons)
+                click(buttons->button(QDialogButtonBox::Ok));
+            wait(100);
+            const bool closed = !editor.isVisible();
+            editor.close();
+            return closed;
+        };
+        bool tamed = false;
+        if (closes({ { 1300, [&](QDialog *box) { key(box, Qt::Key_Escape); } } }))
+            inverted << "Escape closed the editor and lost the item";
+        if (closes({ { 1300, [&](QDialog *box) { tamed = named(box, "No") && named(box, "No")->focusPolicy() == Qt::NoFocus;
+                                                key(box, Qt::Key_Tab, "\t"); key(box, Qt::Key_Space, " "); } } }))
+            inverted << "Tab and a blank closed the editor and lost the item";
+        if (!tamed)
+            inverted << "No can be reached with Tab";
+        if (closes({ { 1300, [&](QDialog *box) { key(box, Qt::Key_Return, "\r"); } } }))
+            inverted << "Return closed the editor and lost the item";
+        if (closes({ { 100, [&](QDialog *box) { click(named(box, "No")); } }, { 1300, [&](QDialog *box) { key(box, Qt::Key_Return, "\r"); } } }))
+            inverted << "a click on No in the first second closed the editor";
+        if (!closes({ { 1300, [&](QDialog *box) { click(named(box, "No")); } } }))
+            inverted << "a click on No after the second did not close the editor";
+        toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::EditorShortcutsMap, before);
+    }
+    step("Questions: where No is the answer that loses something (the editor's shortcuts, closed with a key left empty), Escape, Return, and Tab "
+         "with a blank go back to the editor, and No takes a click after the second",
+         inverted.isEmpty(), inverted.join("; "));
 
     step("Questions, raised by the user's own click: one takes nothing for half a second with its buttons dim, then its keys as they were, "
          "Return on the caller's default included; one that destroys waits the second and its destroying button takes a click or its key, "

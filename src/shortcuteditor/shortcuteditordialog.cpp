@@ -1,5 +1,6 @@
 #include "shortcuteditor/shortcuteditordialog.h"
 #include "core/tofiledialog.h"
+#include "core/toquestion.h"
 #include "shortcuteditor/shortcutmodel.h"
 
 /*
@@ -63,11 +64,14 @@ void ShortcutEditorDialog::acceptDialog()
     {
         if (p.first.isEmpty())
         {
-            int b = QMessageBox::question(this, tr("Shortcut Error"),
-                                          tr("Some of key values are empty. These items will be lost. Do you want to return to the shortcut editor to fix it?"),
-                                          QMessageBox::Yes | QMessageBox::No,
-                                          QMessageBox::Yes);
-            if (b == QMessageBox::Yes)
+            QMessageBox box(QMessageBox::Question, tr("Shortcut Error"),
+                            tr("Some of key values are empty. These items will be lost. Do you want to return to the shortcut editor to fix it?"),
+                            QMessageBox::Yes | QMessageBox::No, this);
+            box.setDefaultButton(QMessageBox::Yes);
+            // here No is the answer that loses something, and Escape goes back
+            box.setEscapeButton(QMessageBox::Yes);
+            toQuestion::destroys(box.button(QMessageBox::No));
+            if (toQuestion::exec(&box) == QMessageBox::Yes)
                 return;
         }
     }
