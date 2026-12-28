@@ -138,6 +138,12 @@ rows are sent again one by one: the failing row is named by its row of the
 file, and with **good rows only** the others go in. Update, Merge and
 Delete are sent row by row.
 
+On MySQL and MariaDB a deadlock costs the session the server picks its
+whole transaction, and with it every row sent since the last commit. A
+load that this happens to stops there, with **good rows only** as well, and
+says so: the rows committed before it stay, the others are not in the
+table. Load the file again, or the rest of it.
+
 A number of more than 15 digits in a spreadsheet cell fails the check:
 the sheet keeps 15 digits, and what follows them in the file is zeros, not
 the number that was typed. Format such columns as text in the spreadsheet

@@ -1248,7 +1248,7 @@ void toSmokeTest::importTest()
             step("Import window, a table whose storage engine is not known (a view): the rows go in one by one, each once, and neither the question "
                  "nor the end of a failed load promises that anything is taken back",
                  seen.problem.isEmpty() && seen.undo() == toImport::UndoNotKnown && loadedView && once == "1,2,3" && unknown
-                 && viewSaid.contains("cannot be confirmed") && viewSaid.contains("up to row 4") && !viewSaid.contains("as it was")
+                 && viewSaid.contains("cannot be confirmed") && viewSaid.contains("up to row 4") && !viewSaid.contains("as it was") && !viewSaid.contains("undid")
                  && emptiedView && viewAsked.contains("could not be read") && viewAsked.contains("cannot be confirmed") && !viewAsked.contains("come back with the rollback")
                  && viewLeft == "none" && emptiedSaid.contains("may be gone for good") && !truncateReady && truncateSays.contains("could not be confirmed"),
                  QString("%1 known %2; a failed load: ran %3, the table holds [%4], said: %5 | delete all rows: ran %6, asked [%7], the table holds %8, said: %9 | "
@@ -2029,6 +2029,7 @@ void toSmokeTest::importTest()
     drop();
     importNumbersTest();
     importFormulaTest();
+    importDeadlockTest();
 }
 
 // A lone 0 in front of the sign is a decimal, through the window: files of
@@ -2240,4 +2241,194 @@ void toSmokeTest::importFormulaTest()
 #else
     step("Import window: a workbook whose formulas were not calculated yet: skipped", true, "this build writes no workbooks to make one with");
 #endif
+}
+
+// The import's session is the victim of a deadlock: the server undoes its
+// whole transaction, and the load stops and says so (MySQL, MariaDB)
+void toSmokeTest::importDeadlockTest()
+{
+    if (!m_mysql)
+        return;
+    m_doing = "Import window: a deadlock";
+    const QString table = "TORA_IMPORT_LOCK", heavy = "TORA_IMPORT_HEAVY", parent = "TORA_IMPORT_PARENT";
+    otherSession("drop table if exists " + table);
+    otherSession("drop table if exists " + heavy);
+    otherSession("drop table if exists " + parent);
+    // (the parent: a row of it held by another session keeps every insert waiting, and no DELETE)
+    otherSession("create table " + parent + " (ID int primary key, N int) engine = InnoDB");
+    otherSession("insert into " + parent + " values (1, 0)");
+    otherSession("create table " + table + " (ID int primary key, AMOUNT int, P int default 1, foreign key (P) references " + parent + " (ID)) engine = InnoDB");
+    // what the other session changes first, so that the server picks the import as the one to undo
+    otherSession("create table " + heavy + " (ID int primary key, N int) engine = InnoDB");
+    otherSession("insert into " + heavy + " select a.d + 10 * b.d + 100 * c.d + 1000 * e.d, 0 from "
+                 "(select 0 d union all select 1 union all select 2 union all select 3 union all select 4 union all select 5 union all select 6 union all select 7 "
+                 "union all select 8 union all select 9) a, "
+                 "(select 0 d union all select 1 union all select 2 union all select 3 union all select 4 union all select 5 union all select 6 union all select 7 "
+                 "union all select 8 union all select 9) b, "
+                 "(select 0 d union all select 1 union all select 2 union all select 3 union all select 4 union all select 5 union all select 6 union all select 7 "
+                 "union all select 8 union all select 9) c, "
+                 "(select 0 d union all select 1 union all select 2 union all select 3 union all select 4 union all select 5 union all select 6 union all select 7 "
+                 "union all select 8 union all select 9) e");
+    QTemporaryDir folder;
+    QString rows = "ID,AMOUNT\n";
+    for (int i = 1; i <= 1500; ++i)
+        rows += QString("%1,%2\n").arg(i).arg(i * 2);
+    QFile csv(folder.filePath("lock.csv"));
+    if (csv.open(QIODevice::WriteOnly))
+        csv.write(rows.toUtf8());
+    csv.close();
+    toImportData *window = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(*m_connection))
+            window = qobject_cast<toImportData*>(tool->createWindow());
+    if (!window)
+    {
+        step("Import window, a deadlock: the window opens", false);
+        return;
+    }
+    const auto settle = [&]() { return waitUntil([&]() { return window->idle(); }, 90); };
+    const auto pick = [&](const char *name, int index)
+    {
+        QComboBox *combo = window->findChild<QComboBox*>(name);
+        combo->setCurrentIndex(index);
+        emit combo->activated(index);
+    };
+    QPushButton *loadButton = window->findChild<QPushButton*>("importLoadButton");
+    QLabel *status = window->findChild<QLabel*>("importStatus");
+    const auto run = [](toConnectionSubLoan &lent, const QString &sql)
+    {
+        try
+        {
+            toQuery query(lent, sql, toQueryParams());
+            while (!query.eof())
+                query.readValue();
+        }
+        catch (const QString &said)
+        {
+            return said.simplified();
+        }
+        return QString();
+    };
+    const QString count = "select count(*) from " + table, lowest = "select concat(coalesce(min(ID), 0), '-', coalesce(max(ID), 0)) from " + table;
+    QStringList wrong, did;
+    window->setTable(table);
+    window->setFile(csv.fileName());
+    settle();
+    // One load with another session in its way: that session changes many
+    // rows elsewhere, then holds row 700 of the table. The load stores the
+    // rows before 700 and waits. The other session then wants a row the
+    // load holds (wanted): a deadlock, and the server undoes the load's
+    // transaction, the lighter one. The other session rolls back after.
+    // (says empty: the transaction undone held the failed statement only, and the load goes on)
+    // (wanted 0: the table has ten rows and is emptied first; the other
+    // session holds the parent's row, so the load's DELETE runs and its
+    // first rows wait, and then wants one of the rows deleted)
+    const auto deadlocked = [&](const QString &what, int mode, int load, int commit, int every, int together, int wanted, const QString &expectedRows,
+                                const QString &says)
+    {
+        otherSession("delete from " + table);
+        if (!wanted)
+            otherSession("insert into " + table + " (ID, AMOUNT) select ID + 2001, 0 from " + heavy + " where ID < 10");
+        pick("importBefore", wanted ? 0 : 1);
+        QSettings().setValue("Import/BatchRows", together);
+        pick("importMode", mode);
+        pick("importLoad", load);
+        pick("importCommit", commit);
+        if (QSpinBox *spin = window->findChild<QSpinBox*>("importEvery"))
+            spin->setValue(every);
+        settle();
+        const auto other = std::make_shared<toConnectionSubLoan>(*m_connection);
+        QString problem = run(*other, "update " + heavy + " set N = N + 1")
+                          + run(*other, wanted ? QString("insert into %1 (ID, AMOUNT) values (700, 0)").arg(table) : "update " + parent + " set N = N + 1 where ID = 1");
+        if (!wanted)
+        {
+            // the question before every row is removed: answered here
+            m_answersOwn = true;
+            QTimer::singleShot(300, this, [&]()
+            {
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && box->objectName() == "importEmptyQuestion")
+                        box->button(QMessageBox::Ok)->click();
+            });
+        }
+        loadButton->click();
+        m_answersOwn = false;
+        // the load waits for row 700
+        const bool waits = waitUntil([&]
+        {
+            return otherSession("select count(*) from information_schema.processlist where command = 'Query' and time >= 1 and info like '%" + table
+                                + "%' and info not like '%processlist%'").toInt() > 0;
+        }, 40);
+        const auto told = std::make_shared<QString>();
+        const auto back = std::make_shared<std::atomic<bool>>(false);
+        const QString want = wanted ? QString("insert into %1 (ID, AMOUNT) values (%2, 0)").arg(table).arg(wanted) : "update " + table + " set AMOUNT = 1 where ID = 2001";
+        toConnectionUse use(*m_connection);
+        QThread *worker = QThread::create([other, use, told, back, want, run]
+        {
+            *told = run(*other, want);
+            *back = true;
+        });
+        connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+        worker->start();
+        const bool returned = waitUntil([&] { return back->load(); }, 60);
+        // (without the change the load goes on, and waits for row 700 again)
+        wait(1500);
+        problem += run(*other, "rollback");
+        use.drop();
+        const bool settled = settle();
+        QSettings().remove("Import/BatchRows");
+        const QString said = status->text().simplified();
+        const QString holds = otherSession(count) + " rows " + otherSession(lowest);
+        const bool stopped = said.contains("whole transaction") && !window->loadResult().error.isEmpty();
+        if (!problem.isEmpty() || !waits || !returned || !told->isEmpty() || !settled || holds != expectedRows
+                || (says.isEmpty() ? stopped || !window->loadResult().error.isEmpty() || !said.contains("committed") : !stopped || !said.contains(says)))
+            wrong << QString("%1: %2the load waited %3; the other session's statement came back %4 [%5]; the table holds %6 (expected %7); the window says: %8")
+                     .arg(what, problem.isEmpty() ? QString() : problem + "; ").arg(waits).arg(returned).arg(*told, holds, expectedRows, said.left(520));
+        else
+            did << QString("%1: %2, %3%4").arg(what, says.isEmpty() ? "went on" : "stopped", holds, wanted ? QString() : " [" + said.left(330) + "]");
+    };
+    deadlocked("Insert, all or nothing, commit at the end", 0, 0, 0, 1000, 500, 100, "0 rows 0-0", "Nothing was loaded");
+    deadlocked("Insert, good rows only, commit at the end", 0, 1, 0, 1000, 500, 100, "0 rows 0-0", "Nothing was loaded");
+    deadlocked("Insert, all or nothing, commit every 500, 50 rows sent together", 0, 0, 1, 500, 50, 600, "500 rows 1-500", "500 rows are committed, up to row 501 of the file");
+    deadlocked("Insert, good rows only, commit every 500, rows sent one by one", 0, 1, 1, 500, 1, 600, "500 rows 1-500", "500 rows are committed, up to row 501 of the file");
+    deadlocked("Merge, good rows only, commit at the end", 2, 1, 0, 1000, 500, 100, "0 rows 0-0", "Nothing was loaded");
+    // next door: the rows up to 500 are committed and the statement in the
+    // deadlock is all its transaction held. Nothing else went with it, so
+    // the load goes on and the file is in whole.
+    deadlocked("Insert, all or nothing, commit every 500, 500 rows sent together", 0, 0, 1, 500, 500, 600, "1500 rows 1-1500", QString());
+    // and the other way: only the DELETE that emptied the table went with
+    // it. Gone on with, the file would be added to the rows that were to go.
+    deadlocked("Insert into the table emptied first, the first rows in the deadlock", 0, 0, 0, 1000, 500, 0, "10 rows 2001-2010", "whole transaction");
+    // next door: an error that undoes its own statement only leaves the load
+    // going, with good rows only: row 5 is in the table already
+    {
+        otherSession("delete from " + table);
+        otherSession("insert into " + table + " (ID, AMOUNT) values (5, -1)");
+        pick("importBefore", 0);
+        pick("importMode", 0);
+        pick("importLoad", 1);
+        pick("importCommit", 0);
+        settle();
+        QSettings().setValue("Import/BatchRows", 1);
+        loadButton->click();
+        const bool settled = settle();
+        QSettings().remove("Import/BatchRows");
+        const QString holds = otherSession(count) + " rows, row 5 holds " + otherSession("select AMOUNT from " + table + " where ID = 5");
+        if (!settled || holds != "1500 rows, row 5 holds -1" || window->loadResult().rejected != 1 || !window->loadResult().error.isEmpty())
+            wrong << QString("a row the table has already, good rows only: %1, %2 left out; the window says: %3").arg(holds).arg(window->loadResult().rejected)
+                     .arg(status->text().simplified().left(200));
+        else
+            did << "a row the table has already: left out, the other 1,499 loaded";
+    }
+    pick("importMode", 0);
+    pick("importLoad", 0);
+    pick("importCommit", 0);
+    pick("importBefore", 0);
+    step("Import window: the load's transaction undone by a deadlock stops the load, which says so and commits no file with a hole in it; an error of one row does not",
+         wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
+    otherSession("drop table if exists " + table);
+    otherSession("drop table if exists " + heavy);
+    otherSession("drop table if exists " + parent);
 }

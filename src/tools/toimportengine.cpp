@@ -968,6 +968,23 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     committedIn = in;
                 }
             };
+            // An error may undo more than its statement: the victim of a
+            // deadlock loses its whole transaction on MySQL and MariaDB,
+            // and with it the rows sent since the last commit. The session
+            // says whether its transaction is still there. If it is not the
+            // load stops: gone on with, it would commit a file with a hole.
+            const auto undone = [&](qint64 atRow, const QString &error)
+            {
+                // (only where the table is known to keep transactions: elsewhere nothing waits, and that says nothing)
+                if (!loan || table.undo() != Undoable || (table.dialect != MySql && table.dialect != MariaDb))
+                    return;
+                const bool held = result.done > result.committed || (result.emptied > 0 && !result.emptiedForGood && commits == 0);
+                if (!held || (*loan)->hasTransaction())
+                    return;
+                result.errorRow = atRow;
+                throw tr("At row %1 of the file: %2. The server undid the whole transaction with it, as it does for a deadlock: "
+                         "the rows sent since the last commit are not in the table, and the load stops here.").arg(atRow).arg(firstLine(error));
+            };
             const auto one = [&](const toImportRow &row, const QList<Converted> &values)
             {
                 const Statement s = statements.bound(values);
@@ -1032,6 +1049,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                 {
                     if (state->cancel)
                         return;
+                    undone(row.number, error);
                     if (!options.goodOnly)
                     {
                         result.errorRow = row.number;
@@ -1096,12 +1114,13 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     {
                         throw skipped.text;
                     }
-                    catch (const QString &)
+                    catch (const QString &error)
                     {
                         if (state->cancel)
                             return;
                         if (sent)
                             throw;      // the rows are in: the savepoint's release failed, which is no reason to send them twice
+                        undone(rows.last().row.number, error);
                         if (held)
                             run(QStringLiteral("ROLLBACK TO SAVEPOINT tora_import_rows"));
                         // which row it was: each by itself
