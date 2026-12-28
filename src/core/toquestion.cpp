@@ -150,11 +150,26 @@ namespace
         return windows;
     }
 
-    // When a key was last typed that no question took.
+    // When a key was last typed, and where.
     QElapsedTimer &typed()
     {
         static QElapsedTimer last;
         return last;
+    }
+
+    QPointer<QWidget> &typedIn()
+    {
+        static QPointer<QWidget> widget;
+        return widget;
+    }
+
+    // (a key goes to the widget with the keyboard first and from there to
+    // its parents: the first is where it was typed)
+    void keyTyped(QWidget *seenBy)
+    {
+        QWidget *has = QApplication::focusWidget();
+        typedIn() = has && (has == seenBy || has->isAncestorOf(seenBy) || seenBy->isAncestorOf(has)) ? has : seenBy;
+        typed().start();
     }
 
     bool asks(QWidget *window)
@@ -473,13 +488,13 @@ namespace
                 if (!one)
                 {
                     if (typing)
-                        typed().start();
+                        keyTyped(widget);
                     return false;
                 }
                 if (early(*one))
                 {
                     if (typing)
-                        typed().start();
+                        keyTyped(widget);
                     event->ignore();
                     return true;
                 }
@@ -758,4 +773,25 @@ namespace toQuestion
         else
             top();  // drops what is gone
     }
+}
+
+const int toQuestion::QuietTime = Quiet;
+
+bool toTyping::lately(int within)
+{
+    return typed().isValid() && !typed().hasExpired(within);
+}
+
+QWidget *toTyping::where()
+{
+    return typedIn();
+}
+
+bool toTyping::in(const QWidget *area)
+{
+    const QWidget *last = typedIn();
+    const QWidget *has = QApplication::focusWidget();
+    if (!area || !last || !has)
+        return false;
+    return (last == area || area->isAncestorOf(last)) && (has == area || area->isAncestorOf(has));
 }

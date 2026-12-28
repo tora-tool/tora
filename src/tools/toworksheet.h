@@ -279,6 +279,11 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         /** How many actions on the statement at the cursor were run, in all worksheets: for the tests */
         static int atCursorRun();
         /** The statement last run for the assistant was committed by "auto commit" */
+        /** The user ran this statement of the editor's text by itself, and
+         *  the text has not changed since: they have left it, though it has
+         *  no written end. */
+        bool ranAsItStands(const QString &sql) const;
+
         bool autoCommitted() const
         {
             return m_autoCommitted;
@@ -527,6 +532,9 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         // waits for the outcome of a statement run for the assistant
         std::function<void(bool, const QString &)> m_assistantDone;
         bool lockConnectionActClicked;
+        // the statement the user last ran from the text, and which text that was
+        int TextRevision = 0, RanAtRevision = -1;
+        QString RanSql;
 
         /** Tell the buttons of this worksheet and the main window whether
          * the session has changes to commit */

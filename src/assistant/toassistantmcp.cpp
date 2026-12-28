@@ -153,9 +153,7 @@ void toAssistantMcp::handle(const QJsonObject &message, std::function<void(const
             m_watcher->toolCalled(name, input);
         }
         toAssistantToolWatcher *watcher = m_watcher;
-        const std::shared_ptr<void> stay = watcher ? watcher->stay() : nullptr;
-        const toAssistantTools::TextModes reading(m_context.textModes());
-        tool->run(input, m_context, [id, name, reply, watcher](const QJsonObject &answered)
+        const auto answer = [id, name, reply, watcher](const QJsonObject &answered)
         {
             const QJsonObject result = watcher ? watcher->amend(name, answered) : answered;
             // a tool that could not do its work says so in its result: the model reads that and goes on
@@ -168,7 +166,19 @@ void toAssistantMcp::handle(const QJsonObject &message, std::function<void(const
                     { "text", QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact)) } } } },
                 { "isError", failed },
             }));
-        });
+        };
+        toAssistantContext *context = &m_context;
+        const auto run = [tool, input, context, watcher, answer]()
+        {
+            const std::shared_ptr<void> stay = watcher ? watcher->stay() : nullptr;
+            const toAssistantTools::TextModes reading(context->textModes());
+            tool->run(input, *context, answer);
+        };
+        // a tool that acts on the screen does not start under the user's fingers
+        if (tool->screen)
+            m_context.whenFree(run, [answer](const QString &why) { answer(QJsonObject { { "error", why } }); });
+        else
+            run();
     }
     else
         reply(failure(id, -32601, QString("Method not found: %1").arg(method)));

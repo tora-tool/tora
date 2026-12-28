@@ -132,6 +132,7 @@ class toSmokeTest : public QObject
         void scriptEndTest();
         void assistantStopTest();
         void assistantLossTest();
+        void assistantTypingTest();
         QStringList lossObjects();
         QString lossCleanUp();
         void expiredPasswordTest();

@@ -528,6 +528,8 @@ void toSmokeTest::questionKeysTest()
         if (!closes({ { 1300, [&](QDialog *box) { click(named(box, "No")); } } }))
             inverted << "a click on No after the second did not close the editor";
         toConfigurationNewSingle::Instance().setOption(ToConfiguration::Editor::EditorShortcutsMap, before);
+        // (the last script's own end is not to reach a question of the next test)
+        ++Playing;
     }
     step("Questions: where No is the answer that loses something (the editor's shortcuts, closed with a key left empty), Escape, Return, and Tab "
          "with a blank go back to the editor, and No takes a click after the second",

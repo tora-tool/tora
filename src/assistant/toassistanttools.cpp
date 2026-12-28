@@ -1600,6 +1600,10 @@ QList<toAssistantTool> makeTools()
         }
         else
             tool.idempotent = true; // reading twice reads the same
+        // these change nothing in the world, but what is on the screen: a
+        // control, a dialog, a window that comes to the front
+        static const QStringList shows { "set_control", "answer_dialog", "debugger_breakpoint", "import_begin", "import_set_target" };
+        tool.screen = tool.effect != toAssistantTool::Reads || shows.contains(tool.name);
         tool.inputSchema = schema;
         tool.enabledByDefault = byDefault;
         tool.statements = statements;
@@ -3009,8 +3013,8 @@ QList<toAssistantTool> makeTools()
         "Ask to run one statement that changes data or objects: INSERT, UPDATE, DELETE, MERGE, DDL, or a PL/SQL block. "
         "It runs in the user's own session and is NOT committed. A statement the database commits at once (DDL on Oracle and MySQL) is "
         "refused while that session has uncommitted work: it would commit the user's work with it. The statement is written at the end of the editor tab in front, with the "
-        "reason above it as a comment, so that the user sees what ran (not into a tab that holds the source of a PL/SQL unit); a statement "
-        "there that has no written end is ended first. On a Production connection TOra shows it to the user first, who decides; on Development and Test it does so "
+        "reason above it as a comment, so that the user sees what ran; not into a tab that holds the source of a PL/SQL unit, and not into one "
+        "that ends in a statement the user has not finished: there TOra's activity log has it. On a Production connection TOra shows it to the user first, who decides; on Development and Test it does so "
         "for a statement that could lose data or code for good (DROP, TRUNCATE, a dropped column, rows changed where nothing can be rolled back). "
         "The result says whether it ran, was declined, or failed. COMMIT and ROLLBACK are refused: the user does those in TOra.",
         inputSchema({ { "sql!", "string", "The statement. One only." },
@@ -3153,7 +3157,10 @@ QList<toAssistantTool> makeTools()
     add("write_editor",
         "Write SQL or PL/SQL into the editor tab that is in front. Nothing is run. "
         "mode append (the default) adds it as a new block at the end; replace puts it in place of the whole text of the tab; "
-        "insert puts it at the cursor; replace_selection puts it in place of what the user has selected.",
+        "insert puts it at the cursor; replace_selection puts it in place of what the user has selected. "
+        "The user's own text is never ended for them: where the tab ends in a statement they have not finished (no written end, and not run "
+        "as it stands), append puts yours into a new tab and says so in note. replace, insert and replace_selection are refused while the "
+        "user is in that editor (they typed there last and their cursor is there). While the user types, the call waits.",
         inputSchema({ { "sql!0", "string", "The code. Empty only with mode replace, which then empties the tab." },
                       { "mode", "string", "append, replace, insert or replace_selection. append if left out." },
                       { "note", "string", "With append: one line saying what it does, shown above it as a comment." } }),
@@ -3167,7 +3174,7 @@ QList<toAssistantTool> makeTools()
             done(error("no SQL given"));
             return;
         }
-        bool written = false;
+        toAssistantContext::Placed written;
         if (mode.isEmpty() || mode == "append")
             written = context.proposeSql(sql.trimmed(), text(input, "note"));
         else if (mode == "replace")
@@ -3189,8 +3196,12 @@ QList<toAssistantTool> makeTools()
             done(error("mode is append, replace, insert or replace_selection"));
             return;
         }
-        if (written)
+        if (written.written && written.note.isEmpty())
             done(QJsonObject { { "placed_in_editor", true } });
+        else if (written.written)
+            done(QJsonObject { { "placed_in_editor", true }, { "note", written.note } });
+        else if (!written.note.isEmpty())
+            done(error(written.note));
         else
             done(error("there is no SQL editor or PL/SQL Editor of this connection in front in TOra; open one with open_tab"));
     });
@@ -3807,6 +3818,18 @@ const QList<toAssistantTool> &toAssistantTools::all()
 {
     static const QList<toAssistantTool> tools = makeTools();
     return tools;
+}
+
+void toAssistantTool::call(const QJsonObject &input, toAssistantContext &context, std::function<void(const QJsonObject &)> done) const
+{
+    if (!screen)
+    {
+        run(input, context, std::move(done));
+        return;
+    }
+    const toAssistantTool *tool = this;
+    context.whenFree([tool, input, &context, done]() { tool->run(input, context, done); },
+                     [done](const QString &why) { done(QJsonObject { { "error", why } }); });
 }
 
 const toAssistantTool *toAssistantTools::find(const QString &name)

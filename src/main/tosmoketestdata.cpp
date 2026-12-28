@@ -2620,11 +2620,12 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
     again();
     {
         toAssistantSession session(*m_connection, nullptr);
+        // (as the tool server calls a tool: behind what stands before every tool that acts on the screen)
         const auto call = [&](const char *tool, const QJsonObject &input)
         {
             struct Answer { QJsonObject told; bool came = false; };
             const auto answer = std::make_shared<Answer>();
-            toAssistantTools::find(tool)->run(input, session, [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
+            toAssistantTools::find(tool)->call(input, session, [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
             if (!waitUntil([&] { return answer->came; }, 30))
                 answer->told.insert("error", "no answer");
             return answer->told;
@@ -2648,9 +2649,11 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
             const QJsonObject edit = call("edit_grid_row", { { "key", QJsonObject { { "id", other } } }, { "values", QJsonObject { { "a", "taken" } } } });
             const QJsonObject move = call("trigger_action", { { "id", nextId() } });
             const QJsonObject choose = call("set_control", { { "id", view->objectName() }, { "value", "n" } });
-            if (!typing(edit) || !typing(move) || !typing(choose) || !data->beingEdited())
-                wrong << QString("%1, row %2 typed into: edit_grid_row was told %3, trigger_action %4, set_control %5; still typed into: %6")
-                         .arg(where, id, said(edit), said(move), said(choose)).arg(data->beingEdited());
+            // (a tab that comes to the front takes the row away from under the user's hands)
+            const QJsonObject tab = call("open_tab", {});
+            if (!typing(edit) || !typing(move) || !typing(choose) || !typing(tab) || !data->beingEdited())
+                wrong << QString("%1, row %2 typed into: edit_grid_row was told %3, trigger_action %4, set_control %5, open_tab %6; still typed into: %7")
+                         .arg(where, id, said(edit), said(move), said(choose), said(tab)).arg(data->beingEdited());
         };
         // in the view: "bob" typed into row 2 and not left
         on("2");
@@ -2695,8 +2698,8 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
         if (typing(free) || form.value(form.rowOf("id", "4"), "a").toString() != "taken")
             wrong << "with no row typed into, edit_grid_row was told " + said(free);
     }
-    step("Data tab, the assistant while the user types into a row, in the single record view and in the grid: edit_grid_row, trigger_action and "
-         "set_control are refused and say why, a cursor moved by something else comes back, and what the user types on goes into the row it was typed into",
+    step("Data tab, the assistant while the user types into a row, in the single record view and in the grid: edit_grid_row, trigger_action, "
+         "set_control and open_tab are refused and say why, a cursor moved by something else comes back, and what the user types on goes into the row it was typed into",
          wrong.isEmpty(), wrong.join("; "));
 
     // ---- a new row wished for while a post has the rows read again, and another table chosen meanwhile

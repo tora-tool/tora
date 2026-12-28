@@ -41,6 +41,9 @@ class QWidget;
 // strict rule all the same. While a question takes nothing its buttons are dim.
 namespace toQuestion
 {
+    /** How long after the last key a question takes nothing, in milliseconds. */
+    TORA_EXPORT extern const int QuietTime;
+
     /** The name of the property (true) of a widget that stays usable. */
     TORA_EXPORT extern const char *const StaysUsable;
 
@@ -110,4 +113,21 @@ namespace toQuestion
         private:
             QPointer<QWidget> m_window;
     };
+}
+
+/** The user's typing, known in one place: the last key pressed and the
+ *  widget it was pressed in. Whatever TOra does by itself on the screen (a
+ *  question, a tool of the assistant) asks here first. A key that a question
+ *  dropped counts: the user typed it. */
+namespace toTyping
+{
+    /** A key was pressed within the last @p within milliseconds. */
+    TORA_EXPORT bool lately(int within = toQuestion::QuietTime);
+
+    /** The widget the last key was pressed in. Null: none, or it is gone. */
+    TORA_EXPORT QWidget *where();
+
+    /** The user is in @p area: the last key was pressed in it or in a widget
+     *  of it, and the keyboard is still there. */
+    TORA_EXPORT bool in(const QWidget *area);
 }

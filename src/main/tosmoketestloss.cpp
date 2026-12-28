@@ -1892,3 +1892,280 @@ void toSmokeTest::assistantLossTest()
     const QStringList still = lossObjects();
     step("Assistant, what could be lost: what the test made is dropped again", left.isEmpty() && still.isEmpty(), left + " " + still.join(", "));
 }
+
+Q_GUI_EXPORT void qt_handleKeyEvent(QWindow *window, QEvent::Type type, int key, Qt::KeyboardModifiers modifiers, const QString &text, bool autorepeat,
+                                    ushort count);
+
+// The user types into the SQL Editor while the assistant's tools are called:
+// nothing is written under their hands, no tab comes to the front while keys
+// are pressed, and a statement they have not finished is not ended for them.
+// The keys are real ones, sent to the window as the window system does.
+void toSmokeTest::assistantTypingTest()
+{
+    m_doing = "the assistant while the user types";
+    const QString table = lossTag() + "_typ";
+    const AtEnd always { [this]() { lossCleanUp(); } };
+    auto &settings = toConfigurationNewSingle::Instance();
+    const QVariant autoBefore = settings.option(ToConfiguration::Database::AutoCommitBool);
+    const toAssistantPermissions typeBefore = toAssistantPermissions::of(*m_connection);
+    QStringList wrong;
+    otherSession("create table " + table + " (id int)");
+    QPointer<toWorksheet> sheet;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "SQL Editor" && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    if (!sheet || !lossObjects().contains("TABLE " + table, Qt::CaseInsensitive))
+    {
+        step("Assistant while the user types: an editor and the test's own table are there", false, lossObjects().join(", "));
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    waitQuiet(15);
+    {
+        toAssistantPermissions given = typeBefore;
+        given.type = toAssistantContext::Development;
+        given.store(*m_connection);
+    }
+    settings.setOption(ToConfiguration::Database::AutoCommitBool, false);
+    toAssistantSession session(*m_connection, nullptr);
+    toWorksheetText *editor = sheet->editor();
+
+    struct Answer { QJsonObject told; bool came = false; };
+    // as the tool server calls a tool: behind what stands before every tool that acts on the screen
+    const auto start = [&](const char *tool, const QJsonObject &input)
+    {
+        const auto answer = std::make_shared<Answer>();
+        toAssistantTools::find(tool)->call(input, session, [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
+        return answer;
+    };
+    const auto finish = [&](const std::shared_ptr<Answer> &answer, int seconds = 30)
+    {
+        if (!waitUntil([&] { return answer->came; }, seconds))
+            answer->told.insert("error", "no answer");
+        return answer->told;
+    };
+    const auto said = [](const QJsonObject &told) { return QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(120); };
+    const auto key = [&](int code, const QString &text)
+    {
+        QWindow *native = editor->window()->windowHandle();
+        if (!native)
+            return;
+        if (!editor->window()->isActiveWindow())
+        {
+            editor->window()->activateWindow();
+            QApplication::processEvents();
+        }
+        qt_handleKeyEvent(native, QEvent::KeyPress, code, Qt::NoModifier, text, false, 1);
+        qt_handleKeyEvent(native, QEvent::KeyRelease, code, Qt::NoModifier, text, false, 1);
+        QApplication::processEvents();
+    };
+    const auto type = [&](const QString &text)
+    {
+        for (const QChar c : text)
+            key(c.toUpper().unicode(), QString(c));
+    };
+    // the user's tab in front, empty, with the keyboard in its editor
+    const auto fresh = [&]()
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        editor->setText(QString());
+        editor->setFocus();
+        QApplication::processEvents();
+        wait(1200);
+    };
+    const auto text = [&]() { return editor->text(); };
+    // a tab the assistant opened: what it holds, and gone again without a question
+    const auto otherTab = [&]()
+    {
+        QString holds = "(no new tab)";
+        toWorksheet *front = qobject_cast<toWorksheet*>(toWorkSpaceSingle::Instance().currentTool());
+        if (front && front != sheet)
+        {
+            holds = front->editor()->text();
+            front->editor()->setText(QString());
+            front->editor()->setModified(false);
+            toWorkSpaceSingle::Instance().closeToolWidget(front);
+            QApplication::processEvents();
+        }
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        QApplication::processEvents();
+        return holds;
+    };
+    const QString unfinished = "delete from " + table + " ";
+    const QString added = "select 2 from " + table;
+
+    // 1. typed and not finished, the assistant writes: it waits, and its text goes to a tab of its own
+    fresh();
+    type(unfinished);
+    std::shared_ptr<Answer> answer = start("write_editor", { { "sql", added }, { "note", "two" } });
+    wait(300);
+    bool waited = !answer->came;
+    type("wh");
+    wait(300);
+    waited = waited && !answer->came;
+    type("ere id = 3");
+    QJsonObject told = finish(answer);
+    QString theirs = text(), its = otherTab();
+    if (!waited || !told.value("placed_in_editor").toBool() || !told.value("note").toString().contains("new editor tab")
+            || theirs != unfinished + "where id = 3" || !its.contains(added + ";") || !its.contains("-- two"))
+        wrong << QString("write_editor while a statement is typed: waited %1, told %2, the user's tab holds [%3], the new tab [%4]")
+                 .arg(waited).arg(said(told), theirs, its.simplified());
+
+    // 2. the same statement left standing, the user quiet: still not ended, by write_editor and by execute_statement
+    fresh();
+    type(unfinished);
+    wait(1300);
+    told = finish(start("write_editor", { { "sql", added } }));
+    theirs = text();
+    its = otherTab();
+    if (!told.value("note").toString().contains("new editor tab") || theirs != unfinished || !its.contains(added + ";"))
+        wrong << QString("write_editor behind a statement left unfinished: told %1, the user's tab holds [%2], the new tab [%3]").arg(said(told), theirs, its.simplified());
+    editor->setFocus();
+    wait(1200);
+    told = finish(start("execute_statement", { { "sql", "insert into " + table + " values (9)" }, { "reason", "a row for the test" } }), 60);
+    waitRan(sheet, 30);
+    theirs = text();
+    if (!told.value("ran").toBool() || theirs != unfinished)
+        wrong << QString("execute_statement behind a statement left unfinished: told %1, the user's tab holds [%2]").arg(said(told), theirs);
+    rollBack(sheet);
+    waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+
+    // 3. a statement the user ran as it stands has been left: TOra's end goes behind it, and the block below
+    const QString whole = "select count(*) from " + table;
+    fresh();
+    type(whole);
+    trigger(sheet, "Execute current statement");
+    waitRan(sheet, 30);
+    waitQuiet(15);
+    wait(1200);
+    told = finish(start("write_editor", { { "sql", added }, { "note", "two" } }));
+    theirs = text();
+    its = otherTab();
+    if (theirs != whole + ";\n\n-- two\n" + added + ";\n" || its != "(no new tab)" || told.contains("note"))
+        wrong << QString("write_editor below a statement that was run: told %1, the tab holds [%2], a new tab [%3]").arg(said(told), theirs, its.simplified());
+    //    changed after it ran: not left
+    fresh();
+    type(whole);
+    trigger(sheet, "Execute current statement");
+    waitRan(sheet, 30);
+    waitQuiet(15);
+    editor->setFocus();
+    // (End: running a statement leaves it selected)
+    editor->setCursorPosition(0, whole.size());
+    type(" where id = 1");
+    wait(1200);
+    told = finish(start("write_editor", { { "sql", added } }));
+    theirs = text();
+    its = otherTab();
+    if (theirs != whole + " where id = 1" || !its.contains(added + ";"))
+        wrong << QString("write_editor below a statement changed after it ran: told %1, the tab holds [%2], the new tab [%3]").arg(said(told), theirs, its.simplified());
+
+    // 4. ended in writing: added below; with the user in the editor their cursor and selection stay
+    fresh();
+    type(whole + ";");
+    int lineWas = 0, indexWas = 0;
+    editor->getCursorPosition(&lineWas, &indexWas);
+    wait(1200);
+    told = finish(start("write_editor", { { "sql", added } }));
+    int line = 0, index = 0;
+    editor->getCursorPosition(&line, &index);
+    theirs = text();
+    if (theirs != whole + ";\n\n" + added + ";\n" || line != lineWas || index != indexWas || editor->hasSelectedText() || told.contains("note"))
+        wrong << QString("write_editor below a finished statement, the user in the editor: told %1, the tab holds [%2], the cursor at %3,%4 (was %5,%6), selected %7")
+                 .arg(said(told), theirs).arg(line).arg(index).arg(lineWas).arg(indexWas).arg(editor->hasSelectedText());
+    //    replace and insert are refused while the user is in it
+    for (const char *mode : { "replace", "insert" })
+    {
+        const QString before = text();
+        told = finish(start("write_editor", { { "sql", "select 7" }, { "mode", mode } }));
+        if (!told.value("error").toString().contains("the user is in this editor") || text() != before)
+            wrong << QString("write_editor %1 with the user in the editor: told %2, the tab holds [%3]").arg(mode, said(told), text());
+    }
+    //    and taken when the keyboard is somewhere else
+    m_window->setFocus();
+    QApplication::processEvents();
+    told = finish(start("write_editor", { { "sql", added + ";" } }));
+    const bool selected = editor->hasSelectedText();
+    told = finish(start("write_editor", { { "sql", "select 7" }, { "mode", "replace" } }));
+    if (!selected || text() != "select 7" || told.contains("error") || QApplication::focusWidget() != m_window)
+        wrong << QString("write_editor with the keyboard elsewhere: the added block selected %1, replace told %2, the tab holds [%3], the keyboard in %4")
+                 .arg(selected).arg(said(told), text(), QApplication::focusWidget() ? QApplication::focusWidget()->metaObject()->className() : "nothing");
+
+    // 5. a tab is not opened under the user's fingers: every letter lands where it was typed
+    fresh();
+    type("ab");
+    answer = start("open_tab", {});
+    wait(300);
+    waited = !answer->came;
+    type("cd");
+    wait(300);
+    waited = waited && !answer->came;
+    type("ef");
+    told = finish(answer);
+    theirs = text();
+    its = otherTab();
+    if (!waited || !told.value("opened").toBool() || theirs != "abcdef" || !its.isEmpty())
+        wrong << QString("open_tab while the user types: waited %1, told %2, the user's tab holds [%3], the new tab [%4]").arg(waited).arg(said(told), theirs, its);
+
+    // 6. the user does not stop: after twenty seconds the tool gives up and says so, and nothing was done
+    fresh();
+    type(unfinished);
+    answer = start("write_editor", { { "sql", added } });
+    QElapsedTimer typing;
+    typing.start();
+    while (!answer->came && !typing.hasExpired(25000))
+    {
+        type("x");
+        wait(400);
+    }
+    told = answer->told;
+    theirs = text();
+    its = otherTab();
+    if (!told.value("error").toString().contains("did not stop for 20 seconds") || !theirs.startsWith(unfinished + "x") || theirs.contains(';')
+            || its != "(no new tab)")
+        wrong << QString("write_editor while the user types on: told %1 after %2 s, the user's tab holds [%3], a new tab [%4]")
+                 .arg(said(told)).arg(typing.elapsed() / 1000).arg(theirs.left(60), its.simplified());
+
+    // 7. what is typed to the assistant itself holds nothing up (a box of
+    // the test's own in the Assistant panel: the panel's has none without an agent)
+    QString toAssistant = "not checked: there is no Assistant panel in this window";
+    QWidget *dock = nullptr;
+    for (QWidget *each : QApplication::allWidgets())
+        if (each->inherits("toAssistantDock") && each->window() == editor->window())
+            dock = each;
+    if (dock)
+    {
+        const bool shown = dock->isVisible();
+        dock->show();
+        QLineEdit *box = new QLineEdit(dock);
+        box->show();
+        fresh();
+        box->setFocus();
+        QApplication::processEvents();
+        type("hi");
+        answer = start("open_tab", {});
+        wait(300);
+        toAssistant = box->text() != "hi" ? QString("the keys did not reach the box in the Assistant panel: it holds [%1]").arg(box->text())
+                      : answer->came ? QString() : "open_tab waited for keys typed into the Assistant panel";
+        finish(answer);
+        otherTab();
+        delete box;
+        dock->setVisible(shown);
+    }
+    if (!toAssistant.isEmpty() && !toAssistant.startsWith("not checked"))
+        wrong << toAssistant;
+
+    editor->setText(QString());
+    editor->setModified(false);
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    settings.setOption(ToConfiguration::Database::AutoCommitBool, autoBefore);
+    typeBefore.store(*m_connection);
+    toGlobalEventSingle::Instance().connectionTypeChanged();
+    step("Assistant while the user types into the SQL Editor: write_editor and open_tab wait until a second after the last key, a statement the user "
+         "has not finished is never ended for them (the assistant's text goes to a tab of its own, execute_statement runs unwritten), TOra's end "
+         "goes only behind a statement that was run as it stands, below a finished text the user's cursor stays, replace and insert are refused "
+         "while the user is in the editor, a user who types on for twenty seconds is told about, with nothing done, and what is typed "
+         "into the Assistant panel holds no tool up",
+         wrong.isEmpty(), wrong.join("; ") + (toAssistant.startsWith("not checked") ? " (" + toAssistant + ")" : QString()));
+}
+

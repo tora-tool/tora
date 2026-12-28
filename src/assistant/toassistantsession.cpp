@@ -706,78 +706,195 @@ toSubstitution::State toAssistantSession::editorSubstitution() const
     return toAssistantContext::editorSubstitution();
 }
 
-// The SQL goes to the end of the editor as a block of its own, selected, for
-// the user to read. Nothing is run.
-bool toAssistantSession::proposeSql(const QString &sql, const QString &note)
+// The user types now, somewhere else than to the assistant: what is typed
+// into the assistant's own panel stays there (see toolCalled).
+bool toAssistantSession::userTypes()
 {
-    toWorksheet *sheet = worksheet();
-    if (!sheet)
+    if (!toTyping::lately())
         return false;
-    toWorksheetText *editor = sheet->editor();
-    // apart from what is there, with the note above it as a comment
-    QString lead;
-    if (!editor->text().trimmed().isEmpty())
+    for (const QWidget *at = toTyping::where(); at; at = at->parentWidget())
+        if (at->inherits("toAssistantDock"))
+            return false;
+    return true;
+}
+
+// Whatever a tool does on the screen waits for the user's typing to stop,
+// and does nothing while a row of the Data tab in front is typed into.
+void toAssistantSession::whenFree(std::function<void()> run, std::function<void(const QString &)> refuse)
+{
+    const auto busy = [this]() { return m_closing ? QString() : rowBeingTyped(); };
+    if (!userTypes())
     {
-        // a statement above with no written end would take the new one for its
-        // own text: it gets its end first
-        const QString had = editor->text();
-        const toScriptSplit::Dialect cut = dialect() == MySql ? toScriptSplit::MySql : dialect() == Postgres ? toScriptSplit::Postgres : toScriptSplit::Oracle;
-        const QList<toScriptSplit::Statement> above = toScriptSplit::splitUnrun(had, cut, sheet->textModes());
-        QString end;
-        if (!above.isEmpty() && !above.last().sqlplus && !above.last().undecided && above.last().to > 0)
-        {
-            const toScriptSplit::Statement &last = above.last();
-            const QString behind = had.mid(last.to);
-            static const QRegularExpression slashLine("^[ \\t]*/[ \\t]*$", QRegularExpression::MultilineOption);
-            if (cut == toScriptSplit::Oracle && (last.block || last.unit))
-                end = slashLine.match(behind).hasMatch() ? QString() : QString("/");
-            else if (!last.block && !last.unit && !slashLine.match(behind).hasMatch())
-            {
-                // nothing behind it, or only a comment: no end of any kind was written
-                const QString rest = behind.trimmed();
-                if (rest.isEmpty() || rest.startsWith("--") || rest.startsWith("/*") || (cut == toScriptSplit::MySql && rest.startsWith('#')))
-                    end = ";";
-            }
-        }
-        // (behind a comment that runs to the end of its line the end would be
-        // part of the comment: there it gets a line of its own)
-        const QString lastLine = had.mid(had.lastIndexOf('\n', had.endsWith('\n') ? -2 : -1) + 1);
-        const bool commentBehind = lastLine.contains("--") || (cut == toScriptSplit::MySql && lastLine.contains('#'));
-        if (end == ";" && !commentBehind && !had.endsWith('\n') && had.mid(above.last().to).trimmed().isEmpty())
-            lead = ";\n\n";
-        else if (!end.isEmpty())
-            lead = (had.endsWith('\n') ? QString() : QString("\n")) + end + "\n\n";
+        if (const QString row = busy(); !row.isEmpty())
+            refuse(row);
         else
-            lead = had.endsWith('\n') ? "\n" : "\n\n";
-        // The proof: read with the new statement below it, the text must give
-        // that statement by itself. (An end written inside a comment on the
-        // last line is one only while nothing follows it.)
+            run();
+        return;
+    }
+    emit activity(tr("Waiting until you have stopped typing ..."));
+    // (the agent's own wait for a tool is longer than this)
+    static const int Longest = 20000;
+    QTimer *wait = new QTimer(this);
+    wait->setInterval(100);
+    const std::shared_ptr<void> here = stay();
+    QElapsedTimer since;
+    since.start();
+    connect(wait, &QTimer::timeout, this, [wait, since, here, busy, run, refuse]()
+    {
+        if (userTypes() && !since.hasExpired(Longest))
+            return;
+        wait->stop();
+        wait->deleteLater();
+        if (userTypes())
+            refuse("the user is typing in TOra and did not stop for 20 seconds: nothing was done, so that nothing moves under their "
+                   "hands. Call again later, or tell the user what you are waiting to do.");
+        else if (const QString row = busy(); !row.isEmpty())
+            refuse(row);
+        else
+            run();
+    });
+    wait->start();
+}
+
+namespace
+{
+    // What stands between the text of an editor and a block added below it:
+    // the end that the last statement lacks, where one is given, and a
+    // blank line. (Behind a comment that runs to the end of its line the end
+    // would be part of the comment: there it gets a line of its own.)
+    QString leadBelow(const QString &had, const QString &end, toScriptSplit::Dialect cut)
+    {
+        if (had.trimmed().isEmpty())
+            return QString();
+        if (end.isEmpty())
+            return had.endsWith('\n') ? "\n" : "\n\n";
+        const QString lastLine = had.mid(had.lastIndexOf('\n', had.endsWith('\n') ? -2 : -1) + 1);
+        const bool commentBehind = lastLine.contains("--") || lastLine.contains("*/") || (cut == toScriptSplit::MySql && lastLine.contains('#'));
+        if (end == ";" && !commentBehind && !had.endsWith('\n') && !had.at(had.size() - 1).isSpace())
+            return ";\n\n";
+        return (had.endsWith('\n') ? QString() : QString("\n")) + end + "\n\n";
+    }
+}
+
+// The text of an SQL Editor is the user's. The assistant adds below it,
+// and only where that changes nothing of theirs: the text is ended in
+// writing, or its last statement was run as it stands. TOra's own end
+// goes behind such a statement only (end). Else: why not, for the agent.
+QString toAssistantSession::notBelow(toWorksheet *sheet, QString &end) const
+{
+    end.clear();
+    const QString had = sheet->editor()->text();
+    if (had.trimmed().isEmpty())
+        return QString();
+    const toScriptSplit::Dialect cut = dialect() == MySql ? toScriptSplit::MySql : dialect() == Postgres ? toScriptSplit::Postgres : toScriptSplit::Oracle;
+    const QList<toScriptSplit::Statement> above = toScriptSplit::splitUnrun(had, cut, sheet->textModes());
+    if (above.isEmpty())
+        return QString();
+    const toScriptSplit::Statement &last = above.last();
+    static const QString unfinished("the editor in front ends in a statement the user has not finished (it has no written end and was not run as "
+                                    "it stands), and TOra does not end the user's statement for them");
+    if (last.undecided)
+        return unfinished;
+    // the end the statement lacks
+    QString lacks;
+    if (!last.sqlplus && last.to > 0)
+    {
+        const QString behind = had.mid(last.to);
+        static const QRegularExpression slashLine("^[ \\t]*/[ \\t]*$", QRegularExpression::MultilineOption);
+        if (slashLine.match(behind).hasMatch())
+            lacks.clear();
+        else if (cut == toScriptSplit::Oracle && (last.block || last.unit))
+            lacks = "/";
+        else if (!last.block && !last.unit)
         {
-            QString added = sql.trimmed();
-            if (!added.endsWith(';') && !added.endsWith('/'))
-                added += ";";
-            const QList<toScriptSplit::Statement> with = toScriptSplit::splitUnrun(had + lead + added + "\n", cut, sheet->textModes());
-            const QList<toScriptSplit::Statement> alone = toScriptSplit::splitUnrun(added + "\n", cut, sheet->textModes());
-            if (!with.isEmpty() && alone.size() == 1 && end.isEmpty()
-                    && toScriptSplit::bare(with.last().sql, cut).simplified() != toScriptSplit::bare(alone.first().sql, cut).simplified())
-                lead = (had.endsWith('\n') ? QString() : QString("\n")) + ";\n\n";
+            // nothing behind it, or only a comment: no end of any kind was written
+            const QString rest = behind.trimmed();
+            if (rest.isEmpty() || rest.startsWith("--") || rest.startsWith("/*") || (cut == toScriptSplit::MySql && rest.startsWith('#')))
+                lacks = ";";
         }
     }
+    // The proof: read with a statement below it, the text must give that
+    // statement by itself. (An end written inside a comment on the last
+    // line is one only while nothing follows it.)
+    const auto apart = [&](const QString &with)
+    {
+        const QList<toScriptSplit::Statement> read = toScriptSplit::splitUnrun(had + leadBelow(had, with, cut) + "select 1;\n", cut, sheet->textModes());
+        return !read.isEmpty() && toScriptSplit::bare(read.last().sql, cut).simplified().compare("select 1", Qt::CaseInsensitive) == 0;
+    };
+    if (lacks.isEmpty() && apart(QString()))
+        return QString();
+    if (lacks.isEmpty())
+        lacks = ";";
+    // the end is TOra's to write only behind what the user ran as it stands
+    if (!sheet->ranAsItStands(last.sql) || !apart(lacks))
+        return unfinished;
+    end = lacks;
+    return QString();
+}
+
+void toAssistantSession::placeBelow(toWorksheet *sheet, const QString &sql, const QString &note, const QString &end)
+{
+    toWorksheetText *editor = sheet->editor();
+    const toScriptSplit::Dialect cut = dialect() == MySql ? toScriptSplit::MySql : dialect() == Postgres ? toScriptSplit::Postgres : toScriptSplit::Oracle;
+    // apart from what is there, with the note above it as a comment
+    QString lead = leadBelow(editor->text(), end, cut);
     for (const QString &line : note.split('\n', Qt::SkipEmptyParts))
         lead += "-- " + line.trimmed() + "\n";
-    if (!lead.isEmpty())
-        editor->append(lead);
     QString statement = sql.trimmed();
     if (!statement.endsWith(';') && !statement.endsWith('/'))
         statement += ";";
+    // (append leaves the user's cursor and selection where they are)
+    const bool theirs = toTyping::in(editor);
+    if (!lead.isEmpty())
+        editor->append(lead);
     const int from = editor->lines() - 1;
     editor->append(statement + "\n");
+    // where the user is in the editor, their cursor, their selection and
+    // what they see of the text stay as they are
+    if (theirs)
+        return;
     const int to = qMax(from, editor->lines() - 2);
     editor->setSelection(from, 0, to, qMax(0, editor->lineLength(to) - 1));
     editor->ensureLineVisible(to);
-    editor->setFocus();
-    emit activity(tr("SQL was put into the editor; nothing was run."));
-    return true;
+    // the keyboard stays where the user put it
+    if (!QApplication::focusWidget())
+        editor->setFocus();
+}
+
+// The SQL goes to the end of the editor as a block of its own, selected, for
+// the user to read: below the text of the tab in front, or into a tab of its
+// own where that text ends in a statement the user has not left. Nothing is
+// run.
+toAssistantContext::Placed toAssistantSession::proposeSql(const QString &sql, const QString &note)
+{
+    Placed placed;
+    toWorksheet *sheet = worksheet();
+    if (!sheet)
+        return placed;
+    QString end;
+    const QString why = notBelow(sheet, end);
+    if (why.isEmpty())
+    {
+        placeBelow(sheet, sql, note, end);
+        placed.written = true;
+        emit activity(tr("SQL was put into the editor; nothing was run."));
+        return placed;
+    }
+    QString text;
+    for (const QString &line : note.split('\n', Qt::SkipEmptyParts))
+        text += "-- " + line.trimmed() + "\n";
+    text += sql.trimmed();
+    if (!text.endsWith(';') && !text.endsWith('/'))
+        text += ";";
+    if (!openTab(text + "\n"))
+    {
+        placed.note = why + ": nothing was written, and a new tab could not be opened";
+        return placed;
+    }
+    placed.written = true;
+    placed.note = why + ". Yours went into a new editor tab, which is in front now; the user's tab is as it was.";
+    emit activity(tr("SQL was put into a new editor tab (your tab ends in a statement that is not finished); nothing was run."));
+    return placed;
 }
 
 // Require a read-only transaction before sending the agent's query. Roll it back
@@ -1313,8 +1430,11 @@ void toAssistantSession::runJudged(const QString &sql, int kind, const QString &
     if (toAssistantTools::compileTarget(sheet->editor()->text().trimmed(), inEditor))
         emit activity(tr("Running: %1 (not written into the editor, which holds %2 %3)")
                       .arg(sql.simplified().left(200), inEditor.type, inEditor.name));
+    else if (QString end; !notBelow(sheet, end).isEmpty())
+        // nor behind a statement the user has not finished: it is theirs to end
+        emit activity(tr("Running: %1 (not written into the editor, whose last statement is not finished)").arg(sql.simplified().left(200)));
     else
-        proposeSql(sql, reason);
+        placeBelow(sheet, sql, reason, end);
     emit activity(tr("Statement running in your worksheet ..."));
     const QPointer<toAssistantSession> self(this);
     // what kind of statement it is, in the worksheet's terms; and without the
@@ -1957,13 +2077,23 @@ QString toAssistantSession::openFile(const QString &path, QString &opened, int &
 }
 
 // Through the editor's own operations, so that Undo takes it back
-bool toAssistantSession::writeEditor(const QString &text, WriteMode mode)
+toAssistantContext::Placed toAssistantSession::writeEditor(const QString &text, WriteMode mode)
 {
+    Placed placed;
     // the SQL Editor in front, or the sheet of the PL/SQL Editor that shows
     toWorksheet *sheet = worksheet();
     QsciScintilla *editor = sheet ? static_cast<QsciScintilla*>(sheet->editor()) : static_cast<QsciScintilla*>(plsqlEditor());
     if (!editor)
-        return false;
+        return placed;
+    // their text, their cursor and their selection are not changed under the
+    // user who is in the editor (an empty one has nothing of theirs)
+    if (toTyping::in(editor) && !editor->text().trimmed().isEmpty())
+    {
+        placed.note = "not written: the user is in this editor (they typed there last, and their cursor is there), and its text, cursor and "
+                      "selection are theirs. Use mode append, which adds below their text or goes to a tab of its own, or open_tab; or call "
+                      "again when they have gone on to something else.";
+        return placed;
+    }
     if (mode == ReplaceAll)
     {
         editor->selectAll(true);
@@ -1993,7 +2123,8 @@ bool toAssistantSession::writeEditor(const QString &text, WriteMode mode)
         editor->setCursorPosition(endLine, endIndex);
     }
     emit activity(tr("Code was written into the editor; nothing was run."));
-    return true;
+    placed.written = true;
+    return placed;
 }
 
 // A file that is there already is the user's to replace: they are asked, on
@@ -2943,12 +3074,6 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
             done(result);
             return;
         }
-    if (const QString typed = rowBeingTyped(); !typed.isEmpty())
-    {
-        result.message = typed;
-        done(result);
-        return;
-    }
     // A dialog that waits for the user stands before everything else in
     // TOra: an action triggered now would not be carried out, or not where
     // it is meant. Say so instead of "done".
@@ -3311,8 +3436,6 @@ QString toAssistantSession::setControl(const QString &id, const QString &value)
     // a dialog waits for an answer: what is behind it is not to be changed
     if (QWidget *dialog = toQuestion::open())
         return QString("not done: the dialog \"%1\" is open and waits for an answer; read_dialog shows it").arg(dialog->windowTitle());
-    if (const QString typed = rowBeingTyped(); !typed.isEmpty())
-        return "not done: " + typed;
     const QString problem = toAssistantGui::setControl(toWorkSpaceSingle::Instance().currentTool(), id, value, mainWindow());
     if (problem.isEmpty())
         emit activity(tr("Chose \"%1\" in %2.").arg(value, id));
@@ -3405,8 +3528,9 @@ toAssistantContext::Grid toAssistantSession::readResults(int maxRows, const QStr
 }
 
 // While the user types into a row of a Data tab, nothing of the assistant's
-// moves that tab: its cursor, its rows, the table it shows. The tab says
-// whether it is typed into; the text is what the agent is told, or empty.
+// moves that tab: its cursor, its rows, the table it shows, the tab in front.
+// The tab says whether a cell of it is open; the text is what the agent is
+// told, or empty. Asked before every tool that acts on the screen (whenFree).
 QString toAssistantSession::rowBeingTyped() const
 {
     const toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
@@ -3487,8 +3611,6 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
     if (grid->editTriggers() == QAbstractItemView::NoEditTriggers)
         return refuse("this Data tab cannot be edited: its Read Only switch is on, or the table's rows cannot be told apart (no key)");
 
-    if (const QString typed = rowBeingTyped(); !typed.isEmpty())
-        return refuse(typed);
     // Moving to another row posts what waits, and putting a refused row back
     // drops all of it: with changes of the user's waiting neither is ours to do
     if (!model->changes().isEmpty())

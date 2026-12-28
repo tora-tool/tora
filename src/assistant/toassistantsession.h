@@ -136,7 +136,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QString editorSelection() const override;
         toSubstitution::State editorSubstitution() const override;
         QString connectionLabel() const override;
-        bool proposeSql(const QString &sql, const QString &note) override;
+        Placed proposeSql(const QString &sql, const QString &note) override;
+        void whenFree(std::function<void()> run, std::function<void(const QString &)> refuse) override;
         void runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done) override;
         void runPlan(const toAssistantStatement &statement, const QString &statementText, const QStringList &binds,
                      int maxRows, std::function<void(const Rows &)> done) override;
@@ -146,7 +147,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QString openTabOn(const QString &connection, const QString &text) override;
         void ownTab(class toWorksheet *sheet);
         QString openFile(const QString &path, QString &opened, int &lines) override;
-        bool writeEditor(const QString &text, WriteMode mode) override;
+        Placed writeEditor(const QString &text, WriteMode mode) override;
         QString saveEditor(const QString &path, QString &saved) override;
         void compile(const QString &sql, const Unit &unit, std::function<void(const Compiled &)> done) override;
         void runScript(const QStringList &statements, const QString &reason, std::function<void(const Script &)> done) override;
@@ -280,6 +281,12 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         void switchNow();
         bool busy() const;
         QString rowBeingTyped() const;
+        /** The user types now, somewhere that is not the assistant's own panel. */
+        static bool userTypes();
+        /** Why the text of this SQL Editor is not to be added to now, or empty. */
+        QString notBelow(toWorksheet *sheet, QString &end) const;
+        /** The statement, below the text of this SQL Editor. */
+        void placeBelow(toWorksheet *sheet, const QString &sql, const QString &note, const QString &end);
 
         toConnection *m_connection;
         // the connection to go over to once what runs now is done

@@ -167,13 +167,30 @@ class toAssistantContext
             Q_UNUSED(lines);
             return "not possible here";
         }
-        /** Change the text of the active editor. Nothing is run. False if there is no editor. */
+        /** What became of a text for an editor. */
+        struct Placed
+        {
+            bool written = false;
+            /** For the agent: where it went when not where it was meant to
+             * go, or why it was not written. Empty: as asked, or no editor. */
+            QString note;
+        };
+        /** Change the text of the active editor. Nothing is run. Not written
+         * where there is no editor, or where the user is in it. */
         enum WriteMode { ReplaceAll, InsertAtCursor, ReplaceSelection };
-        virtual bool writeEditor(const QString &text, WriteMode mode)
+        virtual Placed writeEditor(const QString &text, WriteMode mode)
         {
             Q_UNUSED(text);
             Q_UNUSED(mode);
-            return false;
+            return Placed();
+        }
+        /** Before a tool that acts on the screen (toAssistantTool::screen):
+         * @p run is called when the user is not typing, at once or when
+         * they have stopped; @p refuse with the reason when it cannot be now. */
+        virtual void whenFree(std::function<void()> run, std::function<void(const QString &)> refuse)
+        {
+            Q_UNUSED(refuse);
+            run();
         }
         /** Save the text of the active editor to a file in the project folder.
          * @param path relative to that folder @return why not, or empty; the full path in "saved" */
@@ -611,8 +628,10 @@ class toAssistantContext
         }
 
         /** Put SQL into the editor as a new block for the user to look at
-         * and run. False if there is no editor to put it in. */
-        virtual bool proposeSql(const QString &sql, const QString &note) = 0;
+         * and run: below the text of the editor in front, or in a tab of
+         * its own where that text ends in a statement the user has not
+         * left. Not written if there is no editor to put it in. */
+        virtual Placed proposeSql(const QString &sql, const QString &note) = 0;
 
         /** Whether the user has allowed rows of tables to be read for this connection */
         virtual bool sampleRowsAllowed() const = 0;
@@ -675,6 +694,13 @@ struct toAssistantTool
     /** Runs the tool. The result is an object; a tool that could not do
      * its work returns {"error": "..."} and never throws. */
     std::function<void(const QJsonObject &input, toAssistantContext &context, std::function<void(const QJsonObject &)> done)> run;
+    /** It acts on what the user sees or where they type (a tab, an editor,
+     * a control, a window), or changes something: it does not start while
+     * the user types. */
+    bool screen = false;
+    /** run(), behind what stands before a tool that acts on the screen
+     * (toAssistantContext::whenFree). */
+    void call(const QJsonObject &input, toAssistantContext &context, std::function<void(const QJsonObject &)> done) const;
 };
 
 namespace toAssistantTools

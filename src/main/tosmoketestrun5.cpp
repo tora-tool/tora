@@ -2760,7 +2760,12 @@ void toSmokeTest::runPart5()
                     QStringList split;
                     for (const QString &aboveIt : { "select 1 as a" + from + " -- trailing comment", "select 1 as a" + from + " -- done;" })
                     {
+                        // (run as it stands: only then is its end TOra's to write)
                         sheet->editor()->setText(aboveIt);
+                        sheet->editor()->setCursorPosition(0, 3);
+                        trigger(sheet, "Execute current statement");
+                        waitRan(sheet, 30);
+                        calm();
                         session->proposeSql("select 2 as b" + from, QString());
                         const toScriptSplit::Dialect cut = m_mysql ? toScriptSplit::MySql : m_pg ? toScriptSplit::Postgres : toScriptSplit::Oracle;
                         QStringList parts;

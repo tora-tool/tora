@@ -1000,7 +1000,7 @@ void toWorksheet::setup(bool autoLoad)
     connect(Editor, &QsciScintilla::selectionChanged, this, [this] { DiscardedAtClose = false; m_debugCheck.start(); });
     // Text put in by a tool or the assistant can leave the cursor where it
     // was; the statements found anew decide again too
-    connect(Editor, &QsciScintilla::textChanged, this, [this] { DiscardedAtClose = false; m_debugCheck.start(); });
+    connect(Editor, &QsciScintilla::textChanged, this, [this] { DiscardedAtClose = false; ++TextRevision; m_debugCheck.start(); });
     connect(Editor, &toSqlText::statementsFound, this, [this] { DiscardedAtClose = false; m_debugCheck.start(); });
     connect(this, qOverload<>(&toWorksheet::connectionChange), this, &toWorksheet::updateDebugAct);
     updateDebugAct();
@@ -1971,6 +1971,12 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
 
     if (describe(statement))
         return;
+    // (what the assistant runs is not the user's saying that a statement is whole)
+    if (!m_ofAssistant && !m_assistantDone && execType != Direct)
+    {
+        RanAtRevision = TextRevision;
+        RanSql = statement.sql;
+    }
 
     QWidget *curr = ResultTab->currentWidget();
     Current->hide();
@@ -4396,6 +4402,14 @@ void toWorksheet::assistantRan(const QString &statement, const QString &result)
     // the worksheet's clock times the user's statements, not this one
     if (LastLogItem)
         LastLogItem->setText(3, QString());
+}
+
+bool toWorksheet::ranAsItStands(const QString &sql) const
+{
+    if (RanAtRevision != TextRevision || RanSql.trimmed().isEmpty())
+        return false;
+    const toScriptSplit::Dialect dialect = scriptDialect(connection());
+    return toScriptSplit::bare(RanSql, dialect).simplified() == toScriptSplit::bare(sql, dialect).simplified();
 }
 
 void toWorksheet::queryStarted(const toSyntaxAnalyzer::statement &stat)

@@ -1613,6 +1613,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=typing: the assistant's tools while the user types into the SQL Editor, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("typing"))
+    {
+        assistantTypingTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=onestatement: what the assistant reads with is one statement, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("onestatement"))
     {
@@ -1746,6 +1755,7 @@ void toSmokeTest::run()
         pgZoneTest();
     assistantStopTest();
     assistantLossTest();
+    assistantTypingTest();
     if (m_oracle)
         expiredPasswordTest();
     everyLookViewsTest();

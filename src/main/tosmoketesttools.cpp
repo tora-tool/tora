@@ -4803,7 +4803,7 @@ void toSmokeTest::assistantCopyTest()
         found = compile(8, "Compile");
         undone = undo("Yes");
         expect("Production with a copy, yes, and undone", found == "1 asked, in the database 8, undo yes" && source() == "5" && undone.contains("is back"),
-               found + "; after Undo " + source() + " " + undone);
+               found + "; after Undo " + source() + " " + undone + "; asked " + asked.join(" | "));
     }
     step("Assistant, compile_object: without a copy of the old source TOra asks on Development and Test and refuses on Production and with no type set",
          wrong.isEmpty(), wrong.isEmpty() ? QString("the source in the database and Undo as said each time") : wrong.join(" || "));

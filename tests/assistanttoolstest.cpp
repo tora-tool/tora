@@ -57,10 +57,10 @@ class Fake : public toAssistantContext
         Dialect dialect() const override { return kind; }
         QString editorStatement() const override { return editor; }
         QString lastStatement() const override { return last; }
-        bool proposeSql(const QString &sql, const QString &note) override
+        Placed proposeSql(const QString &sql, const QString &note) override
         {
             proposed = note + "|" + sql;
-            return haveEditor;
+            return Placed { haveEditor, QString() };
         }
         int lastTimeout = 0;
         void runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done) override
@@ -97,17 +97,17 @@ class Fake : public toAssistantContext
             return now;
         }
         bool openTab(const QString &text) override { whole = text; ++tabsOpened; return true; }
-        bool writeEditor(const QString &text, WriteMode mode) override
+        Placed writeEditor(const QString &text, WriteMode mode) override
         {
             if (!haveEditor)
-                return false;
+                return Placed();
             if (mode == ReplaceAll)
                 whole = text;
             else if (mode == InsertAtCursor)
                 whole += "<cursor>" + text;
             else
                 whole.replace(selected, text);
-            return true;
+            return Placed { true, QString() };
         }
         QString saveEditor(const QString &path, QString &saved) override
         {

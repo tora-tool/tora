@@ -141,10 +141,24 @@ anew.
   is asked about by the agent.
 - **Change**: run a statement or a script, compile an object, and use
   TOra's menus and dialogs (except commit, rollback, drop, kill and
-  disconnect). While you are typing into a row of a Data tab, in the grid
-  or in the single record view, it changes no row there, triggers no
-  action and sets no control: it is told that the row is being edited,
-  and nothing moves under your hands.
+  disconnect).
+- **While you type**: nothing of the agent's that writes, changes or
+  shows something starts while you are pressing keys in TOra. It waits
+  until a second after your last key, and gives up after twenty seconds
+  of typing, telling the agent so. What you type into the Assistant panel
+  itself holds nothing up. While a cell of a Data tab is open, in the grid
+  or in the single record view, it changes no row, triggers no action,
+  sets no control and opens no tab: it is told that the row is being
+  edited, and nothing moves under your hands.
+- **Your text in the SQL Editor** is not ended for you. The agent's
+  statement goes below your text when that text ends with a written end
+  (`;` or `/`), or when you ran its last statement as it stands; only
+  then does TOra write the missing end. Where the tab ends in a statement
+  you have not finished, the agent's text goes into a new tab, and a
+  statement it runs is not written into your tab: the line at the foot of
+  the panel says what ran. With your cursor in the editor, a block added
+  below leaves your cursor and selection alone, and the agent cannot
+  replace your text or insert at your cursor.
 - **The window**: choose the page of the column at the left, light or
   dark, a row of the connections tree and what its menu offers, and read
   the Query Model and the Files panel as text (the files only inside the
