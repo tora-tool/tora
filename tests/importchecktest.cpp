@@ -191,6 +191,21 @@ void oracle()
     expect(out(t, n82, text("1,23,456"), plainUs), "=123456", "groups of two before the last three");
     expect(out(t, n82, text("1,23,45"), plainUs), bad(Failure::NotNumber), "groups of two need three digits at the end");
     check(convert(t, n82, plainUs, text("1,50")).reason.contains("thousands"), "the failure names the thousands sign");
+    // a lone 0 in front of the sign is a decimal: nobody writes a thousands sign behind it
+    expect(out(t, n82, text("0,125"), plainUs), bad(Failure::NotNumber), "0,125 is not 125");
+    expect(out(t, n82, text("-0,125"), plainUs), bad(Failure::NotNumber), "-0,125 is not -125");
+    expect(out(t, n82, text("$0,750"), us), bad(Failure::NotNumber), "$0,750 is not 750");
+    expect(out(t, n82, text("(0,500)"), us), bad(Failure::NotNumber), "(0,500) is not -500");
+    expect(out(t, n82, text("0.125"), eu), bad(Failure::NotNumber), "0.125 is not 125 where the point is the thousands sign");
+    expect(out(t, n82, text("00,125"), plainUs), bad(Failure::NotNumber), "00,125 is not 125");
+    expect(out(t, n82, text("012,500"), plainUs), bad(Failure::NotNumber), "012,500 is not 12500");
+    expect(out(t, n82, text("0,125,000"), plainUs), bad(Failure::NotNumber), "0,125,000 is not 125000");
+    check(convert(t, n82, plainUs, text("0,125")).reason.contains("thousands"), "the failure of 0,125 names the thousands sign");
+    expect(out(t, n82, text("10,500"), plainUs), "=10500", "10,500 is a thousand still");
+    expect(out(t, n82, text("100,000"), plainUs), "=100000", "100,000 is a thousand still");
+    expect(out(t, n82, text("0.12"), plainUs), "=0.12", "0.12 where the point is the decimal sign");
+    expect(out(t, n82, text("0,12"), eu), "=0.12", "0,12 where the comma is the decimal sign");
+    expect(out(t, n82, text("0"), plainUs), "=0", "a 0 alone");
     Transform comma; comma.decimal = ',';
     expect(out(t, n82, text("1250.75"), comma), bad(Failure::NotNumber), "a point where the comma is the decimal sign");
     expect(out(t, n82, num("1250.7500000000002")), "=1250.75", "the noise of a binary double is rounded away");
@@ -374,6 +389,21 @@ void suggestions()
     check(s.transform.decimal == '.' && s.transform.thousands.isEmpty() && !s.ambiguous, "plain numbers");
     s = suggest(n, { text("1,234"), text("5,678") });
     check(s.ambiguous, "1,234 is ambiguous");
+    // a lone 0 in front of the sign settles what the sign is
+    s = suggest(n, { text("0,125"), text("0,250"), text("12,500") });
+    check(s.transform.decimal == ',' && !s.ambiguous, "0,125 makes the comma the decimal sign");
+    s = suggest(n, { text("0.125"), text("0.250"), text("12.500") });
+    check(s.transform.decimal == '.' && s.transform.thousands.isEmpty() && !s.ambiguous, "0.125 makes the point the decimal sign");
+    s = suggest(n, { text("-0,125"), text("12,500") });
+    check(s.transform.decimal == ',' && !s.ambiguous, "-0,125 makes the comma the decimal sign");
+    s = suggest(n, { text("1,234.50"), text("2,345.75"), text("0,125") });
+    check(s.transform.decimal == '.' && s.transform.thousands == "," && s.note.contains("comma"), "amounts like 1,234.50 with a 0,125: the point stays and the note names the comma: " + s.note);
+    s = suggest(n, { text("1.234,56"), text("2.345,67"), text("0.125") });
+    check(s.transform.decimal == ',' && s.transform.thousands == "." && s.note.contains("point"), "amounts like 1.234,56 with a 0.125: the comma stays and the note names the point: " + s.note);
+    s = suggest(n, { text("10,234"), text("0") });
+    check(s.ambiguous, "10,234 and a 0 alone are ambiguous still");
+    s = suggest(n, { text("100,125"), text("20,500") });
+    check(s.ambiguous, "a 0 behind other digits settles nothing");
 }
 
 void mappings()

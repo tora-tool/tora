@@ -148,6 +148,15 @@ static void statics()
     check(toImportSteps::readNumber("1.234,56", eu, plain, forms) && plain == "1234.56", "European", plain);
     check(!toImportSteps::readNumber("1.234,56", us, plain, forms), "European read the American way");
     check(!toImportSteps::readNumber("12,34.5", us, plain, forms), "a separator of thousands in the wrong place");
+    // a lone 0 in front of the sign is a decimal: the rule of the import window's check
+    check(!toImportSteps::readNumber("0,125", us, plain, forms), "0,125 is not 125");
+    check(!toImportSteps::readNumber("-0,500", us, plain, forms), "-0,500 is not -500");
+    check(!toImportSteps::readNumber("$0,750", us, plain, forms), "$0,750 is not 750");
+    check(!toImportSteps::readNumber("0.125", eu, plain, forms), "0.125 is not 125 where the point is the thousands sign");
+    check(toImportSteps::readNumber("0,125", eu, plain, forms) && plain == "0.125", "0,125 where the comma is the decimal sign", plain);
+    check(toImportSteps::readNumber("10,500", us, plain, forms) && plain == "10500", "10,500 is a thousand still", plain);
+    check(toImportSteps::readNumber("100,000.5", us, plain, forms) && plain == "100000.5", "100,000.5", plain);
+    check(!toImportSteps::readNumber("1,2345", us, plain, forms), "four digits behind the sign");
     check(!toImportSteps::readNumber("N/A", us, plain, forms) && !toImportSteps::readNumber("", us, plain, forms)
           && !toImportSteps::readNumber("1e5", us, plain, forms) && !toImportSteps::readNumber("12 apples", us, plain, forms), "what is no number");
     check(toImportSteps::readNumber("1.234", us, plain, forms) && plain == "1.234" && toImportSteps::readNumber("1.234", eu, plain, forms) && plain == "1234",

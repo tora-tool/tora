@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "core/toimportsteps.h"
+#include "core/toimportnumber.h"
 
 #include <QtCore/QHash>
 #include <QtCore/QJsonArray>
@@ -544,15 +545,8 @@ bool toImportSteps::readNumber(const QString &given, const QJsonObject &keys, QS
     }
     if (!thousands.isEmpty() && text.contains(thousands))
     {
-        // a separator of thousands stands before groups of three digits, and nowhere else
-        const QString whole = text.section(decimal, 0, 0);
-        const QStringList groups = whole.split(thousands);
-        if (groups.first().isEmpty() || groups.first().size() > 3)
-            return false;
-        for (qsizetype i = 1; i < groups.size(); ++i)
-            if (groups.at(i).size() != 3)
-                return false;
-        if (text.mid(whole.size()).contains(thousands))
+        // where a separator of thousands stands, and nowhere else: the rule of the import window's check
+        if (!toImportNumber::groupedBy(text, thousands, decimal.isEmpty() ? QChar(QLatin1Char('.')) : decimal.at(0)))
             return false;
         text.remove(thousands);
         forms << QStringLiteral("thousands");

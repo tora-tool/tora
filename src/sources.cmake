@@ -131,6 +131,7 @@ set(TORA_HEADERS
   core/todiff.h
   core/tocsvreader.h
   core/toimportcheck.h
+  core/toimportnumber.h
   core/toimportcopy.h
   core/toimportsql.h
   core/toimportreader.h

@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "core/toimportcheck.h"
+#include "core/toimportnumber.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QCryptographicHash>
@@ -258,37 +259,6 @@ Converted number(const Table &table, const Column &column, Digits d)
     return value(plainOf(d));
 }
 
-// A thousands sign stands between groups of digits only: three behind each one, or two in all but the last
-// group, and none behind the decimal sign. Anywhere else it would turn 10.50 into 1050.
-bool groupedBy(const QString &t, const QString &sign, QChar decimal)
-{
-    int at = 0;
-    if (at < t.size() && (t.at(at) == QLatin1Char('+') || t.at(at) == QLatin1Char('-')))
-        ++at;
-    qsizetype end = t.indexOf(decimal, at);
-    if (end < 0)
-        end = t.indexOf(QLatin1Char('e'), at, Qt::CaseInsensitive);
-    if (end < 0)
-        end = t.size();
-    if (t.indexOf(sign, end) >= 0)
-        return false;
-    const QStringList groups = t.mid(at, end - at).split(sign);
-    for (const QString &group : groups)
-        for (const QChar c : group)
-            if (c < QLatin1Char('0') || c > QLatin1Char('9'))
-                return false;
-    const qsizetype first = groups.first().size();
-    if (first < 1 || first > 3 || groups.last().size() != 3)
-        return false;
-    bool threes = true, twos = first <= 2;
-    for (qsizetype i = 1; i + 1 < groups.size(); ++i)
-    {
-        threes = threes && groups.at(i).size() == 3;
-        twos = twos && groups.at(i).size() == 2;
-    }
-    return threes || twos;
-}
-
 // a text as the user wrote a number: currency, thousands, the decimal sign, (negative)
 bool numberOfText(const QString &text, const Transform &transform, Digits &d, bool *misplaced = nullptr)
 {
@@ -308,7 +278,7 @@ bool numberOfText(const QString &text, const Transform &transform, Digits &d, bo
     }
     if (!transform.thousands.isEmpty() && t.contains(transform.thousands))
     {
-        if (!groupedBy(t, transform.thousands, transform.decimal))
+        if (!toImportNumber::groupedBy(t, transform.thousands, transform.decimal))
         {
             if (misplaced)
                 *misplaced = true;
@@ -1312,9 +1282,10 @@ Suggestion suggest(const Column &column, const QList<toImportValue> &sample)
             Digits d;
             // "1,234" alone says nothing; a value with both signs, or a sign and other than three digits behind it, does
             static const QRegularExpression commaDecimal(QStringLiteral(",\\d{1,2}$|,\\d{4,}$|\\..*,")), pointDecimal(QStringLiteral("\\.\\d{1,2}$|\\.\\d{4,}$|,.*\\."));
-            if (commaDecimal.match(t).hasMatch() && numberOfText(t, com, d))
+            // and so does a lone 0 in front of the sign: "0,125" is no thousand
+            if ((commaDecimal.match(t).hasMatch() || toImportNumber::zeroBefore(t, QLatin1Char(','))) && numberOfText(t, com, d))
                 ++comma;
-            else if (pointDecimal.match(t).hasMatch() && numberOfText(t, dot, d))
+            else if ((pointDecimal.match(t).hasMatch() || toImportNumber::zeroBefore(t, QLatin1Char('.'))) && numberOfText(t, dot, d))
                 ++point;
             if (t.contains(QLatin1Char(',')) || t.contains(QLatin1Char('.')))
                 separators = true;
@@ -1322,7 +1293,8 @@ Suggestion suggest(const Column &column, const QList<toImportValue> &sample)
         if (comma > point)
         {
             s.transform = com;
-            s.note = tr("a comma taken as the decimal sign");
+            s.note = point > 0 ? tr("a comma taken as the decimal sign; %1 of the values looked at have a point as theirs, and fail").arg(point)
+                     : tr("a comma taken as the decimal sign");
         }
         else
         {
@@ -1333,6 +1305,8 @@ Suggestion suggest(const Column &column, const QList<toImportValue> &sample)
                 commas = commas || t.contains(QLatin1Char(','));
             if (commas)
                 s.transform.thousands = QStringLiteral(",");
+            if (comma > 0)
+                s.note = tr("a point taken as the decimal sign; %1 of the values looked at have a comma as theirs, and fail").arg(comma);
         }
         // "1.234" and "1,234" everywhere, and nothing that settles it
         if (separators && comma == 0 && point == 0)

@@ -2024,4 +2024,104 @@ void toSmokeTest::importTest()
     step("Assisted import: closing the window leaves no scratch database",
          QDir(toImportAssist::scratchFolder()).entryList(QStringList() << "import-*.sqlite", QDir::Files).isEmpty());
     drop();
+    importNumbersTest();
+}
+
+// A lone 0 in front of the sign is a decimal, through the window: files of
+// amounts in both ways of writing, with values like 0,125 among them
+void toSmokeTest::importNumbersTest()
+{
+    m_doing = "Import window: numbers";
+    const QString table = m_pg ? "tora_import_num" : "TORA_IMPORT_NUM";
+    otherSession("drop table " + table);
+    const QString made = otherSession(m_oracle ? "create table " + table + " (ID number(6) primary key, AMOUNT number(12,3))"
+                                      : m_pg ? "create table " + table + " (id integer primary key, amount numeric(12,3))"
+                                             : "create table " + table + " (ID int primary key, AMOUNT decimal(12,3))");
+    if (made.startsWith("error"))
+    {
+        step("Import window, numbers: the test's table", false, made);
+        return;
+    }
+    QTemporaryDir folder;
+    const auto write = [&](const QString &name, const QStringList &amounts)
+    {
+        QString content = "ID,AMOUNT\n";
+        for (int i = 0; i < amounts.size(); ++i)
+            content += QString("%1,\"%2\"\n").arg(i + 1).arg(amounts.at(i));
+        QFile file(folder.filePath(name));
+        if (!file.open(QIODevice::WriteOnly))
+            step("Import window, numbers: the test file is written", false, file.errorString());
+        file.write(content.toUtf8());
+        return file.fileName();
+    };
+    toImportData *window = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(*m_connection))
+            window = qobject_cast<toImportData*>(tool->createWindow());
+    if (!window)
+    {
+        step("Import window, numbers: the window opens", false);
+        otherSession("drop table " + table);
+        return;
+    }
+    const auto settle = [&]() { return waitUntil([&]() { return window->idle(); }, 60); };
+    const auto pick = [&](const char *name, int index)
+    {
+        QComboBox *combo = window->findChild<QComboBox*>(name);
+        combo->setCurrentIndex(index);
+        emit combo->activated(index);
+    };
+    QPushButton *loadButton = window->findChild<QPushButton*>("importLoadButton");
+    QLabel *status = window->findChild<QLabel*>("importStatus");
+    // the amounts as the table holds them after the load, smallest first
+    const QString holds = m_oracle ? "select listagg(rtrim(to_char(AMOUNT, 'FM999999990.999', 'nls_numeric_characters=''.,'''), '.'), ' ') within group (order by AMOUNT) from "
+                                     "(select distinct AMOUNT from " + table + ")"
+                          : m_pg ? "select string_agg(a, ' ' order by amount) from (select distinct trim(trailing '.' from trim(trailing '0' from amount::text)) a, amount "
+                                   "from " + table + ") d"
+                                 : "select group_concat(a order by n separator ' ') from (select distinct AMOUNT n, trim(trailing '.' from trim(trailing '0' from AMOUNT)) a from "
+                                   + table + ") d";
+    const QString count = "select count(*) from " + table;
+    QStringList wrong, did;
+    window->setTable(table);
+    // One file: what the check says of it with no control touched, and what
+    // the table holds after Load (with "good rows only" where rows fail)
+    const auto file = [&](const QString &what, const QStringList &amounts, int failing, const QString &expected, int rows)
+    {
+        otherSession("delete from " + table);
+        pick("importLoad", 0);
+        window->setFile(write(QString("numbers%1.csv").arg(did.size() + wrong.size()), amounts));
+        const bool settled = settle();
+        const QString said = status->text();
+        const int failed = int(window->checkResult().failingRows);
+        const bool held = failing == 0 ? loadButton->isEnabled() && said.contains("all good") : !loadButton->isEnabled() && !said.contains("all good");
+        if (failing > 0)
+            pick("importLoad", 1);
+        loadButton->click();
+        const bool loaded = settle();
+        const QString got = otherSession(holds), counted = otherSession(count);
+        if (!settled || !loaded || failed != failing || !held || got != expected || counted != QString::number(rows))
+            wrong << QString("%1: %2 failing rows (expected %3); before Load the window said \"%4\" and Load was %5; the table holds %6 rows [%7] (expected %8 rows [%9]); %10")
+                     .arg(what).arg(failed).arg(failing).arg(said.left(90), loadButton->isEnabled() ? "on" : "off", counted, got).arg(rows).arg(expected, status->text().left(90));
+        else
+            did << QString("%1: %2 refused, [%3]").arg(what).arg(failing).arg(got.left(40));
+    };
+    QStringList us, german;
+    for (int i = 0; i < 1500; ++i)
+    {
+        us << "1,234.50";
+        german << "1.234,56";
+    }
+    file("1,500 amounts like 1,234.50, then 0,125 0,500 0,750 and -0,125", us + QStringList { "0,125", "0,500", "0,750", "-0,125" }, 4, "1234.5", 1500);
+    file("1,500 amounts like 1.234,56, then 0.125 0.500 and 0.750", german + QStringList { "0.125", "0.500", "0.750" }, 3, "1234.56", 1500);
+    file("only 0,125 0,250 and 12,500", { "0,125", "0,250", "12,500" }, 0, "0.125 0.25 12.5", 3);
+    file("only 0.125 0.250 and 12.500", { "0.125", "0.250", "12.500" }, 0, "0.125 0.25 12.5", 3);
+    file("1.234,56 0.125 2.345,67 and 0.500", { "1.234,56", "0.125", "2.345,67", "0.500" }, 2, "0.125 0.5", 2);
+    // next door: thousands that are thousands, and a 0 that stands alone
+    file("1,234.50 10,500 100,000 0 and 0.5", { "1,234.50", "10,500", "100,000", "0", "0.5" }, 0, "0 0.5 1234.5 10500 100000", 5);
+    file("1.234,50 10.500 100.000 0 and 0,5", { "1.234,50", "10.500", "100.000", "0", "0,5" }, 0, "0 0.5 1234.5 10500 100000", 5);
+    step("Import window: a lone 0 before the sign is a decimal: 0,125 among amounts like 1,234.50 is refused and never loaded as 125, a file of such values alone is read as decimals",
+         wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
+    otherSession("drop table " + table);
 }
