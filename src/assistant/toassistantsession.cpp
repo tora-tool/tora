@@ -578,6 +578,21 @@ QString toAssistantSession::databaseKind() const
            : dialect() == Postgres ? QString("PostgreSQL") : QString("Oracle");
 }
 
+// What a block runs as dynamic SQL that the database commits at once, with
+// all that waits in the session; empty for none, and for a statement that
+// is no block
+QString toAssistantSession::commitsInside(const QString &sql) const
+{
+    if (dialect() == Postgres || toAssistantTools::classify(sql, dialect()) != toAssistantTools::Block)
+        return QString();
+    toAssistantLoss::Session where;
+    where.dialect = dialect();
+    where.mariaDb = mariaDb();
+    where.textModes = textModes();
+    const toAssistantLoss::Reading reading = toAssistantLoss::read({ sql }, where);
+    return reading.parts.isEmpty() ? QString() : reading.parts.first().commits;
+}
+
 int toAssistantSession::textModes() const
 {
     if (toWorksheet *sheet = worksheet())
@@ -985,6 +1000,9 @@ void toAssistantSession::findLosses(const QStringList &statements, bool autoComm
     where.mariaDb = mariaDb();
     where.textModes = textModes();
     where.autoCommit = autoCommit && toConfigurationNewSingle::Instance().option(ToConfiguration::Database::AutoCommitBool).toBool();
+    // (autocommit switched on in the session itself, by a text or a routine)
+    if (const toWorksheet *sheet = worksheet())
+        where.sessionCommits = sheet->sessionCommits();
     const toAssistantLoss::Reading reading = toAssistantLoss::read(statements, where);
     const QList<toAssistantLoss::Wanted> wanted = toAssistantLoss::wanted(reading);
     if (wanted.isEmpty())
@@ -1110,9 +1128,12 @@ void toAssistantSession::runJudged(const QString &sql, int kind, const QString &
     // waits in that session: the user's work, ended without their word.
     // (PostgreSQL's own commands for outside a transaction are refused by
     // its session, with its words.)
+    // (a block that runs DDL as dynamic SQL commits as the DDL does)
+    const QString inside = commitsInside(sql);
+    outcome.commitsInside = !inside.isEmpty();
     const auto commitsTheirs = [&]()
     {
-        if (dialect() == Postgres || !toAssistantTools::commitsAtOnce(sql, dialect()))
+        if (dialect() == Postgres || (!toAssistantTools::commitsAtOnce(sql, dialect()) && inside.isEmpty()))
             return false;
         bool pending = false;
         try
@@ -1124,10 +1145,11 @@ void toAssistantSession::runJudged(const QString &sql, int kind, const QString &
         }
         if (!pending)
             return false;
-        outcome.message = QString("not run: the session of the tab \"%1\" has uncommitted work, and %2 commits a statement like this "
+        outcome.message = QString("not run: the session of the tab \"%1\" has uncommitted work, and %2 commits %3 "
                                   "at once, together with that work. Committing or rolling back is the user's to do: tell them, and "
                                   "call again when the tab has nothing uncommitted.")
-                          .arg(sheet->windowTitle().remove('&'), databaseKind());
+                          .arg(sheet->windowTitle().remove('&'), databaseKind(),
+                               inside.isEmpty() ? QString("a statement like this") : QString("what this block runs (%1)").arg(inside));
         emit activity(tr("A statement was not run: it would have committed the uncommitted work in %1.").arg(sheet->windowTitle().remove('&')));
         return true;
     };
@@ -1319,7 +1341,8 @@ void toAssistantSession::runJudged(const QString &sql, int kind, const QString &
     }
     const int seenType = outcome.connectionType;
     const bool asked = outcome.askedUser;
-    sheet->runForAssistant(statement, type, [self, done, shownSheet, before, seenType, asked, kind](bool error, const QString &message)
+    const bool insideCommits = outcome.commitsInside;
+    sheet->runForAssistant(statement, type, [self, done, shownSheet, before, seenType, asked, kind, insideCommits](bool error, const QString &message)
     {
         // a CREATE, ALTER or DROP changed the dictionary: the local index is
         // to know, as after compile_object, or it lists what is gone
@@ -1332,6 +1355,7 @@ void toAssistantSession::runJudged(const QString &sql, int kind, const QString &
                 indexer.refresh();
         }
         Outcome ran;
+        ran.commitsInside = insideCommits;
         ran.connectionType = seenType;
         ran.askedUser = asked;
         ran.ran = !error;
@@ -2614,7 +2638,7 @@ void toAssistantSession::runScriptJudged(const QStringList &statements, const QS
             done(outcome);
             return;
         }
-        ddl = ddl || toAssistantTools::commitsAtOnce(statement, dialect());
+        ddl = ddl || toAssistantTools::commitsAtOnce(statement, dialect()) || !commitsInside(statement).isEmpty();
         for (const QString &risk : toAssistantTools::mayCommit(statement, dialect()))
             if (!risks.contains(risk))
                 risks << risk;

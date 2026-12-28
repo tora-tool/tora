@@ -158,6 +158,10 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         {
             return TextModes;
         }
+        bool commitsEachStatement() const override
+        {
+            return AutoCommit;
+        }
         /** Asks the session for its sql_mode and whether autocommit is
          *  still off: when it is opened, and after a statement that can have
          *  set either. Under the session lock. */

@@ -14,6 +14,7 @@
 #include "core/tometadataindex.h"
 #include "core/topgddl.h"
 #include "parsing/toscriptsplit.h"
+#include "parsing/tosqltokens.h"
 #include "parsing/topgnames.h"
 
 #include <QCoreApplication>
@@ -3039,14 +3040,16 @@ QList<toAssistantTool> makeTools()
             done(error("not run: this creates code, which goes through compile_object. That keeps the source the object has now"));
         else
         {
-            const bool commits = toAssistantTools::commitsAtOnce(sql, context.dialect());
+            const bool atOnce = toAssistantTools::commitsAtOnce(sql, context.dialect());
             // MySQL tells a login without PROCESS nothing of the transaction:
             // what a routine commits is not seen
             // (MariaDB shows it in @@in_transaction, which the session reads)
             const bool unseen = context.dialect() == toAssistantContext::MySql && !context.mariaDb() && kind == toAssistantTools::Block;
             const bool pg = context.dialect() == toAssistantContext::Postgres;
-            context.runWithConsent(sql, kind, text(input, "reason"), [done, kind, commits, unseen, pg](const toAssistantContext::Outcome &given)
+            context.runWithConsent(sql, kind, text(input, "reason"), [done, kind, atOnce, unseen, pg](const toAssistantContext::Outcome &given)
         {
+            // (a block that runs DDL as dynamic SQL commits like the DDL itself)
+            const bool commits = atOnce || given.commitsInside;
             // what the gate saw, in every answer that ran or was declined
             static const char *const types[] = { "Development", "Test", "Production" };
             const toAssistantContext::Outcome &outcome = given;
@@ -4497,19 +4500,100 @@ bool toAssistantTools::commitsAtOnce(const QString &sql, toAssistantContext::Dia
     return !settings.contains(first);
 }
 
+namespace
+{
+    // The texts that EXECUTE IMMEDIATE runs, and on MySQL those PREPARE keeps
+    // for a later EXECUTE, where they are written out: the pieces put
+    // together, whatever blanks, comments and brackets stand around them.
+    // One that goes on with something else is given as far as it is written.
+    QStringList dynamicTexts(const QString &sql, toAssistantContext::Dialect dialect)
+    {
+        struct Piece
+        {
+            QString text;
+            bool quoted;
+        };
+        QList<Piece> all;
+        toSqlTokens::Reader reader(sql, scriptDialect(dialect), activeTextModes);
+        for (toSqlTokens::Token token = reader.next(); token.kind != toSqlTokens::End; token = reader.next())
+            if (token.kind == toSqlTokens::Code || token.kind == toSqlTokens::Text)
+                all << Piece { sql.mid(token.start, token.end - token.start), token.kind == toSqlTokens::Text };
+        const auto word = [&](qsizetype i) { return i < all.size() && !all.at(i).quoted ? all.at(i).text.toUpper() : QString(); };
+        const auto said = [dialect](QString text)
+        {
+            if (dialect == toAssistantContext::Oracle)
+            {
+                if (text.startsWith('N', Qt::CaseInsensitive))
+                    text = text.mid(1);
+                if (text.startsWith('Q', Qt::CaseInsensitive))
+                    return text.size() >= 5 ? text.mid(3, text.size() - 5) : QString();   // q'[ ... ]'
+            }
+            if (text.size() < 2)
+                return QString();
+            const QChar quote = text.at(0);
+            text = text.mid(1, text.size() - 2).replace(QString(2, quote), QString(quote));
+            return dialect == toAssistantContext::MySql ? text.remove('\\') : text;
+        };
+        QStringList texts;
+        for (qsizetype i = 0; i < all.size(); ++i)
+        {
+            qsizetype from = -1;
+            if (word(i) == "EXECUTE" && word(i + 1) == "IMMEDIATE")
+                from = i + 2;
+            else if (dialect == toAssistantContext::MySql && word(i) == "PREPARE" && word(i + 2) == "FROM")
+                from = i + 3;
+            if (from < 0)
+                continue;
+            QString whole;
+            bool any = false;
+            for (qsizetype j = from; j < all.size(); ++j)
+                if (all.at(j).quoted)
+                {
+                    whole += said(all.at(j).text);
+                    any = true;
+                }
+                else if (all.at(j).text != "(" && all.at(j).text != ")" && all.at(j).text != "|" && all.at(j).text != "||")
+                    break;
+            if (any)
+                texts << whole;
+        }
+        return texts;
+    }
+
+    QString transactionIn(const QString &sql, toAssistantContext::Dialect dialect, int depth)
+    {
+        const toAssistantTools::Kind kind = toAssistantTools::classify(sql, dialect);
+        const bool mysql = dialect == toAssistantContext::MySql;
+        static const QRegularExpression notWord("[^A-Z_]+");
+        const auto words = [&](const QString &text) { return bareSql(text, dialect).split(notWord, Qt::SkipEmptyParts); };
+        // (MySQL: PREPARE keeps a text that an EXECUTE runs later, unseen)
+        if (kind != toAssistantTools::Block && !(mysql && words(sql).value(0) == "PREPARE"))
+            return QString();
+        static const QRegularExpression control("\\b(COMMIT|ROLLBACK)\\b");
+        const QRegularExpressionMatch found = control.match(bareSql(sql, dialect));
+        if (kind == toAssistantTools::Block && found.hasMatch())
+            return found.captured(1);
+        // the same written as dynamic SQL in plain sight, and what else ends a transaction there
+        if (dialect == toAssistantContext::Postgres)
+            return QString();
+        for (const QString &inner : dynamicTexts(sql, dialect))
+        {
+            const toAssistantTools::Kind runs = toAssistantTools::classify(inner, dialect);
+            const QStringList begins = words(inner);
+            const QString first = begins.value(0);
+            if (runs == toAssistantTools::Transaction && (mysql || first == "COMMIT" || first == "ROLLBACK"))
+                return first == "SET" && begins.contains("AUTOCOMMIT") ? QStringLiteral("SET autocommit") : first;
+            if (depth < 4)
+                if (const QString deeper = transactionIn(inner, dialect, depth + 1); !deeper.isEmpty())
+                    return deeper;
+        }
+        return QString();
+    }
+}
+
 QString toAssistantTools::transactionInBlock(const QString &sql, toAssistantContext::Dialect dialect)
 {
-    if (classify(sql, dialect) != Block)
-        return QString();
-    static const QRegularExpression control("\\b(COMMIT|ROLLBACK)\\b");
-    const QRegularExpressionMatch found = control.match(bareSql(sql, dialect));
-    if (found.hasMatch())
-        return found.captured(1);
-    // the same written as dynamic SQL in plain sight
-    static const QRegularExpression dynamic("\\bEXECUTE\\s+IMMEDIATE\\s*\\(?\\s*N?(?:Q'.|')\\s*(COMMIT|ROLLBACK)\\b",
-                                            QRegularExpression::CaseInsensitiveOption);
-    const QRegularExpressionMatch hidden = dynamic.match(sql);
-    return hidden.hasMatch() ? hidden.captured(1).toUpper() : QString();
+    return transactionIn(sql, dialect, 0);
 }
 
 toAssistantTools::Kind toAssistantTools::classify(const QString &sql, toAssistantContext::Dialect dialect)

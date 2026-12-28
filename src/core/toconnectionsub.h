@@ -91,6 +91,14 @@ class TORA_EXPORT toConnectionSub
             return 0;
         }
 
+        /** Whether the database commits each change of this session as its
+         *  statement ends (MySQL's autocommit, switched on in the session
+         *  itself; TOra opens its sessions with it off). */
+        virtual bool commitsEachStatement() const
+        {
+            return false;
+        }
+
         /** Whether a transaction is open, changes or not: a session given
          * back to the pool with one is rolled back. Where a query holds
          * locks or a snapshot until the transaction ends (MySQL with

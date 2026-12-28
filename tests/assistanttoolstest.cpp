@@ -1003,6 +1003,48 @@ int main(int argc, char **argv)
               && toAssistantTools::transactionInBlock("begin null; -- no rollback here\nend;").isEmpty()
               && toAssistantTools::transactionInBlock("update emp set ename = 'commit'").isEmpty(),
               "COMMIT in a string, a comment or outside a block is not taken for one");
+        // the same run as dynamic SQL, whatever stands between EXECUTE IMMEDIATE and its text
+        {
+            using toAssistantTools::transactionInBlock;
+            const auto my = toAssistantContext::MySql;
+            const QList<QPair<QString, QString>> ends =
+            {
+                { "begin execute immediate 'commit'; end;", "COMMIT" },
+                { "begin execute immediate /* x */ 'commit'; end;", "COMMIT" },
+                { "begin execute immediate\n-- why\n  'Rollback'; end;", "ROLLBACK" },
+                { "begin execute immediate ('commit'); end;", "COMMIT" },
+                { "begin execute immediate 'com' || 'mit'; end;", "COMMIT" },
+                { "begin execute immediate q'[commit work]'; end;", "COMMIT" },
+                { "begin execute immediate ' /* y */ commit'; end;", "COMMIT" },
+                { "begin execute immediate 'begin execute immediate ''commit''; end;'; end;", "COMMIT" },
+                { "begin execute immediate 'select ''commit'' from dual' into v; end;", "" },
+                { "begin execute immediate 'update t set a = ''commit'''; end;", "" },
+                { "begin execute immediate 'comment on table t is ''x'''; end;", "" },
+                { "begin execute immediate v_commit; end;", "" }
+            };
+            QStringList wrong;
+            for (const auto &[sql, found] : ends)
+                if (transactionInBlock(sql) != found)
+                    wrong << QString("%1 -> [%2]").arg(sql, transactionInBlock(sql));
+            const QList<QPair<QString, QString>> mine =
+            {
+                { "execute immediate 'set autocommit = 1'", "SET autocommit" },
+                { "EXECUTE IMMEDIATE /* x */ 'set @@session.autocommit = on'", "SET autocommit" },
+                { "execute immediate 'commit'", "COMMIT" },
+                { "execute immediate 'start transaction'", "START" },
+                { "prepare s from 'set autocommit = 1'", "SET autocommit" },
+                { "prepare s from 'rollback'", "ROLLBACK" },
+                { "begin not atomic execute immediate 'commit'; end", "COMMIT" },
+                { "prepare s from 'select 1'", "" },
+                { "execute immediate 'delete from t'", "" },
+                { "execute immediate 'set @a = 1'", "" },
+                { "execute s", "" }
+            };
+            for (const auto &[sql, found] : mine)
+                if (transactionInBlock(sql, my) != found)
+                    wrong << QString("MySQL: %1 -> [%2]").arg(sql, transactionInBlock(sql, my));
+            check(wrong.isEmpty(), "what ends a transaction is found in dynamic SQL that is written out: " + wrong.join(" | "));
+        }
         QStringList cut;
         check(toAssistantTools::executionRefused("begin rollback; end;", cut).contains("committing and rolling back"),
               "trigger_action does not execute an editor whose block rolls back");
@@ -1106,7 +1148,7 @@ int main(int argc, char **argv)
         fake.consent.ran = true;
         fake.consent.message = "1 row processed";
         fake.consent.transactionEnded = true;
-        result = call("execute_statement", { { "sql", "begin execute immediate 'com' || 'mit'; end;" }, { "reason", "x" } }, fake);
+        result = call("execute_statement", { { "sql", "begin execute immediate v_text; end;" }, { "reason", "x" } }, fake);
         check(result.value("ran").toBool() && result.value("committed").toString().startsWith("unknown") && result.value("warning").toString().contains("committed or rolled back")
               && !result.contains("note"), "a transaction that ended under the statement is told, not denied");
         fake.consent = toAssistantContext::Outcome();

@@ -78,13 +78,25 @@ It asks about:
   on or the command runs outside a transaction: otherwise it waits for your
   Commit, and Rollback undoes it.
 - A change of rows (`UPDATE`, `DELETE`, `MERGE`, `REPLACE`) that cannot be
-  rolled back: auto commit is on, or the table has no transactions, as
-  MyISAM tables have none.
+  rolled back: auto commit is on, the session's own autocommit was switched
+  on (MySQL, MariaDB), or the table has no transactions, as MyISAM tables
+  have none.
 - A PL/SQL block or a prepared statement that contains one of these, or
   that puts a statement together while it runs, which TOra cannot read
-  beforehand.
+  beforehand. On Oracle also the text of a job (`DBMS_SCHEDULER`,
+  `DBMS_JOB`): it runs later, in a session of its own, and is committed
+  there.
+- `FLASHBACK TABLE` to an earlier time on Oracle, and `RESET` of the binary
+  logs or of a replica on MySQL and MariaDB.
+- On PostgreSQL, `COPY` to a file of the server or through a program
+  there: no rollback reaches either.
 - Code that replaces a source TOra has no copy of.
 - Ending a session.
+
+A statement that would commit for you is not run at all, also where a
+block runs it as dynamic SQL that is written out: `COMMIT`, `ROLLBACK`,
+switching autocommit on, and on Oracle, MySQL and MariaDB a definition
+(DDL) while the tab has uncommitted work.
 
 A script is one question, with the statements that could lose something
 listed by number. New objects, new rows, ordinary procedure calls and

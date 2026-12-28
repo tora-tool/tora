@@ -516,6 +516,8 @@ class toAssistantContext
             bool transactionEnded = false;
             /** TOra committed after it, as the user's "auto commit" has it */
             bool autoCommitted = false;
+            /** A block whose dynamic SQL the database commits at once, as it commits DDL */
+            bool commitsInside = false;
             /** What the gate saw: the connection's type then, and whether the user was asked */
             int connectionType = Development;
             bool askedUser = false;

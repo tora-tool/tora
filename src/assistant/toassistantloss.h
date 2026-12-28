@@ -41,6 +41,9 @@ namespace toAssistantLoss
         int textModes = 0;
         /** The statements run where "auto commit" commits each change */
         bool autoCommit = false;
+        /** MySQL, MariaDB: the session's own autocommit is on, so the server
+         *  commits every change as its statement ends, in a block as well */
+        bool sessionCommits = false;
     };
 
     /** Something to look up before it can be said what is lost */
@@ -93,7 +96,8 @@ namespace toAssistantLoss
             Replaces,    // code there is no copy of
             Changes,     // rows; lost where it cannot be rolled back
             Unreadable,
-            Ends         // a session
+            Ends,        // a session
+            Beyond       // outside the database, where no rollback reaches: a file or a program of the server
         };
         Kind kind = Removes;
         int rank = 2;
@@ -104,6 +108,7 @@ namespace toAssistantLoss
         bool atOnce = false;      // takes effect with no commit: a temporary table
         bool outside = false;     // PostgreSQL: runs outside a transaction
         bool whole = false;       // Unreadable: the statement itself, no block around it
+        bool later = false;       // in the text of a job: run in a session of its own, which commits it
     };
 
     struct Part

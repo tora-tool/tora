@@ -14,6 +14,7 @@
 #include "parsing/tosqlwrites.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QScopedValueRollback>
 #include <QtCore/QSet>
 
 #include <algorithm>
@@ -207,6 +208,7 @@ namespace
             QHash<QString, QString> m_prepared; // MySQL: by name; null: put together at run time
             bool m_nested = false;              // in dynamic SQL
             bool m_block = false;               // in a block
+            bool m_job = false;                 // in the text of a job
             int m_line = 0;                     // of the dynamic SQL
 
             bool mysql() const { return m_dialect == toAssistantContext::MySql; }
@@ -324,6 +326,7 @@ namespace
                 act.rank = rank;
                 act.says = says;
                 act.brief = t.text().simplified();
+                act.later = m_job;
                 part.acts << act;
                 return part.acts.last();
             }
@@ -394,6 +397,12 @@ namespace
                     return load(t, part);
                 if (first == "KILL" && mysql())
                     return kill(t, part);
+                if (first == "RESET" && mysql())
+                    return reset(t, part);
+                if (first == "FLASHBACK" && oracle())
+                    return flashback(t, part);
+                if (first == "COPY" && pg())
+                    return copy(t, part);
                 if (first == "USE" && mysql())
                 {
                     Name schema;
@@ -442,7 +451,7 @@ namespace
                 // PL/SQL has DML of its own and everything else as dynamic SQL
                 static const QSet<QString> plsql { "UPDATE", "DELETE", "MERGE", "INSERT", "EXECUTE" };
                 static const QSet<QString> server { "UPDATE", "DELETE", "MERGE", "INSERT", "REPLACE", "LOAD", "WITH", "DROP", "TRUNCATE", "ALTER",
-                                                    "CREATE", "RENAME", "GRANT", "REVOKE", "KILL", "PREPARE", "EXECUTE", "PURGE", "USE", "ANALYZE" };
+                                                    "CREATE", "RENAME", "GRANT", "REVOKE", "KILL", "PREPARE", "EXECUTE", "PURGE", "USE", "ANALYZE", "RESET" };
                 const QSet<QString> &verbs = oracle() ? plsql : server;
                 int depth = 0;
                 for (qsizetype i = 0; i < t.size(); ++i)
@@ -576,37 +585,145 @@ namespace
                 }
             }
 
-            // Oracle's packages that run a text
+            // A name as the dictionary has it: a word in capitals, one in quotes as it is written
+            static QString called(const Tokens &t, qsizetype i)
+            {
+                const Token &one = t.at(i);
+                if (one.word)
+                    return one.up;
+                return one.kind == toSqlTokens::Name && one.text.size() > 2 ? one.text.mid(1, one.text.size() - 2) : QString();
+            }
+
+            // The arguments of a call, the bracket at open: from and to of each, and the name it is given by
+            struct Argument
+            {
+                QString name;
+                qsizetype from = 0, to = 0;
+            };
+            static QList<Argument> arguments(const Tokens &t, qsizetype open)
+            {
+                QList<Argument> all;
+                const qsizetype end = t.behind(open) - 1;
+                qsizetype from = open + 1;
+                int depth = 0;
+                for (qsizetype i = from; i <= end; ++i)
+                {
+                    if (i < end)
+                    {
+                        depth += t.is(i, "(") ? 1 : t.is(i, ")") ? -1 : 0;
+                        if (depth > 0 || !t.is(i, ","))
+                            continue;
+                    }
+                    Argument one;
+                    one.from = from;
+                    one.to = i;
+                    // name => value
+                    const qsizetype gives = t.is(from + 1, "=>") ? 2 : t.is(from + 1, "=") && t.is(from + 2, ">") ? 3 : 0;
+                    if (gives && !called(t, from).isEmpty())
+                    {
+                        one.name = called(t, from);
+                        one.from = from + gives;
+                    }
+                    if (one.to > one.from)
+                        all << one;
+                    from = i + 1;
+                }
+                return all;
+            }
+            // the one of that name, or at that place where none before it is given by name; -1 for none
+            static qsizetype argument(const QList<Argument> &all, const QString &name, qsizetype place)
+            {
+                for (qsizetype i = 0; i < all.size(); ++i)
+                    if (all.at(i).name == name)
+                        return i;
+                for (qsizetype i = 0; i <= place && i < all.size(); ++i)
+                    if (!all.at(i).name.isEmpty())
+                        return -1;
+                return place < all.size() ? place : -1;
+            }
+
+            // Oracle's packages that run a text, at once or as a job
             void calls(const Tokens &t, Part &part)
             {
                 if (!oracle())
                     return;
-                for (qsizetype i = 0; i < t.size(); ++i)
+                for (qsizetype i = 0; i + 3 < t.size(); ++i)
                 {
-                    int argument = -1;
-                    if ((t.up(i) == "DBMS_SQL" || t.up(i) == "DBMS_SYS_SQL") && t.is(i + 1, ".") && (t.up(i + 2) == "PARSE" || t.up(i + 2) == "PARSE_AS_USER"))
-                        argument = 1;
-                    else if (t.up(i) == "DBMS_UTILITY" && t.is(i + 1, ".") && t.up(i + 2) == "EXEC_DDL_STATEMENT")
-                        argument = 0;
-                    if (argument < 0 || !t.is(i + 3, "("))
+                    if (!t.is(i + 1, ".") || !t.is(i + 3, "("))
                         continue;
-                    const qsizetype end = t.behind(i + 3) - 1;
-                    qsizetype from = i + 4, to = from;
-                    for (int depth = 0, at = 0; to < end; ++to)
+                    const QString package = called(t, i), routine = called(t, i + 2);
+                    const QString how = package + "." + routine;
+                    const QList<Argument> all = arguments(t, i + 3);
+                    const auto given = [&](qsizetype at) { return t.part(all.at(at).from, all.at(at).to); };
+                    qsizetype text = -1;
+                    if ((package == "DBMS_SQL" || package == "DBMS_SYS_SQL") && (routine == "PARSE" || routine == "PARSE_AS_USER"))
+                        text = argument(all, "STATEMENT", 1);
+                    else if (package == "DBMS_UTILITY" && routine == "EXEC_DDL_STATEMENT")
+                        text = argument(all, "PARSE_STRING", 0);
+                    if (text >= 0)
                     {
-                        depth += t.is(to, "(") ? 1 : t.is(to, ")") ? -1 : 0;
-                        if (depth > 0 || !t.is(to, ","))
-                            continue;
-                        if (at++ == argument)
-                            break;
-                        from = to + 1;
+                        dynamic(given(text), how, t.at(i).line, part);
+                        continue;
                     }
-                    // name => value
-                    if (t.at(from).word && t.is(from + 1, "="))
-                        from += t.is(from + 2, ">") ? 3 : 2;
-                    else if (t.at(from).word && t.is(from + 1, "=>"))
-                        from += 2;
-                    dynamic(t.part(from, to), t.at(i).text + "." + t.at(i + 2).text, t.at(i).line, part);
+                    // A job runs its text later, in a session of its own, and commits there
+                    QString type;
+                    bool typed = true;
+                    if (package == "DBMS_JOB" && (routine == "SUBMIT" || routine == "CHANGE" || routine == "WHAT"))
+                        text = argument(all, "WHAT", 1);
+                    else if (package == "DBMS_SCHEDULER" && (routine == "CREATE_JOB" || routine == "CREATE_PROGRAM"))
+                    {
+                        const bool job = routine == "CREATE_JOB";
+                        static const QSet<QString> types { "PLSQL_BLOCK", "STORED_PROCEDURE", "EXECUTABLE", "SQL_SCRIPT", "EXTERNAL_SCRIPT", "BACKUP_SCRIPT" };
+                        // (the job is made, and what waited in the session is committed with it)
+                        if (part.commits.isEmpty())
+                            part.commits = how;
+                        qsizetype kind = argument(all, job ? "JOB_TYPE" : "PROGRAM_TYPE", 1);
+                        text = argument(all, job ? "JOB_ACTION" : "PROGRAM_ACTION", 2);
+                        const auto typeAt = [&](qsizetype at, bool &read)
+                        {
+                            QString whole, prefix;
+                            read = at >= 0 && literal(given(at), whole, prefix);
+                            return read ? whole.trimmed().toUpper() : QString();
+                        };
+                        type = typeAt(kind, typed);
+                        // by place: a job of a program has no text; one of a schedule has it one further on
+                        if (job && typed && !types.contains(type) && all.value(kind).name.isEmpty())
+                        {
+                            bool next = false;
+                            const QString further = typeAt(kind + 1 < all.size() && all.at(kind + 1).name.isEmpty() ? kind + 1 : -1, next);
+                            if (!types.contains(further))
+                                continue;
+                            type = further;
+                            text = kind + 2 < all.size() ? kind + 2 : -1;
+                        }
+                        if (kind < 0 && text < 0)
+                            continue;
+                    }
+                    else
+                        continue;
+                    const QScopedValueRollback<bool> job(m_job, true);
+                    static const QSet<QString> programs { "EXECUTABLE", "EXTERNAL_SCRIPT", "BACKUP_SCRIPT" };
+                    QString whole, prefix;
+                    if (programs.contains(type))
+                    {
+                        Act &act = add(part, Act::Beyond, 1, Words::tr("This makes a job that runs a program or a script on the database server. "
+                                                                         "TOra cannot tell what it does, and no rollback undoes it."), t);
+                        act.brief = Words::tr("%1 of a program on the server").arg(how);
+                    }
+                    else if (type == "STORED_PROCEDURE")
+                        continue;      // a call like another: what the procedure does is not in this text
+                    else if (text < 0 || !typed || !literal(given(text), whole, prefix))
+                        unreadable(text < 0 ? QString() : prefix, how, t.at(i).line, part);
+                    else
+                    {
+                        // a text that is one name calls a procedure
+                        const Tokens what = cut(whole, m_dialect, m_modes);
+                        bool name = what.size() > 0;
+                        for (qsizetype w = 0; w < what.size(); ++w)
+                            name = name && (w % 2 ? what.is(w, ".") : !called(what, w).isEmpty());
+                        if (!name)
+                            inner(whole, t.at(i).line, part);
+                    }
                 }
             }
 
@@ -1157,6 +1274,63 @@ namespace
                 add(part, Act::Ends, 2, user ? Words::tr("This ends every session of %1. Their work that is not committed is rolled back.").arg(who)
                     : Words::tr("This ends session %1. Its work that is not committed is rolled back.").arg(who), t);
             }
+
+            // RESET MASTER, RESET BINARY LOGS AND GTIDS, RESET REPLICA: logs and positions that nothing brings back
+            void reset(const Tokens &t, Part &part)
+            {
+                bool logs = false, replica = false, all = false;
+                for (qsizetype i = 1; i < t.size(); ++i)
+                {
+                    const QString word = t.up(i);
+                    logs = logs || word == "MASTER" || (word == "BINARY" && t.up(i + 1) == "LOGS");
+                    replica = replica || word == "REPLICA" || word == "SLAVE";
+                    all = all || word == "ALL";
+                }
+                if (!logs && !replica)
+                    return;
+                add(part, Act::Removes, 0,
+                    logs ? Words::tr("This deletes every binary log file of the server. What they held for a recovery to a point in time, and for "
+                                     "replicas that have not read it yet, is gone.")
+                    : all ? Words::tr("This makes the replica forget where it stands in the log of its source, and how it connects to it.")
+                    : Words::tr("This makes the replica forget where it stands in the log of its source."), t).atOnce = true;
+            }
+
+            // Oracle: FLASHBACK TABLE to an earlier time takes away what came since; TO BEFORE DROP brings a table back
+            void flashback(const Tokens &t, Part &part)
+            {
+                const qsizetype to = t.find({ "TO" }, 1);
+                if (to < 0 || (t.up(to + 1) == "BEFORE" && t.up(to + 2) == "DROP"))
+                    return;
+                qsizetype i = 2;
+                const QString named = t.up(1) == "TABLE" ? joined(names(t, i)) : QString();
+                Act &act = add(part, Act::Removes, 0, named.isEmpty()
+                               ? Words::tr("This puts the database back as it was at an earlier time. Everything done since is gone.")
+                               : Words::tr("This puts %1 back as it was at an earlier time. Rows added since, and what was changed since, are gone.").arg(named), t);
+                act.brief = named.isEmpty() ? QStringLiteral("FLASHBACK DATABASE") : "FLASHBACK TABLE " + named;
+            }
+
+            // PostgreSQL: COPY to a file of the server, or through a program there, reaches where no rollback does
+            void copy(const Tokens &t, Part &part)
+            {
+                const qsizetype at = t.find({ "TO", "FROM" }, 1);
+                if (at < 0)
+                    return;
+                if (t.up(at + 1) == "PROGRAM")
+                {
+                    Act &act = add(part, Act::Beyond, 1, Words::tr("This runs a program on the database server, as the system user of the server. "
+                                                                     "TOra cannot tell what it does, and no rollback undoes it."), t);
+                    act.brief = Words::tr("COPY through a program on the server");
+                    act.outside = true;
+                }
+                else if (t.up(at) == "TO" && t.at(at + 1).kind == toSqlTokens::Text)
+                {
+                    const QString file = decoded(t.at(at + 1).text, m_dialect, m_modes);
+                    Act &act = add(part, Act::Beyond, 2, Words::tr("This writes the file %1 on the database server, over what that file holds now. "
+                                                                     "No rollback brings the old file back.").arg(file), t);
+                    act.brief = Words::tr("COPY to the file %1 on the server").arg(file);
+                    act.outside = true;
+                }
+            }
     };
 
     // the readings of quotes a session may have, when it is not known which
@@ -1299,7 +1473,8 @@ QList<Wanted> toAssistantLoss::wanted(const Reading &reading)
         {
             if (act.ifThere && (!pg || (reading.session.autoCommit && !part.block)))
                 want(existsOf(act, part));
-            if (act.kind == Act::Changes && reading.session.dialect == toAssistantContext::MySql && !(reading.session.autoCommit && !part.block))
+            if (act.kind == Act::Changes && reading.session.dialect == toAssistantContext::MySql
+                    && !(reading.session.autoCommit && !part.block) && !reading.session.sessionCommits && !act.later)
                 for (const Name &table : act.tables)
                     want(engineOf(table, part));
         }
@@ -1312,11 +1487,14 @@ QList<Loss> toAssistantLoss::losses(const Reading &reading, const Answers &answe
     const Session &session = reading.session;
     const bool pg = session.dialect == toAssistantContext::Postgres;
     const QString autoCommits = Words::tr("Your setting \"auto commit\" is on: it is committed at once and cannot be rolled back.");
+    const QString sessionCommits = Words::tr("The autocommit of this session is on: the server commits it at once, and it cannot be rolled back.");
+    const QString jobCommits = Words::tr("A job runs it, later and in a session of its own, which commits it: it cannot be rolled back.");
     for (qsizetype p = 0; p < reading.parts.size(); ++p)
     {
         const Part &part = reading.parts.at(p);
         // "auto commit" commits after a statement of its own, not in a block
-        const bool committed = session.autoCommit && !part.block;
+        const bool byTora = session.autoCommit && !part.block;
+        const bool committed = byTora || session.sessionCommits;
         // the next statement that commits, this block itself included
         qsizetype commits = part.block && !part.commits.isEmpty() ? p : p + 1;
         while (commits < reading.parts.size() && reading.parts.at(commits).commits.isEmpty())
@@ -1329,9 +1507,10 @@ QList<Loss> toAssistantLoss::losses(const Reading &reading, const Answers &answe
             // (what a block of PostgreSQL does waits for Commit)
             if (pg && !act.outside && !committed)
                 continue;
-            const QString within = act.kind == Act::Unreadable ? act.brief
+            const bool said = act.kind == Act::Unreadable || act.kind == Act::Beyond;   // in words of its own
+            const QString within = said ? act.brief
                                    : part.block ? Words::tr("a block with %1").arg(act.brief) : act.brief;
-            const QString contains = part.block && act.kind != Act::Unreadable ? Words::tr("This block contains %1.").arg(act.brief) : act.says;
+            const QString contains = part.block && !said ? Words::tr("This block contains %1.").arg(act.brief) : act.says;
             loss.line = within;
             loss.sentence = contains;
             if (act.kind == Act::Removes || act.kind == Act::Replaces)
@@ -1355,12 +1534,18 @@ QList<Loss> toAssistantLoss::losses(const Reading &reading, const Answers &answe
                                             : Words::tr("%1 commits it at once: it cannot be rolled back.").arg(databaseName(session)));
                 all << loss;
             }
-            else if (act.kind == Act::Unreadable || act.kind == Act::Ends)
+            else if (act.kind == Act::Unreadable || act.kind == Act::Ends || act.kind == Act::Beyond)
                 all << loss;
+            else if (act.later)
+            {
+                loss.sentence += " " + jobCommits;
+                loss.line += " " + Words::tr("(a job commits it)");
+                all << loss;
+            }
             else if (committed)
             {
-                loss.sentence += " " + autoCommits;
-                loss.line += " " + Words::tr("(auto commit is on)");
+                loss.sentence += " " + (byTora ? autoCommits : sessionCommits);
+                loss.line += " " + (byTora ? Words::tr("(auto commit is on)") : Words::tr("(the session's autocommit is on)"));
                 all << loss;
             }
             else

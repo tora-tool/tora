@@ -3165,6 +3165,18 @@ int toWorksheet::textModes() const
     }
 }
 
+bool toWorksheet::sessionCommits() const
+{
+    try
+    {
+        return LockedConnection && (*LockedConnection)->commitsEachStatement();
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
 QString toWorksheet::resultHeld() const
 {
     switch (Result->fetchState())

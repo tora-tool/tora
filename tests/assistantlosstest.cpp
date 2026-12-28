@@ -247,6 +247,66 @@ int main(int argc, char **argv)
         check(hidden.size() == 1 && hidden.first().statement == 2 && hidden.first().rank == 1, "one from a variable cannot be read", said(hidden));
     }
 
+    // ---- the same in other spellings, and what reaches where no rollback does
+    asks("begin \"DBMS_UTILITY\".\"EXEC_DDL_STATEMENT\"('drop table t purge'); end;", ora, "This block contains drop table t purge.", 0);
+    asks("begin sys.dbms_utility.exec_ddl_statement(parse_string => 'drop table t'); end;", ora, "This block contains drop table t.", 0);
+    asks("begin dbms_sql.parse(language_flag => 1, statement => 'truncate table t', c => n); end;", ora, "This block contains truncate table t.", 0);
+    silent("begin \"dbms_utility\".exec_ddl_statement('drop table t'); end;", ora);   // in small letters and quotes it is another name
+    // a job runs its text later, in a session of its own, and commits there
+    asks("begin dbms_scheduler.create_job(job_name => 'J', job_type => 'PLSQL_BLOCK', job_action => 'begin execute immediate ''drop table t purge''; end;', "
+         "enabled => true); end;", ora, "This block contains drop table t purge.", 0);
+    asks("begin dbms_scheduler.create_job('J', 'PLSQL_BLOCK', 'begin delete from emp; end;'); end;", ora,
+         "This block contains DELETE FROM emp. A job runs it, later and in a session of its own, which commits it: it cannot be rolled back.", 2);
+    asks("begin dbms_scheduler.create_job('J', 'NIGHTLY', 'plsql_block', 'begin delete from emp; end;'); end;", ora, "A job runs it", 2);
+    asks("begin dbms_scheduler.create_program(program_name => 'P', program_action => 'begin delete from emp; end;', program_type => 'PLSQL_BLOCK'); end;", ora,
+         "A job runs it", 2);
+    asks("begin dbms_scheduler.create_job('J', 'EXECUTABLE', '/bin/rm'); end;", ora, "This makes a job that runs a program or a script on the database server.", 1);
+    asks("begin dbms_scheduler.create_job(job_name => 'J', job_type => 'PLSQL_BLOCK', job_action => v_text); end;", ora, "TOra cannot read it beforehand", 1);
+    asks("begin dbms_scheduler.create_job(job_name => 'J', job_type => v_type, job_action => 'x'); end;", ora, "TOra cannot read it beforehand", 1);
+    asks("declare n number; begin dbms_job.submit(n, 'delete from emp;'); end;", ora, "A job runs it", 2);
+    asks("begin update emp set a = 1; dbms_scheduler.create_job('J', 'STORED_PROCEDURE', 'pkg.nightly'); end;", ora,
+         "DBMS_SCHEDULER.CREATE_JOB in the same block commits it", 2);
+    for (const char *kept : { "begin dbms_scheduler.create_job('J', 'STORED_PROCEDURE', 'pkg.nightly'); end;",
+                              "begin dbms_scheduler.create_job(job_name => 'J', program_name => 'P', enabled => true); end;",
+                              "begin dbms_scheduler.create_job('J', 'PROG', systimestamp); end;",
+                              "begin dbms_scheduler.create_job('J', 'PLSQL_BLOCK', 'begin pkg.nightly; end;'); end;",
+                              "begin dbms_scheduler.create_job('J', 'PLSQL_BLOCK', 'pkg.nightly;'); end;",
+                              "declare n number; begin dbms_job.submit(n, 'pkg.nightly;'); end;", "begin dbms_scheduler.run_job('J'); end;" })
+        silent(kept, ora);
+    // FLASHBACK TABLE to an earlier time
+    asks("flashback table emp to timestamp systimestamp - interval '3' second", ora,
+         "This puts emp back as it was at an earlier time. Rows added since, and what was changed since, are gone. " + oraNow, 0);
+    asks("FLASHBACK TABLE hr.emp, hr.dept TO SCN 1234", ora, "This puts hr.emp, hr.dept back as it was", 0);
+    asks("begin execute immediate 'flashback table emp to restore point before_load'; end;", ora, "This block contains FLASHBACK TABLE emp.", 0);
+    silent("flashback table emp to before drop", ora);
+    silent("flashback table emp to before drop rename to emp2", ora);
+    // the server's logs
+    asks("reset binary logs and gtids", my, "This deletes every binary log file of the server.", 0);
+    asks("RESET MASTER", maria, "This deletes every binary log file of the server.", 0);
+    asks("reset replica all", my, "forget where it stands in the log of its source, and how it connects to it. It takes effect at once", 0);
+    asks("reset slave", maria, "forget where it stands in the log of its source.", 0);
+    asks("begin not atomic reset master; end", maria, "This block contains reset master.", 0);
+    silent("reset persist", my);
+    silent("reset query cache", maria);
+    // PostgreSQL: a file of the server, a program there
+    asks("copy emp to '/var/tmp/emp.csv'", pg, "This writes the file /var/tmp/emp.csv on the database server, over what that file holds now.", 2);
+    asks("copy (select * from emp) to program 'cat > /tmp/x'", pg, "This runs a program on the database server", 1);
+    asks("COPY emp (a, b) FROM PROGRAM 'curl http://x'", pg, "This runs a program on the database server", 1);
+    for (const char *kept : { "copy emp to stdout", "copy emp from stdin", "copy emp from '/var/tmp/emp.csv'", "copy emp (a, b) to stdout with (format csv)",
+                              "copy (select 'to program' from emp) to stdout" })
+        silent(kept, pg);
+    // autocommit switched on in the session itself: every change is final
+    {
+        Session on = maria;
+        on.sessionCommits = true;
+        const QString final = "The autocommit of this session is on: the server commits it at once, and it cannot be rolled back.";
+        asks("analyze delete from orders", on, "This deletes rows of orders. " + final, 2, shop);
+        asks("update orders set a = 1", on, final, 2, shop);
+        asks("begin not atomic delete from orders; end", on, "This block contains DELETE FROM orders. " + final, 2, shop);
+        silent("analyze delete from orders", maria, shop);
+        silent("select 1", on, shop);
+    }
+
     // ---- code without a copy, and what is made again
     Database old;
     old.there = { "PROCEDURE add_bonus", "VIEW V", "VIEW v", "TABLE t", "FUNCTION f", "PROCEDURE P" };

@@ -120,6 +120,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QString currentSchema() const override;
         Dialect dialect() const override;
         int textModes() const override;
+        QString commitsInside(const QString &sql) const;
         /** "Oracle", "MySQL" or "PostgreSQL", for what the user is told */
         QString databaseKind() const;
         bool mariaDb() const override;

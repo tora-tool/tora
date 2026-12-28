@@ -1660,6 +1660,77 @@ void toSmokeTest::assistantLossTest()
         done("Execute chosen for the user is asked about when auto commit would commit it");
     }
 
+    // ---- the same loss in a spelling that was not read, and what reaches past a rollback
+    {
+        autoCommit(false);
+        QJsonObject told;
+        const auto ofTheUser = [&](const QString &sql)
+        {
+            const QSharedPointer<toConnectionSubLoan> loan = sheet->assistantLoan();
+            toQuery work(*loan, sql, toQueryParams());
+            work.eof();
+        };
+        const auto refused = [&](const QString &what, const QString &sql)
+        {
+            told = execute(sql);
+            expect(what, asked.isEmpty() && told.value("error").toString().contains("Committing and rolling back are the user's"), heard() + " " + json(told));
+        };
+        const auto kept = [&](const QString &what, const QString &sql, const QString &sentence)
+        {
+            told = execute(sql, "Don't run");
+            question(what, statementTitle, sentence, "Don't run");
+            expect(what + ", no", declined(told) && there(spare) && holds(rows) == full, json(told) + " " + holds(rows));
+        };
+        if (m_oracle)
+        {
+            refused("COMMIT behind a comment", "begin execute immediate /* x */ 'commit'; end;");
+            kept("a package's name in quotes", "begin \"DBMS_UTILITY\".\"EXEC_DDL_STATEMENT\"('drop table " + spare + " purge'); end;",
+                 "This block contains drop table " + spare + " purge.");
+            kept("a job", "begin dbms_scheduler.create_job(job_name => '" + name("job") + "', job_type => 'PLSQL_BLOCK', job_action => "
+                 "'begin execute immediate ''drop table " + spare + " purge''; end;', enabled => true); end;",
+                 "This block contains drop table " + spare + " purge.");
+            kept("FLASHBACK TABLE", "flashback table " + rows + " to timestamp systimestamp - interval '3' second",
+                 "This puts " + rows + " back as it was at an earlier time.");
+            // DDL in a block commits what waits in the tab: not run while something does
+            const QString fresh = name("made2"), creates = "begin execute immediate 'create table " + fresh + " (x int)'; end;";
+            ofTheUser("update " + rows + " set name = 'theirs' where id = 2");
+            told = execute(creates);
+            expect("DDL in a block, with work waiting", asked.isEmpty() && told.value("error").toString().contains("has uncommitted work")
+                   && !there(fresh) && sheet->hasTransaction(), heard() + " " + json(told));
+            calm();
+            told = execute(creates);
+            expect("DDL in a block, nothing waiting", asked.isEmpty() && told.value("ran").toBool() && told.value("committed").toBool() && there(fresh),
+                   heard() + " " + json(told));
+        }
+        else if (m_mysql)
+        {
+            refused("autocommit switched on in dynamic SQL", maria ? "execute immediate /* x */ 'set autocommit = 1'" : "prepare tora_loss_s from 'set autocommit = 1'");
+            kept("RESET of the binary logs", "reset master", "This deletes every binary log file of the server.");
+            // autocommit on in the session itself, by a text that is not read: a change there is final
+            ofTheUser("set @tora_loss_on = 'set autocommit = 1'");
+            ofTheUser("prepare tora_loss_s from @tora_loss_on");
+            ofTheUser("execute tora_loss_s");
+            const QString final = "The autocommit of this session is on: the server commits it at once, and it cannot be rolled back.";
+            kept("a DELETE with the session's autocommit on", "delete from " + rows + " where id = 3", "This deletes rows of " + rows + ". " + final);
+            if (maria)
+                kept("ANALYZE of a DELETE with the session's autocommit on", "analyze delete from " + rows, "This deletes rows of " + rows + ". " + final);
+            ofTheUser("set autocommit = 0");
+            told = execute("delete from " + rows + " where id = 3");
+            expect("autocommit off again", asked.isEmpty() && told.value("ran").toBool() && sheet->hasTransaction(), heard() + " " + json(told));
+            calm();
+            expect("and rolled back", holds(rows) == full, holds(rows));
+        }
+        else
+        {
+            kept("COPY to a file of the server", "copy " + rows + " to '/tmp/" + rows + ".csv'",
+                 "This writes the file /tmp/" + rows + ".csv on the database server, over what that file holds now.");
+            kept("COPY through a program on the server", "copy " + rows + " to program 'cat'", "This runs a program on the database server");
+        }
+        calm();
+        done("what ends a transaction or loses data in another spelling is refused or asked about: dynamic SQL behind a comment, a package in quotes, "
+             "a job, FLASHBACK TABLE, RESET of the logs, COPY to the server, the session's own autocommit");
+    }
+
     // ---- the other connection types
     {
         autoCommit(m_pg);
