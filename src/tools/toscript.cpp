@@ -408,7 +408,7 @@ void toScript::execute(void)
                                     tr("The file %1 already exists,\n"
                                        "are you sure you want to continue and write over it?")
                                     .arg(ScriptUI->Filename->text()),
-                                    QStringList() << tr("&Yes") << tr("&Cancel"), 1, 1) != 0)
+                                    QStringList() << tr("&Yes") << tr("&Cancel"), 1, 1, { 0 }) != 0)
                         {
                             return ;
                         }

@@ -556,6 +556,7 @@ set(TORA_SOURCES
   main/tosmoketeststop.cpp
   main/tosmoketestexpired.cpp
   main/tosmoketeststore.cpp
+  main/tosmoketestquestion.cpp
   main/tometadataindexdialog.cpp
   main/tonewconnection.cpp
   main/topreferences.cpp

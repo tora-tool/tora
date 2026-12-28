@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 
+#include "core/toquestion.h"
 #include "core/toeditortheme.h"
 #include "tools/topgsecurity.h"
 
@@ -384,11 +385,11 @@ void toPgSecurity::showRole()
     Privileges->refreshWithParams(toQueryParams() << role);
 }
 
-bool toPgSecurity::run(const QString &title, const QStringList &statements, const QStringList &shown)
+bool toPgSecurity::run(const QString &title, const QStringList &statements, const QStringList &shown, bool destroys)
 {
     const QStringList show = shown.isEmpty() ? statements : shown;
-    if (QMessageBox::question(this, title, tr("Run this?\n\n%1").arg(show.join(";\n") + ';'),
-                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+    if (toQuestion::ask(this, QMessageBox::Question, title, tr("Run this?\n\n%1").arg(show.join(";\n") + ';'),
+                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No, destroys ? toQuestion::Destroys : toQuestion::Plain) != QMessageBox::Yes)
         return false;
     try
     {
@@ -510,7 +511,7 @@ void toPgSecurity::dropRole()
 {
     const QString role = chosen();
     if (!role.isEmpty())
-        run(tr("Drop the role"), { QString::fromLatin1("DROP ROLE %1").arg(name(role)) });
+        run(tr("Drop the role"), { QString::fromLatin1("DROP ROLE %1").arg(name(role)) }, {}, true);
 }
 
 void toPgSecurity::lock(bool locked)

@@ -1225,6 +1225,7 @@ void toDebugger::closeEvent(QCloseEvent *event)
     {
         std::unique_ptr<QMessageBox> box(ask("debuggerCloseRunning", tr("A debug run is not over. Closing ends it, and what it changed is rolled back.")));
         QPushButton *close = box->addButton(tr("End the Run and Close"), QMessageBox::AcceptRole);
+        toQuestion::destroys(close);
         box->addButton(QMessageBox::Cancel);
         box->setDefaultButton(QMessageBox::Cancel);
         box->exec();

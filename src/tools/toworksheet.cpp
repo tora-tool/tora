@@ -1512,6 +1512,13 @@ bool toWorksheet::endWhenFetched(EndAsked asked)
         QPushButton *cancel = box.addButton(QMessageBox::Cancel);
         cancel->setObjectName("endCancel");
         box.setDefaultButton(cancel);
+        // (what is undone or rolled back is gone: see toquestion.h)
+        toQuestion::destroys(undo);
+        if (!commit)
+        {
+            toQuestion::destroys(read);
+            toQuestion::destroys(skip);
+        }
         toQuestion::exec(&box);
         QAbstractButton *pressed = box.clickedButton();
         // the choice may have been taken on the line meanwhile
@@ -1721,7 +1728,7 @@ void toWorksheet::mySQLBeforeCreate(QString &chk)
                 if (c == 1)
                 {
                     if (ask)
-                        answerYes = (Utils::toAskUser(this, QMessageBox::Information, tr("Drop routine?"), tr("Do you want to drop %1 %2?").arg(tok[1 + i]).arg(tok[2 + i]), QStringList() << tr("&Drop") << tr("Leave it and continue")) == 0);
+                        answerYes = (Utils::toAskUser(this, QMessageBox::Information, tr("Drop routine?"), tr("Do you want to drop %1 %2?").arg(tok[1 + i]).arg(tok[2 + i]), QStringList() << tr("&Drop") << tr("Leave it and continue"), 0, -1, { 0 }) == 0);
                     else
                         answerYes = true;
 
@@ -4262,7 +4269,7 @@ bool toWorksheet::checkUnlockConnection()
 
         QString str = m_unlockNote + tr("This session has uncommitted changes.\n\n"
                                         "Commit saves them, Rollback discards them, Cancel leaves the session open.");
-        switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Uncommitted changes"), str, QStringList() << tr("&Commit") << tr("&Rollback") << tr("Cancel"), 2, 2))
+        switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Uncommitted changes"), str, QStringList() << tr("&Commit") << tr("&Rollback") << tr("Cancel"), 2, 2, { 1 }))
         {
             case 0:
                 (*LockedConnection)->commit();

@@ -207,7 +207,7 @@ namespace Utils
     }
 
     int toAskUser(QWidget *parent, QMessageBox::Icon icon, const QString &title, const QString &text,
-                  const QStringList &buttons, int defaultButton, int escapeButton)
+                  const QStringList &buttons, int defaultButton, int escapeButton, const QList<int> &destroys)
     {
         QMessageBox box(icon, title, text, QMessageBox::NoButton, parent);
         QList<QAbstractButton*> added;
@@ -217,6 +217,10 @@ namespace Utils
             box.setDefaultButton(qobject_cast<QPushButton*>(added.at(defaultButton)));
         if (escapeButton >= 0 && escapeButton < added.size())
             box.setEscapeButton(added.at(escapeButton));
+        // (the button after which something is gone for good: see toquestion.h)
+        for (const int each : destroys)
+            if (each >= 0 && each < added.size())
+                toQuestion::destroys(added.at(each));
         // (asked so that the Assistant stays usable meanwhile: see toquestion.h)
         toQuestion::exec(&box);
         return added.indexOf(box.clickedButton());

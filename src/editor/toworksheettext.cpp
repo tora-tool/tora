@@ -31,6 +31,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toquestion.h"
 #include "editor/toworksheettext.h"
 #include "parsing/tosqlcomplete.h"
 #include "core/toeditortheme.h"
@@ -609,7 +610,7 @@ bool toWorksheetText::editOpen(const QString &suggestedFile)
         setFocus(Qt::OtherFocusReason);
 
         ret = Utils::toAskUser(this, QMessageBox::Information, tr("Save changes?"), tr("The editor has been changed, do you want to save them\n"
-                                               "before opening a new file?"), QStringList() << tr("&Save") << tr("&Discard") << tr("New worksheet"), 0);
+                                               "before opening a new file?"), QStringList() << tr("&Save") << tr("&Discard") << tr("New worksheet"), 0, -1, { 1 });
         // closed without a choice: nothing happens. Save that fails or is
         // canceled keeps the text here.
         if (ret < 0)
@@ -769,9 +770,9 @@ void toWorksheetText::m_fsWatcher_fileChanged(const QString & filename)
     } quiet { m_fsWatcher, filename };
     m_fsWatcher->blockSignals(true);
     setFocus(Qt::OtherFocusReason);
-    if (QMessageBox::question(this, tr("External File Modification"),
-                              tr("File %1 was modified by an external application. Reload (your changes will be lost)?").arg(filename),
-                              QMessageBox::Yes, QMessageBox::No) == QMessageBox::No)
+    if (toQuestion::ask(this, QMessageBox::Question, tr("External File Modification"),
+                        tr("File %1 was modified by an external application. Reload (your changes will be lost)?").arg(filename),
+                        QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes, toQuestion::Destroys) == QMessageBox::No)
     {
         return;
     }

@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toquestion.h"
 #include "tools/tosecurity.h"
 #include "tools/tomysqlsecurity.h"
 #include "tools/topgsecurity.h"
@@ -1395,7 +1396,7 @@ void toSecurity::changeUser(bool ask)
             QList<QString> sqlList = sql();
             if (!sqlList.isEmpty())
             {
-                switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Save changes?"), tr("Save the changes made to this user?"), QStringList() << tr("Save") << tr("Discard") << tr("Cancel")))
+                switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Save changes?"), tr("Save the changes made to this user?"), QStringList() << tr("Save") << tr("Discard") << tr("Cancel"), 0, 2, { 1 }))
                 {
                     case 0:
                         saveChanges();
@@ -1535,9 +1536,9 @@ void toSecurity::drop()
     QString str = QString("DROP %1 \"%2\"").arg(user ? QString("USER") : QString("ROLE"), name);
 
     // Asked before anything runs, naming what goes; No is the answer of Enter
-    if (QMessageBox::warning(this, tr("Drop %1").arg(kind),
-                             tr("Drop the %1 %2? This cannot be undone.").arg(kind, name),
-                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+    if (toQuestion::ask(this, QMessageBox::Warning, tr("Drop %1").arg(kind),
+                        tr("Drop the %1 %2? This cannot be undone.").arg(kind, name),
+                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No, toQuestion::Destroys) != QMessageBox::Yes)
         return;
     try
     {
@@ -1557,10 +1558,10 @@ void toSecurity::drop()
             return;
         }
     }
-    if (QMessageBox::warning(this, tr("Drop user %1 with everything it owns").arg(name),
-                             tr("%1 still owns objects. DROP USER ... CASCADE drops the user together with all its tables, data and code. "
-                                "Drop all of it?").arg(name),
-                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+    if (toQuestion::ask(this, QMessageBox::Warning, tr("Drop user %1 with everything it owns").arg(name),
+                        tr("%1 still owns objects. DROP USER ... CASCADE drops the user together with all its tables, data and code. "
+                           "Drop all of it?").arg(name),
+                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No, toQuestion::Destroys) != QMessageBox::Yes)
         return;
     try
     {

@@ -872,7 +872,25 @@ void toSmokeTest::assistantLossTest()
         for (QWidget *top : QApplication::topLevelWidgets())
         {
             QMessageBox *box = qobject_cast<QMessageBox*>(top);
-            if (!box || !box->isVisible() || !box->property("assistantGate").toBool() || box->property("lossSeen").toBool())
+            if (!box || !box->isVisible() || !box->property("assistantGate").toBool())
+                continue;
+            // a key waits until the question takes keys: a second after it came
+            if (box->property("lossKeyAt").isValid())
+            {
+                if (QDateTime::currentMSecsSinceEpoch() < box->property("lossKeyAt").toLongLong())
+                    continue;
+                box->setProperty("lossKeyAt", QVariant());
+                const QPointer<QMessageBox> open(box);
+                QKeyEvent key(QEvent::KeyPress, press == "Escape" ? Qt::Key_Escape : Qt::Key_Return, Qt::NoModifier);
+                QCoreApplication::sendEvent(box, &key);
+                if (open && open->isVisible())
+                {
+                    asked.last().text += " [nothing to press: " + press + "]";
+                    open->reject();
+                }
+                return;
+            }
+            if (box->property("lossSeen").toBool())
                 continue;
             // the test's own Rollback in the import window
             if (box->objectName() == "importEndQuestion")
@@ -901,8 +919,8 @@ void toSmokeTest::assistantLossTest()
                 return;
             if (press == "Escape" || press == "Enter")
             {
-                QKeyEvent key(QEvent::KeyPress, press == "Escape" ? Qt::Key_Escape : Qt::Key_Return, Qt::NoModifier);
-                QCoreApplication::sendEvent(open, &key);
+                open->setProperty("lossKeyAt", QDateTime::currentMSecsSinceEpoch() + 1200);
+                return;
             }
             else
                 for (QAbstractButton *button : open->buttons())

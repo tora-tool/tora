@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toquestion.h"
 #include "tools/tostorage.h"
 #include "core/toicons.h"
 #include <QtCore/QRegularExpression>
@@ -1345,9 +1346,9 @@ void toStorage::dropTablespace(void)
         if (lst.empty())
             return;
         // the statement itself, named, before it runs: it cannot be undone
-        if (QMessageBox::warning(this, tr("Drop tablespace %1").arg(tablespace),
-                                 tr("Run this? It cannot be undone.\n\n%1").arg(lst.front()),
-                                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        if (toQuestion::ask(this, QMessageBox::Warning, tr("Drop tablespace %1").arg(tablespace),
+                            tr("Run this? It cannot be undone.\n\n%1").arg(lst.front()),
+                            QMessageBox::Yes | QMessageBox::No, QMessageBox::No, toQuestion::Destroys) != QMessageBox::Yes)
             return;
         toConnectionSubLoan conn(connection());
         for (const QString &statement : lst)

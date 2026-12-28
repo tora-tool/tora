@@ -14,7 +14,9 @@
 #include <QtCore/QPointer>
 #include <QtWidgets/QMessageBox>
 
+class QAbstractButton;
 class QDialog;
+class QEvent;
 class QWidget;
 
 // Keep the Assistant available while a question is open.
@@ -25,6 +27,18 @@ class QWidget;
 //
 // Only the innermost question accepts answers. Native Qt modality still applies
 // to QDialog::exec().
+//
+// A question can come up while the user types. So a message box that the
+// user's own key or click did not raise, however it is shown, comes up
+// without the keyboard and takes no key and no click until a second after it
+// appeared and a second after the last key typed. Its buttons that act (all
+// but those that leave things as they are) are reached by a click or by their
+// own key with Alt, never by Tab and Space or by Return. A window with fields
+// that is asked through exec() is held to the same when nobody called for it.
+//
+// A question the user raised takes nothing for half a second and keeps its
+// keys; a button of it that destroys something (destroys()) is held to the
+// strict rule all the same. While a question takes nothing its buttons are dim.
 namespace toQuestion
 {
     /** The name of the property (true) of a widget that stays usable. */
@@ -33,9 +47,41 @@ namespace toQuestion
     /** Show the dialog and wait until it is done; its result code. */
     TORA_EXPORT int exec(QDialog *dialog);
 
+    /** What saying yes does: Destroys when something is then gone for good
+     *  (dropped, truncated, deleted, rolled back, a session ended, text
+     *  discarded, a file written over). */
+    enum Kind { Plain, Destroys };
+
     /** A message box run so; the button that was pressed. */
     TORA_EXPORT QMessageBox::StandardButton ask(QWidget *parent, QMessageBox::Icon icon, const QString &title, const QString &text,
-            QMessageBox::StandardButtons buttons, QMessageBox::StandardButton defaultButton = QMessageBox::NoButton);
+            QMessageBox::StandardButtons buttons, QMessageBox::StandardButton defaultButton = QMessageBox::NoButton,
+            Kind kind = Plain);
+
+    /** This button of a question destroys something for good. Call before
+     *  the question is shown. */
+    TORA_EXPORT void destroys(QAbstractButton *button);
+
+    /** This button of a window with fields, which is in no button box,
+     *  leaves things as they are (its Cancel). */
+    TORA_EXPORT void leaves(QAbstractButton *button);
+
+    /** Around the handling of one event, in the application's notify(): by
+     *  these a question knows whether the user's own key or click raised it. */
+    class TORA_EXPORT Dispatch
+    {
+        public:
+            explicit Dispatch(const QEvent *event);
+            ~Dispatch();
+            Dispatch(const Dispatch &) = delete;
+            Dispatch &operator=(const Dispatch &) = delete;
+        private:
+            bool m_counted;
+    };
+
+    /** A dialog that is no message box and comes up without the user having
+     *  called for it: it is treated as a question, as described above. Call
+     *  before it is shown. */
+    TORA_EXPORT void unbidden(QDialog *dialog);
 
     /** The question that can be answered now: the one opened last through
      *  here, else Qt's active modal widget. Null: none is open. */

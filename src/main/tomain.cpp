@@ -41,6 +41,7 @@
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QToolButton>
 #include <QtGui/QDesktopServices>
+#include "core/toquestion.h"
 #include "core/tolook.h"
 #include "flow/toflowshell.h"
 #include "core/tobugreport.h"
@@ -1308,9 +1309,9 @@ void toMain::endTransactions(bool commit)
         QStringList names;
         for (const toToolWidget *tool : std::as_const(holding))
             names << tool->windowTitle();
-        if (QMessageBox::question(this, commit ? tr("Commit") : tr("Rollback"),
-                                  tr("These hold uncommitted work:\n\n%1\n\n%2 all of it?").arg(names.join("\n"), commit ? tr("Commit") : tr("Roll back")),
-                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        if (toQuestion::ask(this, QMessageBox::Question, commit ? tr("Commit") : tr("Rollback"),
+                            tr("These hold uncommitted work:\n\n%1\n\n%2 all of it?").arg(names.join("\n"), commit ? tr("Commit") : tr("Roll back")),
+                            QMessageBox::Yes | QMessageBox::No, QMessageBox::No, commit ? toQuestion::Plain : toQuestion::Destroys) != QMessageBox::Yes)
             return;
     }
     for (const QPointer<toToolWidget> &tool : std::as_const(holding))

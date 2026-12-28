@@ -149,7 +149,8 @@ namespace Utils
                               const QString &text,
                               const QStringList &buttons,
                               int defaultButton = 0,
-                              int escapeButton = -1);
+                              int escapeButton = -1,
+                              const QList<int> &destroys = {});
 
     /** Check if the current widget is within the active modal widget (Or no modal widget exists)
      */

@@ -1676,6 +1676,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=question: what keys and clicks do to a question that comes up while the user types, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("question"))
+    {
+        questionKeysTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=type: the type of a connection and the question for it, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("type"))
     {
@@ -1718,6 +1727,7 @@ void toSmokeTest::run()
     connectionsPanelTest();
     filesPanelTest();
     connectionTypeTest();
+    questionKeysTest();
     if (m_oracle)
         assistantCopyTest();
     if (m_oracle)

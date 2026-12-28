@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toquestion.h"
 #include "core/utils.h"
 #include "core/totextfile.h"
 #include <QtCore/QPointer>
@@ -264,6 +265,7 @@ namespace Utils
                 .arg(QDir::toNativeSeparators(path)),
             QMessageBox::Yes | QMessageBox::No, parent);
         prompt->setDefaultButton(QMessageBox::No);
+        toQuestion::destroys(prompt->button(QMessageBox::Yes));
         const int result = prompt->exec();
         if (!prompt)
             return false;

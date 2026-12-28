@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include <QtWidgets/QMessageBox>
+#include "core/toquestion.h"
 #include "tools/toresulttableviewedit.h"
 #include "tools/toresultoneline.h"
 
@@ -244,9 +245,9 @@ void toResultTableViewEdit::deleteAsked()
         rows.insert(selectionModel()->currentIndex().row());
     if (rows.isEmpty())
         return;
-    if (QMessageBox::question(window(), tr("Delete rows"),
-                              tr("Delete %n row(s)? They go when you post, and for good when you commit.", nullptr, int(rows.size())),
-                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
+    if (toQuestion::ask(window(), QMessageBox::Question, tr("Delete rows"),
+                        tr("Delete %n row(s)? They go when you post, and for good when you commit.", nullptr, int(rows.size())),
+                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No, toQuestion::Destroys) == QMessageBox::Yes)
         deleteRecord();
 }
 

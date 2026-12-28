@@ -45,7 +45,7 @@ class toPgSecurity : public toToolWidget
         QString chosen() const;
         QStringList roles(bool builtIn);
         // runs the statements after showing them; shown may hide a password
-        bool run(const QString &title, const QStringList &statements, const QStringList &shown = QStringList());
+        bool run(const QString &title, const QStringList &statements, const QStringList &shown = QStringList(), bool destroys = false);
         void newRole();
         void dropRole();
         void lock(bool locked);

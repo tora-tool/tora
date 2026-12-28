@@ -44,7 +44,7 @@ class toMySqlSecurity : public toToolWidget
         void showAccount();
         bool chosen(QString *user, QString *host) const;
         // runs the statements after showing them; shown may hide a password
-        bool run(const QString &title, const QStringList &statements, const QStringList &shown = QStringList());
+        bool run(const QString &title, const QStringList &statements, const QStringList &shown = QStringList(), bool destroys = false);
         void newUser();
         void dropUser();
         void lock(bool locked);

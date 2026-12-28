@@ -514,7 +514,7 @@ bool toPLSQL::settled(toPLSQLWidget *editor, bool all)
                                         .arg(name, Editors->tabText(Editors->indexOf(sameFile)), file)
                                         : tr("The text of \"%1\" has been changed.\n"
                                              "Save it to a file before it is closed? Saving to a file does not compile it.").arg(name),
-                                        QStringList() << tr("&Save") << tr("&Discard") << tr("Cancel"), 0, 2);
+                                        QStringList() << tr("&Save") << tr("&Discard") << tr("Cancel"), 0, 2, { 1 });
     // "Cancel", or a save that fails or is canceled: the tabs stay, and
     // what was answered for the others is answered no more
     if ((answer != 0 && answer != 1)

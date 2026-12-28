@@ -11,6 +11,7 @@
 #include "core/toconnection.h"
 #include "core/toeventquery.h"
 #include "core/toquery.h"
+#include "core/toquestion.h"
 
 #include <QtGui/QClipboard>
 #include <QtGui/QFontDatabase>
@@ -154,6 +155,7 @@ void toObjectChange::setTarget(const QString &object)
 void toObjectChange::setDestructive()
 {
     Destructive = true;
+    toQuestion::destroys(Apply);
     Apply->setDefault(false);
     Apply->setAutoDefault(false);
     Cancel->setDefault(true);

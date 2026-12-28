@@ -5,6 +5,7 @@
 // Oracle Client libraries and distribute executables, as long as you follow
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
+#include "core/toquestion.h"
 #include "core/toeditortheme.h"
 #include "tools/toroutinetest.h"
 
@@ -264,8 +265,9 @@ toRoutineTest::toRoutineTest(QWidget *parent, toConnection &connection)
             ScriptState->setText(tr("Editable"));
             return;
         }
-        if (Edited && QMessageBox::question(this, tr("Restore generated"), tr("Replace the script as you changed it with the one made from the parameters?"),
-                                            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes)
+        if (Edited && toQuestion::ask(this, QMessageBox::Question, tr("Restore generated"),
+                                      tr("Replace the script as you changed it with the one made from the parameters?"),
+                                      QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel, toQuestion::Destroys) != QMessageBox::Yes)
             return;
         Edited = false;
         Script->setReadOnly(true);

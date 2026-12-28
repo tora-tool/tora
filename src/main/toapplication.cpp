@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 #include "main/toapplication.h"
 
+#include "core/toquestion.h"
 #include "core/utils.h"
 
 #include <QtCore/QElapsedTimer>
@@ -34,6 +35,7 @@ int toApplication::caught()
 
 bool toApplication::notify(QObject *receiver, QEvent *event)
 {
+    const toQuestion::Dispatch handled(event);
     try
     {
         return QApplication::notify(receiver, event);

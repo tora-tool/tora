@@ -116,6 +116,7 @@ class toSmokeTest : public QObject
         void connectionsPanelTest();
         void filesPanelTest();
         void connectionTypeTest();
+        void questionKeysTest();
         void assistantCopyTest();
         void assistantQueryTest();
         void assistantOneStatementTest();

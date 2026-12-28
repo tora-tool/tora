@@ -2331,11 +2331,11 @@ void toBrowser::truncateTable(void)
     {
         if (tableView->isRowSelected(*it))
         {
-            switch (force ? 0 : TOMessageBox::warning(this, tr("Truncate table?"),
+            switch (force ? 0 : Utils::toAskUser(this, QMessageBox::Warning, tr("Truncate table?"),
                     tr("Are you sure you want to truncate the table %2.%3,\n"
                        "this action can not be undone?").arg(
                         schema()).arg((*it).data(Qt::EditRole).toString()),
-                    tr("&Yes"), tr("Yes to &all"), tr("&Cancel"), 0))
+                    QStringList() << tr("&Yes") << tr("Yes to &all") << tr("&Cancel"), 0, 2, { 0, 1 }))
             {
                 case 1 :
                     force = true;

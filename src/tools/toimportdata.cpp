@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/toquestion.h"
 #include "tools/toimportdata.h"
 #include "widgets/towraplayout.h"
 
@@ -1530,6 +1531,7 @@ void toImportData::load()
                         QMessageBox::Ok | QMessageBox::Cancel, this);
         box.setObjectName("importEmptyQuestion");
         box.setDefaultButton(QMessageBox::Cancel);
+        toQuestion::destroys(box.button(QMessageBox::Ok));
         if (box.exec() != QMessageBox::Ok)
             return;
     }
@@ -1750,6 +1752,8 @@ bool toImportData::sure(bool committing)
                                              "and that cannot be taken back.").arg(rowsText(Loaded.emptied))
                                         : tr("They are removed again. The table will be as it was before the load."));
     QPushButton *go = box.addButton(committing ? tr("Commit") : tr("Roll Back"), QMessageBox::AcceptRole);
+    if (!committing)
+        toQuestion::destroys(go);
     box.setDefaultButton(box.addButton(QMessageBox::Cancel));
     box.exec();
     return box.clickedButton() == go;
@@ -1835,6 +1839,7 @@ QString toImportData::saveCopy(const QString &file, bool mayReplace, const std::
         // the user's to answer, never the assistant's
         box.setProperty("assistantGate", true);
         QPushButton *replace = box.addButton(tr("Replace"), QMessageBox::AcceptRole);
+        toQuestion::destroys(replace);
         box.setDefaultButton(box.addButton(QMessageBox::Cancel));
         box.exec();
         if (box.clickedButton() != replace)
@@ -2094,6 +2099,8 @@ void toImportData::closeEvent(QCloseEvent *event)
                         : tr("The rows loaded are not committed. Closing rolls them back."), QMessageBox::Close | QMessageBox::Cancel, this);
         box.setObjectName("importCloseQuestion");
         box.setDefaultButton(QMessageBox::Cancel);
+        if (!Engine->ending())
+            toQuestion::destroys(box.button(QMessageBox::Close));
         if (box.exec() != QMessageBox::Close)
         {
             event->ignore();

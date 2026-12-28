@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toquestion.h"
 #include "tools/tosession.h"
 #include "core/toicons.h"
 #include <QtCore/QRegularExpression>
@@ -1826,8 +1827,8 @@ void toSession::killSessions(bool wholeSession)
     const QString question = wholeSession
                              ? tr("Disconnect the session(s) %1? What they have not committed is rolled back.")
                              : tr("Stop the statement of the session(s) %1?");
-    if (QMessageBox::question(this, wholeSession ? tr("Disconnect sessions") : tr("Stop statements"), question.arg(ids.join(", ")),
-                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+    if (toQuestion::ask(this, QMessageBox::Question, wholeSession ? tr("Disconnect sessions") : tr("Stop statements"), question.arg(ids.join(", ")),
+                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No, wholeSession ? toQuestion::Destroys : toQuestion::Plain) != QMessageBox::Yes)
         return;
     for (const QString &id : std::as_const(ids))
     {

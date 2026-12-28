@@ -11,6 +11,7 @@
 
 #include "assistant/toassistantconversation.h"
 #include "assistant/toassistantmarkdown.h"
+#include "core/toquestion.h"
 #include "core/tolook.h"
 
 #include <QtCore/QJsonObject>
@@ -641,6 +642,7 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
         });
         m_questions << box;
         m_view->addNote(tr("Asked you: %1").arg(title));
+        toQuestion::unbidden(box);
         box->open();
     });
     // The agent asks the user questions with choices: a dialog of them, and
@@ -663,6 +665,7 @@ toAssistantChat::toAssistantChat(const QString &agentName, toAssistantConversati
         for (const QJsonValue &question : questions)
             asked << question.toObject().value("question").toString();
         m_view->addNote(tr("Asked you: %1").arg(asked.join(" ")));
+        toQuestion::unbidden(dialog);
         dialog->open();
     });
 }

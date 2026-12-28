@@ -6,6 +6,7 @@
 // the requirements of the GNU GPL in regard to all of the software in the
 // executable aside from Oracle client libraries.
 
+#include "core/toquestion.h"
 #include "core/toeditortheme.h"
 #include "tools/tomysqlsecurity.h"
 
@@ -326,11 +327,11 @@ void toMySqlSecurity::showAccount()
     TOCATCH
 }
 
-bool toMySqlSecurity::run(const QString &title, const QStringList &statements, const QStringList &shown)
+bool toMySqlSecurity::run(const QString &title, const QStringList &statements, const QStringList &shown, bool destroys)
 {
     const QStringList show = shown.isEmpty() ? statements : shown;
-    if (QMessageBox::question(this, title, tr("Run this?\n\n%1").arg(show.join(";\n") + ';'),
-                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+    if (toQuestion::ask(this, QMessageBox::Question, title, tr("Run this?\n\n%1").arg(show.join(";\n") + ';'),
+                        QMessageBox::Yes | QMessageBox::No, QMessageBox::No, destroys ? toQuestion::Destroys : toQuestion::Plain) != QMessageBox::Yes)
         return false;
     try
     {
@@ -372,7 +373,7 @@ void toMySqlSecurity::dropUser()
     {
         const bool role = host.isEmpty() && connection().mariaDb();
         run(role ? tr("Drop the role") : tr("Drop the user"),
-            { QString::fromLatin1(role ? "DROP ROLE %1" : "DROP USER %1").arg(who(user, host)) });
+            { QString::fromLatin1(role ? "DROP ROLE %1" : "DROP USER %1").arg(who(user, host)) }, {}, true);
     }
 }
 

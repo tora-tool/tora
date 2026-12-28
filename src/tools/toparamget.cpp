@@ -60,6 +60,8 @@ toParamGet::toParamGet(QWidget *parent, const char *name)
 
     connect(OkButton, &QAbstractButton::clicked, this, &QDialog::accept);
     connect(CancelButton, &QAbstractButton::clicked, this, &QDialog::reject);
+    // (when nobody called for this window it is held as a question is: see toquestion.h)
+    toQuestion::leaves(CancelButton);
 }
 
 toQueryParams toParamGet::getParam(toConnection &conn, QWidget *parent, QString &str)

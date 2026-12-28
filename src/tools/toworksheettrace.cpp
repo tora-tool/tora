@@ -749,7 +749,7 @@ bool toWorksheetTrace::closeAfterStop()
                 : tr("A statement is still running. Stop it, close this tab and end its session? "
                      "Cancel keeps the tab open. Pending changes will be rolled back unless a commit already in progress succeeds.");
             if (Utils::toAskUser(this, QMessageBox::Warning, tr("End traced session?"), reason,
-                                 {tr("End session"), tr("Cancel")}, 1, 1) != 0)
+                                 {tr("End session"), tr("Cancel")}, 1, 1, { 0 }) != 0)
                 return false;
         }
         if (!holds())
@@ -955,7 +955,7 @@ void toWorksheetTrace::complete()
         {
             const int answer = Utils::toAskUser(this, QMessageBox::Warning, tr("Uncommitted changes"),
                 tr("This session has uncommitted changes.\n\nCommit saves them, Rollback discards them, Cancel leaves the session open."),
-                {tr("&Commit"), tr("&Rollback"), tr("Cancel")}, 2, 2);
+                {tr("&Commit"), tr("&Rollback"), tr("Cancel")}, 2, 2, { 1 });
             if (answer != 0 && answer != 1)
                 return resume();
             transition(answer == 0 ? State::Committing : State::RollingBack, tr("Finishing the transaction…"));
@@ -973,7 +973,7 @@ void toWorksheetTrace::complete()
         if (Utils::toAskUser(this, QMessageBox::Warning, tr("End traced session?"),
                              tr("Oracle did not confirm Stop. End this session and close the tab? "
                                 "Cancel keeps the session open for another Stop attempt."),
-                             {tr("End session"), tr("Cancel")}, 1, 1) != 0)
+                             {tr("End session"), tr("Cancel")}, 1, 1, { 0 }) != 0)
             return resume();
         finishClose();
         return;

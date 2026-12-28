@@ -985,7 +985,7 @@ bool toResultTableData::mayClose()
     const QString text = tr("Rows posted to %1.%2 are not committed.\n\n"
                             "Commit saves them, Rollback discards them, Cancel leaves the table open.").arg(Owner, Table);
     switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Uncommitted changes"), text,
-                             QStringList() << tr("&Commit") << tr("&Rollback") << tr("Cancel"), 2, 2))
+                             QStringList() << tr("&Commit") << tr("&Rollback") << tr("Cancel"), 2, 2, { 1 }))
     {
         case 0:
             commitPosted();
