@@ -2093,7 +2093,7 @@ void toSmokeTest::importNumbersTest()
     // the table holds after Load (with "good rows only" where rows fail)
     const auto file = [&](const QString &what, const QStringList &amounts, int failing, const QString &expected, int rows)
     {
-        otherSession("delete from " + table);
+        otherChange("delete from " + table);
         pick("importLoad", 0);
         window->setFile(write(QString("numbers%1.csv").arg(did.size() + wrong.size()), amounts));
         const bool settled = settle();
@@ -2203,7 +2203,7 @@ void toSmokeTest::importFormulaTest()
     window->setTable(table);
     const auto file = [&](const QString &what, const QByteArray &totals, int failing, const QString &expected)
     {
-        otherSession("delete from " + table);
+        otherChange("delete from " + table);
         pick("importLoad", 0);
         const QString path = book(QString("totals%1.xlsx").arg(did.size() + wrong.size()), totals);
         window->setFile(path);
