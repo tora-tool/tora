@@ -158,6 +158,13 @@ table, through a primary or unique key that is not ticked, is refused with
 the database's message. PostgreSQL needs a primary key or unique index on
 exactly the ticked columns.
 
+A key that several rows of the table have changes or deletes each of them
+for one row of the file. The window then counts the rows of the table, not
+the rows of the file, and says that the key ticked is in more than one row;
+so do the questions of **Commit** and **Rollback**. On MySQL and MariaDB
+a text key is compared as the column's collation compares it, which as a
+rule finds `José`, `Jose` and `JOSE` alike.
+
 Values are sent as bind variables, never pasted into the statement, so
 quotes, ampersands and line ends in the data arrive as they are.
 

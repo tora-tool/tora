@@ -2030,6 +2030,7 @@ void toSmokeTest::importTest()
     importNumbersTest();
     importFormulaTest();
     importDeadlockTest();
+    importSeveralTest();
 }
 
 // A lone 0 in front of the sign is a decimal, through the window: files of
@@ -2431,4 +2432,231 @@ void toSmokeTest::importDeadlockTest()
     otherSession("drop table if exists " + table);
     otherSession("drop table if exists " + heavy);
     otherSession("drop table if exists " + parent);
+}
+
+// A key ticked that several rows of the table have: Update, Delete and Merge
+// change each of them for one row of the file. The window counts the rows
+// of the table and says that the key is in several.
+void toSmokeTest::importSeveralTest()
+{
+    m_doing = "Import window: a key in several rows";
+    // (no key of its own: Merge may add a row, and the files here give it no ID)
+    const QString table = m_pg ? "tora_import_city" : "TORA_IMPORT_CITY";
+    otherSession("drop table " + table);
+    const QString made = otherSession(m_oracle ? "create table " + table + " (ID number(6), CITY varchar2(20), NAME varchar2(20), "
+                                                 "constraint " + table + "_C check (NAME <> 'bad'))"
+                                      : m_pg ? "create table " + table + " (id integer, city varchar(20), name varchar(20), "
+                                               "constraint " + table + "_c check (name <> 'bad'))"
+                                             : "create table " + table + " (ID int, CITY varchar(20) character set utf8mb4 collate utf8mb4_general_ci, "
+                                               "NAME varchar(20), constraint " + table + "_C check (NAME <> 'bad')) engine = InnoDB");
+    if (made.startsWith("error"))
+    {
+        step("Import window, a key in several rows: the test's table", false, made);
+        return;
+    }
+    QTemporaryDir folder;
+    int files = 0;
+    const auto write = [&](const QString &content)
+    {
+        QFile file(folder.filePath(QString("city%1.csv").arg(++files)));
+        if (file.open(QIODevice::WriteOnly))
+            file.write(content.toUtf8());
+        return file.fileName();
+    };
+    toImportData *window = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(*m_connection))
+            window = qobject_cast<toImportData*>(tool->createWindow());
+    if (!window)
+    {
+        step("Import window, a key in several rows: the window opens", false);
+        otherSession("drop table " + table);
+        return;
+    }
+    const auto settle = [&]() { return waitUntil([&]() { return window->idle(); }, 60); };
+    const auto pick = [&](const char *name, int index)
+    {
+        QComboBox *combo = window->findChild<QComboBox*>(name);
+        combo->setCurrentIndex(index);
+        emit combo->activated(index);
+    };
+    QPushButton *loadButton = window->findChild<QPushButton*>("importLoadButton");
+    QPushButton *commitButton = window->findChild<QPushButton*>("importCommitButton");
+    QPushButton *rollbackButton = window->findChild<QPushButton*>("importRollbackButton");
+    QLabel *status = window->findChild<QLabel*>("importStatus");
+    QTableWidget *map = window->findChild<QTableWidget*>("importMapping");
+    const QString jose = QString::fromUtf8("Jos\xc3\xa9");
+    const auto fill = [&]()
+    {
+        otherChange("delete from " + table);
+        for (const char *row : { "1, 'Oslo', 'a'", "2, 'Oslo', 'b'", "3, 'Oslo', 'c'", "4, 'Rome', 'd'", "6, 'Jose', 'f'", "7, 'JOSE', 'g'" })
+            otherChange("insert into " + table + " values (" + row + ")");
+        otherChange("insert into " + table + " values (5, '" + jose + "', 'e')");
+    };
+    // the table: ID=NAME of each row, by ID
+    const QString holds = m_oracle ? "select listagg(ID || '=' || NAME, ' ') within group (order by ID) from " + table
+                          : m_pg ? "select string_agg(id || '=' || name, ' ' order by id) from " + table
+                                 : "select group_concat(concat(ID, '=', NAME) order by ID separator ' ') from " + table;
+    const QString untouched = "1=a 2=b 3=c 4=d 5=e 6=f 7=g";
+    QStringList wrong, did;
+    window->setTable(table);
+    // The file, the mode and the key column are set, and Load is pressed
+    const auto ready = [&](const QString &content, int mode, const QString &key, int commit)
+    {
+        fill();
+        window->setFile(write(content));
+        bool ok = settle();
+        pick("importMode", mode);
+        pick("importLoad", 0);
+        pick("importCommit", commit);
+        if (QSpinBox *every = window->findChild<QSpinBox*>("importEvery"))
+            every->setValue(1);
+        ok = settle() && ok;
+        // the key: this column and no other
+        for (int row = 0; row < map->rowCount(); ++row)
+            if (QTableWidgetItem *item = map->item(row, 3); item && (item->flags() & Qt::ItemIsUserCheckable))
+                item->setCheckState(map->item(row, 0)->text().compare(key, Qt::CaseInsensitive) == 0 ? Qt::Checked : Qt::Unchecked);
+        wait(300);
+        ok = settle() && waitUntil([&] { return window->checked() && loadButton->isEnabled(); }, 20) && ok;
+        loadButton->click();
+        return settle() && ok;
+    };
+    const auto load = [&](const QString &what, const QString &content, int mode, const QString &key, int commit, const QString &expected,
+                          const QStringList &says, const QString &saysNot = QString())
+    {
+        const bool ok = ready(content, mode, key, commit);
+        const QString said = status->text().simplified(), got = otherSession(holds);
+        bool worded = true;
+        for (const QString &each : says)
+            worded = worded && said.contains(each);
+        if (!ok || got != expected || !worded || (!saysNot.isEmpty() && said.contains(saysNot)))
+            wrong << QString("%1: ready %2, the table holds [%3] (expected [%4]), the window says: %5").arg(what).arg(ok).arg(got, expected, said.left(330));
+        else
+            did << QString("%1: [%2]").arg(what, said.left(150));
+    };
+    const QString key = "The key ticked is in more than one row of the table";
+    load("Update by a city three rows have", "CITY,NAME\nOslo,New\n", 1, "CITY", 0, "1=New 2=New 3=New 4=d 5=e 6=f 7=g",
+         { "1 row read, 3 updated and committed", key + ": 1 row of the file changed 3 rows of the table" });
+    load("Delete by a city three rows have", "CITY,NAME\nOslo,New\n", 3, "CITY", 0, "4=d 5=e 6=f 7=g",
+         { "1 row read, 3 deleted and committed", key + ": 1 row of the file deleted 3 rows of the table" });
+    if (!m_pg)   // (PostgreSQL's Merge needs a unique key on the column, which finds one row)
+        load("Merge by a city three rows have", "CITY,NAME\nOslo,New\n", 2, "CITY", 0, "1=New 2=New 3=New 4=d 5=e 6=f 7=g",
+             { "1 row read, 3 merged and committed", key + ": 1 row of the file changed 3 rows of the table" });
+    if (m_mysql) // a text key of the usual collations: Jose and JOSE are the same key as José
+        load("Merge by a name that the collation finds in three rows", "CITY,NAME\n" + jose + ",New\n", 2, "CITY", 0, "1=a 2=b 3=c 4=d 5=New 6=New 7=New",
+             { "1 row read, 3 merged and committed", key + ": 1 row of the file changed 3 rows of the table" });
+    // next door: a key that one row has, a key that none has, and all three in one file
+    load("Update by the ID", "ID,NAME\n2,New\n", 1, "ID", 0, "1=a 2=New 3=c 4=d 5=e 6=f 7=g", { "1 row read, 1 updated and committed" }, "more than one row");
+    load("Delete by the ID", "ID,NAME\n2,New\n", 3, "ID", 0, "1=a 3=c 4=d 5=e 6=f 7=g", { "1 row read, 1 deleted and committed" }, "more than one row");
+    load("Update by the ID to the name the row has", "ID,NAME\n2,b\n", 1, "ID", 0, untouched, { "1 row read, 1 updated and committed" }, "matched no row");
+    load("Update by a city no row has", "CITY,NAME\nBergen,New\n", 1, "CITY", 0, untouched,
+         { "1 row read, 0 updated and committed", "1 row of the file matched no row of the table" }, "more than one row");
+    load("Update by three cities: three rows, one row, none", "CITY,NAME\nOslo,New\nRome,New\nBergen,New\n", 1, "CITY", 0, "1=New 2=New 3=New 4=New 5=e 6=f 7=g",
+         { "3 rows read, 4 updated and committed", key + ": 1 row of the file changed 3 rows of the table", "1 row of the file matched no row of the table" });
+    // a load that stops at its second row with the first committed: what the committed row did
+    load("Update, commit every row, the second row refused by the table", "CITY,NAME\nOslo,New\nRome,bad\n", 1, "CITY", 1, "1=New 2=New 3=New 4=d 5=e 6=f 7=g",
+         { "up to row 2 of the file", key + ": 1 row of the file changed 3 rows of the table" });
+    // and one refused before anything is committed: nothing of the kind is said
+    load("Update, commit at the end, the second row refused by the table", "CITY,NAME\nOslo,New\nRome,bad\n", 1, "CITY", 0, untouched,
+         { "Nothing was loaded" }, "more than one row");
+    // not committed: the window and its Commit and Rollback questions count the rows of the table
+    {
+        const bool ok = ready("CITY,NAME\nOslo,New\n", 1, "CITY", 2);
+        const QString said = status->text().simplified();
+        QStringList asked;
+        const auto answer = [&](bool go)
+        {
+            QTimer::singleShot(300, this, [&, go]()
+            {
+                QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                if (!box || box->objectName() != "importEndQuestion")
+                    return;
+                asked << box->text();
+                for (QAbstractButton *b : box->buttons())
+                    if ((box->buttonRole(b) == QMessageBox::AcceptRole) == go)
+                        b->click();
+            });
+        };
+        m_answersOwn = true;
+        answer(false);
+        if (commitButton)
+            commitButton->click();
+        wait(300);
+        answer(true);
+        if (rollbackButton)
+            rollbackButton->click();
+        m_answersOwn = false;
+        const bool back = settle() && waitUntil([&] { return !window->hasTransaction(); }, 20);
+        const QString got = otherSession(holds);
+        if (!ok || !back || got != untouched || !said.contains("1 row read, 3 updated") || !said.contains("not committed")
+                || !said.contains(key + ": 1 row of the file changed 3 rows of the table") || asked.size() != 2 || !asked.at(0).startsWith("Commit 3 rows to")
+                || !asked.at(1).startsWith("Roll back 3 rows loaded into"))
+            wrong << QString("not committed: ready %1, rolled back %2, the table holds [%3], the window said: %4; asked: %5").arg(ok).arg(back)
+                     .arg(got, said.left(260), asked.join(" / "));
+        else
+            did << "not committed: " + asked.join(" / ");
+    }
+    // the assistant's load: its answer has the rows of the table, and says that the key is in several
+    {
+        fill();
+        window->setFile(write("CITY,NAME\nOslo,New\n"));
+        settle();
+        pick("importMode", 1);
+        pick("importCommit", 0);
+        settle();
+        for (int row = 0; row < map->rowCount(); ++row)
+            if (QTableWidgetItem *item = map->item(row, 3); item && (item->flags() & Qt::ItemIsUserCheckable))
+                item->setCheckState(map->item(row, 0)->text().compare("CITY", Qt::CaseInsensitive) == 0 ? Qt::Checked : Qt::Unchecked);
+        wait(300);
+        const bool ok = settle() && waitUntil([&] { return window->checked() && loadButton->isEnabled(); }, 20);
+        toWorkSpaceSingle::Instance().setCurrentTool(window);
+        QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+        QJsonObject told;
+        bool answered = false;
+        // the load changes rows that are there: TOra asks the user, who says yes here
+        m_answersOwn = true;
+        QTimer *yes = new QTimer(this);
+        connect(yes, &QTimer::timeout, this, [&]()
+        {
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()); box && box->windowTitle() == "The assistant asks to load rows")
+                for (QAbstractButton *b : box->buttons())
+                    if (b->text() == "Load")
+                        b->click();
+        });
+        yes->start(200);
+        if (const toAssistantTool *found = toAssistantTools::find("import_load"))
+            found->run(QJsonObject(), *session, [&](const QJsonObject &given) { told = given; answered = true; });
+        for (int waited = 0; !answered && waited < 30000; waited += 50)
+            wait(50);
+        yes->stop();
+        yes->deleteLater();
+        const QString text = QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact));
+        // its rows wait in the window: taken back
+        QTimer::singleShot(300, this, [&]()
+        {
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()); box && box->objectName() == "importEndQuestion")
+                for (QAbstractButton *b : box->buttons())
+                    if (box->buttonRole(b) == QMessageBox::AcceptRole)
+                        b->click();
+        });
+        if (window->hasTransaction() && rollbackButton)
+            rollbackButton->click();
+        m_answersOwn = false;
+        const bool back = settle() && waitUntil([&] { return !window->hasTransaction(); }, 20);
+        if (!ok || !answered || told.value("rows_loaded").toInt() != 1 || told.value("rows_of_the_table_changed").toInt() != 3
+                || !told.value("key_in_several_rows").toString().contains("changed 3 rows of the table") || !back || otherSession(holds) != untouched)
+            wrong << QString("the assistant's load: ready %1, rolled back %2, the table holds [%3], told: %4").arg(ok).arg(back).arg(otherSession(holds), text.left(500));
+        else
+            did << "the assistant's load: " + told.value("key_in_several_rows").toString().left(80);
+        delete session;
+    }
+    pick("importMode", 0);
+    pick("importLoad", 0);
+    pick("importCommit", 0);
+    step("Import window: a key that several rows of the table have changes each of them, and the window, its questions and the assistant's answer count the rows of "
+         "the table and say so; a key of one row or of none is counted as before",
+         wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
+    otherSession("drop table " + table);
 }

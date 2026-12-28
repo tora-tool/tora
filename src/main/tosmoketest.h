@@ -97,11 +97,13 @@ class toSmokeTest : public QObject
         void importNumbersTest();
         void importFormulaTest();
         void importDeadlockTest();
+        void importSeveralTest();
         /** The table chosen in the Schema Browser and its rows on the Data
          * tab; false (and a failed step) if it does not come */
         bool openData(class toBrowser *browser, const QString &table, class toResultTableData *&data, class toResultTableViewEdit *&grid);
         void rollBack(class toWorksheet *sheet);
         QString otherSession(const QString &sql);
+        QString otherChange(const QString &sql);
         /** Oracle: the DBMS_DEBUG engine through a debug session, on a
          * procedure and a package of its own (TORA_DBG_SMOKE*), made,
          * compiled for debugging and dropped by the test: a breakpoint, the

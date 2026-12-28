@@ -3743,6 +3743,13 @@ void toAssistantSession::loadJudged(bool goodRowsOnly, const QString &lost, toIm
             out.insert("stopped_at_row", double(result.errorRow));
         if (result.unmatched > 0)
             out.insert("rows_that_matched_no_row_of_the_table", double(result.unmatched));
+        if (result.several > 0)
+        {
+            // the key is in several rows of the table: rows_loaded counts rows of the file
+            out.insert("rows_of_the_table_changed", double(result.tableRows()));
+            out.insert("key_in_several_rows", QString("%1 row(s) of the file changed %2 rows of the table: the key ticked is in more than one row there. "
+                                                      "Tell the user before they commit.").arg(result.several).arg(result.several + result.extra));
+        }
         if (!result.rejectFile.isEmpty())
             out.insert("left_out_written_to", QDir::toNativeSeparators(result.rejectFile));
         if (guard)

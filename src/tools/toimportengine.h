@@ -105,6 +105,10 @@ struct toImportLoadResult
     qint64 done = 0;                // statements that ran (or were written)
     qint64 rejected = 0;            // left out
     qint64 unmatched = 0;           // update, delete: rows of the file that matched no row of the table
+    qint64 several = 0;             // update, delete, merge: rows of the file that changed more than one row of the table
+    qint64 extra = 0;               // the rows of the table those changed beyond one each
+    qint64 committedSeveral = 0;    // `several` and `extra` of the rows in `committed`
+    qint64 committedExtra = 0;
     qint64 committed = 0;           // of `done`, in the table for good
     qint64 committedTo = 0;         // the last row of the file that is committed
     bool commitFailed = false;      // a commit failed: the rows after committedTo, up to uncertainTo, may or may not be in the table
@@ -120,6 +124,10 @@ struct toImportLoadResult
     QString engine;                 // the table's storage engine, where it has one that was read
     qint64 skipped = 0;             // of `rejected`: rows the database took and did not store
     double seconds = 0;
+
+    // Rows of the table that were changed, as the database counted them: a
+    // key that several rows have changes each of them for one row of the file.
+    qint64 tableRows() const { return done - unmatched + extra; }
 };
 
 Q_DECLARE_METATYPE(toImportPreview)

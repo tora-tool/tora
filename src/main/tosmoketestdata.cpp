@@ -75,6 +75,14 @@ QString toSmokeTest::otherSession(const QString &sql)
     return "error: " + problem;
 }
 
+// A statement that changes rows, committed. (Oracle: in a block with its
+// commit. Read like a query, as otherSession reads it, the statement ends in
+// an error there before the commit.)
+QString toSmokeTest::otherChange(const QString &sql)
+{
+    return otherSession(m_oracle ? "begin " + sql + "; commit; end;" : sql);
+}
+
 void toSmokeTest::dataFailuresTest(toBrowser *browser)
 {
     // The Data tab where something goes wrong or moves under it: a key that

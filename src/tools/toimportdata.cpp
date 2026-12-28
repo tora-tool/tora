@@ -1534,6 +1534,11 @@ void toImportData::loadDone(const toImportLoadResult &result)
     }
     const toImportOptions o = options();
     QStringList says;
+    // A key that several rows of the table have: of a load that failed or
+    // was canceled, what its committed rows did
+    const bool whole = result.uncommitted || (result.error.isEmpty() && !result.canceled);
+    const qint64 several = o.toFile ? 0 : whole ? result.several : result.committedSeveral;
+    const qint64 extra = whole ? result.extra : result.committedExtra;
     if (result.canceled)
         says << tr("The load was canceled.");
     else if (!result.error.isEmpty())
@@ -1564,14 +1569,14 @@ void toImportData::loadDone(const toImportLoadResult &result)
         const bool doubt = result.undo == UndoNotKnown && ((result.emptied >= 0 && !result.emptiedForGood) || result.uncertainTo > 0);
         const bool atOnce = result.undo == NotUndoable;
         if (result.uncommitted && result.undo == UndoNotKnown)
-            says << tr("%1 read, %2 %3 in %4 s, not committed: Commit or Rollback.").arg(rowsText(result.rows), grouped(result.done - result.unmatched), verb)
+            says << tr("%1 read, %2 %3 in %4 s, not committed: Commit or Rollback.").arg(rowsText(result.rows), grouped(result.tableRows()), verb)
                  .arg(result.seconds, 0, 'f', 1)
                  << tr("The table's storage engine could not be read: it cannot be confirmed that Rollback takes these rows out again.");
         else if (result.uncommitted)
-            says << tr("%1 read, %2 %3 in %4 s, not committed: Commit or Rollback.").arg(rowsText(result.rows), grouped(result.done - result.unmatched), verb)
+            says << tr("%1 read, %2 %3 in %4 s, not committed: Commit or Rollback.").arg(rowsText(result.rows), grouped(result.tableRows()), verb)
                  .arg(result.seconds, 0, 'f', 1);
         else if (result.error.isEmpty() && !result.canceled)
-            says << tr("%1 read, %2 %3 and committed in %4 s.").arg(rowsText(result.rows), grouped(result.committed - result.unmatched), verb)
+            says << tr("%1 read, %2 %3 and committed in %4 s.").arg(rowsText(result.rows), grouped(result.committed - result.unmatched + result.extra), verb)
                  .arg(result.seconds, 0, 'f', 1);
         else if (result.commitFailed)
             ;   // the error has said what is known and what is not: nothing here may claim more
@@ -1597,6 +1602,9 @@ void toImportData::loadDone(const toImportLoadResult &result)
         // why nothing waited for a commit and nothing was rolled back
         if (atOnce && (result.done > 0 || result.emptiedForGood))
             says << tr("The table's storage engine (%1) keeps no transactions: every row was in for good as it was stored.").arg(result.engine);
+        if (several > 0)
+            says << tr("The key ticked is in more than one row of the table: %1 of the file %2 %3 of the table.")
+                    .arg(rowsText(several), o.mode == Delete ? tr("deleted") : tr("changed"), rowsText(several + extra));
         if (result.unmatched > 0)
             says << tr("%1 of the file matched no row of the table.").arg(rowsText(result.unmatched));
         if (result.emptied >= 0 && result.error.isEmpty() && !result.canceled)
@@ -1609,7 +1617,8 @@ void toImportData::loadDone(const toImportLoadResult &result)
     if (result.skipped > 0)
         says << tr("%1 of them the database took without an error and did not store: a trigger or a rule of the table left them out.")
                 .arg(grouped(result.skipped));
-    say(says.join(QLatin1Char(' ')), result.uncommitted ? Waiting : !result.error.isEmpty() || result.canceled || result.rejected > 0 ? Problem : Good);
+    say(says.join(QLatin1Char(' ')),
+        result.uncommitted ? Waiting : !result.error.isEmpty() || result.canceled || result.rejected > 0 || several > 0 ? Problem : Good);
     // the table changed under the keys the check compared: another check before another load
     Checked = false;
     CheckButton->setEnabled(!Engine->uncommitted());
@@ -1658,8 +1667,8 @@ bool toImportData::sure(bool committing)
 {
     QMessageBox box(QMessageBox::Question, committing ? tr("Commit the import") : tr("Roll back the import"),
                     // the table the rows went into: the field may name another by now
-                    committing ? tr("Commit %1 to %2?").arg(rowsText(Loaded.done - Loaded.unmatched), LoadedInto)
-                               : tr("Roll back %1 loaded into %2?").arg(rowsText(Loaded.done - Loaded.unmatched), LoadedInto),
+                    committing ? tr("Commit %1 to %2?").arg(rowsText(Loaded.tableRows()), LoadedInto)
+                               : tr("Roll back %1 loaded into %2?").arg(rowsText(Loaded.tableRows()), LoadedInto),
                     QMessageBox::NoButton, this);
     box.setObjectName("importEndQuestion");
     box.setProperty("assistantGate", true);

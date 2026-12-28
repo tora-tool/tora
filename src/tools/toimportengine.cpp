@@ -965,6 +965,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     sinceCommit = 0;
                     result.committed = result.done;
                     result.committedTo = lastDoneRow;
+                    result.committedSeveral = result.several;
+                    result.committedExtra = result.extra;
                     committedIn = in;
                 }
             };
@@ -995,13 +997,13 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                 {
                     if (savepoints)
                         run(QStringLiteral("SAVEPOINT tora_import_row"));
-                    const qint64 changed = run(s.sql, params);
+                    qint64 changed = run(s.sql, params);
                     if (!s.then.isEmpty())
                     {
                         toQueryParams after;
                         for (const QString &value : s.thenValues)
                             after << toQValue(value);
-                        run(s.then, after);
+                        changed += run(s.then, after);
                     }
                     if (options.mode == Insert && changed == 0)
                     {
@@ -1025,6 +1027,12 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                         run(QStringLiteral("RELEASE SAVEPOINT tora_import_row"));
                     ++result.done;
                     lastDoneRow = row.number;
+                    // the key is in several rows of the table: each of them was changed
+                    if (options.mode != Insert && changed > 1)
+                    {
+                        ++result.several;
+                        result.extra += changed - 1;
+                    }
                     if ((options.mode == Update || options.mode == Delete) && changed == 0)
                     {
                         // the key is in no row of the table: nothing went in,
@@ -1038,6 +1046,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     {
                         result.committed = result.done;
                         result.committedTo = lastDoneRow;
+                        result.committedSeveral = result.several;
+                        result.committedExtra = result.extra;
                         committedIn = in;
                     }
                 }
@@ -1243,6 +1253,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     commitNow();
                     result.committed = result.done;
                     result.committedTo = lastDoneRow;
+                    result.committedSeveral = result.several;
+                    result.committedExtra = result.extra;
                     committedIn = in;
                 }
             }
