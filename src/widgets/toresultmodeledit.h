@@ -137,6 +137,19 @@ class toResultModelEdit : public toResultModel
         }
 
         /**
+         * The copies of the key of a row: what it is found by when the rows
+         * are read again. Empty when it has none, which is a row added that
+         * the rows were not read again for, or a table read without a key.
+         */
+        QList<toQValue> rowKey(int row) const;
+
+        /**
+         * The row with this key among the rows read; -1 when there is none,
+         * or more than one.
+         */
+        int rowOfKey(const QList<toQValue> &key) const;
+
+        /**
          * The table's own columns in their order, behind the row number and
          * the copies of the key. None while the model reads.
          */

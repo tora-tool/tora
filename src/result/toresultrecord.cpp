@@ -16,6 +16,7 @@
 #include <QtGui/QContextMenuEvent>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QPainter>
 #include <QtWidgets/QHeaderView>
 #include <QtWidgets/QMenu>
 
@@ -53,8 +54,9 @@ void toRecordModel::setSource(toResultModelEdit *source, const QList<int> &colum
     {
         if (Standing && !Row.isValid())
         {
+            beginResetModel();
             Standing = false;
-            all();
+            endResetModel();
             emit rowGone();
         }
         else
@@ -103,9 +105,18 @@ void toRecordModel::setSource(toResultModelEdit *source, const QList<int> &colum
 
 void toRecordModel::setRow(int row)
 {
-    Row = Source && row >= 0 && row < Source->rowCount() ? QPersistentModelIndex(Source->index(row, 0)) : QPersistentModelIndex();
+    const QPersistentModelIndex on = Source && row >= 0 && row < Source->rowCount() ? QPersistentModelIndex(Source->index(row, 0)) : QPersistentModelIndex();
+    if (on.isValid() == Standing)
+    {
+        Row = on;
+        all();
+        return;
+    }
+    // from a row to none, or from none to a row: the lines go or come
+    beginResetModel();
+    Row = on;
     Standing = Row.isValid();
-    all();
+    endResetModel();
 }
 
 int toRecordModel::row() const
@@ -128,7 +139,7 @@ QModelIndex toRecordModel::toSource(const QModelIndex &index) const
 
 int toRecordModel::rowCount(const QModelIndex &parent) const
 {
-    return parent.isValid() || !Source ? 0 : Columns.size();
+    return parent.isValid() || !Source || !Standing ? 0 : Columns.size();
 }
 
 int toRecordModel::columnCount(const QModelIndex &parent) const
@@ -248,6 +259,24 @@ void toResultRecord::show(toResultModelEdit *model, int row)
 void toResultRecord::clear()
 {
     Lines->setRow(-1);
+}
+
+void toResultRecord::setNote(const QString &note)
+{
+    if (Note == note)
+        return;
+    Note = note;
+    viewport()->update();
+}
+
+void toResultRecord::paintEvent(QPaintEvent *event)
+{
+    QTableView::paintEvent(event);
+    if (Note.isEmpty() || Lines->rowCount() > 0)
+        return;
+    QPainter painter(viewport());
+    painter.setPen(palette().color(QPalette::Disabled, QPalette::Text));
+    painter.drawText(viewport()->rect().adjusted(12, 10, -12, -10), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, Note);
 }
 
 int toResultRecord::column() const

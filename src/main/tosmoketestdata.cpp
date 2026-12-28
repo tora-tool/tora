@@ -2075,7 +2075,21 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
                                                     : " (id int primary key, a varchar(20))"));
     if (!m_oracle)
         otherSession("insert into " + other + " values (1, 'one'), (2, 'two')");
-    const auto always = qScopeGuard([=, this]() { otherSession(dropped); otherSession(otherDropped); });
+    // and one of 400 rows: more than the grid reads at first
+    const QString many = table + (m_pg ? "_c" : "_C");
+    const QString manyDropped = "drop table " + many + (m_oracle ? " purge" : "");
+    otherSession(m_oracle ? manyDropped : "drop table if exists " + many);
+    if (m_oracle)
+        otherSession("create table " + many + " as select level id, cast('r' || level as varchar2(20)) a from dual connect by level <= 400");
+    else
+    {
+        const QString ten = "(select 0 n union all select 1 union all select 2 union all select 3 union all select 4 union all select 5 "
+                            "union all select 6 union all select 7 union all select 8 union all select 9)";
+        otherSession("create table " + many + " (id int primary key, a varchar(20))");
+        otherSession("insert into " + many + " (id, a) select x.n + 10 * y.n + 100 * z.n + 1, 'r' from " + ten + " x cross join " + ten + " y cross join "
+                     "(select 0 n union all select 1 union all select 2 union all select 3) z");
+    }
+    const auto always = qScopeGuard([=, this]() { otherSession(dropped); otherSession(otherDropped); otherSession(manyDropped); });
     browser->refresh();
     waitQuiet(15);
     toResultTableData *data = nullptr;
@@ -2457,6 +2471,10 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
         form.typeLine("a", "neu");
         data->save();
         ready();
+        // (the view is on no row then: a new row is not found again. First shows one.)
+        if (QAction *first = form.act("Go to first row"))
+            first->trigger();
+        wait(300);
         seen << "Post of a new row: " + lines();
         data->cancelEdit();
         ready();
@@ -2507,9 +2525,99 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
          "the table's columns and no copy of the key; a word typed after Commit goes into the column the cursor stood on",
          wrong.isEmpty(), wrong.join("; "));
 
+    // ---- the rows read again: the row is found by its key, or no row is shown
+    wrong.clear();
+    again();
+    {
+        const auto shownId = [&]() { return view->row() < 0 ? QString("none") : form.value(view->row(), "id").toString(); };
+        // another row comes in before it: the same row, at another place
+        on("2");
+        const int place = view->row();
+        // (in another session, committed there)
+        const auto elsewhere = [&](const QString &sql) { otherSession(m_oracle ? "begin " + sql + "; commit; end;" : sql); };
+        elsewhere("insert into " + table + " (id, a, b, n) values (0, 'zero', 'z', 0)");
+        data->refreshWarn();
+        ready();
+        if (shownId() != "2" || shows() != "abd/old/8" || !view->note().isEmpty())
+            wrong << QString("a row inserted before it: the view shows row %1 [%2] at place %3 where it was at %4, note [%5]")
+                     .arg(shownId(), shows()).arg(view->row()).arg(place).arg(view->note());
+        // changed and committed: the same row
+        form.typeLine("a", "kept");
+        recordFormStore(data, grid);
+        ready();
+        if (shownId() != "2" || shows() != "kept/old/8")
+            wrong << QString("changed and committed: the view shows row %1 [%2]").arg(shownId(), shows());
+        // its key changed and committed: the row under its new key
+        form.typeLine("id", "6");
+        recordFormStore(data, grid);
+        ready();
+        if (shownId() != "6" || shows() != "kept/old/8")
+            wrong << QString("its key changed and committed: the view shows row %1 [%2]").arg(shownId(), shows());
+        // a new row posted: it is not the row at the place of the one shown before; what is typed then goes nowhere
+        add->trigger();
+        wait(500);
+        form.typeLine("id", "9");
+        form.typeLine("a", "newmann");
+        data->save();
+        ready();
+        const QString afterPost = shownId() + "/" + QString::number(view->lines()->rowCount()) + "/" + position->format().section(' ', 0, 0);
+        const bool said = view->note().contains("new one");
+        for (const QChar c : QString("oops"))
+            form.key(Qt::Key_A + (c.toUpper().unicode() - 'A'), QString(c));
+        form.key(Qt::Key_Return, "\r");
+        wait(200);
+        const qsizetype typed = waiting();
+        if (afterPost != "none/0/-" || !said || typed != 0)
+            wrong << QString("a new row posted: the view shows row/lines/position %1, says [%2]; typed then: %3 changes wait").arg(afterPost, view->note()).arg(typed);
+        // First shows a row again, and the note goes
+        if (QAction *first = form.act("Go to first row"))
+            first->trigger();
+        wait(300);
+        if (shownId() == "none" || !view->note().isEmpty() || view->lines()->rowCount() != 4)
+            wrong << QString("First after that: row %1, %2 lines, note [%3]").arg(shownId()).arg(view->lines()->rowCount()).arg(view->note());
+        recordFormStore(data, grid);
+        ready();
+        // the row shown is deleted by somebody else: no row, and it is said
+        form.single->setChecked(false);
+        on("3");
+        elsewhere("delete from " + table + " where id = 3");
+        data->refreshWarn();
+        ready();
+        if (shownId() != "none" || !view->note().contains("not among") || view->lines()->rowCount() != 0)
+            wrong << QString("the row deleted elsewhere: the view shows row %1, %2 lines, says [%3]").arg(shownId()).arg(view->lines()->rowCount()).arg(view->note());
+        const QString stored = otherSession(held);
+        if (stored != "0/zero/z/0 1/abc/NULL/7 4/abf/y/10 6/kept/old/8 9/newmann/NULL/-1")
+            wrong << "the table holds [" + stored + "]";
+        // a row far down a table of 400: found again, as far as the rows had been read
+        form.single->setChecked(false);
+        choose(many);
+        ready();
+        for (int tries = 0; tries < 40 && grid->editModel()->rowCount() < 400 && grid->editModel()->canFetchMore(QModelIndex()); ++tries)
+        {
+            grid->editModel()->fetchMore(QModelIndex());
+            wait(200);
+        }
+        const int read = grid->editModel()->rowCount();
+        const bool there = form.show("id", "390");
+        wait(300);
+        data->refreshWarn();
+        ready();
+        waitUntil([&] { return view->row() >= 0 || !view->note().isEmpty(); }, 20);
+        if (!there || read != 400 || shownId() != "390")
+            wrong << QString("a table of 400 rows: %1 were read, row 390 shown %2; after Refresh the view shows row %3 of %4 read, note [%5]")
+                     .arg(read).arg(there).arg(shownId()).arg(grid->editModel()->rowCount()).arg(view->note());
+        form.single->setChecked(false);
+        choose(table);
+        ready();
+    }
+    step("Data tab, single record view: when the rows are read again the view is on the same row, found by its key, wherever it stands now; "
+         "a new row posted, or a row somebody deleted, leaves the view on no row, which it says, and nothing typed then is stored",
+         wrong.isEmpty(), wrong.join("; "));
+
     // ---- a new row wished for while a post has the rows read again, and another table chosen meanwhile
     wrong.clear();
     again();
+    QString late;
     {
         on("1");
         add->trigger();
@@ -2523,14 +2631,25 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
         wait(300);
         toTestBarrier::open("query.started");
         ready();
+        // (the statement let go may be stopped as the one before it: then the other table is read once more)
+        const bool came = grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready;
+        bool early = false;
+        for (int r = 0; grid->editModel() && r < grid->editModel()->rowCount(); ++r)
+            early = early || grid->editModel()->rowAdded(r);
+        if (!came)
+        {
+            data->refreshWarn();
+            ready();
+        }
         toResultModelEdit *model = grid->editModel();
         const int rows = model ? model->rowCount() : -1;
-        bool added = false;
+        bool added = early;
         for (int r = 0; model && r < model->rowCount(); ++r)
             added = added || model->rowAdded(r);
         if (!stopped || !chosen || rows != 2 || added || waiting() != 0)
-            wrong << QString("the statement was held %1, the other table chosen %2; it shows %3 rows, one of them new %4, %5 changes wait")
-                     .arg(stopped).arg(chosen).arg(rows).arg(added).arg(waiting());
+            wrong << QString("the statement was held %1, the other table chosen %2; its rows came at once %6; it shows %3 rows, one of them new %4, %5 changes wait")
+                     .arg(stopped).arg(chosen).arg(rows).arg(added).arg(waiting()).arg(came);
+        late = came ? QString() : QString(" (the other table's rows did not come until Refresh)");
         form.single->setChecked(false);
         if (model && model->changed())
             grid->revertChanges();
@@ -2541,7 +2660,7 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
             wrong << "the other table holds " + theirs + " rows";
     }
     step("Data tab: a row wished for with Add while a post has the rows read again is not put into another table chosen meanwhile",
-         wrong.isEmpty(), wrong.join("; "));
+         wrong.isEmpty(), wrong.join("; ") + late);
 
     // ---- Read Only
     wrong.clear();

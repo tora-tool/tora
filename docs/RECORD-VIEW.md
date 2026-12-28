@@ -39,7 +39,14 @@ Rows going and coming:
 
 - A row taken out above or below: the view stays on its row.
 - Its own row taken out: the view shows the row the grid's cursor went to, and closes with the last row.
-- The rows read again: the view closes its editor, shows nothing while there are no rows, and when they come the row at the place it showed last.
+- The rows read again: the view closes its editor and has no line while the model reads. When it is
+  ready, the row shown before is looked for by its key, the copies of the key the model holds for
+  every row (`rowKey`, `rowOfKey`); more rows are asked for only as far as they had been read when
+  the row was shown. Found, it is shown wherever it stands now. Not found, or found twice, or a new
+  row (it has no key until the database gives one), the view stands on no row, has no lines and
+  says why in their place; nothing can be typed then. It never goes to the row at the same place:
+  that is another row. A table the view has not shown a row of opens on its first row.
+- The cursor stays on its column, found by the column's name.
 - Add and Duplicate: the gate, then the new row, and the view shows it. It is the row the cursor is on in the grid as well.
 - Delete in the view deletes the row shown, whatever was selected in the grid before the view opened.
 

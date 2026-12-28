@@ -81,7 +81,7 @@ button's drop-down lists the filters kept for the table, to apply one, and
 
 | Button | Does |
 |---|---|
-| **Single record view** | Shows the current row with a line per column, for tables too wide to read across. It is the grid's row turned on its side: a line is edited as its cell is, an emptied text is NULL where the column takes one, a double click opens a long value in the large editor, and **Read Only** holds. The row buttons go from row to row; Add, Duplicate and Delete work on the row shown. What is being typed is stored before the view goes to another row or closes. |
+| **Single record view** | Shows the current row with a line per column, for tables too wide to read across. It is the grid's row turned on its side: a line is edited as its cell is, an emptied text is NULL where the column takes one, a double click opens a long value in the large editor, and **Read Only** holds. The row buttons go from row to row; Add, Duplicate and Delete work on the row shown. What is being typed is stored before the view goes to another row or closes. When the rows are read again, after Refresh, Commit or a post, the view stays on its row wherever that row stands now. If the row is not among the rows read, or was a new row, which gets its key from the database, the view shows no row and says so; First, Next and Last show one. |
 | **Export the rows to a file** | Opens the [export window](lists.html#export). |
 | **Stop reading rows** | Stops fetching a large table. |
 | First, previous, next and last row | Move through the rows. |

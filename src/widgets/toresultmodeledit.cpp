@@ -205,6 +205,39 @@ QList<int> toResultModelEdit::ownColumns() const
     return columns;
 }
 
+QList<toQValue> toResultModelEdit::rowKey(int row) const
+{
+    QList<toQValue> key;
+    if (state() != Ready || row < 0 || row >= Rows.size())
+        return key;
+    const toQueryAbstr::Row &held = Rows.at(row);
+    for (int i = 1; i <= PriKeys.size() && i < held.size(); ++i)
+    {
+        // (Oracle's mark of the last change says when a row changed, not which row it is)
+        if (PriKeys.at(i - 1) == QLatin1String("ORA_ROWSCN"))
+            continue;
+        if (held.at(i).isNull())
+            return QList<toQValue>();
+        key << held.at(i);
+    }
+    return key;
+}
+
+int toResultModelEdit::rowOfKey(const QList<toQValue> &key) const
+{
+    if (key.isEmpty() || state() != Ready)
+        return -1;
+    int found = -1;
+    for (int row = 0; row < Rows.size(); ++row)
+        if (rowKey(row) == key)
+        {
+            if (found >= 0)
+                return -1;
+            found = row;
+        }
+    return found;
+}
+
 bool toResultModelEdit::changed(void)
 {
     return !Changes.isEmpty();

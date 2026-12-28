@@ -39,7 +39,8 @@ class toRecordModel : public QAbstractTableModel
             return Columns;
         }
 
-        /** The grid's row to stand on. It stays that row when others come or go. */
+        /** The grid's row to stand on. It stays that row when others come or
+         * go. Standing on none, the model has no lines. */
         void setRow(int row);
         /** Its number in the grid now, or -1 when there is none */
         int row() const;
@@ -91,6 +92,12 @@ class toResultRecord : public QTableView
         void show(toResultModelEdit *model, int row);
         /** Nothing to show: the rows are being read */
         void clear();
+        /** What stands in the view while it shows no row; empty for nothing */
+        void setNote(const QString &note);
+        QString note() const
+        {
+            return Note;
+        }
 
         /** The grid's row shown, or -1 */
         int row() const
@@ -116,6 +123,7 @@ class toResultRecord : public QTableView
         void moved();
 
     protected:
+        void paintEvent(QPaintEvent *event) override;
         bool edit(const QModelIndex &index, EditTrigger trigger, QEvent *event) override;
         void keyPressEvent(QKeyEvent *event) override;
         void contextMenuEvent(QContextMenuEvent *event) override;
@@ -127,4 +135,5 @@ class toResultRecord : public QTableView
         QPointer<toResultTableViewEdit> Grid;
         // the name of the column the cursor stood on last
         QString StoodOn;
+        QString Note;
 };

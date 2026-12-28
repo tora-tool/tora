@@ -234,8 +234,21 @@ class toResultTableData
         QWidget *RecordPane;
         toResultRecord *Record;
         QProgressBar *Position;
-        // the row it showed last, for when the rows have been read again
-        int RecordRow = 0;
+        // What the view showed last. When the rows of the same table are read
+        // again it is found by its key, never by its place; if it is not
+        // there, the view shows no row and says so.
+        struct Shown
+        {
+            bool row = false;
+            QString owner, table;
+            QList<toQValue> key;    // empty: a new row, whose key the database gives
+            int among = 0;          // rows that had been read when it was shown
+        };
+        Shown Last;
+        // looking for it as the rows come, as far as they had been read before
+        bool Seeking = false;
+        void noteShown();
+        void seek();
         void showPosition();
         // in the grid, the cell shown in the view and no other
         void selectShown();

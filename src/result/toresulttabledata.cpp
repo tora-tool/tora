@@ -690,6 +690,21 @@ void toResultTableData::setModel(toResultModel *model)
     // one in its place, of this table or the next, ends it
     if (Model)
         ++Readings;
+    Seeking = false;
+    if (Model)
+    {
+        // the row looked for may come with later rows, or not at all
+        connect(Model, &QAbstractItemModel::rowsInserted, this, [this]()
+        {
+            if (Seeking)
+                seek();
+        });
+        connect(Model, &toResultModel::done, this, [this]()
+        {
+            if (Seeking)
+                seek();
+        });
+    }
     if (AddWished.set && Model)
     {
         if (!AddWished.bound)
@@ -1009,6 +1024,8 @@ void toResultTableData::navigate(QAction *action)
 
     if (action == firstAct)
         row = 0;
+    else if (!current.isValid() && (action == previousAct || action == nextAct))
+        row = 0;                // from no row: the first
     else if (action == previousAct)
         row = (std::max)(--row, 0);
     else if (action == nextAct)
@@ -1386,6 +1403,9 @@ bool toResultTableData::postChanges()
                 Model->keyPosted(row.key(), key.key(), key.value());
         Changes.clear();
         Model->clearStatus();
+        // (its key may be another now; a new row has none until the rows are read again)
+        if (singleAct->isChecked())
+            noteShown();
     }
     // nothing was posted before this
     if (error && began)
@@ -1413,6 +1433,12 @@ void toResultTableData::singleRecordForm(bool display)
     endEdit();
     const QWidget *focus = QApplication::focusWidget();
     const bool mine = focus && isAncestorOf(focus);
+    if (!display)
+    {
+        Last = Shown();
+        Seeking = false;
+        Record->setNote(QString());
+    }
     if (display)
         showRecord();
     else if (Model && Edit->selectionModel() && Record->row() >= 0 && Record->row() < Model->rowCount())
@@ -1436,32 +1462,85 @@ void toResultTableData::singleRecordForm(bool display)
     }
 }
 
-// The single record view shows the row the grid's cursor is on. Without a
-// cursor, as when the rows were read again, that is the row it showed last.
+// The single record view shows the row the grid's cursor is on. Rows read
+// again have no cursor yet: the row shown before is looked for by its key
+// (seek). A table whose rows the view has not shown yet opens on its first.
 void toResultTableData::showRecord()
 {
-    const int rows = Model && Model->state() == toResultModelEdit::Ready && Edit->selectionModel() ? Model->rowCount() : 0;
-    if (rows < 1)
+    if (!Model || Model->state() != toResultModelEdit::Ready || !Edit->selectionModel())
     {
         // the rows are being read: the view gets them when they come (updateForm)
+        Record->setNote(QString());
         Record->clear();
         showPosition();
         return;
     }
     QModelIndex current = Edit->selectionModel()->currentIndex();
-    if (!current.isValid() || current.model() != Model || current.column() < 1 || Model->keyColumn(current.column()))
+    const bool placed = current.isValid() && current.model() == Model;
+    if (!placed && Last.row && Last.owner == Owner && Last.table == Table)
     {
-        const int column = Model->ownColumns().value(0, 1);
-        current = Model->index(current.isValid() && current.model() == Model ? current.row() : qBound(0, RecordRow, rows - 1), column);
+        seek();
+        return;
+    }
+    if (Model->rowCount() < 1)
+    {
+        Record->setNote(QString());
+        Record->clear();
+        showPosition();
+        return;
+    }
+    if (!placed || current.column() < 1 || Model->keyColumn(current.column()))
+    {
+        current = Model->index(placed ? current.row() : 0, Model->ownColumns().value(0, 1));
         Edit->selectionModel()->setCurrentIndex(current, QItemSelectionModel::ClearAndSelect);
         // (the cursor may have gone back to a row the database would not take as it is)
         current = Edit->selectionModel()->currentIndex();
         if (!current.isValid())
             return;
     }
+    Seeking = false;
+    Record->setNote(QString());
     Record->show(Model, current.row());
-    RecordRow = current.row();
+    noteShown();
     showPosition();
+}
+
+void toResultTableData::noteShown()
+{
+    if (Model && Record->row() >= 0)
+        Last = Shown { true, Owner, Table, Model->rowKey(Record->row()), Model->rowCount() };
+}
+
+// The row the view showed before the rows were read again, by its key. More
+// rows are asked for only as far as they had been read then. If it is not
+// among them the view stands on no row and says so: the row at the same
+// place is another row.
+void toResultTableData::seek()
+{
+    Seeking = false;
+    if (!Model || Model->state() != toResultModelEdit::Ready || !singleAct->isChecked() || !Edit->selectionModel())
+        return;
+    const int row = Model->rowOfKey(Last.key);
+    if (row >= 0)
+    {
+        // (the view follows the cursor: showRecord)
+        Edit->selectionModel()->setCurrentIndex(Model->index(row, Model->ownColumns().value(0, 1)), QItemSelectionModel::ClearAndSelect);
+        return;
+    }
+    if (!Last.key.isEmpty() && Model->rowCount() < Last.among && Model->canFetchMore(QModelIndex()))
+    {
+        Seeking = true;
+        Model->fetchMore(QModelIndex());
+        return;
+    }
+    const QString said = Last.key.isEmpty()
+                         ? tr("The row that was shown was a new one. A new row gets its key from the database, so it is not found among the "
+                              "rows read again. First, Next and Last show a row.")
+                         : tr("The row that was shown is not among the %1 rows read again. First, Next and Last show a row.").arg(Model->rowCount());
+    Record->setNote(said);
+    Record->clear();
+    showPosition();
+    Utils::toStatusMessage(said, false, false);
 }
 
 void toResultTableData::recordFollows()
@@ -1484,7 +1563,7 @@ void toResultTableData::showPosition()
     const int rows = Model ? Model->rowCount() : 0;
     Position->setRange(0, qMax(rows, 1));
     Position->setValue(qBound(0, Record->row() + 1, rows));
-    Position->setFormat(QString("%1 / %2").arg(Record->row() + 1).arg(rows));
+    Position->setFormat(Record->row() < 0 ? QString("- / %1").arg(rows) : QString("%1 / %2").arg(Record->row() + 1).arg(rows));
 }
 
 void toResultTableData::endEdit()
