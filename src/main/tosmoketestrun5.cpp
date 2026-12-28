@@ -478,6 +478,8 @@ void toSmokeTest::runPart5()
                     wrong << QString("%1: after Cancel and Undo the line says \"%2\"").arg(what, line.left(200));
                 // its Messages row says what it came to, as the status line
                 waitUntil([&] { return messages().filter("· Changes undone").size() > undoneBefore; }, 10);
+                // (the status line gets its words a turn of the event loop after the row)
+                waitUntil([&] { return statusLine().contains("· Changes undone"); }, 10);
                 const QStringList log = messages();
                 if (log.filter(" paused · Awaiting your choice").size() != 0 || log.filter("· Changes undone").size() != undoneBefore + 1
                         || !statusLine().contains("· Changes undone"))
