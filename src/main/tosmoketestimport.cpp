@@ -9,6 +9,9 @@
 // The smoke test, part: import. See tosmoketest.cpp.
 
 #include "main/tosmoketestparts.h"
+#ifdef TORA_HAVE_XLSXWRITER
+#include <xlsxwriter.h>
+#endif
 
 // The import of table data, by its engine: a table of the test's own, files
 // written here, every mode and choice, and what is in the table after each
@@ -2025,6 +2028,7 @@ void toSmokeTest::importTest()
          QDir(toImportAssist::scratchFolder()).entryList(QStringList() << "import-*.sqlite", QDir::Files).isEmpty());
     drop();
     importNumbersTest();
+    importFormulaTest();
 }
 
 // A lone 0 in front of the sign is a decimal, through the window: files of
@@ -2124,4 +2128,116 @@ void toSmokeTest::importNumbersTest()
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
     otherSession("drop table " + table);
+}
+
+// A workbook whose formulas no program has calculated: the writer put a 0
+// in place of each result and marked the workbook to be calculated when it
+// is opened. Written here by the library the export uses, which does both.
+void toSmokeTest::importFormulaTest()
+{
+#ifdef TORA_HAVE_XLSXWRITER
+    m_doing = "Import window: formulas not calculated";
+    const QString table = m_pg ? "tora_import_calc" : "TORA_IMPORT_CALC";
+    otherSession("drop table " + table);
+    const QString made = otherSession(m_oracle ? "create table " + table + " (ID number(6) primary key, AMOUNT number(12,3), TOTAL number(12,3))"
+                                      : m_pg ? "create table " + table + " (id integer primary key, amount numeric(12,3), total numeric(12,3))"
+                                             : "create table " + table + " (ID int primary key, AMOUNT decimal(12,3), TOTAL decimal(12,3))");
+    if (made.startsWith("error"))
+    {
+        step("Import window, formulas: the test's table", false, made);
+        return;
+    }
+    QTemporaryDir folder;
+    // Four rows of ID, AMOUNT and TOTAL = AMOUNT * 3. How TOTAL is written:
+    // 'n' a number, 'f' a formula with no result given (the library writes 0),
+    // 'r' a formula with its result given.
+    const auto book = [&](const QString &name, const QByteArray &totals)
+    {
+        const QString path = folder.filePath(name);
+        lxw_workbook *workbook = workbook_new(QFile::encodeName(path).constData());
+        lxw_worksheet *sheet = workbook_add_worksheet(workbook, "Totals");
+        worksheet_write_string(sheet, 0, 0, "ID", nullptr);
+        worksheet_write_string(sheet, 0, 1, "AMOUNT", nullptr);
+        worksheet_write_string(sheet, 0, 2, "TOTAL", nullptr);
+        for (int i = 1; i <= 4; ++i)
+        {
+            worksheet_write_number(sheet, i, 0, i, nullptr);
+            worksheet_write_number(sheet, i, 1, 10 * i, nullptr);
+            const QByteArray formula = QByteArray("=B") + QByteArray::number(i + 1) + "*3";
+            const char how = totals.at(i - 1);
+            if (how == 'n')
+                worksheet_write_number(sheet, i, 2, 30 * i, nullptr);
+            else if (how == 'f')
+                worksheet_write_formula(sheet, i, 2, formula.constData(), nullptr);
+            else
+                worksheet_write_formula_num(sheet, i, 2, formula.constData(), nullptr, 30 * i);
+        }
+        return workbook_close(workbook) == LXW_NO_ERROR ? path : QString();
+    };
+    toImportData *window = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(*m_connection))
+            window = qobject_cast<toImportData*>(tool->createWindow());
+    if (!window)
+    {
+        step("Import window, formulas: the window opens", false);
+        otherSession("drop table " + table);
+        return;
+    }
+    const auto settle = [&]() { return waitUntil([&]() { return window->idle(); }, 60); };
+    const auto pick = [&](const char *name, int index)
+    {
+        QComboBox *combo = window->findChild<QComboBox*>(name);
+        combo->setCurrentIndex(index);
+        emit combo->activated(index);
+    };
+    QPushButton *loadButton = window->findChild<QPushButton*>("importLoadButton");
+    QLabel *status = window->findChild<QLabel*>("importStatus");
+    QTableWidget *failures = window->findChild<QTableWidget*>("importFailures");
+    const QString holds = m_pg ? "select string_agg(id || '=' || trim(trailing '.' from trim(trailing '0' from total::text)), ' ' order by id) from " + table
+                          : m_oracle ? "select listagg(ID || '=' || rtrim(to_char(TOTAL, 'FM999999990.999', 'nls_numeric_characters=''.,'''), '.'), ' ') within group (order by ID) from " + table
+                          : "select group_concat(concat(ID, '=', trim(trailing '.' from trim(trailing '0' from TOTAL))) order by ID separator ' ') from " + table;
+    QStringList wrong, did;
+    window->setTable(table);
+    const auto file = [&](const QString &what, const QByteArray &totals, int failing, const QString &expected)
+    {
+        otherSession("delete from " + table);
+        pick("importLoad", 0);
+        const QString path = book(QString("totals%1.xlsx").arg(did.size() + wrong.size()), totals);
+        window->setFile(path);
+        const bool settled = settle();
+        const QString said = status->text();
+        const int failed = int(window->checkResult().failingRows);
+        const QString reason = failures && failures->rowCount() > 0 && failures->item(0, 3) ? failures->item(0, 3)->text() : QString();
+        const bool held = failing == 0 ? loadButton->isEnabled() && said.contains("all good")
+                                       : !loadButton->isEnabled() && !said.contains("all good") && reason.contains("not calculated");
+        // nothing is loaded while rows fail; with "good rows only" the others are
+        const QString before = otherSession(holds);
+        if (failing > 0)
+            pick("importLoad", 1);
+        if (loadButton->isEnabled())
+            loadButton->click();
+        const bool loaded = settle();
+        QString got = otherSession(holds);
+        if (got == "(none)" || got.isEmpty())
+            got = "nothing";
+        if (path.isEmpty() || !settled || !loaded || failed != failing || !held || got != expected || (before != "(none)" && !before.isEmpty()))
+            wrong << QString("%1: %2 failing rows (expected %3); before Load the window said \"%4\", Load was %5, the first failure reads \"%6\"; the table holds [%7] (expected [%8])")
+                     .arg(what).arg(failed).arg(failing).arg(said.left(80), held ? "as expected" : "not as expected", reason.left(80), got, expected);
+        else
+            did << QString("%1: %2 refused, [%3]").arg(what).arg(failing).arg(got);
+    };
+    file("every total a formula with a 0 in place of its result", "ffff", 4, "nothing");
+    file("two totals numbers, two formulas", "nnff", 2, "1=30 2=60");
+    file("every total a formula with its result given, in a workbook marked all the same", "rrrr", 4, "nothing");
+    // next door: the same workbook marked the same way, with no formula in it
+    file("every total a number", "nnnn", 0, "1=30 2=60 3=90 4=120");
+    step("Import window: a workbook whose formulas were not calculated yet: a formula's 0 is not loaded as its result, the cell fails the check and says why; cells without a formula load",
+         wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
+    otherSession("drop table " + table);
+#else
+    step("Import window: a workbook whose formulas were not calculated yet: skipped", true, "this build writes no workbooks to make one with");
+#endif
 }

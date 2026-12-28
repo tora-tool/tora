@@ -27,9 +27,13 @@ to load rows copied from a spreadsheet.
 Only .xlsx workbooks are read, not the older .xls. A date in a workbook is
 read as a date whatever the cell's format; a formula gives the value
 Excel last stored for it. A workbook written by a program may hold a
-formula without its value: such a cell fails the check, since TOra does
-not work formulas out. Open the workbook in a spreadsheet program and
-save it, and the values are in it.
+formula without its value, or with a 0 in place of every value and a
+mark that asks the spreadsheet program to calculate the formulas when
+the workbook is opened: such a cell fails the check, since TOra does
+not work formulas out and cannot tell a 0 that stands for "not
+calculated" from a result. Open the workbook in a spreadsheet program
+and save it, and the values are in it. Cells without a formula are read
+from such a workbook as from any other.
 
 A time written with a zone, such as `2026-07-01T10:00:00Z` or one that
 ends in `+02:00`, fails the check, in a text file and in a workbook. The

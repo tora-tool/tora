@@ -153,6 +153,10 @@ struct toXlsxReader::Private
     QStringList strings;
     QList<quint8> styles;  // FormatKind of each cell style
     bool date1904 = false;
+    // The workbook asks for every formula to be calculated when it is opened
+    // (calcPr fullCalcOnLoad): the program that wrote it calculated none, and
+    // the results in the file are whatever it put there, a 0 as a rule.
+    bool resultsNotCalculated = false;
     qint64 stringLimit = DefaultStringLimit;
     QString error;
 
@@ -262,6 +266,11 @@ bool toXlsxReader::Private::load()
                 {
                     const QStringView from1904 = attributes.value(QLatin1String("date1904"));
                     date1904 = from1904 == QLatin1String("1") || from1904 == QLatin1String("true");
+                }
+                else if (xml.name() == QLatin1String("calcPr"))
+                {
+                    const QStringView onLoad = attributes.value(QLatin1String("fullCalcOnLoad"));
+                    resultsNotCalculated = onLoad == QLatin1String("1") || onLoad == QLatin1String("true");
                 }
             }
         }))
@@ -518,7 +527,11 @@ bool toXlsxReader::Private::row(toImportRow &row)
         const bool noResult = hasFormula && type != QLatin1String("inlineStr") && (!hasValue || (stored.isEmpty() && type != QLatin1String("str")));
         const toImportValue cell = noResult ? toImportValue::ofError(toXlsxReader::tr("The cell holds a formula and the workbook does not hold its result. "
                                                                                     "Open the workbook in a spreadsheet program and save it."))
-                                            : value(type, style, hasValue, stored, hasInline, inlined);
+                                   : hasFormula && resultsNotCalculated
+                                   ? toImportValue::ofError(toXlsxReader::tr("The cell holds a formula, and the workbook says that its formulas were not calculated yet: "
+                                                                            "the result in the file may be a placeholder. "
+                                                                            "Open the workbook in a spreadsheet program and save it."))
+                                   : value(type, style, hasValue, stored, hasInline, inlined);
         if (cell.kind == toImportValue::Empty)
             continue;  // a cell with only a style
         while (row.values.size() < column)

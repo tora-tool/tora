@@ -294,6 +294,36 @@ int main(int argc, char **argv)
               "a formula without its result is an error in the cell, one with a result or an empty text is read", row);
     }
 
+    // A workbook marked to have its formulas calculated when it is opened: the program that wrote it calculated none,
+    // and what stands in place of a result (a 0, as a rule) is not read as one. Cells without a formula are read.
+    {
+        const QByteArray cells = "<c r=\"A1\"><v>10</v></c><c r=\"B1\"><f>A1*3</f><v>0</v></c><c r=\"C1\" t=\"str\"><f>A1&amp;\"x\"</f><v>text</v></c>"
+                                 "<c r=\"D1\"><f>2*3</f><v>6</v></c><c r=\"E1\" t=\"b\"><f>TRUE()</f><v>1</v></c>"
+                                 "<c r=\"F1\" t=\"inlineStr\"><is><t>plain</t></is></c>";
+        const auto rowWith = [&](const QByteArray &mark)
+        {
+            QMap<QByteArray, QByteArray> parts = book();
+            parts["xl/workbook.xml"].replace("</sheets>", "</sheets>" + mark);
+            parts["xl/worksheets/data.xml"] = QByteArray("<worksheet xmlns=\"") + Main + "\"><sheetData><row r=\"1\">" + cells + "</row></sheetData></worksheet>";
+            Opened file(parts);
+            return file.ok ? rowsOf(file.reader, 0).value(0).mid(3) : QString("not opened");
+        };
+        for (const QByteArray &mark : { QByteArray("<calcPr calcId=\"124519\" fullCalcOnLoad=\"1\"/>"), QByteArray("<calcPr fullCalcOnLoad=\"true\"/>") })
+        {
+            const QString row = rowWith(mark);
+            const QStringList got = row.split('|');
+            check(got.size() == 6 && got.at(0) == "N:10" && got.at(1).startsWith("E:") && got.at(1).contains("not calculated") && got.at(2) == got.at(1)
+                      && got.at(3) == got.at(1) && got.at(4) == got.at(1) && got.at(5) == "T:plain",
+                  "marked for calculation when opened: a formula's stored result is an error in the cell, a 0 and any other", row);
+        }
+        for (const QByteArray &mark : { QByteArray(), QByteArray("<calcPr calcId=\"191029\"/>"), QByteArray("<calcPr fullCalcOnLoad=\"0\"/>"),
+                                        QByteArray("<calcPr fullCalcOnLoad=\"false\" forceFullCalc=\"1\"/>") })
+        {
+            const QString row = rowWith(mark);
+            check(row == "N:10|N:0|T:text|N:6|B:true|T:plain", "not marked: the stored results are read", QString::fromLatin1(mark) + " " + row);
+        }
+    }
+
     // The 1904 calendar
     {
         QMap<QByteArray, QByteArray> parts = book();
@@ -497,7 +527,10 @@ int main(int argc, char **argv)
         check(reader.open(QFile::decodeName(name)), "which opens", reader.error());
         check(reader.sheets().size() == 2 && reader.sheets().at(0).name == "Written" && reader.sheets().at(1).hidden, "with its sheets, the hidden one marked");
         const QStringList rows = rowsOf(reader, 0);
-        check(rows == QStringList{ "1: T:NAME|T: kept ", "2: N:1250.75|B:true|DT:2024-02-29 13:45:10.000|-|N:2501.5" }, constant ? "and reads back, written in constant memory" : "and reads back", rows.join("\n"));
+        // (the library marks every workbook to be calculated when it is opened: the result it was given for the formula is not read)
+        check(rows.size() == 2 && rows.at(0) == "1: T:NAME|T: kept " && rows.at(1).startsWith("2: N:1250.75|B:true|DT:2024-02-29 13:45:10.000|-|E:")
+                  && rows.at(1).contains("not calculated"),
+              constant ? "and reads back, written in constant memory" : "and reads back", rows.join("\n"));
     }
 #endif
 
