@@ -72,16 +72,11 @@ class toSmokeTest : public QObject
         void editWholeTest(class toBrowser *browser);
         void recordFormAlone();
         void recordFormStore(class toResultTableData *data, class toResultTableViewEdit *grid);
-        void recordFormRowsTest(class toBrowser *browser);
-        void recordFormViewOnlyTest(class toBrowser *browser);
-        void recordFormNullTest(class toBrowser *browser);
+        void recordViewTest(class toBrowser *browser);
         void recordFormRefreshTest(class toBrowser *browser);
         void binaryNotTextTest(class toBrowser *browser);
         void editPasteTest(class toBrowser *browser);
         void memoNullTest(class toBrowser *browser);
-        void recordFormUntickTest(class toBrowser *browser);
-        void recordFormClicksTest(class toBrowser *browser);
-        void recordFormTwoFieldsTest(class toBrowser *browser);
         void keyTimeTest(class toBrowser *browser);
         void keyTypesTest(class toBrowser *browser);
         void addAfterEditTest(class toBrowser *browser);

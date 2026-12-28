@@ -2548,10 +2548,8 @@ void toSmokeTest::runPart2()
         binaryKeyTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         editWholeTest(browser);
-    if (alive && browser && !editTable.isEmpty() && !m_oracle)
-        recordFormRowsTest(browser);
-    if (alive && browser && !editTable.isEmpty() && !m_oracle)
-        recordFormNullTest(browser);
+    if (alive && browser && !editTable.isEmpty())
+        recordViewTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         recordFormRefreshTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
@@ -2560,12 +2558,6 @@ void toSmokeTest::runPart2()
         editPasteTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         memoNullTest(browser);
-    if (alive && browser && !editTable.isEmpty() && !m_oracle)
-        recordFormUntickTest(browser);
-    if (alive && browser && !editTable.isEmpty())
-        recordFormClicksTest(browser);
-    if (alive && browser && !editTable.isEmpty() && !m_oracle)
-        recordFormTwoFieldsTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         keyTimeTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)

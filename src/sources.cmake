@@ -213,6 +213,7 @@ set(TORA_HEADERS
   parsing/toguilexerbase.h
   parsing/tsqllexer.h
   result/toresultdatasingle.h
+  result/toresultrecord.h
   result/toresultlock.h
   result/toresultplan.h
   result/toresultsql.h
@@ -286,6 +287,7 @@ set(TORA_HEADERS
   tools/toresulttableview.h
   tools/toresultstoreexport.h
   tools/toresulttableindexes.h
+  tools/toresultoneline.h
   tools/toresulttableviewedit.h
   tools/toresultview.h
   tools/torollback.h
@@ -580,6 +582,7 @@ set(TORA_SOURCES
   parsing/tsqlparse.cpp
   parsing/tsqlparseoracle.cpp
   result/toresultdatasingle.cpp
+  result/toresultrecord.cpp
   result/toresultlock.cpp
   result/toresultplan.cpp
   result/toresultsql.cpp

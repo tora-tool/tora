@@ -52,6 +52,8 @@ class toConnectionSubLoan;
 class QAction;
 class QCloseEvent;
 class toResultDataSingle;
+class toResultRecord;
+class QProgressBar;
 class toResultTableViewEdit;
 //class toResultModel;
 //class toResultModelEdit;
@@ -151,6 +153,14 @@ class toResultTableData
     public slots:
         void singleRecordForm(bool display);
         void updateForm(void);
+        /** What is being typed into a cell, of the grid or of the single
+         * record view, goes into its row and the cell's editor closes. Run
+         * before anything that moves, adds, deletes, posts or reads rows:
+         * what the Data tab knows of changes is the model's. */
+        void endEdit();
+        /** The single record view on the row the grid's cursor is on */
+        void showRecord();
+        void recordFollows();
         void save(void);
         void refreshWarn(void);
 
@@ -219,6 +229,16 @@ class toResultTableData
 
         // the switches at the end of the toolbar
         QCheckBox *sortByKey, *sortDescending, *readOnly, *autoRefresh, *changeMark;
+
+        // the single record view: the grid's row on its side, and where it stands
+        QWidget *RecordPane;
+        toResultRecord *Record;
+        QProgressBar *Position;
+        // the row it showed last, for when the rows have been read again
+        int RecordRow = 0;
+        void showPosition();
+        // in the grid, the cell shown in the view and no other
+        void selectShown();
 
         // how cells are edited when the table is not read only
         QAbstractItemView::EditTriggers EditTriggers;

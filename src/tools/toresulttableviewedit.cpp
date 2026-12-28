@@ -34,6 +34,7 @@
 
 #include <QtWidgets/QMessageBox>
 #include "tools/toresulttableviewedit.h"
+#include "tools/toresultoneline.h"
 
 #include "widgets/toresultmodeledit.h"
 #include "core/utils.h"
@@ -143,34 +144,47 @@ void toResultTableViewEdit::slotHandleDoubleClick(const QModelIndex &)
     // do nothing, when editable toResultTableView was clicked
 }
 
-bool toResultTableViewEdit::edit(const QModelIndex &index, EditTrigger trigger, QEvent *event)
+bool toResultTableViewEdit::largeEditorFor(QAbstractItemModel *model, const QModelIndex &index, EditTrigger trigger, int width, QWidget *over)
 {
     const bool twice = trigger == QAbstractItemView::DoubleClicked;
-    // bytes are looked at in the large editor, which does not change them
-    if ((twice || trigger == QAbstractItemView::EditKeyPressed) && index.isValid()
-        && model()->data(index, Qt::UserRole).typeId() == QMetaType::QByteArray)
-    {
-        toModelEditor *ed = new toModelEditor(this, model(), index);
-        ed->setAttribute(Qt::WA_DeleteOnClose); // freed when closed, not with the grid
-        ed->exec();
+    if ((!twice && trigger != QAbstractItemView::EditKeyPressed) || !index.isValid())
         return false;
-    }
-    if ((twice || trigger == QAbstractItemView::EditKeyPressed) && index.isValid() && (model()->flags(index) & Qt::ItemIsEditable))
+    // bytes are looked at in the large editor, which does not change them
+    bool large = model->data(index, Qt::UserRole).typeId() == QMetaType::QByteArray;
+    if (!large && (model->flags(index) & Qt::ItemIsEditable))
     {
-        const toQValue value = model()->data(index, Qt::UserRole).value<toQValue>();
-        const QString text = model()->data(index, Qt::EditRole).toString();
+        const toQValue value = model->data(index, Qt::UserRole).value<toQValue>();
+        const QString text = model->data(index, Qt::EditRole).toString();
         // a LOB, text of several lines, or more than the cell can show; by the
         // key, a text longer than a line editor is made for
-        const bool fits = fontMetrics().horizontalAdvance(text.left(2000)) <= qMax(60, columnWidth(index.column()) - 8);
-        if (twice ? value.isComplexType() || text.contains(QLatin1Char('\n')) || !fits : text.size() > 32767)
-        {
-            toModelEditor *ed = new toModelEditor(this, model(), index);
-            ed->setAttribute(Qt::WA_DeleteOnClose);
-            ed->exec();
-            return false;
-        }
+        const bool fits = over->fontMetrics().horizontalAdvance(text.left(2000)) <= qMax(60, width - 8);
+        large = twice ? value.isComplexType() || text.contains(QLatin1Char('\n')) || !fits : text.size() > 32767;
     }
+    if (!large)
+        return false;
+    toModelEditor *ed = new toModelEditor(over, model, index);
+    ed->setAttribute(Qt::WA_DeleteOnClose); // freed when closed, not with the grid
+    ed->exec();
+    return true;
+}
+
+bool toResultTableViewEdit::edit(const QModelIndex &index, EditTrigger trigger, QEvent *event)
+{
+    if (largeEditorFor(model(), index, trigger, index.isValid() ? columnWidth(index.column()) : 0, this))
+        return false;
     return toResultTableView::edit(index, trigger, event);
+}
+
+void toResultTableViewEdit::endEdit()
+{
+    if (state() != QAbstractItemView::EditingState)
+        return;
+    if (const toResultOneLine *lines = dynamic_cast<toResultOneLine*>(itemDelegate()))
+        if (QWidget *editor = lines->editor())
+        {
+            commitData(editor);
+            closeEditor(editor, QAbstractItemDelegate::NoHint);
+        }
 }
 
 void toResultTableViewEdit::slotApplyColumnRules()
@@ -212,21 +226,28 @@ void toResultTableViewEdit::keyPressEvent(QKeyEvent * event)
     // Not while the Data tab is switched to Read Only.
     if (event->matches(QKeySequence::Delete) && editTriggers() != QAbstractItemView::NoEditTriggers)
     {
-        // a key is pressed by mistake more easily than a button: asked, as Toad does
-        QSet<int> rows;
-        for (const QModelIndex &index : selectionModel()->selectedIndexes())
-            rows.insert(index.row());
-        if (rows.isEmpty() && selectionModel()->currentIndex().isValid())
-            rows.insert(selectionModel()->currentIndex().row());
-        if (rows.isEmpty())
-            return;
-        if (QMessageBox::question(this, tr("Delete rows"),
-                                  tr("Delete %n row(s)? They go when you post, and for good when you commit.", nullptr, int(rows.size())),
-                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
-            deleteRecord();
+        deleteAsked();
         return;
     }
     toResultTableView::keyPressEvent(event);
+}
+
+void toResultTableViewEdit::deleteAsked()
+{
+    if (!selectionModel())
+        return;
+    // a key is pressed by mistake more easily than a button: asked, as Toad does
+    QSet<int> rows;
+    for (const QModelIndex &index : selectionModel()->selectedIndexes())
+        rows.insert(index.row());
+    if (rows.isEmpty() && selectionModel()->currentIndex().isValid())
+        rows.insert(selectionModel()->currentIndex().row());
+    if (rows.isEmpty())
+        return;
+    if (QMessageBox::question(window(), tr("Delete rows"),
+                              tr("Delete %n row(s)? They go when you post, and for good when you commit.", nullptr, int(rows.size())),
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes)
+        deleteRecord();
 }
 
 void toResultTableViewEdit::addRecord(void)

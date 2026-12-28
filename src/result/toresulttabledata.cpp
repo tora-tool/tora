@@ -68,6 +68,8 @@
 #include <QtGui/QCloseEvent>
 
 #include "result/toresultdatasingle.h"
+#include "result/toresultrecord.h"
+#include <QProgressBar>
 #include "core/toeventquery.h"
 
 #include <QTimer>
@@ -240,6 +242,36 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     ProgressBar->setHidden(true);
     watchRowKeys(this);
 
+    // The single record view (docs/RECORD-VIEW.md) takes the form's place
+    RecordPane = new QWidget(this);
+    {
+        QVBoxLayout *lines = new QVBoxLayout(RecordPane);
+        lines->setContentsMargins(0, 0, 0, 0);
+        lines->setSpacing(0);
+        Position = new QProgressBar(RecordPane);
+        Position->setObjectName("singleRecordPosition");
+        lines->addWidget(Position);
+        Record = new toResultRecord(RecordPane);
+        lines->addWidget(Record);
+    }
+    Record->attach(Edit);
+    if (QBoxLayout *box = qobject_cast<QBoxLayout*>(layout()))
+        box->insertWidget(box->indexOf(Form), RecordPane, 1);
+    RecordPane->setVisible(false);
+    connect(Record, &toResultRecord::rowGone, this, [this]()
+    {
+        if (singleAct->isChecked())
+            showRecord();
+    });
+    connect(Record, &toResultRecord::moved, this, &toResultTableData::showPosition);
+    // the Delete key there: the row shown, asked as the grid asks
+    connect(Record, &toResultRecord::deleteAsked, this, [this]()
+    {
+        endEdit();
+        selectShown();
+        Edit->deleteAsked();
+    });
+
     connect(Edit,
             &toResultTableViewEdit::firstResult,
             this,
@@ -345,6 +377,12 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     deleteAct = toolbar->addAction(
                     toIcons::icon("minus"),
                     tr("Delete current record from table"));
+    connect(deleteAct, &QAction::triggered, this, [this]()
+    {
+        endEdit();
+        if (singleAct->isChecked())
+            selectShown();
+    });
     connect(deleteAct, &QAction::triggered, Edit, &toResultTableViewEdit::deleteRecord);
     // a deleted row is posted at once, as in Toad: it is gone from the grid, and a rollback brings it back
     connect(deleteAct, &QAction::triggered, this, &toResultTableData::save, Qt::QueuedConnection);
@@ -352,11 +390,11 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     duplicateAct = toolbar->addAction(
                        toIcons::icon("duplicaterecord"),
                        tr("Duplicate an existing record"));
-    // (the copy is typed into in the grid: the single record view shows a row and changes none)
     connect(duplicateAct, &QAction::triggered, this, [this]()
     {
+        endEdit();
         if (singleAct->isChecked())
-            singleAct->setChecked(false);
+            selectShown();
     });
     connect(duplicateAct, &QAction::triggered, Edit, &toResultTableViewEdit::duplicateRecord);
 
@@ -612,6 +650,7 @@ void toResultTableData::applyReadOnly()
 {
     const bool change = !readOnly->isChecked();
     Edit->setEditTriggers(change ? EditTriggers : QAbstractItemView::NoEditTriggers);
+    Record->setEditTriggers(Edit->editTriggers());
     addAct->setEnabled(change);
     deleteAct->setEnabled(change);
     duplicateAct->setEnabled(change);
@@ -639,6 +678,9 @@ void toResultTableData::setModel(toResultModel *model)
 {
     Model = dynamic_cast<toResultModelEdit *>(model);
     Q_ASSERT_X(Model != NULL || model == NULL, qPrintable(__QHERE__), "Invalid subclass of toResultModel");
+    // (the rows of the model before are not shown any more; these come with firstResult)
+    Record->show(Model, -1);
+    showPosition();
     if (!Model)
     {
         // the old model is gone, and with it its connections and its changes
@@ -650,21 +692,19 @@ void toResultTableData::setModel(toResultModel *model)
     connect(Model, qOverload<bool>(&toResultModelEdit::changed), discardAct, &QAction::setEnabled);
     // an edit not posted yet is something to commit or roll back too (as in Toad)
     connect(Model, qOverload<bool>(&toResultModelEdit::changed), this, [this](bool) { showUncommitted(); });
-    // The single record view shows the row the cursor is on. When a row is
-    // taken out that is another row, and with the last row gone there is
-    // none to show.
+    // with the last row taken out the single record view has none to show
     connect(Model, &QAbstractItemModel::rowsRemoved, this, [this]()
     {
-        if (!singleAct->isChecked())
-            return;
-        if (Model && Model->rowCount() > 0)
-            singleRecordForm(true);
-        else
+        if (singleAct->isChecked() && Model && Model->rowCount() < 1)
             singleAct->setChecked(false);
     });
     // the selection belongs to the model: with a new model there is a new one to listen to
     if (Model && Edit->selectionModel())
+    {
         connect(Edit->selectionModel(), &QItemSelectionModel::currentRowChanged, this, &toResultTableData::rowLeft, Qt::UniqueConnection);
+        // the single record view shows the row the cursor is on, wherever the cursor is put
+        connect(Edit->selectionModel(), &QItemSelectionModel::currentRowChanged, this, &toResultTableData::recordFollows, Qt::UniqueConnection);
+    }
 }
 
 // The cursor went to another row: what was edited in the row it left is
@@ -693,10 +733,8 @@ void toResultTableData::newRecord()
 {
     if (Posting || PostRuns || !Model)
         return;
-    // The single record view shows a row and changes none: a new row is
-    // typed into in the grid, which comes back for it
-    if (singleAct->isChecked())
-        singleAct->setChecked(false);
+    endEdit();
+    // (the single record view shows the new row: the grid's cursor goes there)
     const auto add = [this]()
     {
         Edit->addRecord();
@@ -801,6 +839,7 @@ void toResultTableData::commitPosted()
     if (PostRuns)
         return;
     CommitRefused = false;
+    endEdit();
     if (!Session && !(Model && Model->changed()))
         return;
     try
@@ -945,6 +984,8 @@ void toResultTableData::navigate(QAction *action)
     if (!Edit->model() || Edit->model()->rowCount() < 1)
         return;
 
+    endEdit();
+
     QModelIndex current = Edit->selectionModel()->currentIndex();
     int row = current.isValid() ? current.row() : 0;
     int col = current.isValid() ? current.column() : 0;
@@ -968,8 +1009,8 @@ void toResultTableData::navigate(QAction *action)
                                    QItemSelectionModel::ClearAndSelect);
     Edit->setCurrentIndex(left);
 
-    // will update form if shown
-    singleRecordForm(singleAct->isChecked());
+    if (singleAct->isChecked())
+        showRecord();
 }
 
 
@@ -1092,6 +1133,7 @@ bool toResultTableData::maybeSave(void)
 {
     if (PostRuns)
         return false;
+    endEdit();
     if (Edit->editModel() == NULL)
         return true;
     if (!Edit->editModel()->changed())
@@ -1346,55 +1388,113 @@ bool toResultTableData::postChanges()
 
 void toResultTableData::singleRecordForm(bool display)
 {
-    // While the rows are read again there is none to show or to select: the
-    // form gets them when they come (updateForm)
-    const int rows = Edit->model() && Edit->selectionModel() ? Edit->model()->rowCount() : 0;
-    if (display && rows > 0)
+    // (what is being typed in the one that is left goes into its row first)
+    endEdit();
+    const QWidget *focus = QApplication::focusWidget();
+    const bool mine = focus && isAncestorOf(focus);
+    if (display)
+        showRecord();
+    else if (Model && Edit->selectionModel() && Record->row() >= 0 && Record->row() < Model->rowCount())
     {
-        if (!Edit->selectionModel()->currentIndex().isValid())
-        {
-            QModelIndex left = Edit->model()->createIndex(0, 0);
-            Edit->selectionModel()->select(QItemSelection(left, left),
-                                           QItemSelectionModel::ClearAndSelect);
-            Edit->setCurrentIndex(left);
-        }
-        Form->changeRow(Edit->selectionModel()->currentIndex().row());
-    }
-    else if (!display)
-    {
-        if (Form->currentRow() >= 0 && Form->currentRow() < rows)
-        {
-            // set selection to same as the form's
-            QModelIndex left = Edit->model()->createIndex(Form->currentRow(), 1);
-            Edit->selectionModel()->select(QItemSelection(left, left),
-                                           QItemSelectionModel::ClearAndSelect);
-            Edit->setCurrentIndex(left);
-        }
+        // the grid's cursor is on the cell that was shown
+        const QModelIndex cell = Model->index(Record->row(), Record->column());
+        Edit->selectionModel()->setCurrentIndex(cell, QItemSelectionModel::ClearAndSelect);
+        Edit->scrollTo(cell);
     }
 
-    Form->setVisible(display);
+    Form->setVisible(false);
+    RecordPane->setVisible(display);
     Edit->setVisible(!display);
+    // the keys go on where the mouse left them
+    if (mine)
+    {
+        if (display)
+            Record->setFocus();
+        else
+            Edit->setFocus();
+    }
 }
 
+// The single record view shows the row the grid's cursor is on. Without a
+// cursor, as when the rows were read again, that is the row it showed last.
+void toResultTableData::showRecord()
+{
+    const int rows = Model && Edit->selectionModel() ? Model->rowCount() : 0;
+    if (rows < 1)
+    {
+        // the rows are being read: the view gets them when they come (updateForm)
+        Record->clear();
+        showPosition();
+        return;
+    }
+    QModelIndex current = Edit->selectionModel()->currentIndex();
+    if (!current.isValid() || current.model() != Model || Edit->isColumnHidden(current.column()))
+    {
+        int column = 1;
+        while (column + 1 < Model->columnCount() && Edit->isColumnHidden(column))
+            ++column;
+        current = Model->index(current.isValid() && current.model() == Model ? current.row() : qBound(0, RecordRow, rows - 1), column);
+        Edit->selectionModel()->setCurrentIndex(current, QItemSelectionModel::ClearAndSelect);
+        // (the cursor may have gone back to a row the database would not take as it is)
+        current = Edit->selectionModel()->currentIndex();
+        if (!current.isValid())
+            return;
+    }
+    Record->show(Model, current.row());
+    RecordRow = current.row();
+    showPosition();
+}
+
+void toResultTableData::recordFollows()
+{
+    if (singleAct->isChecked())
+        showRecord();
+}
+
+// Delete and Duplicate go by what is selected in the grid: with the view open
+// that is the row shown, whatever was selected before
+void toResultTableData::selectShown()
+{
+    if (!Model || !Edit->selectionModel() || Record->row() < 0 || Record->row() >= Model->rowCount())
+        return;
+    Edit->selectionModel()->setCurrentIndex(Model->index(Record->row(), Record->column()), QItemSelectionModel::ClearAndSelect);
+}
+
+void toResultTableData::showPosition()
+{
+    const int rows = Model ? Model->rowCount() : 0;
+    Position->setRange(0, qMax(rows, 1));
+    Position->setValue(qBound(0, Record->row() + 1, rows));
+    Position->setFormat(QString("%1 / %2").arg(Record->row() + 1).arg(rows));
+}
+
+void toResultTableData::endEdit()
+{
+    // (hidden with the tab it is still the one of the two that is in use)
+    if (!RecordPane->isHidden())
+        Record->endEdit();
+    else
+        Edit->endEdit();
+}
 
 void toResultTableData::updateForm()
 {
-    // update single edit form
-    if (Model)
-    {
-        Form->changeSource(Model, Edit->selectionModel()->currentIndex().row());
-    }
+    // the first rows are here
+    if (singleAct->isChecked())
+        showRecord();
 }
 
 
 void toResultTableData::save()
 {
+    endEdit();
     if (commitChanges())
         emit changesSaved();
 }
 
 void toResultTableData::refreshWarn()
 {
+    endEdit();
 
     if (Edit->editModel() && Edit->editModel()->changed())
     {

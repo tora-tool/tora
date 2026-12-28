@@ -84,6 +84,17 @@ class toResultTableViewEdit : public toResultTableView
 
         toResultModelEdit* editModel();
 
+        /** What is being typed into a cell goes into the row, and the cell's
+         * editor closes. The single record view asks the same of itself. */
+        void endEdit();
+
+        /** A double click or the edit key on a value that is not typed in
+         * its cell opens it in a window of its own: bytes (to look at), a
+         * LOB, a text of several lines or one longer than there is room
+         * for. @param width the room the cell has; @param over the view the
+         * window belongs to. @return whether it was opened */
+        static bool largeEditorFor(QAbstractItemModel *model, const QModelIndex &index, EditTrigger trigger, int width, QWidget *over);
+
         void exportObject(QString &owner, QString &name) const override
         {
             owner = Owner;
@@ -113,6 +124,12 @@ class toResultTableViewEdit : public toResultTableView
          * Calls Model to delete current record
          */
         void deleteRecord(void);
+
+        /**
+         * Asks whether the rows selected are to be deleted, and deletes them
+         * (the Delete key)
+         */
+        void deleteAsked(void);
 
         /**
          * Clears Changes
