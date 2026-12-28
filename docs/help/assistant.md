@@ -141,7 +141,10 @@ anew.
   is asked about by the agent.
 - **Change**: run a statement or a script, compile an object, and use
   TOra's menus and dialogs (except commit, rollback, drop, kill and
-  disconnect).
+  disconnect). While you are typing into a row of a Data tab, in the grid
+  or in the single record view, it changes no row there, triggers no
+  action and sets no control: it is told that the row is being edited,
+  and nothing moves under your hands.
 - **The window**: choose the page of the column at the left, light or
   dark, a row of the connections tree and what its menu offers, and read
   the Query Model and the Files panel as text (the files only inside the

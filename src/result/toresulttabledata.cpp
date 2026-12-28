@@ -1499,8 +1499,13 @@ void toResultTableData::showRecord()
             return;
     }
     Seeking = false;
+    if (!Record->show(Model, current.row()))
+    {
+        // the row shown is being typed into: the grid's cursor goes back to it
+        selectShown();
+        return;
+    }
     Record->setNote(QString());
-    Record->show(Model, current.row());
     noteShown();
     showPosition();
 }
@@ -1564,6 +1569,11 @@ void toResultTableData::showPosition()
     Position->setRange(0, qMax(rows, 1));
     Position->setValue(qBound(0, Record->row() + 1, rows));
     Position->setFormat(Record->row() < 0 ? QString("- / %1").arg(rows) : QString("%1 / %2").arg(Record->row() + 1).arg(rows));
+}
+
+bool toResultTableData::beingEdited() const
+{
+    return !RecordPane->isHidden() ? Record->editing() : Edit->editing();
 }
 
 void toResultTableData::endEdit()

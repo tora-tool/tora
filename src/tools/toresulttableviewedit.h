@@ -87,6 +87,11 @@ class toResultTableViewEdit : public toResultTableView
         /** What is being typed into a cell goes into the row, and the cell's
          * editor closes. The single record view asks the same of itself. */
         void endEdit();
+        /** Whether a cell is being typed into */
+        bool editing() const
+        {
+            return state() == QAbstractItemView::EditingState;
+        }
 
         /** A double click or the edit key on a value that is not typed in
          * its cell opens it in a window of its own: bytes (to look at), a

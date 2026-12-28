@@ -116,6 +116,9 @@ class toResultTableData
         /** Whether Commit has something to do: rows posted and not
          * committed, or a row still in edit (Commit posts it first) */
         bool hasPending() const;
+        /** Whether the user is typing into a row, in the grid or in the
+         * single record view: nothing but the user moves the cursor then */
+        bool beingEdited() const;
         /** Commit, or roll back, what was posted. As in Toad: posting writes
          * a row in this tab's session, where only this tab sees it; these
          * end the transaction. After a rollback the rows are read again. */

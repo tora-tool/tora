@@ -106,6 +106,9 @@ void toRecordModel::setSource(toResultModelEdit *source, const QList<int> &colum
 void toRecordModel::setRow(int row)
 {
     const QPersistentModelIndex on = Source && row >= 0 && row < Source->rowCount() ? QPersistentModelIndex(Source->index(row, 0)) : QPersistentModelIndex();
+    // (the same row again changes nothing: what is being typed into it stays as typed)
+    if (on == Row && on.isValid() == Standing)
+        return;
     if (on.isValid() == Standing)
     {
         Row = on;
@@ -237,11 +240,13 @@ void toResultRecord::attach(toResultTableViewEdit *grid)
     setAlternatingRowColors(Grid->alternatingRowColors());
 }
 
-void toResultRecord::show(toResultModelEdit *model, int row)
+bool toResultRecord::show(toResultModelEdit *model, int row)
 {
     // a model that is reading has no row to show, and no columns yet
     const bool ready = model && model->state() == toResultModelEdit::Ready;
     const QList<int> columns = ready ? model->ownColumns() : QList<int>();
+    if (ready && editing() && Lines->source() == model && Lines->columns() == columns && Lines->row() >= 0 && Lines->row() != row)
+        return false;
     if (Lines->source() != model || Lines->columns() != columns)
         Lines->setSource(model, columns);
     Lines->setRow(ready ? row : -1);
@@ -254,6 +259,7 @@ void toResultRecord::show(toResultModelEdit *model, int row)
                 line = i;
         setCurrentIndex(Lines->index(line, 0));
     }
+    return true;
 }
 
 void toResultRecord::clear()

@@ -2943,6 +2943,12 @@ void toAssistantSession::triggerSettled(const QString &id, const QStringList &ru
             done(result);
             return;
         }
+    if (const QString typed = rowBeingTyped(); !typed.isEmpty())
+    {
+        result.message = typed;
+        done(result);
+        return;
+    }
     // A dialog that waits for the user stands before everything else in
     // TOra: an action triggered now would not be carried out, or not where
     // it is meant. Say so instead of "done".
@@ -3305,6 +3311,8 @@ QString toAssistantSession::setControl(const QString &id, const QString &value)
     // a dialog waits for an answer: what is behind it is not to be changed
     if (QWidget *dialog = toQuestion::open())
         return QString("not done: the dialog \"%1\" is open and waits for an answer; read_dialog shows it").arg(dialog->windowTitle());
+    if (const QString typed = rowBeingTyped(); !typed.isEmpty())
+        return "not done: " + typed;
     const QString problem = toAssistantGui::setControl(toWorkSpaceSingle::Instance().currentTool(), id, value, mainWindow());
     if (problem.isEmpty())
         emit activity(tr("Chose \"%1\" in %2.").arg(value, id));
@@ -3396,6 +3404,22 @@ toAssistantContext::Grid toAssistantSession::readResults(int maxRows, const QStr
     return toAssistantGui::readGrid(toWorkSpaceSingle::Instance().currentTool(), maxRows, name);
 }
 
+// While the user types into a row of a Data tab, nothing of the assistant's
+// moves that tab: its cursor, its rows, the table it shows. The tab says
+// whether it is typed into; the text is what the agent is told, or empty.
+QString toAssistantSession::rowBeingTyped() const
+{
+    const toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
+    if (!front)
+        return QString();
+    for (const toResultTableData *data : front->findChildren<toResultTableData*>())
+        if (data->isVisible() && data->beingEdited())
+            return QString("the user is typing into a row of the Data tab in front%1: nothing was done, so that nothing moves under their hands. "
+                           "Call again when they have left the row, not before.")
+                   .arg(data->shownTable().isEmpty() ? QString() : " (" + data->shownTable() + ")");
+    return QString();
+}
+
 // The Data tab in front, edited as the user edits it: values typed into a
 // row, the row posted in the tab's own session. The commit stays the user's.
 void toAssistantSession::editGridRow(const QJsonObject &input, std::function<void(const QJsonObject &)> done)
@@ -3446,7 +3470,7 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
     // After a post the table is read again: for a moment the grid has no
     // columns, or not its rows yet. A call that comes right behind another
     // waits for them a little before it gives up.
-    if (!model || model->columnCount() <= 1 || !model->hasResult())
+    if (!model || model->state() != toResultModelEdit::Ready)
     {
         const int waited = input.value("_waited").toInt();
         if (waited < 20)
@@ -3463,12 +3487,11 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
     if (grid->editTriggers() == QAbstractItemView::NoEditTriggers)
         return refuse("this Data tab cannot be edited: its Read Only switch is on, or the table's rows cannot be told apart (no key)");
 
+    if (const QString typed = rowBeingTyped(); !typed.isEmpty())
+        return refuse(typed);
     // Moving to another row posts what waits, and putting a refused row back
     // drops all of it: with changes of the user's waiting neither is ours to do
-    bool typing = false;
-    for (const QWidget *editor : grid->viewport()->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
-        typing = typing || (editor->isVisible() && editor->hasFocus());
-    if (!model->changes().isEmpty() || typing)
+    if (!model->changes().isEmpty())
         return refuse("the Data tab holds changes that are not posted yet (the user's, or yours from a call with post: false): "
                       "the user posts or cancels them in the grid first. Nothing was changed.");
 

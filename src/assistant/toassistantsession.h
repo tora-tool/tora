@@ -279,6 +279,7 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         void connectTo(toConnection &connection);
         void switchNow();
         bool busy() const;
+        QString rowBeingTyped() const;
 
         toConnection *m_connection;
         // the connection to go over to once what runs now is done

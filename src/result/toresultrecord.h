@@ -88,8 +88,10 @@ class toResultRecord : public QTableView
         void attach(toResultTableViewEdit *grid);
 
         /** Shows a row of the grid's model, in the model's own columns; no
-         * row and no line while the model is reading. */
-        void show(toResultModelEdit *model, int row);
+         * row and no line while the model is reading. A row that is being
+         * typed into stays: false then, and who wants another row ends the
+         * edit first. */
+        bool show(toResultModelEdit *model, int row);
         /** Nothing to show: the rows are being read */
         void clear();
         /** What stands in the view while it shows no row; empty for nothing */
@@ -114,6 +116,11 @@ class toResultRecord : public QTableView
 
         /** What is being typed goes into the row, and its editor closes */
         void endEdit();
+        /** Whether a line is being typed into */
+        bool editing() const
+        {
+            return state() == QAbstractItemView::EditingState;
+        }
 
     signals:
         /** The Delete key, as in the grid: the row shown, after a question */

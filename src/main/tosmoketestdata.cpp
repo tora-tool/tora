@@ -35,6 +35,7 @@
 #include <QtCore/QJsonDocument>
 #include "assistant/toassistanttools.h"
 #include "assistant/toassistantsession.h"
+#include "assistant/toassistantgui.h"
 #include "main/tosmoketestparts.h"
 #include "result/toresultrecord.h"
 #include "main/toapplication.h"
@@ -2612,6 +2613,90 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
     }
     step("Data tab, single record view: when the rows are read again the view is on the same row, found by its key, wherever it stands now; "
          "a new row posted, or a row somebody deleted, leaves the view on no row, which it says, and nothing typed then is stored",
+         wrong.isEmpty(), wrong.join("; "));
+
+    // ---- the assistant at work while the user types into a row
+    wrong.clear();
+    again();
+    {
+        toAssistantSession session(*m_connection, nullptr);
+        const auto call = [&](const char *tool, const QJsonObject &input)
+        {
+            struct Answer { QJsonObject told; bool came = false; };
+            const auto answer = std::make_shared<Answer>();
+            toAssistantTools::find(tool)->run(input, session, [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
+            if (!waitUntil([&] { return answer->came; }, 30))
+                answer->told.insert("error", "no answer");
+            return answer->told;
+        };
+        const auto said = [](const QJsonObject &told) { return QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(200); };
+        const auto typing = [&](const QJsonObject &told) { return said(told).contains("is typing into a row"); };
+        const auto nextId = [&]()
+        {
+            for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, browser))
+                if (found.action == next)
+                    return found.described.id;
+            return QString("?");
+        };
+        const auto letters = [&](const QString &text)
+        {
+            for (const QChar c : text)
+                form.key(Qt::Key_A + (c.toUpper().unicode() - 'A'), QString(c));
+        };
+        const auto asked = [&](const QString &where, const QString &id, const QString &other)
+        {
+            const QJsonObject edit = call("edit_grid_row", { { "key", QJsonObject { { "id", other } } }, { "values", QJsonObject { { "a", "taken" } } } });
+            const QJsonObject move = call("trigger_action", { { "id", nextId() } });
+            const QJsonObject choose = call("set_control", { { "id", view->objectName() }, { "value", "n" } });
+            if (!typing(edit) || !typing(move) || !typing(choose) || !data->beingEdited())
+                wrong << QString("%1, row %2 typed into: edit_grid_row was told %3, trigger_action %4, set_control %5; still typed into: %6")
+                         .arg(where, id, said(edit), said(move), said(choose)).arg(data->beingEdited());
+        };
+        // in the view: "bob" typed into row 2 and not left
+        on("2");
+        form.typeLine("a", "bob", false);
+        if (!data->beingEdited())
+            wrong << "the view: the tab does not say that a row is typed into";
+        asked("the view", "2", "4");
+        // the grid's cursor moved by something else: the view stays, and the cursor comes back
+        grid->setCurrentIndex(grid->editModel()->index(form.rowOf("id", "4"), form.column("a")));
+        QApplication::processEvents();
+        if (!data->beingEdited() || view->row() != form.rowOf("id", "2") || grid->currentIndex().row() != form.rowOf("id", "2"))
+            wrong << QString("the grid's cursor moved to row 4 while row 2 is typed into: typed into %1, the view on row %2, the cursor on row %3, row 2 is %4")
+                     .arg(data->beingEdited()).arg(view->row()).arg(grid->currentIndex().row()).arg(form.rowOf("id", "2"));
+        // the user types on, leaves the line and commits
+        letters("by");
+        form.key(Qt::Key_Tab, "\t");
+        recordFormStore(data, grid);
+        QString stored = otherSession(held);
+        if (stored != "1/abc/NULL/7 2/bobby/old/8 3/abe/x/9 4/abf/y/10")
+            wrong << "the view, after the rest was typed and committed the table holds [" + stored + "]";
+        // in the grid: "ann" typed into row 3 and not left
+        form.single->setChecked(false);
+        waitQuiet(15);
+        const QModelIndex cell = grid->editModel()->index(form.rowOf("id", "3"), form.column("a"));
+        grid->setFocus();
+        grid->setCurrentIndex(cell);
+        static_cast<QAbstractItemView*>(grid)->edit(cell);
+        QApplication::processEvents();
+        letters("ann");
+        if (!data->beingEdited())
+            wrong << "the grid: the tab does not say that a row is typed into";
+        asked("the grid", "3", "1");
+        letters("ie");
+        form.key(Qt::Key_Return, "\r");
+        recordFormStore(data, grid);
+        stored = otherSession(held);
+        if (stored != "1/abc/NULL/7 2/bobby/old/8 3/annie/x/9 4/abf/y/10")
+            wrong << "the grid, after the rest was typed and committed the table holds [" + stored + "]";
+        // with nothing typed the assistant's change is taken
+        const QJsonObject free = call("edit_grid_row", { { "key", QJsonObject { { "id", "4" } } }, { "values", QJsonObject { { "a", "taken" } } } });
+        waitQuiet(15);
+        if (typing(free) || form.value(form.rowOf("id", "4"), "a").toString() != "taken")
+            wrong << "with no row typed into, edit_grid_row was told " + said(free);
+    }
+    step("Data tab, the assistant while the user types into a row, in the single record view and in the grid: edit_grid_row, trigger_action and "
+         "set_control are refused and say why, a cursor moved by something else comes back, and what the user types on goes into the row it was typed into",
          wrong.isEmpty(), wrong.join("; "));
 
     // ---- a new row wished for while a post has the rows read again, and another table chosen meanwhile

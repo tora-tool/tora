@@ -47,6 +47,13 @@ Rows going and coming:
   says why in their place; nothing can be typed then. It never goes to the row at the same place:
   that is another row. A table the view has not shown a row of opens on its first row.
 - The cursor stays on its column, found by the column's name.
+- A row being typed into stays. The user's own First, Next, Add and the rest go through the gate,
+  which ends the edit first. Anything else that moves the grid's cursor meanwhile does not move the
+  view (`toResultRecord::show` refuses another row while a line is typed into), and the cursor is put
+  back on the row shown. The row shown again changes nothing, so what is typed stays as typed. The
+  Data tab says whether a row is being typed into, in the grid or in the view
+  (`toResultTableData::beingEdited()`), and the assistant asks it before it changes a row, triggers
+  an action or sets a control: it is refused then and told why.
 - Add and Duplicate: the gate, then the new row, and the view shows it. It is the row the cursor is on in the grid as well.
 - Delete in the view deletes the row shown, whatever was selected in the grid before the view opened.
 
