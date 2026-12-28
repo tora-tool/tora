@@ -129,14 +129,21 @@ QHash<QString, QString> headingsOf(toImportSession &session, const QString &tabl
     return headings;
 }
 
-QJsonObject pendingJson(toImportSession &session)
+// What a step measured, as the assistant may see it: with row data switched
+// off for it (DisableAssistantRowData), shapes and counts
+QJsonObject evidenceFor(const QJsonObject &evidence, bool values)
+{
+    return values ? evidence : toImportSteps::shapesOnly(evidence);
+}
+
+QJsonObject pendingJson(toImportSession &session, bool values)
 {
     QJsonArray steps;
     int waiting = 0;
     for (const toImportRecipe::Step &step : std::as_const(session.recipe().steps))
     {
         const toImportSession::State state = session.state(step);
-        QJsonObject one { { "step", step.id }, { "op", step.op }, { "class", step.cls }, { "state", stateName(state) }, { "evidence", step.evidence } };
+        QJsonObject one { { "step", step.id }, { "op", step.op }, { "class", step.cls }, { "state", stateName(state) }, { "evidence", evidenceFor(step.evidence, values) } };
         if (!step.on.isEmpty())
             one.insert("on", step.on);
         if (!session.reason(step.id).isEmpty())
@@ -150,6 +157,8 @@ QJsonObject pendingJson(toImportSession &session)
                 QJsonObject item = value.toObject();
                 const toImportSession::State each = session.state(step, item);
                 item.remove("approved");
+                if (!values)
+                    item = toImportSteps::shapesOnly(item);
                 item.insert("state", stateName(each));
                 waiting += each == toImportSession::Pending || each == toImportSession::ApprovedElsewhere ? 1 : 0;
                 items << item;
@@ -374,7 +383,7 @@ void toImportAssistTools::call(toImportData *window, const QString &what, const 
         return error;
     };
     else if (what == QLatin1String("test_step"))
-        work = [result, input](toImportSession &session)
+        work = [result, input, values](toImportSession &session)
     {
         toImportRecipe::Step step;
         step.op = input.value("op").toString();
@@ -386,7 +395,7 @@ void toImportAssistTools::call(toImportData *window, const QString &what, const 
         const QString error = session.test(step, test, outcome);
         if (!error.isEmpty())
             return error;
-        *result = QJsonObject { { "test", test }, { "class", outcome.cls }, { "evidence", outcome.evidence },
+        *result = QJsonObject { { "test", test }, { "class", outcome.cls }, { "evidence", evidenceFor(outcome.evidence, values) },
                                 { "kept", false }, { "note", "measured by TOra, nothing was changed; import_propose puts it before the user" } };
         if (outcome.stopped)
             result->insert("cannot_be_applied_as_it_is", true);
@@ -403,16 +412,16 @@ void toImportAssistTools::call(toImportData *window, const QString &what, const 
         return error;
     };
     else if (what == QLatin1String("pending"))
-        work = [result](toImportSession &session)
+        work = [result, values](toImportSession &session)
     {
-        *result = pendingJson(session);
+        *result = pendingJson(session, values);
         const QString stopped = session.checkSources(false);
         if (!stopped.isEmpty())
             result->insert("stopped", stopped);
         return QString();
     };
     else if (what == QLatin1String("apply"))
-        work = [result](toImportSession &session)
+        work = [result, values](toImportSession &session)
     {
         QList<toImportSession::Result> results;
         const QString error = session.apply(results);
@@ -421,7 +430,7 @@ void toImportAssistTools::call(toImportData *window, const QString &what, const 
         QJsonArray applied;
         for (const toImportSession::Result &each : std::as_const(results))
         {
-            QJsonObject one { { "step", each.step }, { "evidence", each.outcome.evidence } };
+            QJsonObject one { { "step", each.step }, { "evidence", evidenceFor(each.outcome.evidence, values) } };
             if (each.lostApproval)
                 one.insert("waits_again", "changed by an earlier step: the user approves it anew");
             else if (!each.outcome.error.isEmpty())
@@ -432,7 +441,7 @@ void toImportAssistTools::call(toImportData *window, const QString &what, const 
                 one.insert("differs_from_its_test", true);
             applied << one;
         }
-        *result = pendingJson(session);
+        *result = pendingJson(session, values);
         result->insert("applied_now", applied);
         return QString();
     };

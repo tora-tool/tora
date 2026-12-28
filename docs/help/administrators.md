@@ -136,7 +136,9 @@ the same place and the same way as `DisablePasswordSaving` above.
 
 With the policy set, TOra's import tools give the assistant shapes and
 counts only (`AAA-9999`, 412 rows) and refuse its queries on the work
-copy. The user still sees everything in the window.
+copy. That holds for what a step measured as well: its examples, the
+values it could not match and the pairs it changed come as shapes. The
+user still sees everything in the window.
 
 > Note: the policy governs TOra's tools. An agent that can read files itself can still open a file in its own project folder; that is the agent's setting, not TOra's.
 

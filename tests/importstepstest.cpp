@@ -154,6 +154,37 @@ static void statics()
           "1.234 reads both ways");
 
     check(toImportSteps::shapeOf("AB-12.x") == "AA-99.A", "shape");
+    // for a reader who may see no value of the files: counts, shapes, and the names of columns
+    {
+        const QJsonObject evidence
+        {
+            { "rows_in", 12 }, { "earliest", "2026-01-05" }, { "smallest", "-50.00" }, { "keys", "not derived" },
+            { "columns", QJsonArray { "Name", "Amount" } }, { "unmatched_distinct", QJsonArray { "Acme", "Bolt Ltd" } },
+            { "samples", QJsonArray { QJsonObject { { "row", 4 }, { "column", "c2" }, { "before", "Acme " }, { "after", "ACME" } } } },
+            { "conflicts", QJsonArray { QJsonObject { { "key", QJsonArray { "9001", "Acme" } }, { "rows", QJsonArray { 4, 5 } }, { "differ", QJsonArray { "c3" } } } } },
+            { "pairs", QJsonArray { QJsonObject { { "before", "N/A" }, { "after", "" }, { "rows", 2 } } } },
+            { "by_pair", QJsonArray { QJsonObject { { "from", "Acme" }, { "to", "ACME Inc" }, { "rows", 2 } } } },
+            { "by_word", QJsonObject { { "N/A", 2 }, { "n/a", 1 }, { "none", 3 } } },
+            { "by_format", QJsonObject { { "YYYYMMDD", 3 }, { "MMDDYYYY", 1 } } },
+            { "found", QJsonObject { { "no-break space", QJsonObject { { "values", 1 } } } } }
+        };
+        const QJsonObject shapes = toImportSteps::shapesOnly(evidence);
+        const QString all = text(shapes);
+        check(!all.contains("Acme", Qt::CaseInsensitive) && !all.contains("Bolt") && !all.contains("2026") && !all.contains("50.00") && !all.contains("9001")
+              && !all.contains("N/A", Qt::CaseInsensitive) && !all.contains("none"), "no value of the file is left in the evidence", all);
+        check(shapes.value("rows_in").toInt() == 12 && shapes.value("earliest").toString() == "9999-99-99" && shapes.value("smallest").toString() == "-99.99"
+              && shapes.value("unmatched_distinct").toArray() == QJsonArray { "AAAA", "AAAA AAA" }
+              && shapes.value("samples").toArray().at(0).toObject() == QJsonObject { { "row", 4 }, { "column", "c2" }, { "before", "AAAA " }, { "after", "AAAA" } }
+              && shapes.value("conflicts").toArray().at(0).toObject().value("key").toArray() == QJsonArray { "9999", "AAAA" }
+              && shapes.value("conflicts").toArray().at(0).toObject().value("rows").toArray() == QJsonArray { 4, 5 }
+              && shapes.value("by_pair").toArray().at(0).toObject() == QJsonObject { { "from", "AAAA" }, { "to", "AAAA AAA" }, { "rows", 2 } },
+              "counts and shapes are given in their place", all);
+        check(shapes.value("columns").toArray() == QJsonArray { "Name", "Amount" } && shapes.value("keys").toString() == "not derived"
+              && shapes.value("conflicts").toArray().at(0).toObject().value("differ").toArray() == QJsonArray { "c3" }
+              && shapes.value("by_format").toObject() == evidence.value("by_format").toObject() && shapes.value("found").toObject() == evidence.value("found").toObject()
+              && shapes.value("by_word").toObject() == QJsonObject { { "A/A", 3 }, { "AAAA", 3 } },
+              "the names of columns, formats and kinds stay, and words of one shape are counted together", all);
+    }
     const QStringList how { "trim", "runs", "case", "invisible" };
     check(toImportSteps::compared(QString::fromUtf8("  Jon\xc2\xa0 Smith\xe2\x80\x8b LTD "), how) == toImportSteps::compared("jon smith ltd", how),
           "compared", toImportSteps::compared(QString::fromUtf8("  Jon\xc2\xa0 Smith\xe2\x80\x8b LTD "), how));

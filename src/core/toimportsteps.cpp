@@ -649,6 +649,45 @@ QString toImportSteps::shapeOf(const QString &text)
     return shape;
 }
 
+// What a text of the evidence is to one who may see no value of the files
+static QJsonValue shapedValue(const QJsonValue &value, const QString &key)
+{
+    // names of columns, which the profile gives as well; every other text may be a value
+    static const QSet<QString> named { QStringLiteral("column"), QStringLiteral("columns"), QStringLiteral("differ"), QStringLiteral("keys") };
+    // lists by a word of the file or of the step, where the other lists are by a format, a kind or a length
+    static const QSet<QString> byValue { QStringLiteral("by_word"), QStringLiteral("by_why") };
+    if (value.isString())
+        return named.contains(key) ? value : QJsonValue(toImportSteps::shapeOf(value.toString()));
+    if (value.isArray())
+    {
+        QJsonArray out;
+        for (const QJsonValue &one : value.toArray())
+            out << shapedValue(one, key);
+        return out;
+    }
+    if (!value.isObject())
+        return value;
+    QJsonObject out;
+    const QJsonObject in = value.toObject();
+    for (auto it = in.begin(); it != in.end(); ++it)
+    {
+        if (!byValue.contains(key))
+        {
+            out.insert(it.key(), shapedValue(it.value(), it.key()));
+            continue;
+        }
+        // two words of one shape are counted together
+        const QString shape = toImportSteps::shapeOf(it.key());
+        out.insert(shape, out.value(shape).toDouble() + it.value().toDouble());
+    }
+    return out;
+}
+
+QJsonObject toImportSteps::shapesOnly(const QJsonObject &evidence)
+{
+    return shapedValue(evidence, QString()).toObject();
+}
+
 // ================================================================ the engine
 
 toImportSteps::toImportSteps(toImportScratch &scratch, toImportRecipe &recipe)

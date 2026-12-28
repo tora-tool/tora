@@ -1982,9 +1982,24 @@ void toSmokeTest::importTest()
             toPolicy::readFromForTests(policy.fileName());
             const QString shapes = text(tool("import_profile", QJsonObject { { "table", "orders" } }));
             const QJsonObject refused = tool("import_query", QJsonObject { { "sql", "select c2 from w_orders" } });
+            // what a step measured, what waits and what was applied: the same holds for them
+            const QString cased = text(tool("import_test_step", QJsonObject { { "op", "change_case" }, { "on", "orders" },
+                { "keys", QJsonObject { { "columns", QJsonArray { "c2" } }, { "to", "upper" } } } }));
+            const QString replaced = text(tool("import_test_step", QJsonObject { { "op", "replace_pattern" }, { "on", "orders" },
+                { "keys", QJsonObject { { "column", "c2" }, { "pattern", "c" }, { "with", "k" } } } }));
+            const QString waiting = text(tool("import_pending", QJsonObject()));
+            const auto bare = [](const QString &told)
+            {
+                return !told.contains("Acme", Qt::CaseInsensitive) && !told.contains("Akme", Qt::CaseInsensitive) && !told.contains("Bolt", Qt::CaseInsensitive)
+                       && !told.contains("2026-") && !told.contains("Subtotal");
+            };
             toPolicy::readFromForTests(QString());
             step("Assistant, import: with DisableAssistantRowData the tools give shapes and counts, no value of the file",
                  !shapes.contains("Acme") && !shapes.contains("Bolt") && shapes.contains("\"shapes\"") && refused.contains("error"), shapes.left(600) + text(refused));
+            step("Assistant, import: with DisableAssistantRowData a step's test and the list of steps give shapes and counts as well",
+                 bare(cased) && cased.contains("\"samples\"") && cased.contains("AAAA") && bare(replaced) && replaced.contains("\"pairs\"")
+                 && bare(waiting) && waiting.contains("\"evidence\""),
+                 "test: " + cased.left(500) + " | pattern: " + replaced.left(400) + " | pending: " + waiting.left(900));
         }
 
         {

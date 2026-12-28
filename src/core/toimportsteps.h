@@ -80,6 +80,10 @@ class toImportSteps
         static QStringList charactersIn(const QString &text);
         // The shape of a text: 9 for a digit, A for a letter, the rest itself
         static QString shapeOf(const QString &text);
+        /** The evidence of a step for a reader who may see no value of the
+         *  files: counts stay, a text that may be a value is given as its
+         *  shape. The names of columns stay. */
+        static QJsonObject shapesOnly(const QJsonObject &evidence);
 
     private:
         struct Run;
