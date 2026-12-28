@@ -2531,34 +2531,73 @@ void toSmokeTest::importDeadlockTest()
     // it. Gone on with, the file would be added to the rows that were to go.
     deadlocked("Insert into the table emptied first, the first rows in the deadlock", 0, 0, 0, 1000, 500, 0, "10 rows 2001-2010", "whole transaction");
     // next door: an error that undoes its own statement only leaves the load
-    // going, with good rows only: row 5 is in the table already
+    // going, with good rows only: row 5 is in the table already. Into the
+    // table, through a view of it, into a table without transactions and
+    // through a view of that one: what the server says of the transaction
+    // decides, not what TOra knows of the table.
+    const QString view = table + "_V", plain = table + "_M", plainView = table + "_MV";
+    otherSession("drop view if exists " + view);
+    otherSession("drop view if exists " + plainView);
+    otherSession("drop table if exists " + plain);
+    otherSession("create view " + view + " as select ID, AMOUNT from " + table);
+    otherSession("create table " + plain + " (ID int primary key, AMOUNT int) engine = MyISAM");
+    otherSession("create view " + plainView + " as select ID, AMOUNT from " + plain);
+    const auto rowThere = [&](const QString &what, const QString &into, const QString &base, bool silent)
     {
-        otherSession("delete from " + table);
-        otherSession("insert into " + table + " (ID, AMOUNT) values (5, -1)");
+        otherSession("delete from " + base);
+        otherSession("insert into " + base + " (ID, AMOUNT) values (5, -1)");
+        window->setTable(into);
+        settle();
         pick("importBefore", 0);
         pick("importMode", 0);
         pick("importLoad", 1);
         pick("importCommit", 0);
         settle();
         QSettings().setValue("Import/BatchRows", 1);
+        if (silent)
+            qputenv("TORA_TEST_IMPORT_SERVER_SILENT", "1");
         loadButton->click();
         const bool settled = settle();
+        qunsetenv("TORA_TEST_IMPORT_SERVER_SILENT");
         QSettings().remove("Import/BatchRows");
-        const QString holds = otherSession(count) + " rows, row 5 holds " + otherSession("select AMOUNT from " + table + " where ID = 5");
-        if (!settled || holds != "1500 rows, row 5 holds -1" || window->loadResult().rejected != 1 || !window->loadResult().error.isEmpty())
-            wrong << QString("a row the table has already, good rows only: %1, %2 left out; the window says: %3").arg(holds).arg(window->loadResult().rejected)
-                     .arg(status->text().simplified().left(200));
+        const QString said = status->text().simplified();
+        const QString holds = otherSession("select count(*) from " + base) + " rows, row 5 holds " + otherSession("select AMOUNT from " + base + " where ID = 5");
+        // the server silent: the load stops at the row, says why, and the four rows before it are not committed
+        const bool right = silent ? holds == "1 rows, row 5 holds -1" && said.contains("does not say whether") && !window->loadResult().error.isEmpty()
+                           : holds == "1500 rows, row 5 holds -1" && window->loadResult().rejected == 1 && window->loadResult().error.isEmpty();
+        if (!settled || !right)
+            wrong << QString("%1, a row the table has already, good rows only: %2, %3 left out; the window says: %4").arg(what, holds)
+                     .arg(window->loadResult().rejected).arg(said.left(300));
         else
-            did << "a row the table has already: left out, the other 1,499 loaded";
-    }
+            did << what + (silent ? ", a row the table has already and a server that does not say: stopped, nothing of the file committed"
+                                  : ", a row the table has already: left out, the other 1,499 loaded");
+    };
+    rowThere("the table", table, table, false);
+    rowThere("a view of it", view, table, false);
+    rowThere("a table without transactions", plain, plain, false);
+    rowThere("a view of a table without transactions", plainView, plain, false);
+    rowThere("the table", table, table, true);
+    // the deadlock again, the file loaded through the view
+    window->setTable(view);
+    settle();
+    // (what a view's rollback takes back TOra does not promise: the window says that it cannot be confirmed)
+    deadlocked("Through a view: Insert, good rows only, commit at the end", 0, 1, 0, 1000, 500, 100, "0 rows 0-0", "cannot be confirmed");
+    deadlocked("Through a view: Insert, good rows only, commit every 500", 0, 1, 1, 500, 1, 600, "500 rows 1-500", "500 rows are committed, up to row 501 of the file");
+    deadlocked("Through a view: Insert, all or nothing, commit at the end", 0, 0, 0, 1000, 500, 100, "0 rows 0-0", "cannot be confirmed");
+    window->setTable(table);
+    settle();
     pick("importMode", 0);
     pick("importLoad", 0);
     pick("importCommit", 0);
     pick("importBefore", 0);
-    step("Import window: the load's transaction undone by a deadlock stops the load, which says so and commits no file with a hole in it; an error of one row does not",
+    step("Import window: the load's transaction undone by a deadlock stops the load, which says so and commits no file with a hole in it, into a table and "
+         "through a view; an error of one row does not, whatever the table keeps; a server that does not say stops it",
          wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
+    otherSession("drop view if exists " + view);
+    otherSession("drop view if exists " + plainView);
+    otherSession("drop table if exists " + plain);
     otherSession("drop table if exists " + table);
     otherSession("drop table if exists " + heavy);
     otherSession("drop table if exists " + parent);

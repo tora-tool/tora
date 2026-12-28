@@ -745,6 +745,20 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
         QSaveFile rejectFile;
         QTextStream sql, rejects;
         qint64 sinceCommit = 0, lastDoneRow = 0;
+        // Whether the server had a transaction open for this session after
+        // the first statement that stored something since the load began or
+        // last committed: 1, 0, -1 when it does not say (toConnectionSub::serverTransaction)
+        const int NotAsked = -2;
+        int openBefore = NotAsked;
+        // (the test has the server say nothing)
+        const bool silent = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test"))
+                            && qEnvironmentVariableIntValue("TORA_TEST_IMPORT_SERVER_SILENT") != 0;
+        const auto serverSays = [&]() { return silent || !loan ? -1 : (*loan)->serverTransaction(); };
+        const auto noteOpen = [&]()
+        {
+            if (openBefore == NotAsked && loan && (table.dialect == MySql || table.dialect == MariaDb))
+                openBefore = serverSays();
+        };
         QList<qint64> leftOut;
         // the rows that went in, and those of them that are committed
         RowsMark in, committedIn;
@@ -906,6 +920,9 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     toTestBarrier::at("import.counted");
                     notCanceled();
                     run(statements.emptyTable(options.before == toImportOptions::Truncate, options.reuseStorage));
+                    // (a DELETE is part of the load's transaction; a TRUNCATE has committed, and what it left says nothing of the rows to come)
+                    if (options.before != toImportOptions::Truncate)
+                        noteOpen();
                     // PostgreSQL's TRUNCATE is part of the transaction
                     result.emptiedForGood = (options.before == toImportOptions::Truncate && table.dialect != PostgreSql)
                                             || table.undo() == NotUndoable;
@@ -947,6 +964,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     if (++commits == failingCommit)
                         throw QStringLiteral("the test had this commit fail");
                     (*loan)->commit();
+                    openBefore = NotAsked;
                 }
                 catch (const QString &error)
                 {
@@ -972,20 +990,32 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             };
             // An error may undo more than its statement: the victim of a
             // deadlock loses its whole transaction on MySQL and MariaDB,
-            // and with it the rows sent since the last commit. The session
-            // says whether its transaction is still there. If it is not the
+            // and with it the rows sent since the last commit. The server
+            // says whether the session has a transaction: asked after the
+            // first statement that stored something since the last commit,
+            // and again after an error. Had it one and has none now, the
             // load stops: gone on with, it would commit a file with a hole.
+            // It stops as well when the server does not say. Had it none,
+            // every row was in for good as it was stored, and an error
+            // undid nothing but its own statement. (An open transaction
+            // does not say that the rows are held by it: MySQL with a
+            // binary log has one open for a table that keeps none. So this
+            // tells that a transaction is gone, never what a rollback
+            // takes back.)
             const auto undone = [&](qint64 atRow, const QString &error)
             {
-                // (only where the table is known to keep transactions: elsewhere nothing waits, and that says nothing)
-                if (!loan || table.undo() != Undoable || (table.dialect != MySql && table.dialect != MariaDb))
+                if (!loan || (table.dialect != MySql && table.dialect != MariaDb) || openBefore == NotAsked || openBefore == 0)
                     return;
-                const bool held = result.done > result.committed || (result.emptied > 0 && !result.emptiedForGood && commits == 0);
-                if (!held || (*loan)->hasTransaction())
+                const int now = serverSays();
+                if (openBefore == 1 && now == 1)
                     return;
                 result.errorRow = atRow;
-                throw tr("At row %1 of the file: %2. The server undid the whole transaction with it, as it does for a deadlock: "
-                         "the rows sent since the last commit are not in the table, and the load stops here.").arg(atRow).arg(firstLine(error));
+                if (openBefore == 1 && now == 0)
+                    throw tr("At row %1 of the file: %2. The server undid the whole transaction with it, as it does for a deadlock: "
+                             "the rows sent since the last commit are not in the table, and the load stops here.").arg(atRow).arg(firstLine(error));
+                throw tr("At row %1 of the file: %2. The server does not say whether the load's transaction is still there after this error, "
+                         "and the victim of a deadlock loses all of it: the rows sent since the last commit may not be in the table, "
+                         "and the load stops here.").arg(atRow).arg(firstLine(error));
             };
             const auto one = [&](const toImportRow &row, const QList<Converted> &values)
             {
@@ -1025,6 +1055,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     }
                     if (savepoints)
                         run(QStringLiteral("RELEASE SAVEPOINT tora_import_row"));
+                    noteOpen();
                     ++result.done;
                     lastDoneRow = row.number;
                     // the key is in several rows of the table: each of them was changed
@@ -1114,6 +1145,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                             throw QString();
                         }
                         sent = true;
+                        noteOpen();
                         if (guarded)
                         {
                             held = false;

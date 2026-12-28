@@ -99,6 +99,15 @@ class TORA_EXPORT toConnectionSub
             return false;
         }
 
+        /** What the server itself says of this session's transaction, not a
+         * reading of the statements sent: 1 one is open, 0 none is, -1 the
+         * server does not say or could not be asked. After an error this
+         * tells whether the error took the whole transaction with it. */
+        virtual int serverTransaction()
+        {
+            return -1;
+        }
+
         /** Whether a transaction is open, changes or not: a session given
          * back to the pool with one is rolled back. Where a query holds
          * locks or a snapshot until the transaction ends (MySQL with

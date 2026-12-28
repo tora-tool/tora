@@ -571,6 +571,24 @@ bool toQMySqlConnectionSub::hasTransaction()
     return Changed;
 }
 
+int toQMySqlConnectionSub::serverTransaction()
+{
+    if (!Owner.here())
+        return Owner.call([this] { return serverTransaction(); });
+    if (Broken)
+        return -1;
+    try
+    {
+        // not while a statement runs
+        LockingPtr<QSqlDatabase> ptr(Connection, Lock, true);
+        return transactionOnServer();
+    }
+    catch (...)
+    {
+        return -1;
+    }
+}
+
 void toQMySqlConnectionImpl::closeConnection(toConnectionSub *)
 {
 

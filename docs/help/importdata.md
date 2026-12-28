@@ -142,7 +142,11 @@ On MySQL and MariaDB a deadlock costs the session the server picks its
 whole transaction, and with it every row sent since the last commit. A
 load that this happens to stops there, with **good rows only** as well, and
 says so: the rows committed before it stay, the others are not in the
-table. Load the file again, or the rest of it.
+table. Load the file again, or the rest of it. TOra asks the server after
+every error whether the load's transaction is still there, whatever the
+file is loaded into, a table or a view. Where the server does not say, the
+load stops at the first row it refuses, since it cannot be confirmed that
+the rows before it are still held.
 
 A number of more than 15 digits in a spreadsheet cell fails the check:
 the sheet keeps 15 digits, and what follows them in the file is zeros, not
