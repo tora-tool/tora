@@ -82,6 +82,7 @@ class toSmokeTest : public QObject
         void recordFormClicksTest(class toBrowser *browser);
         void recordFormTwoFieldsTest(class toBrowser *browser);
         void keyTimeTest(class toBrowser *browser);
+        void keyTypesTest(class toBrowser *browser);
         void addAfterEditTest(class toBrowser *browser);
         void errorAtEventTest();
         void lostSessionTest(toBrowser *browser);

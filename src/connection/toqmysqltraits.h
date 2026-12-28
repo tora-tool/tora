@@ -122,4 +122,11 @@ class toQMySqlTraits: public toConnectionTraits
         }
 
         QList<QString> primaryKeys(toConnection &, toCache::ObjectRef const&) const override;
+
+        QMap<QString, QString> inexactKeys(toConnection &, toCache::ObjectRef const&) const override;
+
+        /** One number: over 1 where the session's time zone does not keep one distance from
+         *  UTC (summer time, or a zone that was moved), so that a TIMESTAMP reads the same for
+         *  two moments when the clocks are set back. */
+        static QString zoneMovesSql();
 };

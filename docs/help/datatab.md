@@ -50,11 +50,13 @@ A view, or a table TOra cannot find a key for, cannot be changed: TOra
 keeps your edit, says why it cannot post it, and posts nothing.
 
 A row is changed and deleted by the values of its key as they were read.
-Where the key holds a time with more digits of a second than TOra is
-given - a MySQL or MariaDB `DATETIME(6)` or `TIMESTAMP(6)`, which arrives
-rounded to the millisecond - two rows that differ in those digits only
-cannot be told apart. TOra then posts nothing for that table and says so:
-change or delete such a row with a statement in the SQL Editor.
+On MySQL and MariaDB some keys are not read exactly, and two rows then
+cannot be told apart: a `FLOAT`, of which the server gives six digits; a
+`TIME`, `DATETIME` or `TIMESTAMP` with more than three digits of a second,
+which arrives rounded to the millisecond; and a `TIMESTAMP` where the
+session's time zone sets its clocks back, since two moments an hour apart
+read alike there. TOra posts nothing for such a table and names the
+column: change or delete such a row with a statement in the SQL Editor.
 
 ## Sorting and filtering {#filter}
 <!-- index: sort and filter; named filters; WHERE clause -->

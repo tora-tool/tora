@@ -242,6 +242,9 @@ class toResultTableData
         // Use filter for all tables.
         bool AllFilter;
 
+        // Columns of the key that do not tell one row from every other as they are read, and why
+        QMap<QString, QString> KeyDoubt;
+
         // Filter selection criteria
         QMap<QString, QString> Criteria;
 

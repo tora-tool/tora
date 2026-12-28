@@ -38,6 +38,7 @@
 
 #include <QtCore/QString>
 #include <QtCore/QList>
+#include <QtCore/QMap>
 
 class toConnection;
 
@@ -124,6 +125,17 @@ class toConnectionTraits
         {
             return QList<QString>();
         };
+
+        /**
+         * Columns of the table's primary key (in lower case) whose values, as a query gives
+         * them, do not tell one row from every other, each with the reason: a FLOAT of which
+         * the server gives six digits, a time that two moments read alike.
+         * Empty: every column of the key is read exactly.
+         */
+        virtual QMap<QString, QString> inexactKeys(toConnection &, toCache::ObjectRef const&) const
+        {
+            return QMap<QString, QString>();
+        }
 
         virtual ~toConnectionTraits() {};
 };

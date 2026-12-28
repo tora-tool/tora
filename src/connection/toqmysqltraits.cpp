@@ -37,6 +37,9 @@
 #include "core/toquery.h"
 #include "parsing/tomysqlnames.h"
 
+#include <QtCore/QCoreApplication>
+#include <QtCore/QStringList>
+
 
 QString toQMySqlTraits::quote(const QString &name) const
 {
@@ -102,4 +105,60 @@ QList<QString> toQMySqlTraits::primaryKeys(toConnection &conn, toCache::ObjectRe
         cached_pk << QueryR.readValue();
 
     return cached_pk;
+}
+
+QString toQMySqlTraits::zoneMovesSql()
+{
+    // A local time less its moment in UTC is the zone's distance from UTC on
+    // that day: asked for a winter and a summer day of every year the
+    // server's TIMESTAMP holds.
+    QStringList days;
+    for (int year = 1971; year <= 2037; ++year)
+        days << QString::fromLatin1("SELECT '%1-01-15 12:00:00' d").arg(year) << QString::fromLatin1("SELECT '%1-07-15 12:00:00'").arg(year);
+    return QString::fromLatin1("SELECT COUNT(DISTINCT TO_SECONDS(d) - UNIX_TIMESTAMP(d)) FROM (%1) tora_days").arg(days.join(QLatin1String(" UNION ALL ")));
+}
+
+QMap<QString, QString> toQMySqlTraits::inexactKeys(toConnection &conn, toCache::ObjectRef const &obj) const
+{
+    QMap<QString, QString> doubt;
+    toConnectionSubLoan loan(conn);
+    toQuery columns(loan,
+                    "SELECT k.column_name, c.data_type, c.datetime_precision"
+                    "  FROM information_schema.key_column_usage k"
+                    "  JOIN information_schema.columns c"
+                    "    ON c.table_schema = k.table_schema AND c.table_name = k.table_name AND c.column_name = k.column_name"
+                    " WHERE k.table_schema = :f1<char[101]>"
+                    "   AND k.table_name = :f2<char[101]>"
+                    "   AND k.constraint_name = 'PRIMARY'",
+                    toQueryParams() << obj.owner() << obj.name());
+    QStringList stamps;
+    while (!columns.eof())
+    {
+        const QString name = ((QString) columns.readValue()).toLower();
+        const QString type = ((QString) columns.readValue()).toLower();
+        const int digits = ((QString) columns.readValue()).toInt();
+        if (type == QLatin1String("float"))
+            doubt.insert(name, QCoreApplication::translate("toQMySqlTraits", "a FLOAT, of which the server gives six digits"));
+        else if ((type == QLatin1String("time") || type == QLatin1String("datetime") || type == QLatin1String("timestamp")) && digits > 3)
+            doubt.insert(name, QCoreApplication::translate("toQMySqlTraits", "a time with more digits of a second than TOra is given"));
+        else if (type == QLatin1String("timestamp"))
+            stamps << name;
+    }
+    if (stamps.isEmpty())
+        return doubt;
+    // A TIMESTAMP is read in the session's time zone. The sessions of a
+    // connection are opened alike, so this one's zone is the Data tab's.
+    static const bool smoke = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test"));
+    bool moves = smoke && qEnvironmentVariableIsSet("TORA_TEST_MYSQL_ZONE_MOVES");
+    if (!moves)
+    {
+        toQuery zone(loan, zoneMovesSql(), toQueryParams());
+        // (no answer: not known, and so not taken for exact)
+        moves = zone.eof() || ((QString) zone.readValue()).toInt() != 1;
+    }
+    if (moves)
+        for (const QString &name : std::as_const(stamps))
+            doubt.insert(name, QCoreApplication::translate("toQMySqlTraits", "a TIMESTAMP, read in a time zone that sets its clocks back: there two "
+                                                                             "moments an hour apart read alike"));
+    return doubt;
 }

@@ -36,6 +36,7 @@
 #include "assistant/toassistantsession.h"
 #include "main/tosmoketestparts.h"
 #include "main/toapplication.h"
+#include "connection/toqmysqltraits.h"
 #include "main/tomessage.h"
 #include <QtCore/QThread>
 #include <QtWidgets/QDialog>
@@ -1930,6 +1931,7 @@ void toSmokeTest::recordFormAlone()
     recordFormClicksTest(browser);
     recordFormTwoFieldsTest(browser);
     keyTimeTest(browser);
+    keyTypesTest(browser);
     addAfterEditTest(browser);
     errorAtEventTest();
     lostSessionTest(browser);
@@ -2947,6 +2949,213 @@ void toSmokeTest::keyTimeTest(toBrowser *browser)
          .arg(m_pg ? " (as in a build without libpq)" : ""),
          wrong.isEmpty() && before == "05.123000=exact 05.123456=micro",
          wrong.isEmpty() ? "the table holds [" + otherSession(holds) + "] after four tries" : before + " | " + wrong.join(" | "));
+    if (data && data->hasUncommitted())
+        data->rollbackPosted();
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+// A key the Data tab does not read exactly, told by the column's type: a
+// FLOAT (the server gives six digits), a time with more digits of a second
+// than the driver gives, a TIMESTAMP in a time zone that sets its clocks
+// back. A change or a delete by such a key goes to another row. Next door:
+// the types that are read exactly, where the row is found and changed.
+void toSmokeTest::keyTypesTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_key_type" : "TORA_KEY_TYPE";
+    m_doing = "key types " + table;
+    // the notes of the rows, in the order of the key
+    const QString holds = m_pg ? "select coalesce(string_agg(note, ' ' order by k), 'none') from " + table
+                          : "select coalesce(group_concat(note order by k separator ' '), 'none') from " + table;
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QStringList wrong, did;
+    // One table of two rows, "first" and "second" by their key. says empty:
+    // the key is read exactly, and "first" is changed and then deleted, in the
+    // grid. Otherwise nothing is changed or deleted, in the grid or the single
+    // record view, and the window says why.
+    const auto twins = [&](const QString &what, const QString &columns, const QString &first, const QString &second, const QString &says)
+    {
+        otherSession("drop table if exists " + table);
+        const QString made = otherSession("create table " + table + " (" + columns + ")");
+        otherChange("insert into " + table + " values (" + first + ", 'first')");
+        otherChange("insert into " + table + " values (" + second + ", 'second')");
+        const QString before = otherSession(holds);
+        browser->refresh();
+        waitQuiet(15);
+        if (made.startsWith("error") || before != "first second" || !openData(browser, table, data, grid))
+        {
+            wrong << QString("%1: the table or its Data tab: %2 [%3]").arg(what, made.left(120), before);
+            return;
+        }
+        RecordForm form(data, grid);
+        said();
+        const auto firstRow = [&]() { return form.rowOf("note", "first"); };
+        if (firstRow() < 0)
+        {
+            wrong << what + ": the row is not in the grid";
+            return;
+        }
+        if (says.isEmpty())
+        {
+            grid->setCurrentIndex(grid->editModel()->index(firstRow(), form.column("note")));
+            grid->editModel()->setData(grid->editModel()->index(firstRow(), form.column("note")), "changed", Qt::EditRole);
+            recordFormStore(data, grid);
+            const QString changed = otherSession(holds), heard = said();
+            const int row = form.rowOf("note", "changed");
+            if (row >= 0)
+            {
+                grid->setCurrentIndex(grid->editModel()->index(row, form.column("note")));
+                grid->deleteRecord();
+                recordFormStore(data, grid);
+            }
+            const QString after = otherSession(holds);
+            if (changed != "changed second" || after != "second")
+                wrong << QString("%1: after the change the table holds [%2], after the delete [%3], said: %4 %5").arg(what, changed, after, heard.left(160), said().left(160));
+            else
+                did << what + ": found";
+            return;
+        }
+        const auto refused = [&](const QString &how)
+        {
+            wait(1500);
+            waitQuiet(15);
+            const QString heard = said(), after = otherSession(holds);
+            if (!heard.contains(says) || !heard.contains("Nothing was posted") || after != before)
+                wrong << QString("%1, %2: the table holds [%3], said: %4").arg(what, how, after, heard.left(200));
+            data->cancelEdit();
+            wait(400);
+            said();
+        };
+        grid->setCurrentIndex(grid->editModel()->index(firstRow(), form.column("note")));
+        grid->editModel()->setData(grid->editModel()->index(firstRow(), form.column("note")), "changed", Qt::EditRole);
+        data->save();
+        refused("changed in the grid");
+
+        grid->setCurrentIndex(grid->editModel()->index(firstRow(), form.column("note")));
+        grid->deleteRecord();
+        data->save();
+        refused("deleted in the grid");
+
+        if (form.show("note", "first"))
+        {
+            wait(300);
+            if (QLineEdit *edit = form.field("note"))
+                form.type(edit, "form");
+            wait(300);
+            form.single->setChecked(false);
+            wait(300);
+            data->save();
+            refused("changed in the single record view");
+        }
+        else
+            wrong << what + ": the single record view did not show";
+        if (form.show("note", "first"))
+        {
+            wait(300);
+            if (QAction *del = form.act("Delete current record"))
+                del->trigger();
+            refused("deleted in the single record view");
+            form.single->setChecked(false);
+            wait(300);
+        }
+        if (data->hasUncommitted())
+            data->rollbackPosted();
+        wait(300);
+        did << what + ": refused";
+    };
+    const QString note = ", note varchar(20)";
+    if (m_mysql)
+    {
+        const QString digits = "a FLOAT, of which the server gives six digits";
+        twins("FLOAT, 1234567 and 1234570", "k float primary key" + note, "1234567", "1234570", digits);
+        twins("FLOAT, 1.5 and 1.5000001", "k float primary key" + note, "1.5", "1.5000001", digits);
+        twins("a key of an INT and a FLOAT", "id int, k float" + note + ", primary key (id, k)", "1, 1234567", "1, 1234570", digits);
+        twins("TIME(6)", "k time(6) primary key" + note, "'03:04:05.123000'", "'03:04:05.123456'", "more digits of a second");
+        twins("TIMESTAMP(6)", "k timestamp(6) primary key" + note, "'2026-01-02 03:04:05.123000'", "'2026-01-02 03:04:05.123456'", "more digits of a second");
+        // the test has the session's time zone taken for one that sets its clocks back
+        qputenv("TORA_TEST_MYSQL_ZONE_MOVES", "1");
+        twins("TIMESTAMP in a time zone that sets its clocks back", "k timestamp primary key" + note, "'2026-11-01 05:30:00'", "'2026-11-01 06:30:00'",
+              "a TIMESTAMP, read in a time zone that sets its clocks back");
+        qunsetenv("TORA_TEST_MYSQL_ZONE_MOVES");
+        // next door: read exactly
+        twins("TIMESTAMP in this server's time zone", "k timestamp primary key" + note, "'2026-11-01 05:30:00'", "'2026-11-01 06:30:00'", QString());
+        twins("TIMESTAMP(3)", "k timestamp(3) primary key" + note, "'2026-01-02 03:04:05.123'", "'2026-01-02 03:04:05.124'", QString());
+        twins("TIME(3)", "k time(3) primary key" + note, "'03:04:05.123'", "'03:04:05.124'", QString());
+        twins("DOUBLE, 1.5 and 1.5000000000000002", "k double primary key" + note, "1.5", "1.5000000000000002", QString());
+        twins("DOUBLE, 1234567 and 1234570", "k double primary key" + note, "1234567", "1234570", QString());
+        twins("DECIMAL(20,10)", "k decimal(20,10) primary key" + note, "1.5", "1.5000000001", QString());
+    }
+    else
+    {
+        // PostgreSQL gives a real as it holds it
+        twins("real, 1234567 and 1234570", "k real primary key" + note, "1234567", "1234570", QString());
+        twins("real, 1.5 and 1.5000001", "k real primary key" + note, "1.5", "1.5000001", QString());
+        twins("double precision", "k double precision primary key" + note, "1.5", "1.5000000000000002", QString());
+        twins("timestamp with time zone", "k timestamptz primary key" + note, "'2026-11-01 05:30:00+00'", "'2026-11-01 06:30:00+00'", QString());
+    }
+    // what the server says of time zones, where it knows them by name
+    QString zones = "not asked";
+    if (m_mysql)
+    {
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            const auto one = [&](const QString &sql)
+            {
+                toQuery query(session, sql, toQueryParams());
+                const QString value = query.eof() ? QString("(none)") : (QString) query.readValue();
+                while (!query.eof())
+                    query.readValue();
+                return value;
+            };
+            QStringList counted;
+            QString unknown;
+            for (const char *zone : { "+00:00", "+05:30", "Europe/Berlin", "America/New_York", "Asia/Tokyo" })
+            {
+                try
+                {
+                    one(QString("set time_zone = '%1'").arg(zone));
+                    counted << QString("%1 %2").arg(zone, one(toQMySqlTraits::zoneMovesSql()));
+                }
+                catch (const QString &)
+                {
+                    unknown = "the server does not know time zones by name: Berlin, New York and Tokyo not asked";
+                }
+            }
+            one("set time_zone = @@global.time_zone");
+            zones = counted.join(", ") + (unknown.isEmpty() ? QString() : "; " + unknown);
+            const bool named = unknown.isEmpty();
+            bool right = zones.contains("+00:00 1") && zones.contains("+05:30 1");
+            if (named)
+                right = right && zones.contains("Asia/Tokyo 1") && !zones.contains("Europe/Berlin 1") && !zones.contains("America/New_York 1");
+            if (!right)
+                wrong << "the question about the time zone: " + zones;
+        }
+        catch (const QString &problem)
+        {
+            wrong << "the question about the time zone: " + problem;
+        }
+    }
+    step(QString("Data tab: a key that is not read exactly, told by its type (%1), changes and deletes no row, in the grid or the single record view, and the "
+                 "window says why; a key of a type that is read exactly finds its row")
+         .arg(m_pg ? "none on PostgreSQL: a real is given as it is held" : "a FLOAT, a time with microseconds, a TIMESTAMP where clocks are set back"),
+         wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") + (m_mysql ? "; time zones: " + zones : QString()) : wrong.join(" | "));
     if (data && data->hasUncommitted())
         data->rollbackPosted();
     wait(300);

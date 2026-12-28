@@ -106,10 +106,20 @@ bool toResultTableData::hasRowKey(const toQueryAbstr::Row &row) const
 // the post goes back to its savepoint and keeps the change.
 void toResultTableData::keyIsExact() const
 {
-    QStringList rounded;
-    for (int i = 1; i <= Model->getPriKeys().size(); ++i)
-        if (Model->headers().value(i).rounded)
-            rounded << Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
+    QStringList rounded, doubted;
+    const QList<QString> &keys = Model->getPriKeys();
+    for (int i = 1; i <= keys.size(); ++i)
+    {
+        const QString name = Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
+        // by its type, as the dictionary has it
+        if (const QString why = KeyDoubt.value(keys.at(i - 1).toLower()); !why.isEmpty())
+            doubted << name + QStringLiteral(": ") + why;
+        else if (Model->headers().value(i).rounded)
+            rounded << name;
+    }
+    if (!doubted.isEmpty())
+        throw tr("The key of this table does not tell this row from every other as TOra reads it (%1). Nothing was posted, the change is "
+                 "still there. Change or delete the row with a statement in the SQL Editor.").arg(doubted.join(QStringLiteral("; ")));
     if (!rounded.isEmpty())
         throw tr("The key of this table holds a time with more digits of a second than TOra is given (%1): a row cannot be told from one "
                  "that differs in those digits only. Nothing was posted, the change is still there. Change or delete the row with a "
@@ -532,7 +542,9 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
     QList<QString> priKeys;
     try
     {
-        priKeys = conn.getTraits().primaryKeys(conn, toCache::ObjectRef(Owner, Table, Owner));
+        const toCache::ObjectRef named(Owner, Table, Owner);
+        priKeys = conn.getTraits().primaryKeys(conn, named);
+        KeyDoubt = priKeys.isEmpty() ? QMap<QString, QString>() : conn.getTraits().inexactKeys(conn, named);
     }
     catch (const QString &problem)
     {
