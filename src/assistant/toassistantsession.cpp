@@ -784,9 +784,7 @@ bool toAssistantSession::proposeSql(const QString &sql, const QString &note)
 // on success or failure.
 void toAssistantSession::runQuery(const QString &sql, int maxRows, int timeoutSeconds, std::function<void(const Rows &)> done)
 {
-    QString statement = sql.trimmed();
-    while (statement.endsWith(';') || statement.endsWith('/'))
-        statement.chop(1);
+    const QString statement = toAssistantTools::withoutEnd(sql.trimmed(), dialect(), textModes(), true);
     Job query;
     query.sql = statement;
     query.one = true;
@@ -2462,11 +2460,7 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
         done(QString());
         return;
     }
-    while (source.endsWith('/'))
-        source = source.left(source.size() - 1).trimmed();
-    if (m_lastUnit.type == "VIEW")
-        while (source.endsWith(';'))
-            source.chop(1);
+    source = toAssistantTools::withoutEnd(source, dialect(), textModes(), m_lastUnit.type == "VIEW");
     // The saved source of a trigger ends with the statement that enables or
     // disables it: a statement of its own, or Oracle reads it into the body
     const QStringList parts = m_lastUnit.type == "TRIGGER" ? toAssistantTools::triggerStatements(source) : QStringList(source);

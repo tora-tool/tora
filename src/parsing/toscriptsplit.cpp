@@ -151,6 +151,42 @@ QString toScriptSplit::bare(const QString &sql, Dialect dialect, bool executable
     return bare.simplified().toUpper();
 }
 
+QString toScriptSplit::withoutEnd(const QString &sql, Dialect dialect, bool semicolon, int textModes)
+{
+    // where the code is: a "/" or a ";" in a comment or a text is part of that
+    QList<toSqlTokens::Token> code;
+    {
+        toSqlTokens::Reader reader(sql, dialect, textModes);
+        for (toSqlTokens::Token token = reader.next(); token.kind != toSqlTokens::End; token = reader.next())
+            if (token.kind == toSqlTokens::Code)
+                code << token;
+    }
+    qsizetype end = sql.size();
+    // the last sign before the end, if it is code
+    const auto last = [&]() -> QChar
+    {
+        while (end > 0 && sql.at(end - 1).isSpace())
+            --end;
+        while (!code.isEmpty() && code.last().start >= end)
+            code.removeLast();
+        return end > 0 && !code.isEmpty() && code.last().end >= end ? sql.at(end - 1) : QChar();
+    };
+    if (last() == '/')
+    {
+        // alone on its line, as a script has it behind a unit
+        qsizetype before = end - 1;
+        while (before > 0 && sql.at(before - 1).isSpace() && sql.at(before - 1) != '\n')
+            --before;
+        if (before == 0 || sql.at(before - 1) == '\n')
+            --end;
+    }
+    if (semicolon)
+        while (last() == ';')
+            --end;
+    last();
+    return sql.left(end);
+}
+
 namespace
 {
     // Where a statement ended, and what ended statements there

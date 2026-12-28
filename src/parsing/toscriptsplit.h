@@ -201,4 +201,11 @@ namespace toScriptSplit
      *  server of the version named in it or later) or passed over as a
      *  comment (as an earlier server does). */
     QString bare(const QString &sql, Dialect dialect = Oracle, bool executableComments = true, int textModes = 0);
+
+    /** A statement, or the source of a unit, without what ends it in a
+     * script: the "/" that stands alone on the last line, and with
+     * @p semicolon the semicolons behind the last word. Only code is taken
+     * off: the end of a comment or of a text stays, and so does a "/" that
+     * shares its line. Blanks at the end go. */
+    QString withoutEnd(const QString &sql, Dialect dialect, bool semicolon, int textModes = 0);
 }

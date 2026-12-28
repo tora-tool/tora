@@ -2714,9 +2714,7 @@ QList<toAssistantTool> makeTools()
           "plan_text" },
         [](const QJsonObject &, toAssistantContext &context, const Done &done)
     {
-        QString sql = context.editorStatement().trimmed();
-        while (sql.endsWith(';') || sql.endsWith('/'))
-            sql.chop(1);
+        const QString sql = toAssistantTools::withoutEnd(context.editorStatement().trimmed(), context.dialect(), context.textModes(), true);
         if (sql.isEmpty())
         {
             done(error("the editor has no statement at the cursor"));
@@ -3931,18 +3929,20 @@ QString toAssistantTools::actsOutside(const QString &sql)
     return QString();
 }
 
+QString toAssistantTools::withoutEnd(const QString &sql, toAssistantContext::Dialect dialect, int textModes, bool semicolon)
+{
+    return toScriptSplit::withoutEnd(sql, scriptDialect(dialect), semicolon, textModes);
+}
+
 QStringList toAssistantTools::triggerStatements(const QString &ddl)
 {
     static const QRegularExpression alter(
         "\\n\\s*(ALTER\\s+TRIGGER\\s+(?:\"[^\"]+\"|[^\\s\".]+)(?:\\s*\\.\\s*(?:\"[^\"]+\"|[^\\s\".]+))?\\s+(?:ENABLE|DISABLE))\\s*;?\\s*$",
         QRegularExpression::CaseInsensitiveOption);
-    const auto bare = [](QString text)
+    // (the line that ends a unit in a script is no part of it)
+    const auto bare = [](const QString &text)
     {
-        text = text.trimmed();
-        // (the line that ends a unit in a script is no part of it)
-        while (text.endsWith('/'))
-            text = text.left(text.size() - 1).trimmed();
-        return text;
+        return toScriptSplit::withoutEnd(text.trimmed(), toScriptSplit::Oracle, false);
     };
     const QString text = bare(ddl);
     const QRegularExpressionMatch match = alter.match(text);

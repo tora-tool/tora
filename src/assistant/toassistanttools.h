@@ -727,6 +727,9 @@ namespace toAssistantTools
     /** The same CREATE with blanks for its OR REPLACE, so that Oracle refuses
      * it when there is such an object; every position in it stays. */
     QString withoutReplace(const QString &sql);
+    /** A statement, or the source of a unit, without what ends it in a
+     * script (toScriptSplit::withoutEnd). */
+    QString withoutEnd(const QString &sql, toAssistantContext::Dialect dialect, int textModes, bool semicolon);
     /** The source of a trigger as DBMS_METADATA gives it, as the statements
      * it is: the CREATE, and behind it the ALTER TRIGGER that enables or
      * disables the trigger, if there is one. Sent as one text, the ALTER

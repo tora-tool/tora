@@ -1649,6 +1649,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=scriptend: what comes off the end of a statement before it is sent, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("scriptend"))
+    {
+        scriptEndTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=assistasks: what the assistant does only with the user's yes, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("assistasks"))
     {
@@ -1715,6 +1724,7 @@ void toSmokeTest::run()
         assistantTriggerUndoTest();
     if (m_oracle)
         assistantViewTriggerTest();
+    scriptEndTest();
     assistantQueryTest();
     assistantOneStatementTest();
     assistantPlanGuardTest();

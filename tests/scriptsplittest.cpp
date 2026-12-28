@@ -120,6 +120,60 @@ int main(int argc, char **argv)
     check(split("").isEmpty() && split("\n\n-- nothing\n/\n").isEmpty(), "nothing to run");
     check(bare("select 'a' /* b */ from dual -- c") == "SELECT '' FROM DUAL", "bare: " + bare("select 'a' /* b */ from dual -- c"));
 
+    // What ends a statement in a script comes off its end, and nothing else:
+    // the "/" alone on the last line, and where asked the semicolons. The end
+    // of a comment or of a text is no such sign, nor a "/" that shares its line.
+    {
+        struct Case
+        {
+            const char *sql;
+            Dialect dialect;
+            bool semicolon;
+            const char *without;
+        };
+        const Case cases[] = {
+            // the line of the script, with blanks around it
+            { "create procedure p is begin null; end;\n/", Oracle, false, "create procedure p is begin null; end;" },
+            { "create procedure p is begin null; end;\n  /  \n\n", Oracle, false, "create procedure p is begin null; end;" },
+            { "create procedure p is begin null; end;\r\n/\r\n", Oracle, false, "create procedure p is begin null; end;" },
+            { "create procedure p is begin null; end;", Oracle, false, "create procedure p is begin null; end;" },
+            { "/", Oracle, false, "" },
+            // a comment at the end keeps its last sign, with the line of the script behind it or without
+            { "create procedure p is begin null; end; /* end of P */", Oracle, false, "create procedure p is begin null; end; /* end of P */" },
+            { "create procedure p is begin null; end; /* end of P */\n/\n", Oracle, false, "create procedure p is begin null; end; /* end of P */" },
+            { "create procedure p is begin null; end;\n/* end\n/", Oracle, false, "create procedure p is begin null; end;\n/* end\n/" },
+            { "select 1 from dual /* a */", Oracle, true, "select 1 from dual /* a */" },
+            { "select 1 from dual; /* a */", Oracle, true, "select 1 from dual; /* a */" },
+            { "select 1 from dual -- a;", Oracle, true, "select 1 from dual -- a;" },
+            { "select 1 from dual -- a\n;", Oracle, true, "select 1 from dual -- a" },
+            // a "/" that shares its line is a sign of the text: a division, the last sign of wrapped code
+            { "select 8 /", Oracle, true, "select 8 /" },
+            { "create procedure p wrapped\na000000\nabcd\nQx7/", Oracle, false, "create procedure p wrapped\na000000\nabcd\nQx7/" },
+            // one line of the script, not every "/" there is
+            { "create procedure p is begin null; end;\n/\n/", Oracle, false, "create procedure p is begin null; end;\n/" },
+            // in a text
+            { "select '\n/", Oracle, true, "select '\n/" },
+            { "select q'[a;]'", Oracle, true, "select q'[a;]'" },
+            { "select 'a;'", MySql, true, "select 'a;'" },
+            { "select `a;`;", MySql, true, "select `a;`" },
+            { "select 1 /*! ; */", MySql, true, "select 1 /*! ; */" },
+            { "select $q$;$q$", Postgres, true, "select $q$;$q$" },
+            { "do $$ begin null; end $$;", Postgres, true, "do $$ begin null; end $$" },
+            // semicolons: only where asked, all of them, and behind the line of the script too
+            { "begin null; end;", Oracle, false, "begin null; end;" },
+            { "select 1 from dual;", Oracle, true, "select 1 from dual" },
+            { "select 1 from dual ; ;\n/\n", Oracle, true, "select 1 from dual" },
+            { "select 1;\n", Postgres, true, "select 1" },
+            { "  select 1;", MySql, true, "  select 1" },
+        };
+        for (const Case &each : cases)
+        {
+            const QString got = withoutEnd(QString::fromLatin1(each.sql), each.dialect, each.semicolon);
+            check(got == QString::fromLatin1(each.without),
+                  QString("withoutEnd of [%1]%2: [%3]").arg(QString::fromLatin1(each.sql), each.semicolon ? " with semicolons" : "", got));
+        }
+    }
+
     // A comment, then a command of SQL*Plus, then a block: the command is
     // its line and the block stays whole (the command was taken for the
     // block's first line, and the block was cut at its first semicolon)

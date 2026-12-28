@@ -5909,3 +5909,213 @@ void toSmokeTest::assistantViewTriggerTest()
     }
     m_answersOwn = false;
 }
+
+// What ends a statement in a script comes off before the statement is sent,
+// and nothing else does: a query or a source that ends in a comment is sent
+// whole, by the assistant's tools and by the PL/SQL Editor.
+void toSmokeTest::scriptEndTest()
+{
+    m_doing = "the end of a statement that is sent";
+    QStringList wrong;
+    const auto expect = [&wrong](const QString &what, bool good, const QString &found)
+    {
+        if (!good)
+            wrong << QString("%1: %2").arg(what, found);
+    };
+    const auto json = [](const QJsonObject &told) { return QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(200); };
+
+    // ---- the assistant's query
+    {
+        toAssistantSession session(*m_connection, nullptr);
+        const QString from = m_oracle ? " from dual" : "";
+        const QStringList queries = { "select 471 as n" + from + " /* the end */", "select 471 as n" + from + "\n/* the end,\n   on two lines */\n",
+                                      "select 471 as n" + from + " -- the end", "select 471 as n" + from + ";", "select 471 as n" + from + " ; ;\n/\n",
+                                      "select 471 as n" + from + " /* the end */\n/\n", "select 942 / 2 as n" + from };
+        for (const QString &sql : queries)
+        {
+            QJsonObject told;
+            bool answered = false;
+            toAssistantTools::find("run_query")->run(QJsonObject { { "sql", sql } }, session, [&](const QJsonObject &given) { told = given; answered = true; });
+            waitUntil([&] { return answered; }, 30);
+            expect(QString(sql).replace('\n', "\\n"), told.value("rows").toArray().at(0).toArray().at(0).toVariant().toDouble() == 471, json(told));
+        }
+    }
+    step("Assistant, run_query: a query that ends in a comment, in semicolons or in the line of a script is run as it was written",
+         wrong.isEmpty(), wrong.join(" || "));
+    if (!m_oracle)
+        return;
+
+    // ---- Oracle: the source of a unit
+    m_answersOwn = true;
+    const toAssistantPermissions typeBefore = toAssistantPermissions::of(*m_connection);
+    const auto forget = []()
+    {
+        QSettings settings;
+        for (const QString &key : settings.allKeys())
+            if (key.startsWith("Assistant/") && key.endsWith("/type"))
+                settings.remove(key);
+        settings.sync();
+    };
+    forget();
+    {
+        toAssistantPermissions given;
+        given.type = toAssistantContext::Development;
+        given.store(*m_connection);
+    }
+    const QStringList drops = { "begin execute immediate 'drop view tora_smoke_end_vt'; exception when others then null; end;",
+                                "begin execute immediate 'drop view tora_smoke_end_v'; exception when others then null; end;",
+                                "begin execute immediate 'drop procedure tora_smoke_end_p'; exception when others then null; end;",
+                                "begin execute immediate 'drop procedure tora_smoke_end_e'; exception when others then null; end;",
+                                "begin execute immediate 'drop table tora_smoke_end_t purge'; exception when others then null; end;" };
+    for (const QString &drop : drops)
+        otherSession(drop);
+    otherSession("create table tora_smoke_end_t (id number)");
+    otherSession("create view tora_smoke_end_vt as select id from tora_smoke_end_t");
+    // VALID or INVALID, and the version its source names
+    const auto listed = [this](const QString &name, const QString &type)
+    {
+        return otherSession(QString("select nvl(max(status), 'gone') from user_objects where object_name = '%1' and object_type = '%2'").arg(name, type)) + " "
+               + otherSession(QString("select nvl(max(regexp_substr(text, 'v[0-9]+')), 'no version') from user_source where name = '%1' and text like '%/* v%'").arg(name));
+    };
+    // whether a row goes into the table, past its trigger
+    const auto inserts = [this](const QString &into)
+    {
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            toQuery query(session, "insert into " + into + " (id) values (1)", toQueryParams());
+            query.eof();
+            session->rollback();
+        }
+        catch (const QString &problem)
+        {
+            return "no insert: " + problem.simplified().left(60);
+        }
+        return QString("insert");
+    };
+    // the question of Undo is answered Yes
+    QTimer answers;
+    connect(&answers, &QTimer::timeout, this, [&]()
+    {
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && box->property("assistantGate").toBool())
+            {
+                if (QAbstractButton *yes = box->button(QMessageBox::Yes))
+                    yes->click();
+                else
+                    box->reject();
+            }
+    });
+    answers.start(50);
+    wrong.clear();
+    QStringList viewWrong;
+    {
+        toAssistantSession session(*m_connection, nullptr);
+        const auto compile = [&](const QString &sql)
+        {
+            bool answered = false;
+            QJsonObject told;
+            toAssistantTools::find("compile_object")->run(QJsonObject { { "sql", sql } }, session, [&](const QJsonObject &given)
+            {
+                told = given;
+                answered = true;
+            });
+            waitUntil([&] { return answered; }, 30);
+            return told.value("compiled").toArray().at(0).toObject();
+        };
+        const auto undo = [&]()
+        {
+            QString said;
+            bool answered = false;
+            session.undoLastCompile([&](const QString &result) { said = result; answered = true; });
+            waitUntil([&] { return answered; }, 30);
+            return said;
+        };
+        // each compiled twice, then Undo: the first version is back, whole
+        const QString trigger = "create or replace trigger tora_smoke_end_trg before insert on tora_smoke_end_t begin null; /* v%1 */ end; /* the end */";
+        compile(trigger.arg(1));
+        compile(trigger.arg(2));
+        QString said = undo();
+        QString found = listed("TORA_SMOKE_END_TRG", "TRIGGER") + " " + inserts("tora_smoke_end_t");
+        expect("a trigger", found == "VALID v1 insert" && said.contains("is back as it was"), found + " | " + said);
+
+        const QString procedure = "create or replace procedure tora_smoke_end_p as begin null; /* v%1 */ end; /* the end of P */";
+        compile(procedure.arg(1));
+        compile(procedure.arg(2));
+        said = undo();
+        found = listed("TORA_SMOKE_END_P", "PROCEDURE");
+        expect("a procedure", found == "VALID v1" && said.contains("is back as it was"), found + " | " + said);
+
+        const QString view = "create or replace view tora_smoke_end_v as select %1 n from dual /* the end */";
+        compile(view.arg(1));
+        compile(view.arg(2));
+        said = undo();
+        found = otherSession("select nvl(max(status), 'gone') from user_objects where object_name = 'TORA_SMOKE_END_V' and object_type = 'VIEW'") + " "
+                + otherSession("select n from tora_smoke_end_v");
+        expect("a view", found == "VALID 1" && said.contains("is back as it was"), found + " | " + said);
+
+        // and one that ends in the line of a script, as before
+        compile("create or replace procedure tora_smoke_end_p as begin null; /* v3 */ end;\n/\n");
+        compile("create or replace procedure tora_smoke_end_p as begin null; /* v4 */ end;\n/\n");
+        said = undo();
+        found = listed("TORA_SMOKE_END_P", "PROCEDURE");
+        expect("a procedure with the line of a script behind it", found == "VALID v3" && said.contains("is back as it was"), found + " | " + said);
+
+        // a view replaced: its trigger, whose source ends in a comment, is created again whole
+        compile("create or replace trigger tora_smoke_end_vtrg instead of insert on tora_smoke_end_vt for each row begin insert into tora_smoke_end_t values (42); "
+                "/* v1 */ end; /* the end */");
+        const QJsonObject entry = compile("create or replace view tora_smoke_end_vt as select id, 2 v from tora_smoke_end_t");
+        found = listed("TORA_SMOKE_END_VTRG", "TRIGGER") + " " + inserts("tora_smoke_end_vt");
+        if (found != "VALID v1 insert")
+            viewWrong << found + "; told: " + json(entry);
+    }
+    answers.stop();
+    step("Assistant, Undo last compile: a trigger, a procedure and a view whose source ends in a comment are back whole and valid",
+         wrong.isEmpty(), wrong.join(" || "));
+    step("Assistant, compile_object of a view: its trigger, whose source ends in a comment, is created again whole", viewWrong.isEmpty(), viewWrong.join(" || "));
+
+    // ---- the PL/SQL Editor compiles what its sheet holds
+    wrong.clear();
+    toPLSQL *editor = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "PL/SQL Editor")
+            editor = qobject_cast<toPLSQL*>(tool->createWindow());
+    if (!editor)
+        wrong << "no PL/SQL Editor";
+    else
+    {
+        waitQuiet(15);
+        QMetaObject::invokeMethod(editor, "newSheet");
+        wait(300);
+        toPLSQLWidget *sheet = editor->currentEditor();
+        const QString start = "create or replace procedure tora_smoke_end_e as\nbegin\n  null; /* v%1 */\nend;";
+        const QStringList ends = { " /* end of E */", " /* end of E */\n/\n", "\n-- end of E", "\n/\n", "\n  /  ", "" };
+        for (int i = 0; sheet && i < ends.size(); ++i)
+        {
+            sheet->editor()->setText(start.arg(i + 1) + ends.at(i));
+            QMetaObject::invokeMethod(editor, "compile");
+            wait(300);
+            const QString found = listed("TORA_SMOKE_END_E", "PROCEDURE");
+            expect(QString("ending in [%1]").arg(QString(ends.at(i)).replace('\n', "\\n")), found == QString("VALID v%1").arg(i + 1), found);
+        }
+        if (sheet)
+            sheet->editor()->setModified(false);
+        else
+            wrong << "no sheet";
+        editor->close();
+        wait(300);
+    }
+    step("PL/SQL Editor: a procedure that ends in a comment, or has the line of a script behind it, compiles as its sheet holds it",
+         wrong.isEmpty(), wrong.join(" || "));
+
+    for (const QString &drop : drops)
+        otherSession(drop);
+    forget();
+    if (typeBefore.known)
+    {
+        toAssistantPermissions back = typeBefore;
+        back.store(*m_connection);
+    }
+    toGlobalEventSingle::Instance().connectionTypeChanged();
+    m_answersOwn = false;
+}

@@ -37,6 +37,7 @@
 #include "assistant/toassistanttools.h"
 #include "tools/toplsqleditor.h"
 #include "tools/toplsqltext.h"
+#include "parsing/toscriptsplit.h"
 #include "core/utils.h"
 #include "core/toicons.h"
 #include "core/tologger.h"
@@ -146,11 +147,7 @@ bool toPLSQLEditor::compile(CompilationType t)
 
     // As one statement, without the slash of SQL*Plus behind it, and "or
     // replaced": the object exists as a rule
-    QString sql = str;
-    int last = sql.length() - 1;
-    while (last > 0 && (sql.at(last).isSpace() || sql.at(last) == '/'))
-        last--;
-    sql.truncate(last + 1);
+    QString sql = toScriptSplit::withoutEnd(str, toScriptSplit::Oracle, false);
     static const QRegularExpression create("^((?:\\s|--[^\\n]*\\n|/\\*.*?\\*/)*)CREATE\\s+(?!OR\\s+REPLACE\\b)",
                                            QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
     sql.replace(create, "\\1CREATE OR REPLACE ");
