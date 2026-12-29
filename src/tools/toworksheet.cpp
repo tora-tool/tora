@@ -2005,6 +2005,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
     if (ResultTab->indexOf(Result) >= 0 && ResultTab->currentWidget() != Result)
         Result->hide();
 
+    const toSyntaxAnalyzer::statement asked = statement;
     // Substitution variables, Oracle only ("&" is an operator in MySQL and
     // PostgreSQL): the commands that steer them are carried out here, and
     // "&name" in anything else is replaced before the statement goes on
@@ -2319,6 +2320,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                     lockConnectionAct->setDisabled(true);
                 }
                 this->m_lastQuery = statement;
+                m_lastAsked = asked;
                 m_lastQueryAt = QDateTime::currentDateTime();
 
                 // unhide the results pane if there's something to show
@@ -3872,7 +3874,7 @@ void toWorksheet::slotRemoveSaved(QAction *action)
 
 void toWorksheet::slotSaveLast()
 {
-    if (m_lastQuery.firstWord.isEmpty())
+    if (m_lastAsked.firstWord.isEmpty())
     {
         Utils::toAskUser(this, QMessageBox::Warning, tr("No SQL to save"), tr("You haven't executed any SQL yet"), QStringList() << tr("&Ok"));
         return;
@@ -3881,7 +3883,7 @@ void toWorksheet::slotSaveLast()
     QSettings settings;
     settings.beginGroup("toWorksheet");
 
-    QString sql = m_lastQuery.sql.trimmed();
+    QString sql = m_lastAsked.sql.trimmed();
     if (!sql.endsWith(";"))
         sql += ";";
 
@@ -4101,24 +4103,24 @@ void toWorksheet::slotReexecute(void)
 {
     if (Trace && Trace->blocksCommand())
         return;
-    if (m_lastQuery.sql.isEmpty())
+    if (m_lastAsked.sql.isEmpty())
     {
         Utils::toStatusMessage(tr("No statement has been executed in this worksheet yet"));
         return;
     }
-    query(m_lastQuery, Normal, DontSelectQueryEnum);
+    query(m_lastAsked, Normal, DontSelectQueryEnum);
 }
 
 // The last statement gives rows and changes nothing (EXPLAIN is left out:
 // with ANALYZE it carries the statement out).
 bool toWorksheet::lastOnlyReads()
 {
-    if (m_lastQuery.sql.isEmpty())
+    if (m_lastAsked.sql.isEmpty())
         return false;
     static const QStringList reads { "SELECT", "WITH", "TABLE", "VALUES", "SHOW", "DESCRIBE", "DESC" };
-    const QString bare = toScriptSplit::bare(m_lastQuery.sql, scriptDialect(connection()));
+    const QString bare = toScriptSplit::bare(m_lastAsked.sql, scriptDialect(connection()));
     static const QRegularExpression opened("^[(\\s]+");
-    return reads.contains(QString(bare).remove(opened).section(' ', 0, 0)) && !changesRows(m_lastQuery, connection(), textModes());
+    return reads.contains(QString(bare).remove(opened).section(' ', 0, 0)) && !changesRows(m_lastAsked, connection(), textModes());
 }
 
 void toWorksheet::slotRefreshSetup(void)

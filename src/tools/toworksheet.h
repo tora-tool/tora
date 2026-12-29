@@ -423,6 +423,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QWidget           *CurrentTab;
         toSyntaxAnalyzer::statement m_lastQuery; // query is saved in order to reexecute it periodically ("refresh")
         QDateTime m_lastQueryAt;
+        // the same as it was written, before values took the place of &name: what is run again or saved
+        toSyntaxAnalyzer::statement m_lastAsked;
         bool lastOnlyReads();
         toResultItem      *Resources;
         toResultStats     *Statistics;
