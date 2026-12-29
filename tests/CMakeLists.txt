@@ -626,7 +626,7 @@ set_target_properties(csvreadertest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC O
 add_test(NAME csvreader COMMAND csvreadertest)
 
 # The import of table data between the file and the database: columns, values, mappings.
-add_executable(importchecktest importchecktest.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportcheck.cpp)
+add_executable(importchecktest importchecktest.cpp ${PROJECT_SOURCE_DIR}/src/core/toimportcheck.cpp ${PROJECT_SOURCE_DIR}/src/core/tosqlliteral.cpp)
 target_include_directories(importchecktest PRIVATE ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(importchecktest PRIVATE Qt6::Core)
 set_target_properties(importchecktest PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

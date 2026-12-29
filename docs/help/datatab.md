@@ -25,11 +25,13 @@ the table, then **Commit** or **Roll back**.
 
 What is typed goes to the database as a text, which the database reads by
 the column's type and refuses when it does not fit. On MySQL and MariaDB a
-BIT and a YEAR column are the exception, because the server reads a text
-for them as something else than it shows: they are sent as a number, so
-`5` typed into a BIT column is the number 5 and `0` in a YEAR column the
-year 0000, and a text that is no whole number (`0x05`, `true`, `5.00`) is
-refused in a strict session, as sessions are unless set otherwise.
+BIT column is the exception, because the server stores the bytes of a text
+there: it is sent a number, so `5` typed into it is the number 5, and a
+text that is no whole number (`0x05`, `true`, `5.00`) is refused in a
+strict session, as sessions are unless set otherwise. A year of one or two
+digits in a YEAR column is the one the server reads in it (`98` is 1998,
+`00` is 2000), but for `0`: the grid shows the year 0000 so, and it is
+taken as that.
 
 Edited rows are shown in italics and blue, added rows in bold and green,
 deleted rows struck through. NULL values are shown dimmed.

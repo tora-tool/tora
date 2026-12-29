@@ -8,6 +8,7 @@
 
 #include "core/toimportcheck.h"
 #include "core/toimportnumber.h"
+#include "core/tosqlliteral.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QCryptographicHash>
@@ -1119,7 +1120,13 @@ static Converted convertPlain(const Table &table, const Column &column, const Tr
             }
             else
                 return failed(Failure::NotNumber, tr("a date or a time, the column holds numbers"));
-            return number(table, column, d);
+            const Converted read = number(table, column, d);
+            if (read.failed != Failure::None || (table.dialect != MySql && table.dialect != MariaDb)
+                    || !column.type.startsWith(QLatin1String("year"), Qt::CaseInsensitive))
+                return read;
+            // the digits as the file has them: 0000 and 00 are two years
+            static const QRegularExpression digits(QStringLiteral("^[0-9]+$"));
+            return value(toSqlLiteral::year(v.kind == toImportValue::Text && digits.match(text).hasMatch() ? text : read.text));
         }
         case Column::Date:
         case Column::DateTime:

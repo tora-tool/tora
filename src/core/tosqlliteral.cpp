@@ -286,6 +286,19 @@ QString toSqlLiteral::value(Dialect dialect, const QString &type, const QVariant
     }
 }
 
+QString toSqlLiteral::year(const QString &text)
+{
+    static const QRegularExpression digits(QStringLiteral("^\\s*([0-9]+)\\s*$"));
+    const QString written = digits.match(text).captured(1);
+    bool whole = false;
+    const uint number = written.toUInt(&whole);
+    if (!whole)
+        return text;
+    if (number > 99 || written == QLatin1String("0000"))
+        return written;
+    return QString::number(number + (number < 70 ? 2000 : 1900));
+}
+
 bool toSqlLiteral::readsByType(Dialect dialect, bool bound)
 {
     return dialect == MySql || (dialect == Oracle && bound);
@@ -296,8 +309,10 @@ QString toSqlLiteral::typed(Dialect dialect, const QString &declared, const QStr
     // the type's name, without its length and what follows it
     static const QRegularExpression word(QStringLiteral("^\\s*([A-Za-z0-9_]+)"));
     const QString type = word.match(declared).captured(1).toLower();
-    if (dialect == MySql && (type == QLatin1String("bit") || type == QLatin1String("year")))
+    if (dialect == MySql && type == QLatin1String("bit"))
         return QStringLiteral("CAST(%1 AS UNSIGNED)").arg(operand);
+    if (dialect == MySql && type == QLatin1String("year") && !bound && !text.isEmpty())
+        return toSqlLiteral::text(MySql, text == QLatin1String("0") ? QStringLiteral("0000") : year(text));
     if (dialect == Oracle && bound && use == Find)
     {
         if (type == QLatin1String("char") && text.toUtf8().size() <= OracleCharBytes)

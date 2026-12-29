@@ -218,7 +218,7 @@ QString toResultTableData::typedLiteral(toConnectionSubLoan &conn, int column, t
     if (value.isBinary())
         return literal;
     return toSqlLiteral::typed(literalDialect(conn.ParentConnection), declaredType(conn, Model->headerData(column, Qt::Horizontal, Qt::DisplayRole).toString()),
-                               literal, use, false);
+                               literal, use, false, value.isNull() ? QString() : value.editData());
 }
 
 void toResultTableData::watchRowKeys(toResultTableData *tab)

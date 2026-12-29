@@ -206,8 +206,10 @@ Values are sent as bind variables, never pasted into the statement, so
 quotes, ampersands and line ends in the data arrive as they are. A key is
 compared as its column compares: on Oracle a CHAR or NCHAR key finds its
 row whatever blanks the column pads it with, and on MySQL and MariaDB a
-YEAR or BIT column takes and is found by the number in the file (the year
-`0` or `0000` is the year 0000).
+BIT column takes and is found by the number in the file. A year of a YEAR
+column is read as those servers read it in a text and shown with four
+digits: `98` is 1998, `0` and `00` are 2000, and only `0000` is the year
+0000. (TOra's own export of a table writes the year 0000 as `0`.)
 
 ## The cleaned copy {#copy}
 <!-- index: cleaned copy; import, copy of the rows loaded -->

@@ -6060,7 +6060,8 @@ void toSmokeTest::lostSessionTest(toBrowser *browser)
 
 // MySQL and MariaDB: BIT and YEAR read a text as something else than it
 // shows (a text is a BIT's bytes, and the text '0' is the year 2000). What
-// is typed into such a cell is the number stored, a text that is no number
+// is typed into a BIT cell is the number stored, a year is the server's for
+// its digits but for 0, the grid's word for 0000, a text that is no number
 // is refused, and a row is found by such a key. Judged by what another
 // session finds in the table.
 void toSmokeTest::typedValuesTest(toBrowser *browser)
@@ -6157,7 +6158,9 @@ void toSmokeTest::typedValuesTest(toBrowser *browser)
 
     taken("Y", "0", "1=255/9/0/one 2=2/2/0/two");
     taken("Y", "2026", "1=255/9/2026/one 2=2/2/0/two");
+    taken("Y", "00", "1=255/9/2000/one 2=2/2/0/two");
     taken("Y", "0000", "1=255/9/0/one 2=2/2/0/two");
+    taken("Y", "01", "1=255/9/2001/one 2=2/2/0/two");
     taken("Y", "99", "1=255/9/1999/one 2=2/2/0/two");
     refused("Y", "abc");
     refused("Y", "3000");
@@ -6177,7 +6180,8 @@ void toSmokeTest::typedValuesTest(toBrowser *browser)
         else
             did << "the copy of the row with the year 0";
     }
-    step("Data tab, MySQL and MariaDB: 0 typed into a YEAR column is the year 0000, not 2000, also in a copied row; other years as typed, and no year refused",
+    step("Data tab, MySQL and MariaDB: 0 typed into a YEAR column is the year 0000 the grid shows as 0, also in a copied row; 00 is 2000 and 99 is 1999 as on the server, "
+         "other years as typed, and no year refused",
          wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     wrong.clear();
     did.clear();

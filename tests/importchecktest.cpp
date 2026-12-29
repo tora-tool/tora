@@ -293,6 +293,13 @@ void mysql()
     const Column bit64 = mysqlColumn("mask", "bit(64)", "", "64", "", "", "YES", false, "", "");
     expect(out(t, bit64, text("18446744073709551615")), "=18446744073709551615", "bit(64) at its largest");
     expect(out(t, bit64, text("18446744073709551616")), bad(Failure::OutOfRange), "bit(64) one more");
+    // a year has four digits: fewer are read as the server reads them
+    const Column year = mysqlColumn("y", "year", "", "4", "0", "", "YES", false, "", "");
+    for (const auto &each : QList<QPair<QString, QString>> { { "98", "=1998" }, { "00", "=2000" }, { "0", "=2000" }, { "01", "=2001" }, { "0000", "=0000" }, { " 69 ", "=2069" },
+        { "2026", "=2026" } })
+        expect(out(t, year, text(each.first)), each.second, qPrintable("year " + each.first));
+    expect(out(t, year, text("2156")), bad(Failure::OutOfRange), "year 2156");
+    expect(out(t, year, text("abc")), bad(Failure::NotNumber), "year abc");
     const Column dec = mysqlColumn("amount", "decimal(8,2) unsigned", "", "8", "2", "", "YES", false, "", "");
     expect(out(t, dec, text("-1.5")), bad(Failure::OutOfRange), "unsigned decimal");
     const Column vc = mysqlColumn("name", "varchar(40)", "40", "", "", "", "NO", false, "", "");

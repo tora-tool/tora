@@ -193,17 +193,17 @@ void mysql()
         same(Statements(bits, all, Insert).literal({ v("1"), v("5") }), "INSERT INTO `b` (`id`, `flags`) VALUES (1, 5)", "MySQL insert into a BIT column, literal");
     }
     {
-        // and YEAR takes the text '0' for 2000: a number as well, to store and to find a row by
+        // YEAR takes a text: the check has given it four digits
         Table years;
         years.dialect = MySql;
         years.name = "y";
         years.columns << mysqlColumn("y", "year", "", "4", "0", "", "NO", false, "", "PRI") << mysqlColumn("flags", "bit(8)", "", "8", "", "", "YES", false, "", "");
         const Mapping all = files(years);
-        same(Statements(years, all, Insert).bound({ v("0"), v("5") }).sql,
-             "INSERT INTO `y` (`y`, `flags`) VALUES (CAST(:b1<char[4000]> AS UNSIGNED), CAST(:b2<char[4000]> AS UNSIGNED))", "MySQL insert into a YEAR column, bound");
-        same(Statements(years, all, Update).bound({ v("0"), v("5") }).sql,
-             "UPDATE `y` SET `flags` = CAST(:b1<char[4000]> AS UNSIGNED) WHERE `y` = CAST(:b2<char[4000]> AS UNSIGNED)", "MySQL update by a YEAR key, bound");
-        same(Statements(years, all, Delete).literal({ v("0"), v("5") }), "DELETE FROM `y` WHERE `y` = 0", "MySQL delete by a YEAR key, literal");
+        same(Statements(years, all, Insert).bound({ v("2000"), v("5") }).sql,
+             "INSERT INTO `y` (`y`, `flags`) VALUES (:b1<char[4000]>, CAST(:b2<char[4000]> AS UNSIGNED))", "MySQL insert into a YEAR column, bound");
+        same(Statements(years, all, Update).bound({ v("0000"), v("5") }).sql,
+             "UPDATE `y` SET `flags` = CAST(:b1<char[4000]> AS UNSIGNED) WHERE `y` = :b2<char[4000]>", "MySQL update by a YEAR key, bound");
+        same(Statements(years, all, Delete).literal({ v("0000"), v("5") }), "DELETE FROM `y` WHERE `y` = 0000", "MySQL delete by a YEAR key, literal");
     }
     same(Statements(t, m, Insert).emptyTable(true, false), "TRUNCATE TABLE `shop`.`it``em`", "MySQL truncate");
 }
@@ -246,7 +246,17 @@ void oracleFixed()
     same(toSqlLiteral::typed(toSqlLiteral::Oracle, "CHAR(5)", "'x'", toSqlLiteral::Find, false, "x"), "'x'", "a literal to find a CHAR by");
     same(toSqlLiteral::typed(toSqlLiteral::Oracle, "VARCHAR2(5)", ":b", toSqlLiteral::Find, true, "x"), ":b", "a VARCHAR2");
     same(toSqlLiteral::typed(toSqlLiteral::MySql, "bit(8)", "'5'", toSqlLiteral::Store, false), "CAST('5' AS UNSIGNED)", "MySQL BIT");
-    same(toSqlLiteral::typed(toSqlLiteral::MySql, "year(4)", "'0'", toSqlLiteral::Find, false), "CAST('0' AS UNSIGNED)", "MySQL YEAR");
+    same(toSqlLiteral::typed(toSqlLiteral::MySql, "year(4)", "'0'", toSqlLiteral::Find, false, "0"), "'0000'", "MySQL YEAR, 0 as the grid shows 0000");
+    same(toSqlLiteral::typed(toSqlLiteral::MySql, "year", "'00'", toSqlLiteral::Store, false, "00"), "'2000'", "MySQL YEAR, 00");
+    same(toSqlLiteral::typed(toSqlLiteral::MySql, "year", "NULL", toSqlLiteral::Store, false), "NULL", "MySQL YEAR, no value");
+    same(toSqlLiteral::typed(toSqlLiteral::MySql, "year", "'x'", toSqlLiteral::Store, false, "x"), "'x'", "MySQL YEAR, no year");
+    same(toSqlLiteral::typed(toSqlLiteral::MySql, "year", ":b", toSqlLiteral::Store, true, "2000"), ":b", "MySQL YEAR, bound");
+    // as both servers store a text in a YEAR column
+    const QList<QPair<QString, QString>> years { { "0", "2000" }, { "00", "2000" }, { "000", "2000" }, { "0000", "0000" }, { "00000", "2000" }, { "1", "2001" },
+        { "01", "2001" }, { "0001", "2001" }, { "69", "2069" }, { "70", "1970" }, { "98", "1998" }, { "098", "1998" }, { "0098", "1998" }, { " 7 ", "2007" },
+        { "100", "100" }, { "1998", "1998" }, { "2155", "2155" }, { "", "" }, { "-1", "-1" }, { "5.00", "5.00" }, { "99999999999", "99999999999" } };
+    for (const auto &each : years)
+        same(toSqlLiteral::year(each.first), each.second, qPrintable("the year " + each.first));
     same(toSqlLiteral::typed(toSqlLiteral::MySql, "bigint(20) unsigned", "'5'", toSqlLiteral::Store, false), "'5'", "MySQL BIGINT");
     same(toSqlLiteral::typed(toSqlLiteral::MySql, "binary(4)", "'5'", toSqlLiteral::Store, false), "'5'", "MySQL BINARY is no BIT");
     same(toSqlLiteral::typed(toSqlLiteral::PostgreSql, "bit(8)", "'5'", toSqlLiteral::Store, false), "'5'", "PostgreSQL: nothing added");

@@ -47,8 +47,10 @@ namespace toSqlLiteral
     // cast to the declared type is no substitute: it cuts a value that is
     // too long without an error.) Where the server's rule for a text gives
     // something else, the operand gets the type that reads it right:
-    // - MySQL, MariaDB: BIT takes a text as its bytes, and YEAR takes the
-    //   text '0' for 2000. Both are given a number.
+    // - MySQL, MariaDB: BIT takes a text as its bytes. It is given a number.
+    // - MySQL, MariaDB, a literal for a YEAR column: `text` with its four
+    //   digits (year()), but the text 0, which is how the grid shows the
+    //   year 0000. A bind is to be one already.
     // - Oracle, a bind to find a row by in a CHAR or NCHAR column: a bind is
     //   a VARCHAR2, against which the blanks the column pads with count. It
     //   is made a CHAR of the greatest length, which compares as the column
@@ -57,6 +59,11 @@ namespace toSqlLiteral
     //   would cut it to a key that may be there.
     TORA_EXPORT QString typed(Dialect dialect, const QString &declared, const QString &operand, Use use, bool bound,
                               const QString &text = QString());
+    // A year as MySQL and MariaDB read it in a text, with its four digits: 98
+    // is 1998, 7 and 07 are 2007, 0 and 00 are 2000, and 0000 is the year 0000.
+    // (With fewer a bound text is compared as a number, and finds no row.)
+    // Any other text is left as it is, for the server to refuse.
+    TORA_EXPORT QString year(const QString &text);
     // whether typed() changes any operand there: whether the declared types are worth reading
     TORA_EXPORT bool readsByType(Dialect dialect, bool bound);
     // the most an Oracle CHAR holds in bytes, and an NCHAR in characters

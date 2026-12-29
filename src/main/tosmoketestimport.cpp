@@ -3691,27 +3691,28 @@ void toSmokeTest::importTypesTest()
         wrong << "the test's table: " + madeYears.left(160);
     else
     {
-        QString said = load(years, "ID,Y,B\n1,0000,5\n2,0,0\n3,2026,255\n4,99,1\n", { "ID", "Y", "B" }, "ID", toImport::Insert);
+        QString said = load(years, "ID,Y,B\n1,0000,5\n2,0,0\n3,2026,255\n4,99,1\n5,00,2\n6,01,3\n7,69,4\n", { "ID", "Y", "B" }, "ID", toImport::Insert);
         QString got = otherSession(yearHolds);
-        if (!said.isEmpty() || got != "1=0/5 2=0/0 3=2026/255 4=1999/1")
-            wrong << QString("Insert of the years 0000, 0, 2026 and 99: holds [%1]; %2").arg(got, said.left(120));
+        if (!said.isEmpty() || got != "1=0/5 2=2000/0 3=2026/255 4=1999/1 5=2000/2 6=2001/3 7=2069/4")
+            wrong << QString("Insert of the years 0000, 0, 2026, 99, 00, 01 and 69: holds [%1]; %2").arg(got, said.left(120));
         else
             did << "Insert: [" + got + "]";
-        // by the year 0, which two rows have, and by a BIT
-        said = load(years, "Y,B\n0,7\n", { "Y", "B" }, "Y", toImport::Update);
+        // by the year 0000, by 2000, which two rows have, by a year of two digits, and by a BIT
+        said = load(years, "Y,B\n0000,7\n00,8\n99,9\n", { "Y", "B" }, "Y", toImport::Update);
         got = otherSession(yearHolds);
-        if (!said.isEmpty() || got != "1=0/7 2=0/7 3=2026/255 4=1999/1")
-            wrong << QString("Update by the year 0: holds [%1]; %2 unmatched; %3").arg(got).arg(loaded.unmatched).arg(said.left(120));
+        if (!said.isEmpty() || got != "1=0/7 2=2000/8 3=2026/255 4=1999/9 5=2000/8 6=2001/3 7=2069/4")
+            wrong << QString("Update by the years 0000, 00 and 99: holds [%1]; %2 unmatched; %3").arg(got).arg(loaded.unmatched).arg(said.left(120));
         else
-            did << "Update by the year 0: [" + got + "]";
-        said = load(years, "B,Y\n255,2000\n", { "B", "Y" }, "B", toImport::Update);
+            did << "Update by the years 0000, 00 and 99: [" + got + "]";
+        said = load(years, "B,Y\n255,70\n", { "B", "Y" }, "B", toImport::Update);
         got = otherSession(yearHolds);
-        if (!said.isEmpty() || got != "1=0/7 2=0/7 3=2000/255 4=1999/1")
+        if (!said.isEmpty() || got != "1=0/7 2=2000/8 3=1970/255 4=1999/9 5=2000/8 6=2001/3 7=2069/4")
             wrong << QString("Update by a BIT: holds [%1]; %2 unmatched; %3").arg(got).arg(loaded.unmatched).arg(said.left(120));
         else
             did << "Update by a BIT: [" + got + "]";
     }
     otherSession("drop table " + years);
-    step("Import, MySQL and MariaDB: the years 0000 and 0 of a file are the year 0000, not 2000, and rows are found by a YEAR key of 0 and by a BIT key",
+    step("Import, MySQL and MariaDB: a year of a file is the one the server reads in its digits (0000 the year 0000, 00 and 0 the year 2000, 99 the year 1999), "
+         "and rows are found by such a key and by a BIT key",
          wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
 }
