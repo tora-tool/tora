@@ -85,6 +85,8 @@ class toImportData : public toToolWidget
         void mapByPosition();
         void clearMapping();
         void check();
+        // Shows the first formula results the workbook does not confirm, and asks whether they are taken
+        void confirmFormulas();
         void load();
         void cancel();
         void commit();
@@ -186,7 +188,7 @@ class toImportData : public toToolWidget
         enum Tone { Plain, Good, Waiting, Problem };
         void say(const QString &text, Tone tone = Plain);
         bool sure(bool committing);
-        QPushButton *CheckButton, *LoadButton, *CancelButton, *CommitButton, *RollbackButton, *CopyButton;
+        QPushButton *CheckButton, *LoadButton, *CancelButton, *CommitButton, *RollbackButton, *CopyButton, *FormulaButton;
         // of the load whose rows the copy holds: the user's file the rows
         // came from, how a text file of it is written, the files that are
         // never written over
@@ -219,6 +221,13 @@ class toImportData : public toToolWidget
         toImportLoadResult Loaded;
         QString LoadedInto;     // the table of the last load, as its statements name it
         bool Checked = false;
+        /** The file and sheet whose unconfirmed formula results the user
+         * took; of any other, they read as errors. */
+        QString TakenFor;
+        QString takenKey() const;
+        /** Formula results the workbook does not confirm, in the file
+         * columns that are mapped to a table column, as the check found. */
+        qint64 unconfirmedMapped() const;
         bool WantPreview = false, WantDescribe = false, WantCheck = false, WantLoad = false;
         QString Running;            // "check", "load"... or nothing
 };

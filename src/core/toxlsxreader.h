@@ -39,6 +39,11 @@ public:
     // set). Before open().
     void setStringLimit(qint64 characters);
 
+    // Formula results that the workbook does not confirm as calculated are
+    // taken as they stand in the file, where they read as errors unless
+    // this is set: the user's to decide. Before select().
+    void setTakeUnconfirmed(bool take);
+
     // false: error() says why
     bool open(const QString &file);
     // A device with random access, which stays the caller's
@@ -48,6 +53,7 @@ public:
     bool select(int sheet) override;
     bool next(toImportRow &row) override;
     QString error() const override;
+    toImportUnconfirmed unconfirmed() const override;
 
     // Whether the workbook counts its dates from 1904 (old Excel for the Mac)
     bool date1904() const;

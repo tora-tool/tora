@@ -165,6 +165,7 @@ Opened open(const toImportFile &file)
     else
     {
         auto reader = std::make_unique<toXlsxReader>();
+        reader->setTakeUnconfirmed(file.takeUnconfirmed);
         if (!reader->open(file.path) || !reader->select(file.sheet))
         {
             o.error = reader->error();
@@ -721,6 +722,7 @@ bool toImportEngine::check(const toImportFile &file, const Table &table, const M
             result.failingRows = checker.failingRows();
             result.counts = checker.counts();
             result.readings = checker.readings();
+            result.unconfirmed = o.reader->unconfirmed();
             if (!result.canceled && result.error.isEmpty())
                 result.seen = read.seen();
         }

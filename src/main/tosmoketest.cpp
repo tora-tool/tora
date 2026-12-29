@@ -191,6 +191,9 @@ void toSmokeTest::watch()
     // the SQL Editor's question on Commit while a choice waits: its step answers it
     if (dialog->objectName() == "worksheetEndQuestion")
         return;
+    // the import window's question about formula results the workbook does not confirm: its step answers it
+    if (dialog->objectName() == "importFormulaQuestion")
+        return;
     // and its question before the table is emptied, in the steps that empty it
     if ((dialog->objectName() == "importEmptyQuestion" || dialog->objectName() == "importCloseQuestion") && m_doing == "Import window: failures")
         return;

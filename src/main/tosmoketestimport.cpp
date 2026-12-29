@@ -2439,6 +2439,8 @@ void toSmokeTest::importWriterTest()
     }
     QTemporaryDir folder;
     int files = 0;
+    // what the workbook says of its calculation, in place of the mark; empty: the mark, or nothing
+    QByteArray calculation;
     // Rows of ID, AMOUNT and TOTAL = AMOUNT * 3. How TOTAL is written, a
     // letter a row: 'n' a number; 'r' a formula with its result; 'z' a
     // formula with a 0 in place of its result; 'a' an array formula for this
@@ -2474,7 +2476,7 @@ void toSmokeTest::importWriterTest()
             maker.add("docProps/app.xml", "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Application>" + application
                                           + "</Application></Properties>");
         maker.add("xl/workbook.xml", "<workbook xmlns=\"" + main + "\" xmlns:r=\"" + rel + "\"><sheets><sheet name=\"Totals\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
-                                     + (marked ? QByteArray("<calcPr fullCalcOnLoad=\"1\"/>") : QByteArray()) + "</workbook>");
+                                     + (!calculation.isEmpty() ? calculation : marked ? QByteArray("<calcPr fullCalcOnLoad=\"1\"/>") : QByteArray()) + "</workbook>");
         maker.add("xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"" + package + "\"><Relationship Id=\"rId1\" Type=\"" + rel
                                                 + "/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>");
         maker.add("xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + main + "\"><sheetData>" + rows + "</sheetData></worksheet>");
@@ -2563,6 +2565,129 @@ void toSmokeTest::importWriterTest()
     step("Import window: a formula's result is loaded only from a workbook whose writer is known to calculate and that is not marked for calculation; from any other "
          "the cells of a formula and those in the range of an array formula fail the check and say why, and cells without a formula load",
          wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+
+    // Results the workbook does not confirm are the user's to take: Load is
+    // held, "Formula Results..." shows the first of them, and only the
+    // answer that takes them lets them load, for that file alone.
+    {
+        QStringList off, went;
+        QPushButton *formulas = window->findChild<QPushButton*>("importFormulas");
+        QLabel *note = window->findChild<QLabel*>("importFailureNote");
+        // the question, answered by its button; what it showed
+        QString shown;
+        const auto answerWith = [&](const QString &button)
+        {
+            shown.clear();
+            const auto tries = std::make_shared<int>(0);
+            const auto press = std::make_shared<std::function<void()>>();
+            *press = [this, &shown, button, tries, press]()
+            {
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && box->objectName() == "importFormulaQuestion")
+                        for (QAbstractButton *each : box->buttons())
+                            if (each->text().remove('&') == button && each->isEnabled())
+                            {
+                                shown = box->text() + " / " + box->informativeText();
+                                if (qEnvironmentVariableIsSet("TORA_SMOKE_PICTURES"))
+                                    box->grab().save(QString::fromLocal8Bit(qgetenv("TORA_SMOKE_PICTURES")) + "/import-formula-question.png");
+                                each->click();
+                                return;
+                            }
+                if (++*tries < 40)
+                    QTimer::singleShot(250, this, *press);
+            };
+            QTimer::singleShot(250, this, *press);
+        };
+        const auto state = [&]()
+        {
+            return QString("%1 failing, Load %2, the button %3").arg(window->checkResult().failingRows).arg(loadButton->isEnabled() ? "free" : "held",
+                                                                                                      formulas && formulas->isVisible() ? "shown" : "hidden");
+        };
+        const auto table4 = [&]()
+        {
+            QString got = otherSession(holds);
+            return got == "(none)" || got.isEmpty() ? QString("nothing") : got;
+        };
+        const auto trial = [&](const QString &what, const QByteArray &application, const QByteArray &says, const QString &why)
+        {
+            otherChange("delete from " + table);
+            pick("importLoad", 0);
+            calculation = says;
+            const QString path = book(application, false, "rrrr");
+            calculation.clear();
+            window->setFile(path);
+            settle();
+            const QString first = state();
+            const QString reason = failures && failures->rowCount() > 0 && failures->item(0, 3) ? failures->item(0, 3)->text() : QString();
+            const QString noteHeld = note ? note->text() : QString();
+            if (qEnvironmentVariableIsSet("TORA_SMOKE_PICTURES"))
+                window->grab().save(QString::fromLocal8Bit(qgetenv("TORA_SMOKE_PICTURES")) + "/import-formula-held.png");
+            // not taken: as it was
+            answerWith("Don't Take Them");
+            if (formulas)
+                formulas->click();
+            settle();
+            const QString declined = state(), asked = shown;
+            loadButton->click();
+            settle();
+            const QString untouched = table4();
+            // taken: checked again with the results as values, and loaded
+            answerWith("Take the Values");
+            if (formulas)
+                formulas->click();
+            waitUntil([&]() { return window->idle() && window->checked(); }, 60);
+            const QString taken = state(), noteTaken = note ? note->text() : QString(), said = status->text();
+            if (loadButton->isEnabled())
+                loadButton->click();
+            settle();
+            const QString loaded = table4();
+            // only what is not as expected is said
+            QStringList not_;
+            if (first != "4 failing, Load held, the button shown")
+                not_ << "at first " + first;
+            if (!reason.contains(why))
+                not_ << QString("the failure reads \"%1\"").arg(reason.left(200));
+            if (!noteHeld.contains("4 formula results are not confirmed"))
+                not_ << QString("the note reads \"%1\"").arg(noteHeld.right(160));
+            if (!asked.contains("4 formula results") || !asked.contains(why) || !asked.contains("C2 = 30") || !asked.contains("C5 = 120")
+                    || !asked.contains("TOTAL", Qt::CaseInsensitive))
+                not_ << QString("the question showed \"%1\"").arg(asked.simplified().left(400));
+            if (declined != first || untouched != "nothing")
+                not_ << QString("after \"Don't Take Them\" %1 and the table held [%2]").arg(declined, untouched);
+            if (taken != "0 failing, Load free, the button hidden" || !noteTaken.contains("were taken as they stand") || !said.contains("all good"))
+                not_ << QString("after \"Take the Values\" %1, the note \"%2\", the window said \"%3\"").arg(taken, noteTaken.right(120), said.left(80));
+            if (loaded != all)
+                not_ << QString("the table holds [%1]").arg(loaded);
+            if (!not_.isEmpty())
+                off << what + ": " + not_.join("; ");
+            else
+                went << what;
+            return path;
+        };
+        trial("true results written by a library", library, QByteArray(), "not known to calculate");
+        trial("a workbook that names no writer", QByteArray(), QByteArray(), "does not name the program");
+        trial("written by Microsoft Excel, its calculation not completed", excel, "<calcPr calcId=\"191029\" calcCompleted=\"0\"/>", "not completed");
+        trial("the same said as false, with manual calculation", excel, "<calcPr calcMode=\"manual\" calcCompleted=\"false\"/>", "not completed");
+        trial("marked for calculation when it is opened", excel, "<calcPr fullCalcOnLoad=\"1\"/>", "not calculated");
+        // the word is for the file it was given for: the next one is held again
+        otherChange("delete from " + table);
+        pick("importLoad", 0);
+        window->setFile(book(library, false, "rrrr"));
+        settle();
+        if (state() != "4 failing, Load held, the button shown")
+            off << "another file after one whose results were taken: " + state();
+        // and a workbook that confirms its results has nothing to ask about
+        calculation = "<calcPr calcId=\"191029\" calcCompleted=\"1\"/>";
+        window->setFile(book(excel, false, "rrrr"));
+        calculation.clear();
+        settle();
+        if (state() != "0 failing, Load free, the button hidden")
+            off << "written by Microsoft Excel with its calculation completed: " + state();
+        step("Import window: formula results the workbook does not confirm (an unknown writer, none named, a calculation not completed or not done yet) hold Load; "
+             "\"Formula Results...\" shows the first of them as they would be loaded and why; \"Don't Take Them\" changes nothing, \"Take the Values\" has "
+             "the file checked again and loaded with them, for that file alone",
+             off.isEmpty(), off.isEmpty() ? went.join("; ") : off.join(" | "));
+    }
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
     otherSession("drop table " + table);

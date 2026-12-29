@@ -326,6 +326,51 @@ int main(int argc, char **argv)
             const QString row = rowWith(mark);
             check(row == "N:10|N:0|T:text|N:6|B:true|T:plain", "not marked: the stored results are read", QString::fromLatin1(mark) + " " + row);
         }
+        // The same of a workbook that says its last calculation was not completed
+        for (const QByteArray &mark : { QByteArray("<calcPr calcId=\"191029\" calcCompleted=\"0\"/>"), QByteArray("<calcPr calcMode=\"manual\" calcCompleted=\"false\"/>") })
+        {
+            const QString row = rowWith(mark);
+            const QStringList got = row.split('|');
+            check(got.size() == 6 && got.at(0) == "N:10" && got.at(1).startsWith("E:") && got.at(1).contains("not completed") && got.at(2) == got.at(1)
+                      && got.at(3) == got.at(1) && got.at(4) == got.at(1) && got.at(5) == "T:plain",
+                  "calculation not completed: a formula's stored result is an error in the cell", QString::fromLatin1(mark) + " " + row);
+        }
+        for (const QByteArray &mark : { QByteArray("<calcPr calcCompleted=\"1\"/>"), QByteArray("<calcPr calcCompleted=\"true\"/>"), QByteArray("<calcPr calcMode=\"manual\"/>") })
+        {
+            const QString row = rowWith(mark);
+            check(row == "N:10|N:0|T:text|N:6|B:true|T:plain", "calculation completed: the stored results are read", QString::fromLatin1(mark) + " " + row);
+        }
+        // What is not confirmed is counted by column with the first values as they would be loaded, and is taken
+        // only on the user's word
+        for (const QByteArray &mark : { QByteArray("<calcPr fullCalcOnLoad=\"1\"/>"), QByteArray("<calcPr calcCompleted=\"0\"/>") })
+            for (const bool take : { false, true })
+            {
+                QMap<QByteArray, QByteArray> parts = book();
+                parts["xl/workbook.xml"].replace("</sheets>", "</sheets>" + mark);
+                parts["xl/worksheets/data.xml"] = QByteArray("<worksheet xmlns=\"") + Main + "\"><sheetData><row r=\"1\">" + cells + "</row><row r=\"2\">"
+                                                  + QByteArray(cells).replace("1\"", "2\"").replace("<v>0</v>", "<v>7</v>") + "</row></sheetData></worksheet>";
+                Opened file(parts);
+                file.reader.setTakeUnconfirmed(take);
+                const QStringList rows = file.ok ? rowsOf(file.reader, 0) : QStringList();
+                const toImportUnconfirmed doubted = file.reader.unconfirmed();
+                QStringList first;
+                for (const toImportUnconfirmed::Cell &cell : doubted.first)
+                    first << QString("%1.%2=%3").arg(cell.column).arg(cell.row).arg(cell.shown);
+                const QString values = rows.value(0).mid(3);
+                check(rows.size() == 2 && (take ? values == "N:10|N:0|T:text|N:6|B:true|T:plain" : values.count("E:") == 4)
+                          && doubted.counts.size() == 4 && doubted.count({ 1, 2, 3, 4 }) == 8 && doubted.count({ 0, 5 }) == 0 && doubted.count({ 1 }) == 2
+                          && first.join(' ') == "1.1=0 2.1=\"text\" 3.1=6 4.1=TRUE 1.2=7 2.2=\"text\" 3.2=6 4.2=TRUE" && !doubted.why.isEmpty(),
+                      take ? "results not confirmed, taken on the user's word: read as values, and still counted" : "results not confirmed: errors, counted, the first shown",
+                      QString::fromLatin1(mark) + " " + values + " / " + first.join(' ') + " / " + doubted.why);
+            }
+        {
+            QMap<QByteArray, QByteArray> parts = book();
+            parts["xl/worksheets/data.xml"] = QByteArray("<worksheet xmlns=\"") + Main + "\"><sheetData><row r=\"1\">" + cells + "</row></sheetData></worksheet>";
+            Opened file(parts);
+            const QStringList rows = file.ok ? rowsOf(file.reader, 0) : QStringList();
+            check(rows.size() == 1 && file.reader.unconfirmed().counts.isEmpty() && file.reader.unconfirmed().why.isEmpty(),
+                  "a workbook that confirms its results: nothing is counted as unconfirmed", rows.value(0));
+        }
     }
 
     // A formula's stored result is taken only from a workbook whose writer is known to calculate: the workbook names it.

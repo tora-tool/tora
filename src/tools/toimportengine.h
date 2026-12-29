@@ -34,6 +34,7 @@ struct toImportFile
     qint64 headerRow = 0;           // the row of the headings; 0 for none
     qint64 firstRow = 1;            // the first row of data
     qint64 lastRow = 0;             // the last one; 0 for the end of the file
+    bool takeUnconfirmed = false;   // a workbook: formula results it does not confirm are taken, on the user's word
     // A working table of an assisted import in place of a file: the
     // scratch database and the table's id. `path` then only names what
     // is written beside the user's files (the reject file).
@@ -95,6 +96,7 @@ struct toImportCheckResult
     QList<toImportShownRow> sample;         // the first rows
     QList<toImportShownRow> failingSample;  // the first failing rows
     toImportRowsSeen seen;          // for the load that follows
+    toImportUnconfirmed unconfirmed;        // formula results the file does not confirm, in the rows read
 };
 
 struct toImportLoadResult

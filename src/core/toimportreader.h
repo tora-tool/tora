@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <QtCore/QMap>
 #include <QtCore/QDate>
 #include <QtCore/QList>
 #include <QtCore/QString>
@@ -63,6 +64,29 @@ struct toImportRow
     QString problem;    // why the row itself is not sound (a quote never closed), or nothing
 };
 
+// Results of formulas that a file does not confirm as calculated, among the
+// rows read so far. They read as errors until the user, who is shown the
+// first of them, says that they are to be taken as they stand.
+struct toImportUnconfirmed
+{
+    struct Cell
+    {
+        int column = 0;     // of the file, from 0
+        qint64 row = 0;     // of the sheet, from 1
+        QString shown;      // the value as it would be loaded
+    };
+    QMap<int, qint64> counts;   // per column of the file: how many
+    QList<Cell> first;          // the first of each column, five at most
+    QString why;                // one sentence: why the file does not confirm them
+    qint64 count(const QList<int> &columns) const
+    {
+        qint64 sum = 0;
+        for (int column : columns)
+            sum += counts.value(column);
+        return sum;
+    }
+};
+
 // A file of rows, read from its start to its end as a stream: the file is
 // never held whole. Not for the UI thread: a read takes as long as the disk.
 class toImportReader
@@ -85,4 +109,6 @@ public:
     // cannot be read further: then error() is not empty.
     virtual bool next(toImportRow &row) = 0;
     virtual QString error() const = 0;
+    // Formula results the file does not confirm, among the rows read so far
+    virtual toImportUnconfirmed unconfirmed() const { return toImportUnconfirmed(); }
 };

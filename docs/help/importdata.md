@@ -27,17 +27,25 @@ to load rows copied from a spreadsheet.
 Only .xlsx workbooks are read, not the older .xls. A date in a workbook is
 read as a date whatever the cell's format. TOra does not work formulas
 out: a formula gives the result that is stored in the workbook beside it,
-and that result is taken only when a program known to calculate its
-formulas wrote the workbook. Those are Microsoft Excel and LibreOffice, by
-the name the workbook carries, and the workbook must not carry the mark
-that asks for every formula to be calculated when it is opened. A workbook
-written by another program or by a library may hold a formula without its
-result, or with a 0 in place of it, and TOra cannot tell such a 0 from a
-result. There every cell with a formula fails the check and says who
-wrote the workbook, and so does every cell in the range of an array
-formula, where only the first cell holds the formula. Open the workbook
-in Excel or LibreOffice and save it, and the results are in it. Cells
-without a formula are read from such a workbook as from any other.
+and that result is taken as it stands only when the workbook confirms it:
+a program known to calculate its formulas wrote it (Microsoft Excel or
+LibreOffice, by the name the workbook carries), and the workbook says
+neither that its formulas are still to be calculated when it is opened
+nor that its last calculation was not completed. A workbook written by
+another program or by a library may hold a formula without its result,
+or with a 0 in place of it, and TOra cannot tell such a 0 from a result.
+
+Where the workbook does not confirm its results, every cell with a
+formula fails the check and says why, and so does every cell in the
+range of an array formula, where only the first cell holds the formula.
+**Formula Results...** then appears beside **Check**. It shows the first
+of these results for each column, as they would be loaded. If they are
+the values you expect, **Take the Values** has the file checked again
+with all of them taken as they stand; that holds for this file and sheet
+only. If they are not, open the workbook in Excel or LibreOffice and
+save it, and the results are in it. A formula with no result at all in
+the workbook stays a failure. Cells without a formula are read from such
+a workbook as from any other.
 
 A time written with a zone, such as `2026-07-01T10:00:00Z` or one that
 ends in `+02:00`, fails the check, in a text file and in a workbook. The

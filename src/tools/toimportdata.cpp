@@ -447,6 +447,9 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
                         tr("Write the rows that were loaded, as they went into the table, to a file of your own"), &toImportData::saveCopyAsked);
     CommitButton = button(tr("Commit"), "importCommitButton", tr("Commit the rows loaded"), &toImportData::commit);
     RollbackButton = button(tr("Rollback"), "importRollbackButton", tr("Take back the rows loaded"), &toImportData::rollback);
+    FormulaButton = button(tr("Formula Results..."), "importFormulas",
+                           tr("Look at the first formula results the workbook does not confirm as calculated, and say whether they are taken"),
+                           &toImportData::confirmFormulas);
     CheckButton = button(tr("Check"), "importCheck", tr("Read the whole file and check every value against the table"), &toImportData::check);
     LoadButton = button(tr("Load"), "importLoadButton", tr("Load the rows as chosen"), &toImportData::load);
     CancelButton = button(tr("Cancel"), "importCancel", tr("Stop the check or the load that runs"), &toImportData::cancel);
@@ -504,6 +507,7 @@ toImportFile toImportData::file() const
     f.headerRow = HeaderSpin->value();
     f.firstRow = FirstSpin->value();
     f.lastRow = LastSpin->value();
+    f.takeUnconfirmed = !f.csv && !TakenFor.isEmpty() && TakenFor == takenKey();
     if (f.csv)
     {
         f.format = Preview.format;
@@ -1222,6 +1226,61 @@ void toImportData::check()
     pump();
 }
 
+QString toImportData::takenKey() const
+{
+    return Path + QLatin1Char('\n') + QString::number(qMax(SheetCombo->currentIndex(), 0));
+}
+
+qint64 toImportData::unconfirmedMapped() const
+{
+    if (Check.unconfirmed.counts.isEmpty())
+        return 0;
+    QList<int> columns;
+    for (const Source &source : mapping().sources)
+        if (source.kind == Source::File && !columns.contains(source.column))
+            columns << source.column;
+    return Check.unconfirmed.count(columns);
+}
+
+// The results are the user's to take: they see the first of each column,
+// as they would be loaded, and say so.
+void toImportData::confirmFormulas()
+{
+    if (!Checked || unconfirmedMapped() == 0)
+        return;
+    const Mapping mapped = mapping();
+    QStringList lines;
+    for (int row = 0; row < mapped.sources.size() && row < Table.columns.size(); ++row)
+    {
+        const Source &source = mapped.sources.at(row);
+        if (source.kind != Source::File || Check.unconfirmed.counts.value(source.column) == 0)
+            continue;
+        QStringList cells;
+        for (const toImportUnconfirmed::Cell &cell : std::as_const(Check.unconfirmed.first))
+            if (cell.column == source.column)
+                cells << tr("%1%2 = %3").arg(letters(cell.column)).arg(cell.row).arg(cell.shown);
+        lines << tr("%1 (%2 results): %3").arg(Table.columns.at(row).name, grouped(Check.unconfirmed.counts.value(source.column)), cells.join(QStringLiteral(",  ")));
+    }
+    QMessageBox box(QMessageBox::Question, tr("Import Table Data"),
+                    tr("%1 formula results in this sheet are not confirmed by the workbook.").arg(grouped(unconfirmedMapped())),
+                    QMessageBox::NoButton, this);
+    box.setObjectName("importFormulaQuestion");
+    box.setInformativeText(Check.unconfirmed.why + QStringLiteral("\n\n") + tr("The first of them, as they would be loaded:") + QStringLiteral("\n")
+                           + lines.join(QLatin1Char('\n')) + QStringLiteral("\n\n")
+                           + tr("If these are the values you expect, all of them are taken as they stand in the file. If they are not, "
+                                "open the workbook in Microsoft Excel or LibreOffice, save it and choose it again."));
+    QPushButton *take = box.addButton(tr("Take the Values"), QMessageBox::ActionRole);
+    QPushButton *leave = box.addButton(tr("Don't Take Them"), QMessageBox::RejectRole);
+    box.setDefaultButton(leave);
+    box.setEscapeButton(leave);
+    box.exec();
+    if (box.clickedButton() != take)
+        return;
+    TakenFor = takenKey();
+    changed();      // read again, with the results as values
+    check();
+}
+
 void toImportData::progress(qint64 rows, qint64 failing, qint64 done)
 {
     if (Running == "check")
@@ -1449,6 +1508,11 @@ void toImportData::showFailures()
             counts << tr("%1: %2 %3").arg(count.column >= 0 ? Table.columns.value(count.column).name : tr("rows"), grouped(count.count), kindName(count.kind));
         note += QLatin1Char(' ') + counts.join(QStringLiteral(", ")) + QLatin1Char('.');
     }
+    if (const qint64 doubted = unconfirmedMapped(); doubted > 0)
+        note += QLatin1Char(' ') + (TakenFor == takenKey()
+                                    ? tr("%1 formula results that the workbook does not confirm were taken as they stand in the file, as you said.")
+                                    : tr("%1 formula results are not confirmed by the workbook and count as failures: "
+                                         "\"Formula Results...\" shows the first of them.")).arg(grouped(doubted));
     FailureNote->setText(note);
 }
 
@@ -1464,6 +1528,8 @@ void toImportData::updateButtons()
     CheckButton->setEnabled(HavePreview && HaveTable && Running != "load" && !kept);
     LoadButton->setEnabled(ready && !busy && !kept);
     CancelButton->setEnabled(Running == "check" || Running == "load");
+    FormulaButton->setVisible(Checked && unconfirmedMapped() > 0 && TakenFor != takenKey());
+    FormulaButton->setEnabled(!busy && !kept);
     CommitButton->setVisible(kept);
     RollbackButton->setVisible(kept);
     CopyButton->setVisible(Engine->copyKnown());

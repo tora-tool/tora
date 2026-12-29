@@ -159,6 +159,12 @@ struct toXlsxReader::Private
     // (calcPr fullCalcOnLoad): the program that wrote it calculated none, and
     // the results in the file are whatever it put there, a 0 as a rule.
     bool resultsNotCalculated = false;
+    // The workbook says that its last calculation was not completed (calcPr
+    // calcCompleted): results in it may be of an earlier state of the cells.
+    bool calcNotCompleted = false;
+    // The user took the results the workbook does not confirm
+    bool takeUnconfirmed = false;
+    toImportUnconfirmed doubted;
     // The program that wrote the workbook, as the workbook names it, and
     // whether it is one that calculates its formulas: only of such a one
     // is a formula's stored result taken for the result.
@@ -227,26 +233,62 @@ struct toXlsxReader::Private
         return false;
     }
 
-    // What the cell of a formula's result says when the result is not taken
-    toImportValue notConfirmed(bool hasFormula) const
+    // Why the workbook does not confirm the results of its formulas, in one sentence; nothing when it does
+    QString whyNotConfirmed() const
     {
-        const QString cell = hasFormula ? toXlsxReader::tr("The cell holds a formula") : toXlsxReader::tr("The cell holds a result of an array formula");
         if (resultsNotCalculated)
-            return toImportValue::ofError(toXlsxReader::tr("%1, and the workbook says that its formulas were not calculated yet: "
-                                                           "the result in the file may be a placeholder. "
-                                                           "Open the workbook in a spreadsheet program and save it.").arg(cell));
+            return toXlsxReader::tr("The workbook says that its formulas were not calculated yet: the results in the file may be placeholders.");
+        if (calcNotCompleted)
+            return toXlsxReader::tr("The workbook says that its last calculation was not completed: the results in the file may be old ones.");
+        if (writerCalculates)
+            return QString();
         // the name comes from the file: letters, digits and a few signs of it
         QString name;
         for (QChar each : writer.left(60))
             if (each.isLetterOrNumber() || QStringLiteral(" ./_-").contains(each))
                 name += each;
         name = name.trimmed();
-        return toImportValue::ofError(name.isEmpty() ? toXlsxReader::tr("%1, and the workbook does not name the program that wrote it: "
-                                                                        "that the result was calculated cannot be confirmed. "
-                                                                        "Open the workbook in Microsoft Excel or LibreOffice and save it.").arg(cell)
-                                                     : toXlsxReader::tr("%1, and the workbook was written by %2, which is not known to calculate formulas: "
-                                                                        "that the result was calculated cannot be confirmed. "
-                                                                        "Open the workbook in Microsoft Excel or LibreOffice and save it.").arg(cell, name));
+        return name.isEmpty() ? toXlsxReader::tr("The workbook does not name the program that wrote it: that its formulas were calculated cannot be confirmed.")
+                              : toXlsxReader::tr("The workbook was written by %1, which is not known to calculate formulas: "
+                                                 "that they were calculated cannot be confirmed.").arg(name);
+    }
+
+    // What the cell of a formula's result says when the result is not taken
+    toImportValue notConfirmed(bool hasFormula) const
+    {
+        const QString cell = hasFormula ? toXlsxReader::tr("The cell holds a formula.") : toXlsxReader::tr("The cell holds a result of an array formula.");
+        return toImportValue::ofError(toXlsxReader::tr("%1 %2 Such a result is not taken as it stands. "
+                                                       "Open the workbook in Microsoft Excel or LibreOffice and save it, and the results are in it.")
+                                      .arg(cell, whyNotConfirmed()));
+    }
+
+    // The value as it would be loaded, for the user to look at
+    static QString shown(const toImportValue &value)
+    {
+        switch (value.kind)
+        {
+            case toImportValue::Text:
+                return QLatin1Char('"') + (value.text.size() > 40 ? value.text.left(40) + QStringLiteral("...") : value.text) + QLatin1Char('"');
+            case toImportValue::Number:
+                return value.text;
+            case toImportValue::Boolean:
+                return value.truth ? QStringLiteral("TRUE") : QStringLiteral("FALSE");
+            case toImportValue::Date:
+                return value.date.toString(Qt::ISODate);
+            case toImportValue::Time:
+                return value.time.toString(Qt::ISODateWithMs);
+            case toImportValue::DateTime:
+                return value.date.toString(Qt::ISODate) + QLatin1Char(' ') + value.time.toString(Qt::ISODateWithMs);
+            default:
+                return value.text;
+        }
+    }
+
+    void noteDoubted(int column, qint64 row, const toImportValue &value)
+    {
+        qint64 &count = doubted.counts[column];
+        if (++count <= 5)
+            doubted.first.append({ column, row, shown(value) });
     }
 
     bool fail(const QString &why)
@@ -374,6 +416,8 @@ bool toXlsxReader::Private::load()
                 {
                     const QStringView onLoad = attributes.value(QLatin1String("fullCalcOnLoad"));
                     resultsNotCalculated = onLoad == QLatin1String("1") || onLoad == QLatin1String("true");
+                    const QStringView completed = attributes.value(QLatin1String("calcCompleted"));
+                    calcNotCompleted = completed == QLatin1String("0") || completed == QLatin1String("false");
                 }
             }
         }))
@@ -484,6 +528,16 @@ void toXlsxReader::setStringLimit(qint64 characters)
     d->stringLimit = characters;
 }
 
+void toXlsxReader::setTakeUnconfirmed(bool take)
+{
+    d->takeUnconfirmed = take;
+}
+
+toImportUnconfirmed toXlsxReader::unconfirmed() const
+{
+    return d->doubted;
+}
+
 bool toXlsxReader::open(const QString &file)
 {
     d->error.clear();
@@ -537,6 +591,8 @@ bool toXlsxReader::select(int sheet)
     d->lastRow = 0;
     d->ranges.clear();
     d->rangesLost = false;
+    d->doubted = toImportUnconfirmed();
+    d->doubted.why = d->whyNotConfirmed();
     return true;
 }
 
@@ -640,10 +696,17 @@ bool toXlsxReader::Private::row(toImportRow &row)
         const bool aResult = hasFormula || inRange(number, column);
         // A program that writes workbooks may leave the result out. The cell is not empty then: its value is not in the file.
         const bool noResult = hasFormula && type != QLatin1String("inlineStr") && (!hasValue || (stored.isEmpty() && type != QLatin1String("str")));
-        const toImportValue cell = noResult ? toImportValue::ofError(toXlsxReader::tr("The cell holds a formula and the workbook does not hold its result. "
-                                                                                    "Open the workbook in a spreadsheet program and save it."))
-                                   : aResult && (resultsNotCalculated || !writerCalculates) ? notConfirmed(hasFormula)
-                                   : value(type, style, hasValue, stored, hasInline, inlined);
+        toImportValue cell = noResult ? toImportValue::ofError(toXlsxReader::tr("The cell holds a formula and the workbook does not hold its result. "
+                                                                              "Open the workbook in a spreadsheet program and save it."))
+                             : value(type, style, hasValue, stored, hasInline, inlined);
+        // A result the workbook does not confirm is the user's to take: they are shown the first ones
+        if (aResult && !noResult && (resultsNotCalculated || calcNotCompleted || !writerCalculates) && cell.kind != toImportValue::Empty
+                && cell.kind != toImportValue::Error)
+        {
+            noteDoubted(column, number, cell);
+            if (!takeUnconfirmed)
+                cell = notConfirmed(hasFormula);
+        }
         if (cell.kind == toImportValue::Empty)
             continue;  // a cell with only a style
         while (row.values.size() < column)
