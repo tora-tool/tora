@@ -1647,6 +1647,7 @@ void toSmokeTest::run()
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("remarks"))
     {
         remarksTest();
+        loggedPasswordTest();
         postWarningsAlone();
         importModeTest();
         printf("%d of %d steps failed\n", m_failed, m_steps);
@@ -1829,6 +1830,7 @@ void toSmokeTest::run()
     if (m_oracle)
         securityQuotaTest();
     remarksTest();
+    loggedPasswordTest();
     if (m_pg)
         pgZoneTest();
     assistantStopTest();

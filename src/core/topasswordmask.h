@@ -22,4 +22,9 @@ namespace toPasswordMask
     //   REPLACE x behind it; PASSWORD 'x', PASSWORD = 'x', PASSWORD('x'),
     //   SET PASSWORD FOR u = 'x'; CONNECT user/x of SQL*Plus
     TORA_EXPORT QString mask(const QString &text);
+
+    // the same with the quotes gone too: ******** alone, which no database
+    // takes for a value. For a statement that can get back to where it is
+    // run: the masked one would run, and store the stars
+    TORA_EXPORT QString unusable(const QString &text);
 }

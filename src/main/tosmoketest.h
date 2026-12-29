@@ -164,6 +164,7 @@ class toSmokeTest : public QObject
         void schemaWhileListTest();
         void schemaHeldTest();
         void remarksTest();
+        void loggedPasswordTest();
         void recordFormAssistantTest();
         void pgZoneTest();
         void assistantTriggerUndoTest();

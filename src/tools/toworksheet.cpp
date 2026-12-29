@@ -3958,6 +3958,8 @@ namespace
     struct toLoggedText
     {
         QString Whole[2];
+        // a password stood in the statement: the row has ******** in its place
+        bool Secret = false;
         virtual ~toLoggedText() = default;
     };
     template <class Row> class toLoggedRow : public Row, public toLoggedText
@@ -4015,10 +4017,16 @@ void toWorksheet::slotExecuteLog(void)
     {
         const QString logged = loggedWhole(item, 0);
         insertStatement(logged);
+        // the password is not kept: the statement is back for the user to complete, not to be sent
+        const toLoggedText *row = dynamic_cast<toLoggedText*>(ci);
+        const bool secret = row && row->Secret;
+        if (secret)
+            Utils::toStatusMessage(tr("The statement had a password, which TOra does not keep: ******** stands in its place. "
+                                      "Type the password there before running the statement."), false, false);
 
         if (item->text(4).isEmpty())
         {
-            if (toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::ExecLogBool).toBool())
+            if (!secret && toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::ExecLogBool).toBool())
             {
                 query(logged, Normal);
             }
@@ -4452,19 +4460,23 @@ void toWorksheet::addLog(const QString &result, const QString &statement)
         item = new toLoggedRow<toResultViewMLine>(Logging, LastLogItem);
 
     LastLogItem = item;
-    // the list is read by whoever stands behind the user: no password in it
-    item->setText(0, toPasswordMask::mask(sql));
+    // the list is read by whoever stands behind the user: no password in it.
+    // And the row gives its statement back to the editor, to a copy or a
+    // drag: with the stars alone, which no database takes for a value
+    const QString whole = toPasswordMask::unusable(sql);
+    item->setText(0, whole);
     // the error's own words: it starts with a line break, and the list shows
     // the first line, so a failed statement read "..."
     item->setText(1, toPasswordMask::mask(result.trimmed()));
     // shown on one line as far as the column goes, not its first line alone;
     // the whole of both when the pointer rests on the row
-    const QString whole = toPasswordMask::mask(sql), said = toPasswordMask::mask(result.trimmed());
+    const QString said = toPasswordMask::mask(result.trimmed());
     // what is shown is not the statement: that is kept whole beside it, for the editor
     if (toLoggedText *logged = dynamic_cast<toLoggedText*>(item))
     {
         logged->Whole[0] = whole;
         logged->Whole[1] = said;
+        logged->Secret = whole != sql;
     }
     item->toTreeWidgetItem::setText(0, whole.simplified().left(2000));
     item->toTreeWidgetItem::setText(1, said.simplified().left(2000));

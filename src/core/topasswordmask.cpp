@@ -17,8 +17,10 @@ namespace
     // short) falls to the bare word, to its end
 #define SECRET R"RX(("(?:[^"]|"")*"|'(?:[^'\\]|''|\\.)*'|[^\s;,()]+))RX"
 
-    QString stars(const QString &secret)
+    QString stars(const QString &secret, bool bare)
     {
+        if (bare)
+            return QString::fromLatin1("********");
         if (secret.size() >= 2 && secret.startsWith('"') && secret.endsWith('"'))
             return QString::fromLatin1("\"********\"");
         if (secret.size() >= 2 && secret.startsWith('\'') && secret.endsWith('\''))
@@ -27,7 +29,7 @@ namespace
     }
 
     // every match of the expression: its capture "group" replaced by stars
-    QString replaced(const QString &text, const QRegularExpression &expression, int group)
+    QString replaced(const QString &text, const QRegularExpression &expression, int group, bool bare)
     {
         QString result;
         int from = 0;
@@ -41,14 +43,14 @@ namespace
             // IDENTIFIED BY RANDOM PASSWORD of MySQL has no password in it
             if (secret.compare(QLatin1String("RANDOM"), Qt::CaseInsensitive) == 0)
                 continue;
-            result += text.mid(from, match.capturedStart(group) - from) + stars(secret);
+            result += text.mid(from, match.capturedStart(group) - from) + stars(secret, bare);
             from = match.capturedEnd(group);
         }
         return result + text.mid(from);
     }
 }
 
-QString toPasswordMask::mask(const QString &text)
+static QString masked(const QString &text, bool bare)
 {
     // nothing to look for in most texts: the words first
     if (!text.contains(QLatin1String("IDENTIFIED"), Qt::CaseInsensitive)
@@ -69,9 +71,19 @@ QString toPasswordMask::mask(const QString &text)
     static const QRegularExpression connect(
         QString::fromLatin1(R"RX((?:^|\n)[ \t]*CONN(?:ECT)?[ \t]+[^\s/@]+/([^\s@]+))RX"), options);
 
-    QString result = replaced(text, identified, 1);
-    result = replaced(result, replace, 1);
-    result = replaced(result, password, 1);
-    result = replaced(result, connect, 1);
+    QString result = replaced(text, identified, 1, bare);
+    result = replaced(result, replace, 1, bare);
+    result = replaced(result, password, 1, bare);
+    result = replaced(result, connect, 1, bare);
     return result;
+}
+
+QString toPasswordMask::mask(const QString &text)
+{
+    return masked(text, false);
+}
+
+QString toPasswordMask::unusable(const QString &text)
+{
+    return masked(text, true);
 }

@@ -362,6 +362,12 @@ history of what you ran. Click an entry to select that statement in the
 editor, or to insert it if it is no longer there. **Previous log entry** and **Next log entry** step through it;
 **Clear execution log** empties it.
 
+A password in a statement is not kept: the entry shows `********` in its
+place, without quotes, and that is what a click, a copy or a drag gives.
+No database takes it for a value, so the statement has to be completed
+before it runs again; **Execute directly when selecting in log** does not
+send such an entry.
+
 On MySQL and MariaDB a statement can work and still be answered with
 warnings, for example a value cut to fit its column in a session without
 strict mode. The entry and the status bar then say how many, as in

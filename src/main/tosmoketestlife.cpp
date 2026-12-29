@@ -3088,3 +3088,157 @@ void toSmokeTest::schemaBeforeListTest()
          QString("the tab's schema was %1; with the list not read and %2 to be shown it answers [%3]; the statement ran in [%4]")
          .arg(own, other, meant, ran.simplified()));
 }
+
+Q_GUI_EXPORT void qt_handleMouseEvent(QWindow *window, const QPointF &local, const QPointF &global, Qt::MouseButtons state, Qt::MouseButton button,
+                                      QEvent::Type type, Qt::KeyboardModifiers mods, int timestamp);
+
+// A statement with a password, got back from the Messages tab: the password
+// is not kept, and what comes back is no statement that stores the stars
+void toSmokeTest::loggedPasswordTest()
+{
+    m_doing = "SQL Editor: a statement with a password, from Messages";
+    const QString back = "SQL Editor: a statement with a password comes back from Messages with stars that no database takes for a value, and running it changes nothing";
+    const QString direct = "SQL Editor: with \"Execute directly when selecting in log\" such a statement is not sent by the click; one without a password is";
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (!sheet && tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet *>(tool->createWindow());
+    if (!sheet)
+    {
+        step(back, false, "no SQL Editor");
+        return;
+    }
+    waitQuiet(15);
+    const QString secret = "Winter-2027", table = "tora_e_secret";
+    otherSession(m_oracle ? "begin execute immediate 'drop table " + table + " purge'; exception when others then null; end;" : "drop table if exists " + table);
+    otherSession("create table " + table + " (id int primary key, password varchar(40))");
+    otherChange("insert into " + table + " values (1, 'first')");
+    otherChange("insert into " + table + " values (2, 'second')");
+    // what the table holds, for everybody: what the tab left open is committed first
+    const auto holds = [&]()
+    {
+        if (sheet->hasTransaction())
+            sheet->commitChanges();
+        waitQuiet(15);
+        return otherSession("select password from " + table + " where id = 1") + "/" + otherSession("select password from " + table + " where id = 2");
+    };
+    QMainWindow *main = qobject_cast<QMainWindow *>(m_window);
+    const auto status = [&]() { return main && main->statusBar() ? main->statusBar()->currentMessage().simplified() : QString(); };
+    QTabWidget *results = nullptr;
+    QTreeWidget *list = nullptr;
+    for (QTabWidget *tabs : sheet->findChildren<QTabWidget *>())
+        for (int i = 0; i < tabs->count(); ++i)
+            if (!list && tabs->tabText(i).remove('&') == "Messages")
+                if ((list = qobject_cast<QTreeWidget *>(tabs->widget(i))))
+                    results = tabs;
+    const auto run = [&](const QString &sql)
+    {
+        sheet->editor()->setText(sql);
+        sheet->editor()->setCursorPosition(0, 0);
+        QMetaObject::invokeMethod(sheet, "slotExecute");
+        wait(300);
+        waitRan(sheet, 30);
+        waitQuiet(15);
+    };
+    // the newest row of Messages whose statement has the text
+    const auto rowOf = [&](const QString &part)
+    {
+        QTreeWidgetItem *found = nullptr;
+        for (int j = 0; list && j < list->topLevelItemCount(); ++j)
+            if (list->topLevelItem(j)->text(0).contains(part))
+                found = list->topLevelItem(j);
+        return found;
+    };
+    // a click on the row, as the mouse makes it
+    const auto click = [&](QTreeWidgetItem *item)
+    {
+        static int stamp = 7000000;
+        QWindow *native = sheet->window()->windowHandle();
+        if (!item || !native)
+            return false;
+        results->setCurrentWidget(list);
+        list->scrollToItem(item);
+        QApplication::processEvents();
+        const QPoint at = list->visualItemRect(item).center();
+        const QPoint local = list->viewport()->mapTo(sheet->window(), at), global = list->viewport()->mapToGlobal(at);
+        stamp += 1000;
+        qt_handleMouseEvent(native, local, global, Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, Qt::NoModifier, stamp);
+        QApplication::processEvents();
+        stamp += 50;
+        qt_handleMouseEvent(native, local, global, Qt::NoButton, Qt::LeftButton, QEvent::MouseButtonRelease, Qt::NoModifier, stamp);
+        wait(300);
+        waitRan(sheet, 30);
+        waitQuiet(15);
+        return true;
+    };
+    if (!list)
+    {
+        step(back, false, "no Messages tab");
+        toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    const QString update = "update " + table + " set password = '" + secret + "' where id = 1";
+    run(update);
+    const QString stored = holds();
+    // the user goes on: the statement is no longer in the editor
+    run("select id from " + table + " where id = 2");
+    QTreeWidgetItem *row = rowOf("set password");
+    const QString shown = row ? row->text(0) + " / " + row->toolTip(0) : QString("no row");
+    QStringList wrong;
+    if (stored != secret + "/second")
+        wrong << "the statement itself stored " + stored;
+    if (!row || shown.contains(secret))
+        wrong << "Messages shows: " + shown;
+    const bool clicked = click(row);
+    const QString came = sheet->editor()->text().simplified(), said = status();
+    if (!clicked || !came.contains("set password = ******** where id = 1") || came.contains(secret) || came.contains("'********'"))
+        wrong << "the editor has: " + came.left(200);
+    if (!said.contains("does not keep"))
+        wrong << "the status line: " + said;
+    // run as it came back
+    const int before = list->topLevelItemCount();
+    QMetaObject::invokeMethod(sheet, "slotExecute");
+    wait(300);
+    waitRan(sheet, 30);
+    waitQuiet(15);
+    QTreeWidgetItem *again = rowOf("set password = ********");
+    const QString answer = again ? again->text(1).simplified() : QString("no row");
+    const QString after = holds();
+    if (list->topLevelItemCount() != before + 1 || after != secret + "/second")
+        wrong << QString("run as it came back: %1 new rows in Messages, answer \"%2\", the table holds %3").arg(list->topLevelItemCount() - before).arg(answer.left(120), after);
+    step(back, wrong.isEmpty(), wrong.isEmpty() ? QString("Messages: %1; the editor: %2; run: %3; the table: %4").arg(shown.left(120), came.left(120), answer.left(100), after)
+         : wrong.join(" | "));
+
+    // the click that runs at once
+    wrong.clear();
+    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Worksheet::ExecLogBool, true);
+    run("select id from " + table + " where id = 1");
+    int rows = list->topLevelItemCount();
+    click(rowOf("where id = 2"));
+    const int plain = list->topLevelItemCount() - rows;
+    if (plain != 1)
+        wrong << QString("a statement without a password: %1 new rows in Messages").arg(plain);
+    rows = list->topLevelItemCount();
+    // the row of the statement that ran with the password, the first of them
+    QTreeWidgetItem *first = nullptr;
+    for (int j = 0; !first && j < list->topLevelItemCount(); ++j)
+        if (list->topLevelItem(j)->text(0).contains("set password") && !list->topLevelItem(j)->text(1).contains("rror", Qt::CaseInsensitive)
+                && list->topLevelItem(j)->text(1).contains("1 row"))
+            first = list->topLevelItem(j);
+    click(first);
+    const int sent = list->topLevelItemCount() - rows;
+    const QString directly = holds(), editor = sheet->editor()->text().simplified();
+    if (!first || sent != 0 || directly != secret + "/second" || !editor.contains("set password = ******** where id = 1"))
+        wrong << QString("the statement with a password%1: %2 new rows in Messages, the table holds %3, the editor %4")
+              .arg(first ? "" : " (its row was not found)").arg(sent).arg(directly, editor.left(160));
+    toConfigurationNewSingle::Instance().setOption(ToConfiguration::Worksheet::ExecLogBool, false);
+    step(direct, wrong.isEmpty(), wrong.isEmpty() ? QString("without a password: run; with one: not sent, the table holds %1").arg(directly) : wrong.join(" | "));
+
+    if (sheet->hasTransaction())
+        rollBack(sheet);
+    otherSession(m_oracle ? "drop table " + table + " purge" : "drop table " + table);
+    sheet->editor()->setModified(false);
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    wait(300);
+}

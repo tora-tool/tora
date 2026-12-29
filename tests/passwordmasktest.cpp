@@ -59,6 +59,24 @@ int main()
     check("select 'connect a/b' from dual", "select 'connect a/b' from dual");
     // masked once is masked: a text that passes twice stays as it is
     check("ALTER USER scott IDENTIFIED BY ******** REPLACE ********;", "ALTER USER scott IDENTIFIED BY ******** REPLACE ********;");
+    // for where the statement can be run again: the quotes go with the password, and what is left no database takes
+    const auto unusable = [](const char *text, const char *expected)
+    {
+        const QString got = toPasswordMask::unusable(QString::fromUtf8(text));
+        if (got != QString::fromUtf8(expected))
+        {
+            ++failed;
+            printf("FAIL  unusable: %s\n  got      %s\n  expected %s\n", text, qPrintable(got), expected);
+        }
+    };
+    unusable("update users set password = 'Winter-2027' where id = 1", "update users set password = ******** where id = 1");
+    unusable("ALTER USER scott IDENTIFIED BY \"ti\"\"ger\" REPLACE \"old one\"", "ALTER USER scott IDENTIFIED BY ******** REPLACE ********");
+    unusable("ALTER USER 'a'@'%' IDENTIFIED WITH caching_sha2_password BY 'new' REPLACE 'old'", "ALTER USER 'a'@'%' IDENTIFIED WITH caching_sha2_password BY ******** REPLACE ********");
+    unusable("ALTER ROLE r WITH LOGIN PASSWORD 'se''cret' VALID UNTIL 'infinity'", "ALTER ROLE r WITH LOGIN PASSWORD ******** VALID UNTIL 'infinity'");
+    unusable("SET PASSWORD = PASSWORD('secret')", "SET PASSWORD = PASSWORD(********)");
+    unusable("alter user scott identified by tiger", "alter user scott identified by ********");
+    unusable("ALTER USER scott IDENTIFIED BY ******** REPLACE ********", "ALTER USER scott IDENTIFIED BY ******** REPLACE ********");
+    unusable("select 1 from dual", "select 1 from dual");
     printf("%d failed\n", failed);
     return failed ? 1 : 0;
 }
