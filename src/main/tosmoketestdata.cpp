@@ -1939,6 +1939,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     {
         deleteUnchosenTest(browser);
         dragOverCellsTest(browser);
+        pageOfTableTest(browser);
         return;
     }
     recordViewTest(browser);
@@ -1947,6 +1948,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     duplicateXmlTest(browser);
     deleteUnchosenTest(browser);
     dragOverCellsTest(browser);
+    pageOfTableTest(browser);
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
@@ -4118,6 +4120,111 @@ void toSmokeTest::deleteUnchosenTest(toBrowser *browser)
         grid->revertChanges();
     wait(300);
     otherSession("drop table " + table);
+}
+
+// A page of the object the browser shows, by the words on its tab
+void toSmokeTest::browserPage(toBrowser *browser, const QString &text)
+{
+    for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
+        for (int i = 0; i < tabs->count() && tabs->isVisible(); ++i)
+            if (tabs->tabText(i).remove('&') == text)
+                tabs->setCurrentIndex(i);
+    wait(300);
+    waitQuiet(15);
+}
+
+// An object picked in the browser's list, whatever the browser makes of it
+bool toSmokeTest::browserPick(toBrowser *browser, const QString &object)
+{
+    for (QTableView *view : browser->findChildren<QTableView*>())
+        if (view->isVisible() && view->model() && !qobject_cast<toResultTableViewEdit*>(view))
+            for (int row = 0; row < view->model()->rowCount(); ++row)
+                if (!view->isRowHidden(row) && view->model()->index(row, 1).data().toString() == object)
+                {
+                    view->setCurrentIndex(view->model()->index(row, 1));
+                    view->selectRow(row);
+                    wait(300);
+                    waitQuiet(15);
+                    return true;
+                }
+    return false;
+}
+
+// The browser's title and list name a table: its Data page shows and changes
+// that one, whichever page was in front when it was picked.
+void toSmokeTest::pageOfTableTest(toBrowser *browser)
+{
+    const QString a = m_pg ? "tora_page_a" : "TORA_PAGE_A", b = m_pg ? "tora_page_b" : "TORA_PAGE_B";
+    m_doing = "the Data page of the table picked";
+    const QString name = "Schema Browser: a table picked on another page after its Data page had moved on to a second one is the table the Data page shows, "
+                         "and an edit there goes into it";
+    for (const QString &table : { a, b })
+    {
+        otherSession("drop table " + table);
+        otherSession("create table " + table + " (id " + (m_oracle ? "number" : "int") + " primary key, name varchar(20))");
+        otherChange("insert into " + table + " (id, name) values (1, 'of " + table.right(1).toLower() + "')");
+    }
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, a, data, grid))
+    {
+        step(name, false, "the Data page of the first table did not open");
+        return;
+    }
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->setText(a.left(a.size() - 1));
+    wait(400);
+    waitQuiet(15);
+    RecordForm form(data, grid);
+    const auto shown = [&]()
+    {
+        waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 1; }, 15);
+        return grid->editModel() && grid->editModel()->rowCount() ? form.value(0, "name").toString() : QString("(no row)");
+    };
+    browserPage(browser, "Columns");
+    const bool one = browserPick(browser, a);
+    browserPage(browser, "Data");
+    const QString first = shown();
+    const bool two = browserPick(browser, b);
+    const QString second = shown();
+    browserPage(browser, "Columns");
+    const bool three = browserPick(browser, a);
+    browserPage(browser, "Data");
+    const QString third = shown(), title = browser->windowTitle();
+    // the edit goes where the title says
+    bool posted = false;
+    if (grid->editModel() && grid->editModel()->rowCount() == 1)
+    {
+        grid->editModel()->setData(grid->editModel()->index(0, form.column("name")), "changed", Qt::EditRole);
+        posted = data->maybeSave();
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    }
+    const QString inA = otherSession("select name from " + a), inB = otherSession("select name from " + b);
+    step(name, one && two && three && first == "of a" && second == "of b" && third == "of a" && title.endsWith(a) && posted && inA == "changed" && inB == "of b",
+         QString("picked %1 %2 %3; the Data page showed [%4], then [%5], then [%6] under the title [%7]; after an edit (posted %8) the first table holds [%9], "
+                 "the second [%10]").arg(one).arg(two).arg(three).arg(first, second, third, title).arg(posted).arg(inA, inB));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    grid->revertChanges();
+
+    // the tool's connection is chosen anew: what its pages showed was the one before
+    otherChange("update " + a + " set name = 'read anew'");
+    browser->changeConnection();
+    wait(500);
+    waitQuiet(15);
+    browserPage(browser, "Columns");
+    const bool again = browserPick(browser, a);
+    browserPage(browser, "Data");
+    const QString fourth = shown();
+    step("Schema Browser: after the tool's connection was changed the Data page is read from the new one", again && fourth == "read anew",
+         QString("the table of the same name picked: %1; the Data page showed [%2]").arg(again).arg(fourth));
+    wait(300);
+    otherSession("drop table " + a);
+    otherSession("drop table " + b);
 }
 
 // Dragging the mouse over cells marks them and writes nothing; nothing can be

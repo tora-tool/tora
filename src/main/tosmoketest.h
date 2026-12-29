@@ -88,6 +88,9 @@ class toSmokeTest : public QObject
         void duplicateXmlTest(class toBrowser *browser);
         void deleteUnchosenTest(class toBrowser *browser);
         void dragOverCellsTest(class toBrowser *browser);
+        void pageOfTableTest(class toBrowser *browser);
+        void browserPage(class toBrowser *browser, const QString &text);
+        bool browserPick(class toBrowser *browser, const QString &object);
         void commitWhileReadingTest(class toBrowser *browser);
         void recordNoKeyTest(class toBrowser *browser);
         void recordKeyBackTest(class toBrowser *browser);

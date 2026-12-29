@@ -128,6 +128,7 @@ void toBrowserBaseWidget::changeConnection()
     m_type   = "";
     m_object = "";
 
+    m_cache.clear();
     m_tabs.clear();
     clear();
 }
@@ -143,13 +144,29 @@ void toBrowserBaseWidget::tabWidget_currentChanged(int ix)
     Utils::toBusy busy;
     QString key(currentWidget()->objectName());
 
-    if ((!m_cache.contains(key))
-            || (m_cache[key].first != m_schema)
-            || (m_cache[key].second != m_object))
-    {
-        m_cache[key] = qMakePair(m_schema, m_object);
+    if (m_cache.value(key) != asked(key))
         updateData(key);
-    }
+}
+
+QStringList toBrowserBaseWidget::asked(const QString & ix)
+{
+    toConnection &conn = toConnection::currentConnection(this);
+    const QString Schema = conn.getTraits().unQuote(schema());
+    const QString Object = conn.getTraits().unQuote(object());
+
+    // Some result types need a type specified in order to get information on correct
+    // object (when the same object name is used for objects of different types).
+    if (ix == "extractView")
+        return QStringList() << Schema << Object << type();
+
+    // MySQL requires additional parameter to fetch routine (procedure/function) creation script
+    // Parameter type must be passed first because it is not possible to rearrange parameters
+    // used in SQL.
+    if ((conn.providerIs("QMYSQL") || conn.providerIs("Teradata")) &&
+            (type() == "PROCEDURE" || type() == "FUNCTION" || type() == "MACRO"))
+        return QStringList() << type() << Schema << Object;
+
+    return QStringList() << Schema << Object;
 }
 
 void toBrowserBaseWidget::updateData(const QString & ix)
@@ -164,43 +181,20 @@ void toBrowserBaseWidget::updateData(const QString & ix)
             m_tabs[ix].first->clearData();
         if (m_tabs[ix].second)
             m_tabs[ix].second->clear();
+        m_cache.remove(ix);
         return;
     }
 
-    toConnection &conn = toConnection::currentConnection(this);
-    QString Schema = conn.getTraits().unQuote(schema());
-    QString Object = conn.getTraits().unQuote(object());
-
-    // Some result types need a type specified in order to get information on correct
-    // object (when the same object name is used for objects of different types).
-    if (currentWidget()->objectName() == "extractView")
-    {
-        if (m_tabs[ix].first)
-            m_tabs[ix].first->refreshWithParams(toQueryParams() << Schema << Object << type());
-        if (m_tabs[ix].second)
-            m_tabs[ix].second->refreshWithParams(toQueryParams() << Schema << Object << type());
-        return;
-    }
-
-    if ((conn.providerIs("QMYSQL") || conn.providerIs("Teradata")) &&
-            !type().isEmpty() &&
-            (type() == "PROCEDURE" || type() == "FUNCTION" || type() == "MACRO"))
-    {
-        // MySQL requires additional parameter to fetch routine (procedure/function) creation script
-        // Parameter type must be passed first because it is not possible to rearrange parameters
-        // used in SQL.
-        if (m_tabs[ix].first)
-            m_tabs[ix].first->refreshWithParams(toQueryParams() <<  type() << Schema << Object);
-        if (m_tabs[ix].second)
-            m_tabs[ix].second->refreshWithParams(toQueryParams() << type() << Schema << Object);
-    }
-    else
-    {
-        if (m_tabs[ix].first)
-            m_tabs[ix].first->refreshWithParams(toQueryParams() << Schema << Object);
-        if (m_tabs[ix].second)
-            m_tabs[ix].second->refreshWithParams(toQueryParams() << Schema << Object);
-    }
+    // Every way to fill a page comes through here, and so does the note of
+    // what it shows: an object picked while the page is in front as well.
+    m_cache[ix] = asked(ix);
+    toQueryParams params;
+    for (const QString &each : std::as_const(m_cache[ix]))
+        params << each;
+    if (m_tabs[ix].first)
+        m_tabs[ix].first->refreshWithParams(params);
+    if (m_tabs[ix].second)
+        m_tabs[ix].second->refreshWithParams(params);
 }
 
 void toBrowserBaseWidget::setType(const QString & type)

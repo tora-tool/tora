@@ -141,26 +141,29 @@ class toBrowserBaseWidget : public QTabWidget
         or m_object have been changed from outside.
         Structure:
          - QString is the currentTab's widget objectName for QTabWidget access.
-         - QPair's string1 cached schema name
-         - QPair's string2 cached object name
+         - QStringList is what the page was filled for, see asked()
         */
-        QMap<QString, QPair<QString, QString> > m_cache;
+        QMap<QString, QStringList> m_cache;
 
         /*! Keep pages in this map. It's used in updateData()
         as a quick access shorcut.
         */
         QMap<QString, PRESULT> m_tabs;
 
-        /*! \brief Performs data refresh.
+        /*! \brief Performs data refresh. It keeps m_cache as well.
         Call toResult child its changeParams() if it's really needed.
         \param ix index of the required tab/widget. See m_tabs.
         */
         void updateData(const QString & ix);
 
+        /*! \brief What a page is filled for: schema and object, and the type for the pages that need it.
+        \param ix index of the tab/widget. See m_tabs.
+        */
+        QStringList asked(const QString & ix);
+
     protected slots:
         /*! \brief Handle current tab change.
-        It updates the m_cache cache structure too.
-        It calls updateData() if it's required
+        It calls updateData() if the page shows another object
         */
         virtual void tabWidget_currentChanged(int ix);
 };
