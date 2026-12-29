@@ -201,9 +201,6 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         bool Guarded = false;     // the statement running is behind TOra's savepoint
         std::atomic<bool> Earlier{false};     // the statement running has work before it in the transaction
         quint64 Statement = 0;    // counts the statements started
-        // schemaNow(): the search path the server reported when the schema was last asked for, and the answer
-        QString PathAsked, SchemaAnswered;
-        bool SchemaAsked = false;
         bool WasFailed = false;   // the transaction had failed when the statement running began
         // PostgreSQL undoes a SET with the transaction, or the part of it,
         // that it was made in. TOra's own statements that put the session on
@@ -219,6 +216,9 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         /** The transaction is over.
          * @param undone by a rollback: the session is put where TOra takes it to be */
         void pathAtEnd(QSqlDatabase &db, bool undone);
+        /** The server takes a SET of the user's back with a rollback, and a
+         * SET LOCAL with any end: the schema known of the session is asked anew. */
+        void schemaAtEnd();
         /** After ROLLBACK TO a savepoint of the user's */
         void pathAfterRollbackTo(QSqlDatabase &db, const QString &savepoint);
         void pathAgain(QSqlDatabase &db);

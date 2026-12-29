@@ -351,17 +351,12 @@ QString toQPSqlConnectionSub::schemaNow(bool lentForSchema)
     const Status now = status();
     if (now != Idle && now != InTransaction)
         return QString();
-    const char *reported = PQparameterStatus(conn, "search_path");
-    const QString path = reported ? QString::fromUtf8(reported) : QString();
-    if (reported && SchemaAsked && path == PathAsked)
-        return SchemaAnswered;
+    // Asked each time: the search path a server reports (18 on) stays the
+    // same when a schema named in it is made, renamed or dropped.
     QSqlQuery asks(Connection);
     if (!asks.exec(QStringLiteral("SELECT current_schema()")) || !asks.next())
         return QString();
-    SchemaAnswered = asks.value(0).toString();
-    PathAsked = path;
-    SchemaAsked = true;
-    return SchemaAnswered;
+    return asks.value(0).toString();
 #else
     Q_UNUSED(lentForSchema);
     return QString();
@@ -582,6 +577,12 @@ void toQPSqlConnectionSub::pathAtEnd(QSqlDatabase &db, bool undone)
     if (lost)
         pathAgain(db);
     PathSql.clear();
+}
+
+void toQPSqlConnectionSub::schemaAtEnd()
+{
+    if (!Broken && !schema().isEmpty())
+        setSchema(schemaNow(true));
 }
 
 void toQPSqlConnectionSub::pathAfterRollbackTo(QSqlDatabase &db, const QString &savepoint)
@@ -809,10 +810,12 @@ void toQPSqlConnectionSub::commit()
         }
         // a commit the server refuses has rolled the transaction back
         pathAtEnd(*ptr, true);
+        schemaAtEnd();
         ptr.unlock();
         throw ErrorString(error, QString::fromLatin1("COMMIT"));
     }
     pathAtEnd(*ptr, undone);
+    schemaAtEnd();
     if (Broken && !was)
     {
         ptr.unlock();
@@ -849,6 +852,7 @@ void toQPSqlConnectionSub::rollback()
         throw ErrorString(query.lastError(), QString::fromLatin1("ROLLBACK"));
     }
     pathAtEnd(*ptr, true);
+    schemaAtEnd();
     if (Broken && !was)
     {
         ptr.unlock();

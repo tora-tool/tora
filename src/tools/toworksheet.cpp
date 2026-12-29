@@ -1571,6 +1571,7 @@ void toWorksheet::commitChanges()
     if (endWhenFetched(EndAsked::Commit))
         return;
     (*LockedConnection)->commit();
+    followSession();
     if (!lockConnectionActClicked && !(Trace && Trace->holds()))
         unlockConnection();
     else
@@ -1590,6 +1591,7 @@ void toWorksheet::rollbackChanges()
     if (endWhenFetched(EndAsked::Rollback))
         return;
     (*LockedConnection)->rollback();
+    followSession();
     if (!lockConnectionActClicked && !(Trace && Trace->holds()))
         unlockConnection();
     else
@@ -2237,6 +2239,8 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                             throw refused;
                         }
                     }
+                    // the script's next statement runs in the schema this one left
+                    followSession();
                     QScopedValueRollback<bool> ofScript(m_resultOfScript, true);
                     slotFirstResult(statement.sql, toConnection::exception(buffer), false);
                     showMessages();
@@ -3444,7 +3448,6 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
         return ran + 1;
     }
 
-    followSession();
     if (ran > 0 || failed || unread)
         ResultTab->setCurrentWidget(ScriptOutput);
     if (unread && !stoppedWhy.isEmpty())
@@ -4254,9 +4257,9 @@ void toWorksheet::lockConnection()
 {
     if (LockedConnection) // Do not lock connection twice
     {
-        // Before each statement: a schema picked since the last one is told
-        // to the session the tab holds.
-        if (const QString chosen = schema(); !chosen.isEmpty() && (*LockedConnection).Schema != chosen)
+        // Before each statement: the session the tab holds is told the schema
+        // shown where it is in another, picked since or changed by the server.
+        if (const QString chosen = schema(); !chosen.isEmpty() && ((*LockedConnection).Schema != chosen || (*LockedConnection)->schema() != chosen))
         {
             (*LockedConnection).Schema = chosen;
             (*LockedConnection).SchemaInitialized = false;

@@ -2662,6 +2662,72 @@ void toSmokeTest::schemaHeldTest()
         rollBack();
         pick(own);
         ranIn();
+
+        // The server takes a SET back with a rollback, a SET LOCAL with any end, and a schema
+        // that is renamed or dropped is no longer the first of the path: the tab shows it,
+        // and the statement behind it changes the table of the schema shown.
+        const QString endStep = "SQL Editor, PostgreSQL: after a Rollback takes the user's SET search_path back, after the end of a SET LOCAL and after the schema "
+                                "shown was renamed or dropped the tab shows the schema the session is in, and the next DELETE runs there";
+        QStringList wrong, did;
+        const auto fill = [&]()
+        {
+            for (const QString schema : { "tora_path_b", "public" })
+            {
+                otherSession("create schema if not exists " + schema);
+                otherSession("create table if not exists " + schema + ".tora_path_t (id int)");
+                otherChange("delete from " + schema + ".tora_path_t");
+                otherChange("insert into " + schema + ".tora_path_t values (1)");
+            }
+        };
+        const auto lock = [&](bool on)
+        {
+            for (QAction *action : sheet->findChildren<QAction *>())
+                if (action->isCheckable() && action->text().remove('&').startsWith("Lock connection", Qt::CaseInsensitive) && action->isChecked() != on)
+                    action->trigger();
+            waitQuiet(15);
+        };
+        for (const bool held : { false, true })
+            for (const QString how : { "rollback", "local commit", "local rollback", "rename", "drop" })
+            {
+                fill();
+                pick("public");
+                ranIn();
+                lock(held);
+                if (how != "rename" && how != "drop")
+                    execute("create table if not exists public.tora_path_w (id int); ");
+                if (how.contains("rollback") || how.contains("commit"))
+                {
+                    execute("insert into public.tora_path_w values (1)");
+                    execute(QString("set %1search_path to tora_path_b").arg(how.startsWith("local") ? "local " : ""));
+                }
+                else
+                    pick("tora_path_b");
+                const QString in = ranIn(), before = state();
+                if (how == "rename")
+                    execute("alter schema tora_path_b rename to tora_path_c");
+                else if (how == "drop")
+                    execute("drop schema tora_path_b cascade");
+                if (how.endsWith("rollback"))
+                    sheet->rollbackChanges();
+                else
+                    sheet->commitChanges();
+                waitQuiet(15);
+                const QString shown = state(), named = box->currentText();
+                execute("delete from tora_path_t where id = 1");
+                sheet->commitChanges();
+                waitQuiet(15);
+                const QString b = how == "rename" || how == "drop" ? QString("-") : count("tora_path_b"), pub = count("public");
+                const bool good = same(in, "tora_path_b") && same(named, "public") && pub == "0" && (b == "-" || b == "1");
+                (good ? did : wrong) << QString("%1%2: in [%3] with %4, then %5; the DELETE left %6 row(s) in tora_path_b and %7 in public")
+                                     .arg(how, held ? ", connection locked" : "").arg(in, before, shown, b, pub);
+                rollBack();
+                lock(false);
+                otherSession("drop schema if exists tora_path_c cascade");
+            }
+        step(endStep, wrong.isEmpty(), wrong.isEmpty() ? QString("%1 ways").arg(did.size()) : wrong.join(" || "));
+        pick(own);
+        ranIn();
+        otherSession("drop table if exists public.tora_path_w");
         for (const QString schema : { "tora_path_a", "tora_path_b" })
             otherSession("drop schema if exists " + schema + " cascade");
         otherSession("drop table if exists public.tora_path_t");
