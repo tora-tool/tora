@@ -3411,6 +3411,28 @@ void toSmokeTest::keyTypesTest(toBrowser *browser)
         if (data->hasUncommitted())
             data->rollbackPosted();
         wait(300);
+        // The view on a row of such a key, and the rows read again with its
+        // twin alone in the table: the twin's key reads the same, and the
+        // view takes no row for the one it showed.
+        if (form.show("note", "first"))
+        {
+            wait(300);
+            said();
+            otherChange("delete from " + table + " where note = 'first'");
+            if (QAction *refresh = form.act("Refresh data"))
+                refresh->trigger();
+            wait(1500);
+            waitQuiet(15);
+            const toResultRecord *view = data->findChild<toResultRecord*>();
+            const QString heard = said();
+            if (!view || view->row() >= 0 || !view->note().contains("does not tell the row that was shown") || !heard.contains("does not tell"))
+                wrong << QString("%1, the rows read again with the twin alone: the view shows row %2 (%3), its note: [%4], said: %5").arg(what)
+                         .arg(view ? view->row() : -2)
+                         .arg(view && view->row() >= 0 ? grid->editModel()->index(view->row(), form.column("note")).data(Qt::EditRole).toString() : "none")
+                         .arg(view ? view->note().left(120) : QString(), heard.left(120));
+            form.single->setChecked(false);
+            wait(300);
+        }
         did << what + ": refused";
     };
     const QString note = ", note varchar(20)";

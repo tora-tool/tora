@@ -200,6 +200,7 @@ class toResultTableData
 
         bool hasRowKey(const toQueryAbstr::Row &row) const;
         void keyIsExact() const;
+        void keyDoubts(QStringList &doubted, QStringList &rounded) const;
 
         unsigned commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
 

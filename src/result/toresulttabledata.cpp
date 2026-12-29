@@ -109,6 +109,21 @@ bool toResultTableData::hasRowKey(const toQueryAbstr::Row &row) const
 void toResultTableData::keyIsExact() const
 {
     QStringList rounded, doubted;
+    keyDoubts(doubted, rounded);
+    if (!doubted.isEmpty())
+        throw tr("The key of this table does not tell this row from every other as TOra reads it (%1). Nothing was posted, the change is "
+                 "still there. Change or delete the row with a statement in the SQL Editor.").arg(doubted.join(QStringLiteral("; ")));
+    if (!rounded.isEmpty())
+        throw tr("The key of this table holds a time with more digits of a second than TOra is given (%1): a row cannot be told from one "
+                 "that differs in those digits only. Nothing was posted, the change is still there. Change or delete the row with a "
+                 "statement in the SQL Editor.").arg(rounded.join(QStringLiteral(", ")));
+}
+
+// The parts of the key that TOra does not read exactly: by their type, and as the driver gave them
+void toResultTableData::keyDoubts(QStringList &doubted, QStringList &rounded) const
+{
+    if (!Model)
+        return;
     const QList<QString> &keys = Model->getPriKeys();
     for (int i = 1; i <= keys.size(); ++i)
     {
@@ -119,13 +134,6 @@ void toResultTableData::keyIsExact() const
         else if (Model->headers().value(i).rounded)
             rounded << name;
     }
-    if (!doubted.isEmpty())
-        throw tr("The key of this table does not tell this row from every other as TOra reads it (%1). Nothing was posted, the change is "
-                 "still there. Change or delete the row with a statement in the SQL Editor.").arg(doubted.join(QStringLiteral("; ")));
-    if (!rounded.isEmpty())
-        throw tr("The key of this table holds a time with more digits of a second than TOra is given (%1): a row cannot be told from one "
-                 "that differs in those digits only. Nothing was posted, the change is still there. Change or delete the row with a "
-                 "statement in the SQL Editor.").arg(rounded.join(QStringLiteral(", ")));
 }
 
 namespace
@@ -1527,6 +1535,24 @@ void toResultTableData::seek()
     Seeking = false;
     if (!Model || Model->state() != toResultModelEdit::Ready || !singleAct->isChecked() || !Edit->selectionModel())
         return;
+    const auto none = [this](const QString &said)
+    {
+        Record->setNote(said);
+        Record->clear();
+        showPosition();
+        Utils::toStatusMessage(said, false, false);
+    };
+    // A key TOra does not read exactly matches the row's neighbor as well as
+    // the row: no match is taken for it.
+    QStringList doubted, rounded;
+    keyDoubts(doubted, rounded);
+    if (!Last.key.isEmpty() && (!doubted.isEmpty() || !rounded.isEmpty()))
+    {
+        none(tr("The key of this table does not tell the row that was shown from every other as TOra reads it (%1), so it is not looked "
+                "for among the rows read again. First, Next and Last show a row.")
+             .arg((doubted + rounded).join(QStringLiteral("; "))));
+        return;
+    }
     const int row = Model->rowOfKey(Last.key);
     if (row >= 0)
     {
@@ -1540,14 +1566,10 @@ void toResultTableData::seek()
         Model->fetchMore(QModelIndex());
         return;
     }
-    const QString said = Last.key.isEmpty()
-                         ? tr("The row that was shown was a new one. A new row gets its key from the database, so it is not found among the "
-                              "rows read again. First, Next and Last show a row.")
-                         : tr("The row that was shown is not among the %1 rows read again. First, Next and Last show a row.").arg(Model->rowCount());
-    Record->setNote(said);
-    Record->clear();
-    showPosition();
-    Utils::toStatusMessage(said, false, false);
+    none(Last.key.isEmpty()
+         ? tr("The row that was shown was a new one. A new row gets its key from the database, so it is not found among the "
+              "rows read again. First, Next and Last show a row.")
+         : tr("The row that was shown is not among the %1 rows read again. First, Next and Last show a row.").arg(Model->rowCount()));
 }
 
 void toResultTableData::recordFollows()
