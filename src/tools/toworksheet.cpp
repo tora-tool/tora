@@ -698,6 +698,8 @@ void toWorksheet::setup(bool autoLoad)
     // a failed statement is shown here, in the Logging tab and the status
     // bar, as a console would: not in a window of warnings (it came twice)
     Result->setErrorsToOwner(true);
+    // Refresh of its menu runs the last statement again, as the tab does it
+    Result->setOwnerRefresh([this]() { slotReexecute(); }, [this]() { return lastOnlyReads(); });
     // how a PostgreSQL result read in the background stands, under its rows
     Result->setFetchLine(true);
     ResultTab->addTab(Result, tr("&Result"));
@@ -4105,6 +4107,18 @@ void toWorksheet::slotReexecute(void)
         return;
     }
     query(m_lastQuery, Normal, DontSelectQueryEnum);
+}
+
+// The last statement gives rows and changes nothing (EXPLAIN is left out:
+// with ANALYZE it carries the statement out).
+bool toWorksheet::lastOnlyReads()
+{
+    if (m_lastQuery.sql.isEmpty())
+        return false;
+    static const QStringList reads { "SELECT", "WITH", "TABLE", "VALUES", "SHOW", "DESCRIBE", "DESC" };
+    const QString bare = toScriptSplit::bare(m_lastQuery.sql, scriptDialect(connection()));
+    static const QRegularExpression opened("^[(\\s]+");
+    return reads.contains(QString(bare).remove(opened).section(' ', 0, 0)) && !changesRows(m_lastQuery, connection(), textModes());
 }
 
 void toWorksheet::slotRefreshSetup(void)

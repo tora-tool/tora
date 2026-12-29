@@ -979,6 +979,7 @@ void toResultTableView::contextMenuEvent(QContextMenuEvent *e)
     popup->addAction(findAct);
     popup->addAction(rowCountAct);
     popup->addAction(readAllAct);
+    refreshAct->setEnabled(!OwnerMayRefresh || OwnerMayRefresh());
     popup->addAction(refreshAct);
     popup->addSeparator();
 
@@ -1296,7 +1297,12 @@ void toResultTableView::slotMenuCallback(QAction *action)
     }
     if (action == refreshAct)
     {
-        refresh();
+        if (OwnerMayRefresh && !OwnerMayRefresh())
+            Utils::toStatusMessage(tr("Refresh reads the rows of a query again; the last statement was none: nothing was run"), false, false);
+        else if (OwnerRefresh)
+            OwnerRefresh();
+        else
+            refresh();
         return;
     }
     if (action == readAllAct || action == rowCountAct)

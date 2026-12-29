@@ -1945,6 +1945,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         untouchedRowTest(browser);
         refreshAllPagesTest(browser);
         endElsewhereTest(browser);
+        gridRefreshTest(browser);
         return;
     }
     recordViewTest(browser);
@@ -1959,6 +1960,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     untouchedRowTest(browser);
     refreshAllPagesTest(browser);
     endElsewhereTest(browser);
+    gridRefreshTest(browser);
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
@@ -4438,6 +4440,135 @@ void toSmokeTest::endElsewhereTest(toBrowser *browser)
         toWorkSpaceSingle::Instance().closeToolWidget(other);
     toWorkSpaceSingle::Instance().setCurrentTool(browser);
     wait(300);
+}
+
+// Refresh in the menu of a result grid. In the SQL Editor it reads the last
+// query again in the tab's own session; what was no query is not run a second
+// time. On the Data tab it is the tab's own Refresh.
+void toSmokeTest::gridRefreshTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_grid_refresh" : "TORA_GRID_REFRESH";
+    m_doing = "Refresh in the menu of a result grid";
+    const QString editorStep = "SQL Editor, the grid's Refresh: a query is read again in the tab's session, with what waits there; a TRUNCATE, an UPDATE and a block "
+                               "are not run a second time",
+                  dataStep = "Data tab, the grid's Refresh: what was posted and waits for Commit stays in sight";
+    otherSession("drop table " + table);
+    otherSession("create table " + table + " (id " + (m_oracle ? "number" : "int") + " primary key, name varchar(20), qty int)");
+    const auto gone = qScopeGuard([&] { otherSession("drop table " + table); });
+    const auto fill = [&]
+    {
+        otherChange("delete from " + table);
+        otherChange("insert into " + table + " (id, name, qty) values (1, 'one', 10)");
+        otherChange("insert into " + table + " (id, name, qty) values (2, 'two', 20)");
+    };
+    fill();
+    const auto refresh = [](QObject *grid)
+    {
+        for (QAction *action : grid->findChildren<QAction*>(QString(), Qt::FindDirectChildrenOnly))
+            if (action->text().remove('&') == "Refresh")
+            {
+                action->trigger();
+                return true;
+            }
+        return false;
+    };
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (!sheet && tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "SQL Editor" && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    waitQuiet(15);
+    toResultTableView *result = sheet ? sheet->findChild<toResultTableView*>("ResultTab") : nullptr;
+    if (!result && sheet)
+        for (toResultTableView *each : sheet->findChildren<toResultTableView*>())
+            if (!result && !qobject_cast<toResultTableViewEdit*>(each) && each->isVisibleTo(sheet))
+                result = each;
+    QStringList wrong, did;
+    const auto check = [&](bool good, const QString &what) { (good ? did : wrong) << what; };
+    if (!sheet || !result)
+        wrong << "no SQL Editor or no result grid";
+    else
+    {
+        const auto execute = [&](const QString &sql)
+        {
+            sheet->editor()->setText(sql);
+            sheet->editor()->setCursorPosition(0, 3);
+            QCoreApplication::processEvents();
+            trigger(sheet, "Execute current statement");
+            waitUntil([&] { return !sheet->working(); }, 20);
+            wait(300);
+            waitQuiet(15);
+        };
+        const auto again = [&]
+        {
+            const bool there = refresh(result);
+            wait(500);
+            waitUntil([&] { return !sheet->working(); }, 20);
+            waitQuiet(15);
+            return there;
+        };
+        const auto cell = [&](int row, int column)
+        {
+            const QAbstractItemModel *model = result->QTableView::model();
+            return model ? model->index(row, column).data().toString() : QString("(no model)");
+        };
+        // the tab's own change is in the rows read again
+        execute("update " + table + " set qty = 777 where id = 2");
+        execute("select id, qty from " + table + " order by id");
+        const QString first = cell(1, 2);
+        const bool one = again();
+        check(one && first == "777" && cell(1, 2) == "777", QString("a change that waits: the query shows %1, after Refresh %2").arg(first, cell(1, 2)));
+        sheet->rollbackChanges();
+        waitQuiet(15);
+        // what was no query is not run again: the rows somebody stored since are there
+        const QString add = "update " + table + " set qty = qty - 5 where id = 1";
+        for (const QString &sql : { QString("truncate table " + table), add, m_oracle ? "begin " + add + "; commit; end;" : QString() })
+        {
+            if (sql.isEmpty())
+                continue;
+            fill();
+            execute(sql);
+            sheet->commitChanges();
+            waitQuiet(15);
+            fill();
+            again();
+            sheet->commitChanges();
+            waitQuiet(15);
+            const QString holds = otherSession("select count(*) from " + table), qty = otherSession("select qty from " + table + " where id = 1");
+            check(holds == "2" && qty == "10", QString("%1, the rows stored anew, Refresh: %2 rows, the first has %3").arg(sql.left(30), holds, qty));
+        }
+        sheet->editor()->setModified(false);
+        toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+        wait(300);
+    }
+    step(editorStep, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+
+    fill();
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        step(dataStep, false, "the Data tab did not open");
+        return;
+    }
+    RecordForm form(data, grid);
+    const int two = form.rowOf("name", "two");
+    const bool typed = two >= 0 && grid->editModel()->setData(grid->editModel()->index(two, form.column("name")), "posted", Qt::EditRole);
+    const bool posted = data->maybeSave() && data->hasUncommitted();
+    waitQuiet(15);
+    refresh(grid);
+    wait(500);
+    waitQuiet(15);
+    waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 2; }, 15);
+    const bool shown = form.rowOf("name", "posted") >= 0, waits = data->hasUncommitted();
+    step(dataStep, typed && posted && shown && waits, QString("typed %1, posted %2, shown after Refresh %3, waits %4").arg(typed).arg(posted).arg(shown).arg(waits));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    grid->revertChanges();
+    grid->slotStop();
+    wait(500);
 }
 
 // The browser moves on when the Data page can: a row the database refuses, or

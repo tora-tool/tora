@@ -423,6 +423,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         QWidget           *CurrentTab;
         toSyntaxAnalyzer::statement m_lastQuery; // query is saved in order to reexecute it periodically ("refresh")
         QDateTime m_lastQueryAt;
+        bool lastOnlyReads();
         toResultItem      *Resources;
         toResultStats     *Statistics;
 #ifdef TORA_EXPERIMENTAL

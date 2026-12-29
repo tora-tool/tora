@@ -29,7 +29,7 @@ rows first.
 | **Select all** | Selects the whole grid. |
 | **Send to the assistant** | Puts the selected rows (or the current row), as a table, into the [AI Assistant](window.html#assistant)'s chat; up to 200 rows. |
 | **Find data** | Finds a value in the grid, with **Match case** and **Whole cell**. |
-| **Count Rows**, **Read All**, **Refresh** | See [Reading rows](#rows); Refresh runs the query again. |
+| **Count Rows**, **Read All**, **Refresh** | See [Reading rows](#rows); Refresh runs the query again, in the SQL Editor in the tab's own session. After a statement that is no query it is gray there. |
 | **Alignment**, **Size columns**, **Reset columns** | Align the text of a column, fit the columns to their contents or headings, and undo your changes of width. |
 | **Calculate selected cells** | Count, sum, average, smallest and largest value of the selected cells. |
 

@@ -94,6 +94,7 @@ class toSmokeTest : public QObject
         void untouchedRowTest(class toBrowser *browser);
         void refreshAllPagesTest(class toBrowser *browser);
         void endElsewhereTest(class toBrowser *browser);
+        void gridRefreshTest(class toBrowser *browser);
         // an action that may ask: the button pressed, and what was asked (empty: nothing)
         QString answered(class QAction *action, const QString &button);
         void browserPage(class toBrowser *browser, const QString &text);

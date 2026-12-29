@@ -317,6 +317,8 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
             this,
             &toResultTableData::updateForm);
     connect(Edit, &toResultTableViewEdit::firstResult, this, &toResultTableData::applyReadOnly);
+    // in the tab's session, and what is typed is asked about
+    Edit->setOwnerRefresh([this]() { refreshWarn(); });
 
     connect(Edit, &toResultTableView::modelChanged, this, &toResultTableData::setModel);
 

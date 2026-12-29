@@ -53,6 +53,8 @@
 #include <QPushButton>
 #include <QTableView>
 
+#include <functional>
+
 class toResultStats;
 class toViewFilter;
 class toTableViewIterator;
@@ -152,6 +154,15 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         // the session is taken by value: the old result's end, told while it
         // is let go here, may make its owner let go of the session it holds
         void querySub(QSharedPointer<toConnectionSubLoan> con, const QString &sql, toQueryParams const& param);
+
+        /** Refresh of the grid's menu is the owner's to carry out: it knows
+         * the session the rows came from, and whether what gave them may run
+         * again (may; without it, always). */
+        void setOwnerRefresh(std::function<void()> refresh, std::function<bool()> may = {})
+        {
+            OwnerRefresh = std::move(refresh);
+            OwnerMayRefresh = std::move(may);
+        }
 
         /** Clear result widget */
         void clearData() override;
@@ -529,6 +540,9 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
          * one chosen with the format: another result shown since is not
          * written in its place. */
         bool exportFromStore(toExportSettings settings, int destination, const QString &file, const toResultStorePtr &chosen);
+
+        std::function<void()> OwnerRefresh;
+        std::function<bool()> OwnerMayRefresh;
 
         /**
          * context menu items. may be null
