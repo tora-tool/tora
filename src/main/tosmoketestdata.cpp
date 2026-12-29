@@ -4268,7 +4268,11 @@ void toSmokeTest::leftColumnSchemaTest()
     waitQuiet(15);
     toResultSchema *box = sheet ? sheet->findChild<toResultSchema*>() : nullptr;
     QComboBox *bar = m_window->findChild<QComboBox*>("mainSchemaBox");
-    QTreeWidget *tree = m_window->findChild<QTreeWidget*>("flowConnectionsTree");
+    // (those of the looks and layouts before are deleted later, not while the test's own loop runs)
+    QTreeWidget *tree = nullptr;
+    for (QTreeWidget *each : m_window->findChildren<QTreeWidget*>("flowConnectionsTree"))
+        if (each->isVisible())
+            tree = each;
     if (!sheet || !box || !bar || !tree)
     {
         step(name, false, QString("an SQL Editor %1, its schema box %2, the left column %3").arg(sheet != nullptr).arg(box != nullptr).arg(tree != nullptr));
