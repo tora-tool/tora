@@ -92,6 +92,8 @@ class mysqlQuery : public qsqlQuery
         void checkQuery(void);
 
         toQueryRemarks Remarked;
+        // what the statement's error did to the transaction
+        toConnection::exception::Transaction Ended = toConnection::exception::NotSaid;
         int AtStart = 0;    // the warnings counted when the statement was answered
         // a result read row by row has its last count with its last row
         void rowsEnded();

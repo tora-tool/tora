@@ -56,6 +56,22 @@
 #include <QtCore/QThread>
 #include <QMenu>
 
+QString toConnection::exception::endedText(Transaction how)
+{
+    switch (how)
+    {
+        case RolledBack:
+            return QCoreApplication::translate("toConnection", "The server rolled back the session's whole transaction with this error: "
+                                               "what it had changed and not committed is undone.");
+        case Ended:
+            return QCoreApplication::translate("toConnection", "The session has no open transaction after this error: what it had changed "
+                                               "before is no longer waiting for a commit or a rollback. Look at the data before you go on.");
+        case NotSaid:
+            break;
+    }
+    return QString();
+}
+
 toConnection::toConnection(const QString &provider,
                            const QString &user, const QString &password,
                            const QString &host, const QString &database,

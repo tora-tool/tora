@@ -377,6 +377,13 @@ The entry and the status bar give it, as in
 and the object is there but invalid: open it in the PL/SQL Editor to see
 its errors on their lines.
 
+On MySQL and MariaDB an error can take more than its statement with it. The
+victim of a deadlock loses its whole transaction, and a statement that
+defines an object commits before it runs, also when it then fails. When the
+server had a transaction open for the tab before the error and has none
+after it, the message says so, and the tab no longer shows work waiting for
+a commit.
+
 The **Log** tab, the last of the group, shows the program's own log: which
 Oracle client was loaded, how the schema lists were read, and the PL/SQL
 debugger's lines when **Log the PL/SQL debugger** is checked there. The

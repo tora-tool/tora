@@ -196,7 +196,12 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
 
         /** @param error what the server said: a deadlock undoes the whole
          *  transaction, and DDL that fails has committed before it ran */
-        void statementFailed(const Noted &before, const QSqlError &error);
+        toConnection::exception::Transaction statementFailed(const Noted &before, int openBefore, const QSqlError &error);
+
+        /** Whether the server had a transaction open before the statement
+         *  that is sent next: 1, 0, or -1 when its last answer did not say.
+         *  Nothing is sent for it. */
+        int transactionBefore();
 
         /** 1 when a transaction is open on the server, 0 when none: by
          *  the status the server sends with its answers, where the driver's

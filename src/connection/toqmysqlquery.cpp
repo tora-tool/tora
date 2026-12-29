@@ -87,6 +87,7 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
         throw toConnection::exception(unsure);
     }
     const toQMySqlConnectionSub::Noted before = Connection->noted();
+    const int openBefore = Connection->transactionBefore();
     Connection->noteStatement(sql);
     bool executed;
     if (bound && !query()->params().empty())
@@ -105,7 +106,7 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
     Remarked.warnings += AtStart;
     Connection->statementDone(executed);
     if (!executed)
-        Connection->statementFailed(before, ret->lastError());
+        Ended = Connection->statementFailed(before, openBefore, ret->lastError());
     else if (!ret->isSelect())
         Connection->sessionAfter(sql);
     return ret;
@@ -375,7 +376,7 @@ void mysqlQuery::checkQuery(void) // Must *not* call while locked
     if (!Query->isActive())
     {
         // as the mysql client says it: ERROR 1064: You have an error ...
-        throw toConnection::exception(said(Query->lastError()));
+        throw toConnection::exception(said(Query->lastError())).ended(Ended);
     }
     // NOTE: mysql_stmt_result_metadata() sometimes returns null for statements like "show create.."
     // See QTBUG-4008.

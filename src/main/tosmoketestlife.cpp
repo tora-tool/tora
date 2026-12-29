@@ -9,6 +9,8 @@
 // The smoke test, part: life. See tosmoketest.cpp.
 
 #include "main/tosmoketestparts.h"
+#include <atomic>
+#include <QtCore/QThread>
 
 // TORA_TEST_EXIT says what happens while TOra is closed as its user closes it:
 //   plain       nothing is out: no question
@@ -2655,6 +2657,131 @@ void toSmokeTest::remarksTest()
     if (sheet->hasTransaction())
         rollBack(sheet);
     run("drop table if exists " + t);
+
+    // An error that took the session's transaction with it says so; one
+    // that undid its own statement only says nothing of the kind.
+    {
+        const QString ended = "SQL Editor, MySQL: an error after which the session's transaction is gone says so, and one that left it does not";
+        const QString lock = "tora_e_lock", heavy = "tora_e_heavy";
+        otherSession("drop table if exists " + lock);
+        otherSession("drop table if exists " + heavy);
+        otherSession("create table " + lock + " (id int primary key, n int) engine = InnoDB");
+        otherSession("insert into " + lock + " values (1, 0), (2, 0)");
+        // what the other session changes first, so that the server picks the tab as the one to undo
+        otherSession("create table " + heavy + " (id int primary key, n int) engine = InnoDB");
+        otherSession("insert into " + heavy + " select a.d + 10 * b.d + 100 * c.d, 0 from "
+                     "(select 0 d union all select 1 union all select 2 union all select 3 union all select 4 union all select 5 union all select 6 union all select 7 "
+                     "union all select 8 union all select 9) a, "
+                     "(select 0 d union all select 1 union all select 2 union all select 3 union all select 4 union all select 5 union all select 6 union all select 7 "
+                     "union all select 8 union all select 9) b, "
+                     "(select 0 d union all select 1 union all select 2 union all select 3 union all select 4 union all select 5 union all select 6 union all select 7 "
+                     "union all select 8 union all select 9) c");
+        const auto send = [](toConnectionSubLoan &lent, const QString &sql)
+        {
+            try
+            {
+                toQuery query(lent, sql, toQueryParams());
+                while (!query.eof())
+                    query.readValue();
+            }
+            catch (const QString &said)
+            {
+                return said.simplified();
+            }
+            return QString();
+        };
+        const auto committed = [&](int id) { return otherSession(QString("select n from %1 where id = %2").arg(lock).arg(id)); };
+        const auto waiting = [&]()
+        {
+            return waitUntil([&]
+            {
+                return otherSession("select count(*) from information_schema.processlist where command = 'Query' and time >= 1 and info like '%" + lock
+                                    + "%' and info not like '%processlist%'").toInt() > 0;
+            }, 40);
+        };
+        const QString gone = "transaction";     // both sentences name it; the server's own errors here do not
+        QStringList wrong, did;
+
+        // a statement that fails with work waiting: the work still waits
+        run("update " + lock + " set n = n + 1 where id = 1");
+        run("update tora_e_nosuch set n = 1");
+        QString said = status();
+        if (!said.contains("1146") || said.contains("rolled back") || said.contains("no open transaction") || !sheet->hasTransaction())
+            wrong << QString("a table that is not there, with work waiting (waits %1): %2").arg(sheet->hasTransaction()).arg(said);
+        else
+            did << "a plain error: " + said.left(60);
+
+        // a lock that is not had in time: the statement alone is undone
+        {
+            const auto other = std::make_shared<toConnectionSubLoan>(*m_connection);
+            QString problem = send(*other, "update " + lock + " set n = n + 1 where id = 2");
+            run("set session innodb_lock_wait_timeout = 1");
+            run("update " + lock + " set n = n + 20 where id = 2");
+            said = status();
+            problem += send(*other, "rollback");
+            if (!problem.isEmpty() || !said.contains("1205") || said.contains("rolled back") || said.contains("no open transaction") || !sheet->hasTransaction())
+                wrong << QString("a lock wait that timed out (waits %1) [%2]: %3").arg(sheet->hasTransaction()).arg(problem, said);
+            else
+                did << "a lock wait timed out: " + said.left(60);
+            run("set session innodb_lock_wait_timeout = 50");
+        }
+
+        // a deadlock, the tab its victim: its change of row 1 is gone with it
+        {
+            const auto other = std::make_shared<toConnectionSubLoan>(*m_connection);
+            QString problem = send(*other, "update " + heavy + " set n = n + 1") + send(*other, "update " + lock + " set n = n + 1 where id = 2");
+            sheet->editor()->setText("update " + lock + " set n = n + 10 where id = 2");
+            sheet->editor()->setCursorPosition(0, 0);
+            QMetaObject::invokeMethod(sheet, "slotExecute");
+            const bool waits = waiting();
+            const auto told = std::make_shared<QString>();
+            const auto back = std::make_shared<std::atomic<bool>>(false);
+            const QString want = "update " + lock + " set n = n + 1 where id = 1";
+            toConnectionUse use(*m_connection);
+            QThread *worker = QThread::create([other, use, told, back, want, send]
+            {
+                *told = send(*other, want);
+                *back = true;
+            });
+            connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+            worker->start();
+            const bool returned = waitUntil([&] { return back->load(); }, 60);
+            waitRan(sheet, 60);
+            waitQuiet(15);
+            said = status();
+            const QString kept = logged("n + 10 where id = 2");
+            const bool open = sheet->hasTransaction();
+            problem += send(*other, "rollback");
+            use.drop();
+            if (!problem.isEmpty() || !waits || !returned || !told->isEmpty() || !said.contains("1213") || !said.contains("rolled back the session's whole transaction")
+                    || !kept.contains("rolled back the session's whole transaction") || open || committed(1) != "0" || committed(2) != "0")
+                wrong << QString("a deadlock [%1] waited %2, the other came back %3 [%4], work waits after %5, rows %6/%7: %8 / Messages: %9")
+                         .arg(problem).arg(waits).arg(returned).arg(*told).arg(open).arg(committed(1), committed(2), said, kept);
+            else
+                did << "a deadlock: " + said.left(160);
+        }
+
+        // a statement that commits before it runs, and then fails: the work before it is in
+        run("update " + lock + " set n = n + 5 where id = 1");
+        run("create table " + lock + " (id int)");
+        said = status();
+        if (!said.contains("1050") || !said.contains("no open transaction") || sheet->hasTransaction() || committed(1) != "5")
+            wrong << QString("CREATE TABLE of a table that is there, with work waiting (waits %1, row %2): %3").arg(sheet->hasTransaction()).arg(committed(1), said);
+        else
+            did << "CREATE TABLE that failed: " + said.left(150);
+
+        // nothing open, an error: nothing to say
+        run("select * from tora_e_nosuch");
+        said = status();
+        if (!said.contains("1146") || said.contains(gone))
+            wrong << "an error with nothing open: " + said;
+
+        step(ended, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+        if (sheet->hasTransaction())
+            rollBack(sheet);
+        otherSession("drop table if exists " + lock);
+        otherSession("drop table if exists " + heavy);
+    }
     sheet->editor()->setModified(false);
     toWorkSpaceSingle::Instance().closeToolWidget(sheet);
     wait(300);

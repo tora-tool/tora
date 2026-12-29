@@ -367,6 +367,16 @@ class toConnection : public QObject
         {
                 int Offset, Line, Column;
             public:
+                /** What the error did to the session's transaction, where
+                 *  the server tells: RolledBack, undone as a whole (the
+                 *  victim of a deadlock); Ended, the session had one before
+                 *  and has none now, and the server does not say which way
+                 *  it went (a statement that commits before it runs, then
+                 *  fails). */
+                enum Transaction { NotSaid, RolledBack, Ended };
+            private:
+                Transaction How = NotSaid;
+            public:
                 /** Create an empty exception */
                 inline exception() : QString(), Offset(-1), Line(-1), Column(-1) {}
 
@@ -392,6 +402,24 @@ class toConnection : public QObject
                 inline int column() const
                 {
                     return Column;
+                }
+
+                Transaction transaction() const
+                {
+                    return How;
+                }
+
+                /** The sentence that says it; empty for NotSaid. */
+                static QString endedText(Transaction how);
+
+                /** Notes it and adds the sentence, on a line of its own:
+                 *  whoever shows the error shows it too. */
+                exception &ended(Transaction how)
+                {
+                    How = how;
+                    if (how != NotSaid)
+                        append(QLatin1Char('\n') + endedText(how));
+                    return *this;
                 }
         };
 

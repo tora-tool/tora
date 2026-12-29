@@ -2703,7 +2703,20 @@ void toWorksheet::slotFirstResult(const QString &sql,
             slotUnhideResults();
             ResultTab->setCurrentWidget(endedScript && ScriptOutput ? static_cast<QWidget*>(ScriptOutput) : static_cast<QWidget*>(Logging));
         }
-        Utils::toStatusMessage(told.section('\n', 0, 0), false, false);
+        // (what it did to the transaction is on a line of its own in the text)
+        const QString ended = toConnection::exception::endedText(result.transaction());
+        Utils::toStatusMessage(told.section('\n', 0, 0) + (ended.isEmpty() ? QString() : QStringLiteral("  ") + ended), false, false);
+        // and nothing waits for a commit that the server no longer holds
+        if (result.transaction() != toConnection::exception::NotSaid)
+        {
+            try
+            {
+                setNeedCommit(this->hasTransaction());
+            }
+            catch (...)
+            {
+            }
+        }
     }
 
     if (!error)

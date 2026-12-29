@@ -514,7 +514,15 @@ void toQMySqlConnectionSub::statementDone(bool executed)
     Functions->Read.invalidate();
 }
 
-void toQMySqlConnectionSub::statementFailed(const Noted &before, const QSqlError &error)
+int toQMySqlConnectionSub::transactionBefore()
+{
+    if (!Status || Stale)
+        return -1;
+    const int status = statusNow();
+    return status < 0 ? -1 : (status & InTrans) ? 1 : 0;
+}
+
+toConnection::exception::Transaction toQMySqlConnectionSub::statementFailed(const Noted &before, int openBefore, const QSqlError &error)
 {
     // The statement was noted before it ran: whether it would have ended
     // the transaction (DDL, which commits first and then runs)
@@ -526,8 +534,9 @@ void toQMySqlConnectionSub::statementFailed(const Noted &before, const QSqlError
     Open = Open || before.Open;
     Locked = Locked || before.Locked;
     Explicit = Explicit || before.Explicit;
-    if (!Changed && !Open)
-        return;
+    // (the server's word on what was open counts before TOra's notes)
+    if (!Changed && !Open && openBefore != 1)
+        return toConnection::exception::NotSaid;
     // Not so when the server undid the transaction (a deadlock), or had
     // committed before the statement failed. The server's status says
     // which it is; without it, MariaDB can be asked.
@@ -547,6 +556,12 @@ void toQMySqlConnectionSub::statementFailed(const Noted &before, const QSqlError
     }
     if (ended)
         Changed = Open = Explicit = false;
+    // said to the user when a transaction was there and is not any more
+    if (!ended || openBefore == 0 || (openBefore < 0 && !before.Changed && !before.Open))
+        return toConnection::exception::NotSaid;
+    // 1213: the server's word for the victim of a deadlock, whose whole
+    // transaction it rolls back. Any other way it does not say.
+    return error.nativeErrorCode() == QLatin1String("1213") ? toConnection::exception::RolledBack : toConnection::exception::Ended;
 }
 
 int toQMySqlConnectionSub::transactionOnServer()
