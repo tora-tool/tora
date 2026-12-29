@@ -1947,6 +1947,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         endElsewhereTest(browser);
         gridRefreshTest(browser);
         runAgainTest();
+        nullInNewRowTest(browser);
         return;
     }
     recordViewTest(browser);
@@ -1963,6 +1964,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     endElsewhereTest(browser);
     gridRefreshTest(browser);
     runAgainTest();
+    nullInNewRowTest(browser);
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
@@ -4672,6 +4674,57 @@ void toSmokeTest::runAgainTest()
     sheet->editor()->setModified(false);
     toWorkSpaceSingle::Instance().closeToolWidget(sheet);
     wait(300);
+}
+
+// NULL saved in the large editor of a new row is a value: the column's
+// default does not take its place.
+void toSmokeTest::nullInNewRowTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_null_new" : "TORA_NULL_NEW";
+    m_doing = "NULL in the large editor of a new row";
+    const QString name = "Data tab: NULL saved in the large editor of a new row is stored as NULL, not as the column's default";
+    otherSession("drop table " + table);
+    otherSession("create table " + table + " (id int primary key, qty int default 3, other int default 4)");
+    otherChange("insert into " + table + " (id) values (1)");
+    const auto gone = qScopeGuard([&] { otherSession("drop table " + table); });
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        step(name, false, "the Data tab did not open");
+        return;
+    }
+    RecordForm form(data, grid);
+    QAction *add = form.act("Add a new record");
+    grid->setFocus();
+    grid->setCurrentIndex(grid->editModel()->index(0, form.column("qty")));
+    if (add)
+        add->trigger();
+    wait(300);
+    const int row = grid->currentIndex().row();
+    const bool added = row >= 0 && grid->editModel()->rowAdded(row) && grid->editModel()->setData(grid->editModel()->index(row, form.column("id")), "2", Qt::EditRole);
+    if (added)
+    {
+        toModelEditor memo(grid, grid->editModel(), grid->editModel()->index(row, form.column("qty")), false, false);
+        for (QAction *action : memo.findChildren<QAction*>())
+            if (action->text() == "Save changes")
+                action->trigger();
+    }
+    data->maybeSave();
+    if (data->hasUncommitted())
+        data->commitPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
+    const QString holds = otherSession("select coalesce(qty, -1) * 10 + other from " + table + " where id = 2");
+    // (-1 * 10 + 4: the NULL, and the default beside it)
+    step(name, added && holds == "-6", QString("added %1, the row gives %2 (-6 is right, 34 is the default)").arg(added).arg(holds));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    grid->revertChanges();
+    grid->slotStop();
+    wait(500);
 }
 
 // The browser moves on when the Data page can: a row the database refuses, or

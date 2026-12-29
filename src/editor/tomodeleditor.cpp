@@ -42,6 +42,7 @@
 #include "core/tojsonpretty.h"
 #include "core/toquestion.h"
 #include "core/toeditortheme.h"
+#include "widgets/toresultmodeledit.h"
 #include "widgets/toscintilla.h"
 #include "editor/tosqltext.h"
 
@@ -517,7 +518,10 @@ void toModelEditor::store()
 {
     if (Editor->isReadOnly())
         return;
-    if (changed())
+    // In a new row a NULL saved here is a value given to the cell: one left
+    // alone gets the column's default.
+    const toResultModelEdit *rows = qobject_cast<const toResultModelEdit*>(Model);
+    if (changed() || (NullCheck->isChecked() && rows && rows->rowAdded(Current.row())))
     {
         if (!Editor->isEnabled())
             Model->setData(Current, QVariant());   // no value: a variant holding an empty text is not NULL
