@@ -2588,6 +2588,8 @@ void toSmokeTest::runPart2()
     if (alive && browser && !editTable.isEmpty())
         untouchedRowTest(browser);
     if (alive && browser && !editTable.isEmpty())
+        untouchedClickTest(browser);
+    if (alive && browser && !editTable.isEmpty())
         refreshAllPagesTest(browser);
     if (alive && browser && !editTable.isEmpty())
         endElsewhereTest(browser);

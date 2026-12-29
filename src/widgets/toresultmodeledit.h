@@ -184,6 +184,8 @@ class toResultModelEdit : public toResultModel
         bool rowChanged(int row) const;
         /** True if the row (of this model) was added and not posted */
         bool rowAdded(int row) const;
+        /** True if the row (of this model) is a new one nobody gave a value */
+        bool rowUntouched(int row) const;
         /** The new rows nobody gave a value are taken out again.
          * @return true when there was one */
         bool dropUntouched();

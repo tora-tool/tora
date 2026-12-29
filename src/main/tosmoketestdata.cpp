@@ -1949,6 +1949,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         pageStaysTest(browser);
         postedElsewhereTest(browser);
         untouchedRowTest(browser);
+        untouchedClickTest(browser);
         refreshAllPagesTest(browser);
         endElsewhereTest(browser);
         gridRefreshTest(browser);
@@ -1967,6 +1968,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     pageStaysTest(browser);
     postedElsewhereTest(browser);
     untouchedRowTest(browser);
+    untouchedClickTest(browser);
     refreshAllPagesTest(browser);
     endElsewhereTest(browser);
     gridRefreshTest(browser);
@@ -5462,6 +5464,122 @@ void toSmokeTest::untouchedRowTest(toBrowser *browser)
     const QString after = stored();
     if (!typed || after != "one typed")
         wrong << QString("a value typed, Add, Commit: typed %1, the table holds [%2]").arg(typed).arg(after);
+    step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    grid->revertChanges();
+    wait(300);
+}
+
+// The empty row goes when a click leaves it: the row that is clicked is the
+// one that is marked then, and the one that Delete deletes
+void toSmokeTest::untouchedClickTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_untouched_click" : "TORA_UNTOUCHED_CLICK";
+    m_doing = "a click that leaves a new row nobody typed into";
+    const QString name = "Data tab: a click that leaves a new row nobody typed into marks the row that was clicked, and Delete deletes that one";
+    otherSession("drop table " + table);
+    otherSession("create table " + table + (m_oracle ? " (ID number primary key, NOTE varchar2(20))" : " (ID int primary key, NOTE varchar(20))"));
+    const auto gone = qScopeGuard([&] { otherSession("drop table " + table); });
+    for (int i = 1; i <= 8; ++i)
+        otherChange(QString("insert into %1 values (%2, 'row %2')").arg(table).arg(i));
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        step(name, false, "the Data tab did not open");
+        return;
+    }
+    RecordForm form(data, grid);
+    QAction *add = form.act("Add a new record"), *remove = form.act("Delete current record from table");
+    if (!add || !remove)
+    {
+        step(name, false, "no Add or no Delete");
+        return;
+    }
+    const auto click = [](QWidget *on, const QPoint &at)
+    {
+        QMouseEvent down(QEvent::MouseButtonPress, at, on->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(on, &down);
+        QMouseEvent up(QEvent::MouseButtonRelease, at, on->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(on, &up);
+    };
+    const auto cell = [&](const QString &id)
+    {
+        const QModelIndex at = grid->editModel()->index(form.rowOf("id", id), form.column("note"));
+        grid->scrollTo(at);
+        click(grid->viewport(), grid->visualRect(at).center());
+    };
+    const auto number = [&](const QString &id)
+    {
+        QHeaderView *header = grid->verticalHeader();
+        const int row = form.rowOf("id", id);
+        click(header->viewport(), QPoint(header->width() / 2, header->sectionViewportPosition(row) + header->sectionSize(row) / 2));
+    };
+    // as a hand clicks, delivered as the window system does: the button is
+    // down for a moment, and the mouse moves a little meanwhile
+    const auto held = [&](const QString &id)
+    {
+        static int stamp = 500000;
+        const QModelIndex cellAt = grid->editModel()->index(form.rowOf("id", id), form.column("note"));
+        grid->scrollTo(cellAt);
+        QWidget *on = grid->viewport(), *top = on->window();
+        QWindow *native = top->windowHandle();
+        if (!native)
+            return;
+        const QPoint at = grid->visualRect(cellAt).center(), beside = at + QPoint(2, 1);
+        stamp += 1000;
+        qt_handleMouseEvent(native, on->mapTo(top, at), on->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, Qt::NoModifier, stamp);
+        wait(80);
+        qt_handleMouseEvent(native, on->mapTo(top, beside), on->mapToGlobal(beside), Qt::LeftButton, Qt::NoButton, QEvent::MouseMove, Qt::NoModifier, stamp + 80);
+        wait(80);
+        qt_handleMouseEvent(native, on->mapTo(top, beside), on->mapToGlobal(beside), Qt::NoButton, Qt::LeftButton, QEvent::MouseButtonRelease, Qt::NoModifier, stamp + 160);
+        QApplication::processEvents();
+    };
+    QStringList wrong, did;
+    const auto way = [&](const QString &how, const QString &from, const QString &to, const std::function<void(const QString &)> &leave, bool atOnce)
+    {
+        waitUntil([&] { return grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready && grid->editModel()->rowCount() == 8; }, 15);
+        cell(from);
+        wait(200);
+        add->trigger();
+        wait(200);
+        const bool added = grid->editModel()->rowCount() == 9 && grid->editModel()->rowAdded(grid->currentIndex().row());
+        leave(to);
+        if (!atOnce)
+            wait(300);
+        QStringList marked;
+        for (const QModelIndex &each : grid->selectionModel()->selectedRows(form.column("id")))
+            marked << each.data(Qt::EditRole).toString();
+        if (marked.isEmpty())
+            for (const QModelIndex &each : grid->selectionModel()->selectedIndexes())
+                marked << each.sibling(each.row(), form.column("id")).data(Qt::EditRole).toString();
+        marked.removeDuplicates();
+        remove->trigger();
+        waitUntil([&] { return data->hasUncommitted(); }, 10);
+        waitQuiet(15);
+        const int left = grid->editModel()->rowCount();
+        data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        const QString holds = otherSession(m_oracle ? "select listagg(ID, ' ') within group (order by ID) from " + table
+                                           : m_pg ? "select string_agg(id::text, ' ' order by id) from " + table
+                                                  : "select group_concat(ID order by ID separator ' ') from " + table);
+        const QString expected = QString("1 2 3 4 5 6 7 8").remove(" " + to);
+        const QString seen = QString("%1: added %2, marked [%3], %4 rows left in the grid, the table holds [%5]").arg(how).arg(added).arg(marked.join(',')).arg(left).arg(holds);
+        (added && marked == QStringList { to } && left == 7 && holds == expected ? did : wrong) << seen;
+        otherChange("delete from " + table);
+        for (int i = 1; i <= 8; ++i)
+            otherChange(QString("insert into %1 values (%2, 'row %2')").arg(table).arg(i));
+        data->refresh();
+        waitQuiet(15);
+    };
+    way("a cell below", "2", "5", cell, false);
+    way("a row's number below", "2", "5", number, false);
+    way("a cell above", "5", "3", cell, false);
+    way("a cell below, Delete before anything else is handled", "2", "5", cell, true);
+    way("a cell below, the button held a moment and the mouse moved a little", "2", "5", held, false);
     step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     if (data->hasUncommitted())
         data->rollbackPosted();

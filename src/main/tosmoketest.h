@@ -92,6 +92,7 @@ class toSmokeTest : public QObject
         void pageStaysTest(class toBrowser *browser);
         void postedElsewhereTest(class toBrowser *browser);
         void untouchedRowTest(class toBrowser *browser);
+        void untouchedClickTest(class toBrowser *browser);
         void leftColumnSchemaTest();
         void plsqlSheetSchemaTest();
         void securityQuotaTest();

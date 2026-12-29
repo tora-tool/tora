@@ -168,6 +168,17 @@ bool toResultModelEdit::deleteRow(QModelIndex index)
     return true;
 }
 
+bool toResultModelEdit::rowUntouched(int row) const
+{
+    if (!rowAdded(row))
+        return false;
+    const int number = Rows.at(row).at(0).getRowDesc().key;
+    return std::any_of(Changes.constBegin(), Changes.constEnd(), [number](const ChangeSet &change)
+    {
+        return change.kind == Add && !change.duplicated && change.given.isEmpty() && change.row.at(0).getRowDesc().key == number;
+    });
+}
+
 bool toResultModelEdit::dropUntouched()
 {
     QList<int> untouched;

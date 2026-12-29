@@ -154,6 +154,7 @@ class toResultTableData
 
     protected:
         virtual void closeEvent(QCloseEvent *);
+        bool eventFilter(QObject *watched, QEvent *event) override;
         void showEvent(QShowEvent *) override;
 
     protected slots:
@@ -193,6 +194,10 @@ class toResultTableData
         void showUncommitted();
         // posting when the cursor leaves a row that was edited, as Toad does
         void rowLeft(const QModelIndex &current, const QModelIndex &previous);
+        void postLeft(const QPersistentModelIndex &left);
+        // the new row nobody typed into that the cursor left, until it is taken out
+        QPersistentModelIndex LeftUntouched;
+        void untouchedLeft();
         bool somethingToPost();
         bool Posting = false;
         // a statement of a Post runs and the window is kept alive meanwhile: nothing else of the tab starts

@@ -66,6 +66,7 @@
 #include <QScopeGuard>
 #include <thread>
 #include <QtGui/QCloseEvent>
+#include <QtGui/QGuiApplication>
 
 #include "result/toresultdatasingle.h"
 #include "result/toresultrecord.h"
@@ -805,7 +806,45 @@ void toResultTableData::rowLeft(const QModelIndex &current, const QModelIndex &p
         || !Model->rowChanged(previous.row()))
         return;
     const QPersistentModelIndex left(previous);
-    if (!somethingToPost())
+    if (!Model->rowUntouched(left.row()))
+    {
+        postLeft(left);
+        return;
+    }
+    // A row nobody typed into is taken out, and the rows under it move up.
+    // While a mouse button is down the grid marks by the place of the mouse:
+    // the row goes when the click or the drag that left it is over.
+    LeftUntouched = left;
+    if (QGuiApplication::mouseButtons() == Qt::NoButton)
+        QMetaObject::invokeMethod(this, &toResultTableData::untouchedLeft, Qt::QueuedConnection);
+    else
+        qApp->installEventFilter(this);
+}
+
+bool toResultTableData::eventFilter(QObject *watched, QEvent *event)
+{
+    // (asked while the button is down only: the filter goes with its release)
+    if (QGuiApplication::mouseButtons() == Qt::NoButton)
+    {
+        qApp->removeEventFilter(this);
+        // after the grid has seen the release
+        QMetaObject::invokeMethod(this, &toResultTableData::untouchedLeft, Qt::QueuedConnection);
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void toResultTableData::untouchedLeft()
+{
+    const QPersistentModelIndex left = LeftUntouched;
+    LeftUntouched = QPersistentModelIndex();
+    // (the cursor may be back in it)
+    if (left.isValid() && left.model() == Model && Edit->currentIndex().row() != left.row())
+        postLeft(left);
+}
+
+void toResultTableData::postLeft(const QPersistentModelIndex &left)
+{
+    if (Posting || !somethingToPost())
         return;
     const Flagged posting(Posting);
     const bool posted = commitChanges();
