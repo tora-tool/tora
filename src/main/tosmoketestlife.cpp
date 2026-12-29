@@ -2230,12 +2230,10 @@ void toSmokeTest::schemaWhileListTest()
         toWorkSpaceSingle::Instance().closeToolWidget(sheet);
         wait(300);
     };
-    // the schema a statement of the tab runs in, or nothing when it gave no answer
-    const auto ranIn = [this](toWorksheet *sheet, const QString &tag) -> QString
+    // what a statement of the tab answers, its value ending in a colon and the tag; or that it gave no answer
+    const auto answerOf = [this](toWorksheet *sheet, const QString &sql, const QString &tag) -> QString
     {
-        sheet->editor()->setText(m_oracle ? QString("select sys_context('userenv', 'current_schema') || ':%1' from dual").arg(tag)
-                                 : m_pg ? QString("select coalesce(current_schema(), '') || ':%1'").arg(tag)
-                                 : QString("select concat(coalesce(database(), ''), ':%1')").arg(tag));
+        sheet->editor()->setText(sql);
         QMetaObject::invokeMethod(sheet, "slotExecute");
         QString ran;
         waitUntil([&]
@@ -2248,6 +2246,13 @@ void toSmokeTest::schemaWhileListTest()
             return !ran.isNull();
         }, 8);
         return ran.isNull() ? QString("(no answer)") : ran;
+    };
+    // the schema a statement of the tab runs in
+    const auto ranIn = [&](toWorksheet *sheet, const QString &tag) -> QString
+    {
+        return answerOf(sheet, m_oracle ? QString("select sys_context('userenv', 'current_schema') || ':%1' from dual").arg(tag)
+                        : m_pg ? QString("select coalesce(current_schema(), '') || ':%1'").arg(tag)
+                        : QString("select concat(coalesce(database(), ''), ':%1')").arg(tag), tag);
     };
     // a choice of the user in the main toolbar's box, which stands for the tab's own
     const auto pick = [](QComboBox *bar, toResultSchema *box, const QString &schema)
@@ -2375,6 +2380,44 @@ void toSmokeTest::schemaWhileListTest()
              .arg(to(first), moved, ranMoved, stays, failed, ranFailed, secondIn, ranSecond, to(own), back, ranBack));
     }
     close(sheet);
+
+    // ---- the server ends the session of a tab that a statement had moved: the new session is in that schema
+    if (!m_oracle && !first.isEmpty() && !same(first, own))
+    {
+        sheet = open();
+        box = sheet ? sheet->findChild<toResultSchema *>() : nullptr;
+        QString detail = "no SQL Editor with a schema box";
+        bool right = false;
+        if (sheet && box)
+        {
+            sheet->editor()->setText(m_pg ? QString("set search_path to %1").arg(first) : QString("use %1").arg(first));
+            QMetaObject::invokeMethod(sheet, "slotExecute");
+            wait(500);
+            waitQuiet(15);
+            const QString before = ranIn(sheet, "m");
+            // the session's own number, read in it
+            const QString id = answerOf(sheet, m_pg ? "select pg_backend_pid() || ':i'" : "select concat(connection_id(), ':i')", "i");
+            waitQuiet(15);
+            const bool number = id.toLongLong() > 0;
+            if (number)
+                otherSession(m_pg ? QString("select pg_terminate_backend(%1)").arg(id.toLongLong()) : QString("kill %1").arg(id.toLongLong()));
+            wait(1000);
+            // the first statement after it is told that the session is gone; the one after runs in a new session
+            const QString lost = ranIn(sheet, "l");
+            waitQuiet(15);
+            const QString again = ranIn(sheet, "n");
+            const QString newId = answerOf(sheet, m_pg ? "select pg_backend_pid() || ':j'" : "select concat(connection_id(), ':j')", "j");
+            waitQuiet(15);
+            right = number && same(before, first) && lost == "(no answer)" && same(again, first) && newId.toLongLong() > 0 && newId != id
+                    && same(box->currentText(), first) && same(sheet->schema(), first);
+            detail = QString("moved to %1 by a statement, a statement ran in [%2]; session %3 ended by the server: the next statement [%4], "
+                             "the one after ran in [%5] in session %6; the tab's box shows [%7], the tab answers [%8]")
+                     .arg(first, before, number ? "with its number read" : "(number not read)", lost, again,
+                          newId.toLongLong() <= 0 ? "(not read)" : newId == id ? "the same" : "another", box->currentText(), sheet->schema());
+            close(sheet);
+        }
+        step("SQL Editor: after the server ended a session that a statement had moved to another schema, the tab's new session is in that schema", right, detail);
+    }
 
     // ---- a schema the connection was given that the list does not have, and no schema at all
     {
