@@ -346,10 +346,14 @@ namespace
     }
 
     // A letter typed without Alt presses the button of a message box that
-    // has it as its key: typing, where the button acts.
-    bool pressesActing(QWidget *window, const QKeyEvent *key)
+    // has it as its key: typing, where the button acts. In a field the
+    // letter is the field's: it is asked of the widget the key goes to,
+    // and again of each parent the key is passed on to.
+    bool pressesActing(QWidget *window, const QWidget *receiver, const QKeyEvent *key)
     {
         if (key->modifiers() & (Qt::AltModifier | Qt::ControlModifier | Qt::MetaModifier))
+            return false;
+        if (receiver->testAttribute(Qt::WA_InputMethodEnabled))
             return false;
         for (QAbstractButton *each : window->findChildren<QAbstractButton*>())
             if (each->property(Acts).toBool() && !each->shortcut().isEmpty() && each->shortcut()[0].key() == key->key())
@@ -498,7 +502,7 @@ namespace
                     event->ignore();
                     return true;
                 }
-                if (type == QEvent::KeyPress && pressesActing(one->window, static_cast<QKeyEvent*>(event)))
+                if (type == QEvent::KeyPress && pressesActing(one->window, widget, static_cast<QKeyEvent*>(event)))
                 {
                     event->ignore();
                     return true;

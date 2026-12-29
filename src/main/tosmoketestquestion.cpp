@@ -465,20 +465,25 @@ void toSmokeTest::questionKeysTest()
     note(formResult == QDialog::Accepted && formText == "x", QString("opened by the user it gave \"%1\" and %2 to x and Return typed at once").arg(formText).arg(formResult));
     //     and held when it comes by itself: nothing at once, then the text, and no Return
     {
-        QString early = "?", late;
+        QString early = "?", late, beside;
         bool there = false;
         play(
         {
             { 100, [&](QDialog *window) { key(window, Qt::Key_X, "x"); key(window, Qt::Key_Return, "\r"); } },
             { 200, [&](QDialog *window) { early = window->findChild<QLineEdit*>("smokeFormField")->text(); } },
-            { 1100, [&](QDialog *window) { key(window, Qt::Key_Z, "z"); key(window, Qt::Key_Return, "\r"); } },
-            { 200, [&](QDialog *window) { there = true; late = window->findChild<QLineEdit*>("smokeFormField")->text(); click(named(window, "OK")); } },
+            // (o and c are the keys of its OK and Cancel: in the field they are letters)
+            { 1100, [&](QDialog *window) { key(window, Qt::Key_Z, "z"); key(window, Qt::Key_O, "o"); key(window, Qt::Key_C, "c"); key(window, Qt::Key_Return, "\r"); } },
+            // next door: outside the field the letter of a button types nothing and presses nothing
+            { 200, [&](QDialog *window) { late = window->findChild<QLineEdit*>("smokeFormField")->text(); window->setFocus(); key(window, Qt::Key_O, "o"); } },
+            { 200, [&](QDialog *window) { there = true; beside = window->findChild<QLineEdit*>("smokeFormField")->text(); click(named(window, "OK")); } },
         }, 600);
         formResult = -9;
         formText.clear();
         form->click();      // not the user's: the test's own call
-        note(early.isEmpty() && there && late == "z", QString("come by itself it held \"%1\" at once and \"%2\" later, and was %3 after Return").arg(early, late, there ? "open" : "gone"));
-        note(formResult == QDialog::Accepted && formText == "z", QString("the click on OK gave \"%1\" and %2").arg(formText).arg(formResult));
+        note(early.isEmpty() && there && late == "zoc", QString("come by itself it held \"%1\" at once and \"%2\" later (typed: zoc), and was %3 after Return and a letter outside the field")
+             .arg(early, late, there ? "open" : "gone"));
+        note(beside == "zoc", QString("a letter typed outside the field left \"%1\" in it").arg(beside));
+        note(formResult == QDialog::Accepted && formText == "zoc", QString("the click on OK gave \"%1\" and %2").arg(formText).arg(formResult));
     }
     //     and the user's plain question asked by the test's own call is nobody's: Return gives No
     play({ { 1300, [&](QDialog *box) { key(box, Qt::Key_Return, "\r"); } } }, 600);
@@ -538,7 +543,8 @@ void toSmokeTest::questionKeysTest()
     step("Questions, raised by the user's own click: one takes nothing for half a second with its buttons dim, then its keys as they were, "
          "Return on the caller's default included; one that destroys waits the second and its destroying button takes a click or its key, "
          "while Commit beside Rollback keeps Return; a click that came too soon does not choose the button for a later Return; a window with a field takes what is typed at once, and the same window come by itself "
-         "takes nothing at once and no Return; the same question from a call that no key or click made is nobody's",
+         "takes nothing at once and no Return, and then every letter typed in its field, those that are a button's key too; the same question from a call "
+         "that no key or click made is nobody's",
          wrong.isEmpty(), wrong.join("; "));
     // (whether a new window gets the keyboard is the window system's to say, and the test's own gives it to every one)
     step("Questions: one is shown as a window that is not to take the keyboard, and TOra gives it the keyboard when the user has stopped typing",
