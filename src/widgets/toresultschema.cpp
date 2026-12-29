@@ -46,6 +46,8 @@ toResultSchema::toResultSchema(QWidget *parent, const char *name)
         setObjectName("toResultSchema");
 
     setToolTip(tr("Schema"));
+    // with no schema chosen none is shown: the first of the list is not taken for it
+    setPlaceholderText(tr("(no schema)"));
     LogName = QString::fromLatin1("Schema list");
     setSQL(toSQL::sql(toSQL::TOSQL_USERLIST));
 
@@ -122,6 +124,7 @@ void toResultSchema::slotUsersFromCache(void)
     for (int i = 0; i < Additional.count(); i++)
         if (Additional[i] == Selected)
             setCurrentIndex(i);
+    holdChosen();
 
     QStringList users;
 
@@ -141,27 +144,49 @@ void toResultSchema::slotUsersFromCache(void)
         }
     }
     logRead(QString::fromLatin1("filled from the names TOra holds, %1 entries").arg(count()));
-    fallBackToOwn();
+    settleChosen();
     toResultCombo::slotQueryDone(); // Combo list changed => do select the right field
 }
 
-void toResultSchema::fallBackToOwn()
+void toResultSchema::listEmptied()
 {
-    if (Selected.isEmpty() || findText(Selected) >= 0)
+    holdChosen();
+    // what is shown stays the same while the rows arrive, so a choice made meanwhile is heard
+    blockSignals(false);
+}
+
+void toResultSchema::holdChosen()
+{
+    Held = -1;
+    if (Selected.isEmpty())
+    {
+        setCurrentIndex(Additional.isEmpty() ? -1 : 0);
         return;
-    const QString own = connection().ownSchema();
-    const int at = findText(own);
-    if (at < 0)
+    }
+    if (Additional.contains(Selected))
         return;
-    const QString wrong = Selected;
-    const bool blocked = blockSignals(true);
-    setCurrentIndex(at);
-    blockSignals(blocked);
-    Selected = own;
-    SelectedFound = true;
-    // what the connection was told at the start is put right
-    if (connection().defaultSchema() == wrong)
-        connection().setDefaultSchema(own);
+    addItem(Selected);
+    Held = count() - 1;
+    setCurrentIndex(Held);
+}
+
+void toResultSchema::settleChosen()
+{
+    if (Held < 0 || Held >= count())
+        return;
+    const QString held = itemText(Held);
+    int listed = -1;
+    for (int i = 0; i < count() && listed < 0; ++i)
+        if (i != Held && itemText(i) == held)
+            listed = i;
+    // a schema the list does not have stays, as long as it is the one chosen
+    if (listed < 0 && held == Selected)
+        return;
+    if (currentIndex() == Held)
+        setCurrentIndex(listed >= 0 ? listed : findText(Selected, Qt::MatchExactly | Qt::MatchCaseSensitive));
+    const int at = Held;
+    Held = -1;
+    removeItem(at);
 }
 
 void toResultSchema::wheelEvent(QWheelEvent *e)
@@ -171,6 +196,7 @@ void toResultSchema::wheelEvent(QWheelEvent *e)
 
 void toResultSchema::slotQueryDone(void)
 {
+    settleChosen();
     QAbstractItemModel const* m = model();
     QList<toCache::CacheEntry*> entries;
     bool isOracle = connection().providerIs("Oracle");
@@ -179,7 +205,7 @@ void toResultSchema::slotQueryDone(void)
     {
         QModelIndex idx = m->index(i, 0);
         QString s = m->data(idx).toString();
-        if (Additional.contains(s))
+        if (Additional.contains(s) || i == Held)
             continue;
         if (isOracle)
         	entries << new toCacheEntryUser(s);
@@ -191,7 +217,6 @@ void toResultSchema::slotQueryDone(void)
     	connection().getCache().upsertUserList(entries);
     else
     	connection().getCache().upsertUserList(entries, toCache::DATABASES);
-    fallBackToOwn();
     toResultCombo::slotQueryDone();
 }
 

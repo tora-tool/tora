@@ -539,6 +539,8 @@ void toMain::createToolbars()
     SchemaSelection->setMinimumWidth(160);
     SchemaSelection->setFocusPolicy(Qt::NoFocus);
     SchemaSelection->setToolTip(tr("Schema of the tab in front; changing it changes that tab's alone"));
+    // a tab with no schema chosen shows none
+    SchemaSelection->setPlaceholderText(tr("(no schema)"));
     schemaLabel->setBuddy(SchemaSelection);
     pairLayout->addSpacing(4);
     pairLayout->addWidget(schemaLabel);
@@ -1778,7 +1780,7 @@ void toMain::bindSchema(toToolWidget *tool)
         {
             for (int i = 0; i < m_boundSchema->count(); ++i)
                 SchemaSelection->addItem(m_boundSchema->itemText(i));
-            SchemaSelection->setCurrentText(m_boundSchema->currentText());
+            SchemaSelection->setCurrentIndex(m_boundSchema->currentIndex());
         }
         else
         {
@@ -1793,6 +1795,7 @@ void toMain::bindSchema(toToolWidget *tool)
             {
             }
             SchemaSelection->addItem(schema.isEmpty() ? tr("(no schema)") : schema);
+            SchemaSelection->setCurrentIndex(0);
         }
         SchemaSelection->setEnabled(m_boundSchema != nullptr);
         SchemaSelection->blockSignals(blocked);
@@ -1800,14 +1803,22 @@ void toMain::bindSchema(toToolWidget *tool)
     copy();
     if (!m_boundSchema)
         return;
-    m_schemaFollow << connect(m_boundSchema, &QComboBox::currentTextChanged, this, [this](const QString &text)
+    // (the two lists hold the same entries in the same order)
+    const auto follow = [this]()
     {
+        if (!m_boundSchema)
+            return;
+        const int at = m_boundSchema->currentIndex();
         const bool blocked = SchemaSelection->blockSignals(true);
-        SchemaSelection->setCurrentText(text);
+        SchemaSelection->setCurrentIndex(at < SchemaSelection->count() ? at : -1);
         SchemaSelection->blockSignals(blocked);
-    });
+    };
+    m_schemaFollow << connect(m_boundSchema, &QComboBox::currentIndexChanged, this, follow);
+    // (said by the box itself when its list is whole)
+    m_schemaFollow << connect(m_boundSchema, &QComboBox::currentTextChanged, this, follow);
     // the list is read from the database after the tool opens
     m_schemaFollow << connect(m_boundSchema->model(), &QAbstractItemModel::rowsInserted, this, copy);
+    m_schemaFollow << connect(m_boundSchema->model(), &QAbstractItemModel::rowsRemoved, this, copy);
     m_schemaFollow << connect(m_boundSchema->model(), &QAbstractItemModel::modelReset, this, copy);
     m_schemaFollow << connect(m_boundSchema, &QObject::destroyed, this, [this]() { bindSchema(nullptr); });
 }

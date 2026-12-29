@@ -145,4 +145,7 @@ class toResultCombo : public QComboBox, public toResult
         QString LogName;
         QStringList LastLogged;     // the two lines logged last
         void logRead(const QString &what);
+        /** The list was emptied and holds its additional entries again: a
+         *  box with more to put there before the rows arrive does it here. */
+        virtual void listEmptied() {}
 };

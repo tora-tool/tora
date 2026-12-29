@@ -3125,6 +3125,7 @@ void toSmokeTest::debuggerEditorTest(const QString &owner, bool jdwpWorks)
         {
             waitUntil([&] { return otherSchema->count() > 1; }, 20);
             otherSchema->setCurrentIndex(otherSchema->findText("SYSTEM"));
+            emit otherSchema->activated(otherSchema->currentIndex());   // as a choice of the user
             QApplication::processEvents();
             // (a) held in the lookup
             toTestBarrier::arm("debugger.blockplanned");
@@ -3234,12 +3235,14 @@ void toSmokeTest::debuggerEditorTest(const QString &owner, bool jdwpWorks)
             waitUntil([&] { return schema->count() > 1; }, 20);
             const int own = schema->currentIndex();
             schema->setCurrentIndex(schema->findText("SYSTEM"));
+            emit schema->activated(schema->currentIndex());   // as a choice of the user
             QApplication::processEvents();
             tabSchema = sheet->schema();
             const QString status = run(QString("begin\n  :s := sys_context('userenv', 'current_schema');\n  %1.tora_dbg_smoke_ed('s9', :o);\nend;").arg(owner), 2, 5);
             toEnd();
             switched = status;
             schema->setCurrentIndex(own);
+            emit schema->activated(own);
             QApplication::processEvents();
         }
         step(name + ": the block runs in the tab's schema, and its calls are looked up there",

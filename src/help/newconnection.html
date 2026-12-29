@@ -23,7 +23,7 @@ code, pre { font-family: monospace; }
 <tr><td><b>Connection provider</b></td><td>The kind of database and how to reach it; see <a href="#providers">Providers</a>.</td></tr>
 <tr><td><b>Username</b>, <b>Password</b></td><td>Your database login.</td></tr>
 <tr><td><b>Host</b>, <b>Port</b></td><td>The database server and its listener port, usually 1521 for Oracle.</td></tr>
-<tr><td><b>Schema</b></td><td>Oracle only, optional: a schema to switch to after logging in, so that names without a schema refer to it.</td></tr>
+<tr><td><b>Schema</b></td><td>Oracle only, optional: a schema to switch to after logging in, so that names without a schema refer to it. A name the database does not have is kept as it is: a statement then fails with Oracle&#x27;s own message until you choose another schema in the toolbar&#x27;s schema box.</td></tr>
 <tr><td><b>Database</b></td><td>For <b>Oracle (Instant Client)</b> the service name; for <b>Oracle (TNS)</b> an alias from <code>tnsnames.ora</code>.</td></tr>
 <tr><td><b>Options</b></td><td>Settings of the provider; see <a href="#options">Options</a>.</td></tr>
 <tr><td><b>Name</b></td><td>Optional: what to call the connection; see <a href="#names">Names</a>.</td></tr>

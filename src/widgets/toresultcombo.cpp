@@ -77,6 +77,7 @@ void toResultCombo::query(const QString &sql, toQueryParams const& param)
         for (int i = 0; i < Additional.count(); i++)
             if (Additional[i] == Selected)
                 setCurrentIndex(i);
+        listEmptied();
         try
         {
             //Q_ASSERT_X(Query == NULL , qPrintable(__QHERE__), "toResultCombo query while BG is running");

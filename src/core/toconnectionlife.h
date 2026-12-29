@@ -98,6 +98,9 @@ namespace toSessionTrace
 namespace toTestBarrier
 {
     TORA_EXPORT void at(const char *point);
+    /** Whether the smoke test has armed the point: read where a test wants
+     *  a different pace, not a wait. */
+    TORA_EXPORT bool armed(const char *point);
     /** Only with --smoke-test. */
     TORA_EXPORT void arm(const QString &point);
     /** Whether a thread waits at the point now. */

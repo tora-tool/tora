@@ -972,9 +972,12 @@ void toSmokeTest::runPart2()
                 {
                     const int now = box->currentIndex(), ran = toWorksheet::atCursorRun(), lines = listed(sheet);
                     const bool waits = held(sheet, "select 'held_schema' h" + dual + ";\n", execute);
+                    // as choices of the user
                     box->setCurrentIndex(now == 0 ? 1 : 0);
+                    emit box->activated(box->currentIndex());
                     const bool dropped = !sheet->editor()->waitsForStatements();
                     box->setCurrentIndex(now);
+                    emit box->activated(now);
                     released(sheet);
                     schemas = "tried";
                     if (!waits || !dropped || toWorksheet::atCursorRun() != ran || listed(sheet) != lines)

@@ -82,10 +82,18 @@ class toResultSchema: public toResultCombo
          *  tools opened after it, until the connection is closed. */
         void updateLastSchema(const QString &schema);
 
+        /** The schema chosen stands in the list from the start, and is the
+         *  one shown, whatever rows have arrived. */
+        void listEmptied() override;
+
     private:
-        /** The list is there: a schema wanted that is not in it - one that
-         * is gone - gives way to the user's own. */
-        void fallBackToOwn();
+        /** Puts the schema chosen into the emptied list and shows it; with
+         *  none chosen none is shown. */
+        void holdChosen();
+        /** The list is whole: the entry that stood for the schema chosen
+         *  goes when the list has that schema itself. */
+        void settleChosen();
+        int Held = -1;   // where holdChosen() put its entry
 
         // refreshes user list from connections cache, no query is executed
         void slotUsersFromCache(void);

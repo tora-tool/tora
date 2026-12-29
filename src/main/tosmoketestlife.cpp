@@ -2208,6 +2208,177 @@ void toSmokeTest::mysqlOpenWorkTest()
     }
 }
 
+// While the list of schemas is read, and whatever it turns out to hold, the
+// schema of a tab is the one chosen for it: by the connection or by the user.
+void toSmokeTest::schemaWhileListTest()
+{
+    m_doing = "SQL Editor: the schema while the list is read";
+    const auto open = [this]() -> toWorksheet *
+    {
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                if (auto *sheet = qobject_cast<toWorksheet *>(tool->createWindow()))
+                {
+                    waitQuiet(15);
+                    return sheet;
+                }
+        return nullptr;
+    };
+    const auto close = [this](toWorksheet *sheet)
+    {
+        sheet->editor()->setModified(false);
+        toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+        wait(300);
+    };
+    // the schema a statement of the tab runs in, or nothing when it gave no answer
+    const auto ranIn = [this](toWorksheet *sheet, const QString &tag) -> QString
+    {
+        sheet->editor()->setText(m_oracle ? QString("select sys_context('userenv', 'current_schema') || ':%1' from dual").arg(tag)
+                                 : m_pg ? QString("select coalesce(current_schema(), '') || ':%1'").arg(tag)
+                                 : QString("select concat(coalesce(database(), ''), ':%1')").arg(tag));
+        QMetaObject::invokeMethod(sheet, "slotExecute");
+        QString ran;
+        waitUntil([&]
+        {
+            for (QTableView *view : sheet->findChildren<QTableView *>())
+                if (view->isVisible() && view->model() && view->model()->rowCount() > 0 && view->model()->columnCount() > 0)
+                    for (int column = 0; column < view->model()->columnCount(); ++column)
+                        if (view->model()->index(0, column).data().toString().endsWith(":" + tag))
+                            ran = view->model()->index(0, column).data().toString().section(':', 0, 0);
+            return !ran.isNull();
+        }, 8);
+        return ran.isNull() ? QString("(no answer)") : ran;
+    };
+    // a choice of the user in the main toolbar's box, which stands for the tab's own
+    const auto pick = [](QComboBox *bar, toResultSchema *box, const QString &schema)
+    {
+        QComboBox *where = bar && bar->findText(schema) >= 0 ? bar : box;
+        const int at = where->findText(schema);
+        if (at < 0)
+            return;
+        where->setCurrentIndex(at);
+        emit where->activated(at);
+        emit where->textActivated(schema);
+    };
+    const auto same = [](const QString &a, const QString &b) { return a.compare(b, Qt::CaseInsensitive) == 0; };
+    const auto times = [](QComboBox *box, const QString &text)
+    {
+        int found = 0;
+        for (int i = 0; i < box->count(); ++i)
+            if (box->itemText(i) == text)
+                ++found;
+        return found;
+    };
+    const QString listSql = toSQL::string(toSQL::TOSQL_USERLIST, *m_connection);
+    QComboBox *bar = m_window->findChild<QComboBox *>("mainSchemaBox");
+    const QString halfStep = "SQL Editor: with the list of schemas half read, the tab shows the schema chosen for it and its new session is in that schema";
+    const QString pickStep = "SQL Editor: a schema picked while the list is read stays picked when the list is whole, each schema is listed once, "
+                             "and one picked after is the next statement's";
+
+    // ---- the list half read, and a pick meanwhile
+    toWorksheet *sheet = open();
+    toResultSchema *box = sheet ? sheet->findChild<toResultSchema *>() : nullptr;
+    if (!sheet || !box)
+    {
+        step(halfStep, false, "no SQL Editor with a schema box");
+        return;
+    }
+    const QString own = sheet->schema();
+    const QString first = box->count() ? box->itemText(0) : QString();
+    if (first.isEmpty() || same(first, own))
+    {
+        step(halfStep, true, QString("skipped: the list starts with the tab's own schema %1").arg(own));
+        step(pickStep, true, "skipped with it");
+    }
+    else
+    {
+        // the rows of the list arrive one at a time, and the second waits
+        toTestBarrier::arm("read.batch");
+        auto release = qScopeGuard([] { toTestBarrier::open("read.batch"); });
+        box->toResultCombo::query(listSql + " ", toQueryParams());
+        const bool half = waitUntil([&] { return toTestBarrier::reached("read.batch") && box->findText(first) >= 0; }, 15);
+        const int entries = box->count();
+        const QString shown = box->currentText(), barShown = bar ? bar->currentText() : QString("(no box)"), meant = sheet->schema();
+        // the tab's session is taken now
+        const QString ran = ranIn(sheet, "h");
+        step(halfStep, half && same(shown, own) && same(barShown, own) && same(meant, own) && same(ran, own),
+             QString("the tab's schema is %1, the list's first entry %2; held with %3 of its entries read (%4): the tab's box shows [%5], the main toolbar's [%6], "
+                     "the tab answers [%7], and a statement in its new session ran in [%8]")
+             .arg(own, first).arg(entries).arg(half ? "held" : "not held").arg(shown, barShown, meant, ran));
+
+        pick(bar, box, first);
+        const QString pickedMeant = sheet->schema();
+        toTestBarrier::open("read.batch");
+        release.dismiss();
+        waitQuiet(15);
+        const QString wholeShown = box->currentText(), wholeMeant = sheet->schema();
+        const int whole = box->count(), firstTimes = times(box, first), ownTimes = times(box, box->itemText(qMax(0, box->findText(own, Qt::MatchFixedString))));
+        const QString ranPicked = ranIn(sheet, "p");
+        pick(bar, box, box->itemText(qMax(0, box->findText(own, Qt::MatchFixedString))));
+        const QString backMeant = sheet->schema(), ranBack = ranIn(sheet, "o");
+        step(pickStep, same(pickedMeant, first) && same(wholeShown, first) && same(wholeMeant, first) && same(ranPicked, first)
+             && whole > entries && firstTimes == 1 && ownTimes == 1 && same(backMeant, own) && same(ranBack, own),
+             QString("%1 picked with the list half read: the tab answers [%2]; with all %3 entries it shows [%4], answers [%5] and a statement ran in [%6]; "
+                     "%1 is listed %7 time(s), %8 %9 time(s); %8 picked then: the tab answers [%10] and a statement ran in [%11]")
+             .arg(first, pickedMeant).arg(whole).arg(wholeShown, wholeMeant, ranPicked).arg(firstTimes).arg(own).arg(ownTimes).arg(backMeant, ranBack));
+    }
+    close(sheet);
+
+    // ---- a schema the connection was given that the list does not have, and no schema at all
+    {
+        const QString before = m_connection->defaultSchema();
+        const QString gone = m_oracle ? "TORA_NO_SUCH_SCHEMA" : "tora_no_such_schema";
+        m_connection->setDefaultSchema(gone);
+        sheet = open();
+        box = sheet ? sheet->findChild<toResultSchema *>() : nullptr;
+        QString detail, none;
+        bool right = sheet && box, noneRight = false;
+        if (right)
+        {
+            const QString shown = box->currentText(), barShown = bar ? bar->currentText() : QString("(no box)"), meant = sheet->schema();
+            const QString told = m_connection->defaultSchema();
+            const int entries = box->count(), listed = times(box, gone);
+            // the server answers for a schema it does not have; PostgreSQL passes over a missing name in its search path
+            bool heard = false, failed = false;
+            QString said;
+            sheet->runForAssistant(m_oracle ? "select 1 from dual" : "select 1", toSyntaxAnalyzer::SELECT, [&](bool error, const QString &message)
+            {
+                heard = true;
+                failed = error;
+                said = message;
+            });
+            waitUntil([&] { return heard; }, 20);
+            waitQuiet(15);
+            const QString after = sheet->schema();
+            const bool refused = m_pg ? heard && !failed
+                                 : heard && failed && said.contains(m_oracle ? QLatin1String("ORA-01435") : QLatin1String("tora_no_such_schema"));
+            pick(bar, box, box->itemText(qMax(0, box->findText(own, Qt::MatchFixedString))));
+            const QString pickedMeant = sheet->schema(), ranPicked = ranIn(sheet, "b");
+            right = same(shown, gone) && same(barShown, gone) && same(meant, gone) && told == gone && listed == 1 && refused
+                    && m_connection->defaultSchema() == gone && same(pickedMeant, own) && same(ranPicked, own);
+            detail = QString("set to %1, not among %2 entries: the tab's box shows [%3], the main toolbar's [%4], the tab answers [%5], the connection's is [%6], "
+                             "listed %7 time(s); a statement: %8 [%9], the tab then answers [%10]; %11 picked: the tab answers [%12], a statement ran in [%13]")
+                     .arg(gone).arg(entries).arg(shown, barShown, meant, told).arg(listed).arg(!heard ? "no answer" : failed ? "failed" : "ran")
+                     .arg(said.simplified().left(70), after, own, pickedMeant, ranPicked);
+
+            // nothing chosen: nothing is shown as if it were
+            box->setSelected(QString());
+            box->toResultCombo::query(listSql + "  ", toQueryParams());
+            waitQuiet(15);
+            const QString noneShown = box->currentText(), noneMeant = sheet->schema(), noneBar = bar ? bar->currentText() : QString();
+            noneRight = box->count() > 1 && noneShown.isEmpty() && noneMeant.isEmpty() && noneBar.isEmpty();
+            none = QString("%1 entries read: the tab's box shows [%2], the main toolbar's [%3] and the tab answers [%4]")
+                   .arg(box->count()).arg(noneShown, noneBar, noneMeant);
+            close(sheet);
+        }
+        else
+            detail = none = "no SQL Editor with a schema box";
+        m_connection->setDefaultSchema(before);
+        step("SQL Editor: a schema the list does not have stays the tab's and the connection's, the server answers for it, and another can be picked", right, detail);
+        step("SQL Editor: with no schema chosen the list's first entry is not shown or used as if it were", noneRight, none);
+    }
+}
+
 // A statement sent right after a connection opens, before the list of
 // schemas is read, runs in the schema the tab is for.
 void toSmokeTest::schemaBeforeListTest()

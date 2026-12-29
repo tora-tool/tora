@@ -231,6 +231,14 @@ void toTestBarrier::at(const char *point)
     BarrierChanged.wakeAll();
 }
 
+bool toTestBarrier::armed(const char *point)
+{
+    if (Armed.load(std::memory_order_relaxed) == 0)
+        return false;
+    QMutexLocker lock(&BarrierLock);
+    return Barriers.contains(QString::fromLatin1(point));
+}
+
 namespace
 {
     std::atomic<int> Failing{0};

@@ -19,7 +19,7 @@ details of the connection to open.
 | **Connection provider** | The kind of database and how to reach it; see [Providers](#providers). |
 | **Username**, **Password** | Your database login. |
 | **Host**, **Port** | The database server and its listener port, usually 1521 for Oracle. |
-| **Schema** | Oracle only, optional: a schema to switch to after logging in, so that names without a schema refer to it. |
+| **Schema** | Oracle only, optional: a schema to switch to after logging in, so that names without a schema refer to it. A name the database does not have is kept as it is: a statement then fails with Oracle's own message until you choose another schema in the toolbar's schema box. |
 | **Database** | For **Oracle (Instant Client)** the service name; for **Oracle (TNS)** an alias from `tnsnames.ora`. |
 | **Options** | Settings of the provider; see [Options](#options). |
 | **Name** | Optional: what to call the connection; see [Names](#names). |

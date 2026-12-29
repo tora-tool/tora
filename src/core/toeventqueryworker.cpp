@@ -586,6 +586,9 @@ void toEventQueryWorker::slotRead()
         }
 
         unsigned maxRead = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::InitialFetchInt).toInt();
+        // (a test has the rows arrive one at a time, and holds the reader between two)
+        if (toTestBarrier::armed("read.batch"))
+            maxRead = 1;
         ValuesList values;
         for (unsigned row = 0; row < maxRead; row++)
         {
@@ -605,6 +608,8 @@ void toEventQueryWorker::slotRead()
             commitAtEnd();
             close();
         }
+        else
+            toTestBarrier::at("read.batch");
     }
     CATCH_ALL
 }
