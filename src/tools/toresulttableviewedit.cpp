@@ -233,18 +233,33 @@ void toResultTableViewEdit::keyPressEvent(QKeyEvent * event)
     toResultTableView::keyPressEvent(event);
 }
 
+// The rows the user marked, the last one first. A cell that is only the
+// current one is nobody's choice: the grid takes one by itself when it gets
+// the keyboard.
+QList<int> toResultTableViewEdit::markedRows() const
+{
+    QSet<int> chosen;
+    if (selectionModel())
+    {
+        const QItemSelection marked(selectionModel()->selection());
+        for (const QItemSelectionRange &range : marked)
+            for (int row = range.top(); row <= range.bottom(); ++row)
+                chosen << row;
+    }
+    QList<int> rows(chosen.begin(), chosen.end());
+    std::sort(rows.begin(), rows.end(), std::greater<int>());
+    return rows;
+}
+
 void toResultTableViewEdit::deleteAsked()
 {
-    if (!selectionModel())
-        return;
-    // a key is pressed by mistake more easily than a button: asked, as Toad does
-    QSet<int> rows;
-    for (const QModelIndex &index : selectionModel()->selectedIndexes())
-        rows.insert(index.row());
-    if (rows.isEmpty() && selectionModel()->currentIndex().isValid())
-        rows.insert(selectionModel()->currentIndex().row());
+    const QList<int> rows = markedRows();
     if (rows.isEmpty())
+    {
+        Utils::toStatusMessage(tr("No row is marked."), false, false);
         return;
+    }
+    // a key is pressed by mistake more easily than a button: asked, as Toad does
     if (toQuestion::ask(window(), QMessageBox::Question, tr("Delete rows"),
                         tr("Delete %n row(s)? They go when you post, and for good when you commit.", nullptr, int(rows.size())),
                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No, toQuestion::Destroys) == QMessageBox::Yes)
@@ -267,7 +282,13 @@ void toResultTableViewEdit::duplicateRecord(void)
     if (!editModel())
         return;
     Q_ASSERT_X(editModel(), qPrintable(__QHERE__), "duplicateRecord into NULL Model");
-    moveToNew(editModel()->addRow(selectionModel()->currentIndex(), true));
+    const QModelIndex from = selectionModel()->currentIndex();
+    if (!from.isValid() || !markedRows().contains(from.row()))
+    {
+        Utils::toStatusMessage(tr("No row is marked."), false, false);
+        return;
+    }
+    moveToNew(editModel()->addRow(from, true));
 }
 
 // The cursor goes into the new row, as Toad does: typing fills it. It stayed
@@ -304,25 +325,14 @@ void toResultTableViewEdit::deleteRecord(void)
 
     Q_ASSERT_X(editModel(), qPrintable(__QHERE__), "deleteRecord into NULL Model");
 
-    if (selectionModel()->hasSelection())
+    const QList<int> rows = markedRows();
+    if (rows.isEmpty())
     {
-        // from the last row up: a row that was only added is taken out of
-        // the grid, which moves the rows below it
-        QSet<int> chosen;
-        QItemSelection const sel(selectionModel()->selection());
-        for (const QItemSelectionRange &r : std::as_const(sel))
-            for (int row = r.top(); row <= r.bottom(); ++row)
-                chosen << row;
-        QList<int> rows(chosen.begin(), chosen.end());
-        std::sort(rows.begin(), rows.end(), std::greater<int>());
-        for (const int row : std::as_const(rows))
-            editModel()->deleteRow(editModel()->index(row, 0));
+        Utils::toStatusMessage(tr("No row is marked."), false, false);
         return;
     }
-
-    QModelIndex ind = selectionModel()->currentIndex();
-    if (ind.isValid())
-    {
-        editModel()->deleteRow(ind);
-    }
+    // from the last row up: a row that was only added is taken out of
+    // the grid, which moves the rows below it
+    for (const int row : rows)
+        editModel()->deleteRow(editModel()->index(row, 0));
 }

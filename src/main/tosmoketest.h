@@ -86,6 +86,7 @@ class toSmokeTest : public QObject
         void addTwiceTest(class toBrowser *browser);
         void newRowDefaultsTest(class toBrowser *browser);
         void duplicateXmlTest(class toBrowser *browser);
+        void deleteUnchosenTest(class toBrowser *browser);
         void commitWhileReadingTest(class toBrowser *browser);
         void recordNoKeyTest(class toBrowser *browser);
         void recordKeyBackTest(class toBrowser *browser);

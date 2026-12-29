@@ -147,6 +147,10 @@ class toResultTableViewEdit : public toResultTableView
         void handleNewRows(const QModelIndex &parent, int start, int end);
 
     protected:
+        /** The rows the user marked, the last one first. What Delete and
+         *  Duplicate act on: the current cell alone is no choice. */
+        QList<int> markedRows() const;
+
         /** Puts the cursor into the row just added */
         void moveToNew(int row);
 

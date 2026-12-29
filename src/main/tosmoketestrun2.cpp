@@ -2576,6 +2576,8 @@ void toSmokeTest::runPart2()
     if (alive && browser && !editTable.isEmpty())
         duplicateXmlTest(browser);
     if (alive && browser && !editTable.isEmpty())
+        deleteUnchosenTest(browser);
+    if (alive && browser && !editTable.isEmpty())
         commitWhileReadingTest(browser);
     if (alive && browser && !editTable.isEmpty())
         recordNoKeyTest(browser);

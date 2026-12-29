@@ -11,13 +11,15 @@ the table, then **Commit** or **Roll back**.
 
 - Click a cell and type to change it.
 - **Add a new record** adds an empty row; **Duplicate an existing record**
-  adds a copy of the row under the cursor. Add posts what was edited before
+  adds a copy of the marked row. Add posts what was edited before
   it first, as leaving the edited row does, and the single record view
   shows the new row. A new row sends only the cells that were given a
   value: a column left alone gets its default, its number or its
   expression from the database.
-- **Delete current record from table** deletes the row under the cursor.
-  The **Delete** key deletes the selected rows too, after asking.
+- **Delete current record from table** deletes the marked rows. The
+  **Delete** key deletes them too, after asking.
+- With no row marked, Delete and Duplicate do nothing and the status line
+  says so. In the single record view they act on the row shown.
 
 What is typed goes to the database as a text, which the database reads by
 the column's type and refuses when it does not fit. On MySQL and MariaDB a

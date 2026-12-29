@@ -1936,6 +1936,7 @@ void toSmokeTest::recordFormAlone()
     addTwiceTest(browser);
     newRowDefaultsTest(browser);
     duplicateXmlTest(browser);
+    deleteUnchosenTest(browser);
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
@@ -3912,6 +3913,200 @@ void toSmokeTest::duplicateXmlTest(toBrowser *browser)
     step("Data tab, Oracle: the duplicate of a row with XMLTYPE columns holds their XML, a NULL stays NULL, and the computed column beside them "
          "is left to the database",
          found == "posted: 1, 1; 2 holds the XML of its source, one/4; 6 holds NULLs/five/12", found);
+    otherSession("drop table " + table);
+}
+
+// Delete and Duplicate act on the rows the user marked. The grid takes a
+// current cell by itself when it gets the keyboard, which a press on any
+// button of the bar gives it: that cell is nobody's choice.
+void toSmokeTest::deleteUnchosenTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_del_none" : "TORA_DEL_NONE";
+    m_doing = "delete with no row marked " + table;
+    otherSession("drop table " + table);
+    const QString made = otherSession("create table " + table + " (id " + (m_oracle ? "number" : "int") + " primary key, name varchar(20))");
+    for (int id = 1; id <= 4; ++id)
+        otherChange(QString("insert into %1 (id, name) values (%2, 'name %2')").arg(table).arg(id));
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    const QString name = "Data tab: Delete and Duplicate with no row marked change nothing, whatever cell the grid made its current one: after the "
+                         "rows were read, sorted another way or read again, and for the Delete key; a marked row is deleted or copied as before";
+    if (made.startsWith("error") || !openData(browser, table, data, grid))
+    {
+        step(name, false, "the table was not made or its Data tab did not open: " + made.left(120));
+        otherSession("drop table " + table);
+        return;
+    }
+    RecordForm form(data, grid);
+    QAction *del = form.act("Delete current record"), *duplicate = form.act("Duplicate an existing record"), *refresh = form.act("Refresh data");
+    QCheckBox *sorted = nullptr;
+    for (QCheckBox *box : data->findChildren<QCheckBox*>())
+        if (box->text().remove('&') == "Sort by PK")
+            sorted = box;
+    QCheckBox *readOnly = nullptr;
+    for (QCheckBox *box : data->findChildren<QCheckBox*>())
+        if (box->text().remove('&') == "Read Only")
+            readOnly = box;
+    QLineEdit *elsewhere = browser->findChild<QLineEdit*>("browserQuickFilter");
+    QStringList wrong;
+    if (!del || !duplicate || !refresh || !sorted || !elsewhere)
+        wrong << "the buttons, the box or the field were not found";
+    else
+    {
+        // a button of the bar, pressed with the mouse; one the bar keeps in
+        // its menu, for want of room, by its action
+        QStringList pressed;
+        const auto press = [&](QAction *action)
+        {
+            QToolButton *shown = nullptr;
+            for (QObject *each : action->associatedObjects())
+                if (QToolButton *button = qobject_cast<QToolButton*>(each); button && button->isVisible() && !shown)
+                    shown = button;
+            pressed << (!action->isEnabled() ? "off" : shown ? "mouse" : "action");
+            if (shown)
+                form.click(shown, shown->rect().center());
+            else
+                action->trigger();
+            wait(500);
+            waitQuiet(15);
+        };
+        // the keys of the grid's rows, the changes that wait in it, and whether a post waits for its commit
+        const auto state = [&]()
+        {
+            QStringList ids;
+            for (int row = 0; grid->editModel() && row < grid->editModel()->rowCount(); ++row)
+                ids << form.value(row, "id").toString();
+            std::sort(ids.begin(), ids.end());
+            return QString("%1; %2 waiting; posted %3").arg(ids.join(",")).arg(grid->editModel() ? grid->editModel()->changes().size() : -1)
+                   .arg(data->hasUncommitted());
+        };
+        const QString untouched = "1,2,3,4; 0 waiting; posted 0", thirdGone = "1,2,4; 0 waiting; posted 1";
+        const auto read = [&]()
+        {
+            waitQuiet(15);
+            waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 4; }, 20);
+            wait(300);
+        };
+        // the table as it was made, no row marked, the keyboard somewhere else
+        const auto fresh = [&]()
+        {
+            if (grid->editModel() && grid->editModel()->changed())
+                if (QAction *cancel = form.act("Cancel edit"))
+                    cancel->trigger();
+            if (data->hasUncommitted())
+            {
+                data->rollbackPosted();
+                waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            }
+            read();
+            grid->selectionModel()->clear();
+            press(refresh);
+            read();
+            form.click(elsewhere);
+        };
+        const auto mark = [&](const QString &id)
+        {
+            const int row = form.rowOf("id", id);
+            if (row < 0)
+                return false;
+            const QModelIndex cell = grid->editModel()->index(row, form.column("name"));
+            grid->scrollTo(cell);
+            QApplication::processEvents();
+            form.click(grid->viewport(), grid->visualRect(cell).center());
+            wait(200);
+            return grid->selectionModel()->isSelected(cell);
+        };
+        // the rows just read, no row clicked
+        fresh();
+        press(del);
+        if (state() != untouched)
+            wrong << "Delete after the rows were read: " + state();
+        fresh();
+        press(duplicate);
+        if (state() != untouched)
+            wrong << "Duplicate after the rows were read: " + state();
+        // a row marked, then the rows sorted another way, or read again: the
+        // marked row or none, never another one
+        fresh();
+        const bool marked = mark("3");
+        sorted->click();
+        read();
+        form.click(elsewhere);
+        press(del);
+        if (!marked || (state() != untouched && state() != thirdGone))
+            wrong << QString("Delete after row 3 was marked (%1) and the order changed: %2").arg(marked).arg(state());
+        fresh();
+        sorted->click();
+        read();
+        fresh();
+        const bool again = mark("3");
+        press(refresh);
+        read();
+        form.click(elsewhere);
+        press(del);
+        if (!again || (state() != untouched && state() != thirdGone))
+            wrong << QString("Delete after row 3 was marked (%1) and Refresh: %2").arg(again).arg(state());
+        // the Delete key, with the keyboard in the grid and no row marked: no question, nothing goes
+        {
+            QStringList asked;
+            const QScopedValueRollback<bool> own(m_answersOwn, true);
+            QTimer answers;
+            answers.setInterval(100);
+            connect(&answers, &QTimer::timeout, this, [&]()
+            {
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (QMessageBox *box = qobject_cast<QMessageBox*>(top); box && box->isVisible() && !box->property("asksSeen").toBool())
+                    {
+                        box->setProperty("asksSeen", true);
+                        asked << box->text();
+                        for (QAbstractButton *button : box->buttons())
+                            if (button->text().remove('&') == "Yes")
+                                return button->click();
+                    }
+            });
+            fresh();
+            answers.start();
+            grid->setFocus(Qt::TabFocusReason);
+            QApplication::processEvents();
+            form.key(Qt::Key_Delete);
+            wait(1500);
+            answers.stop();
+            if (!asked.isEmpty() || state() != untouched)
+                wrong << QString("the Delete key with no row marked: asked %1 times; %2").arg(asked.size()).arg(state());
+        }
+        // next door: a marked row is deleted, and posted, as before
+        fresh();
+        const bool third = mark("3");
+        press(del);
+        waitUntil([&] { return data->hasUncommitted(); }, 10);
+        if (!third || state() != thirdGone)
+            wrong << QString("Delete with row 3 marked (%1): %2").arg(third).arg(state());
+        // and a marked row is copied
+        fresh();
+        const bool second = mark("2");
+        press(duplicate);
+        const int copy = grid->currentIndex().row();
+        const QString copied = copy >= 0 && grid->editModel() && grid->editModel()->rowCount() == 5 ? form.value(copy, "name").toString() : QString("no new row");
+        if (!second || copied != "name 2")
+            wrong << QString("Duplicate with row 2 marked (%1): the new row holds [%2]").arg(second).arg(copied);
+        if (grid->editModel() && grid->editModel()->changed())
+            if (QAction *cancel = form.act("Cancel edit"))
+                cancel->trigger();
+        wait(300);
+        // (a button that is switched off would make every case above pass)
+        if (pressed.contains("off"))
+            wrong << "a button was switched off: " + pressed.join(" ");
+        if (!wrong.isEmpty())
+            wrong << QString("pressed: %1; Read Only %2").arg(pressed.join(" ")).arg(readOnly && readOnly->isChecked());
+    }
+    step(name, wrong.isEmpty(), wrong.join(" || "));
+    if (data && data->hasUncommitted())
+        data->rollbackPosted();
+    if (grid)
+        grid->revertChanges();
+    wait(300);
     otherSession("drop table " + table);
 }
 
