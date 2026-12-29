@@ -44,6 +44,7 @@ class toConnectionSubLoan;
 
 #include "widgets/toresultmodeledit.h"
 #include "core/utils.h"
+#include "core/toqueryremarks.h"
 #include "core/tosqlliteral.h"
 #include "ui_toresulttabledataui.h"
 
@@ -68,6 +69,11 @@ class toResultTableData
 
     public:
         /** A refused Post is said in the status line only, without a window (for a Post the assistant makes) */
+        /** What the server remarked on the last Post (warnings). */
+        toQueryRemarks postRemarks() const
+        {
+            return PostRemarks;
+        }
         void setQuiet(bool quiet)
         {
             Quiet = quiet;
@@ -188,6 +194,9 @@ class toResultTableData
         // a statement of a Post runs and the window is kept alive meanwhile: nothing else of the tab starts
         bool PostRuns = false;
         bool Quiet = false;
+        // what the server remarked on the statements of the post that runs
+        // or ran last: warnings of values it changed to store them
+        toQueryRemarks PostRemarks;
         // the last Commit was refused, or its answer never came
         bool CommitRefused = false;
         QAction *commitAct, *rollbackAct;

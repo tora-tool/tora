@@ -1951,6 +1951,7 @@ void toSmokeTest::recordFormAlone()
     editPasteTest(browser);
     memoNullTest(browser);
     keyTimeTest(browser);
+    postWarningsTest(browser);
     keyTypesTest(browser);
     typedValuesTest(browser);
     addAfterEditTest(browser);
@@ -3166,6 +3167,124 @@ void toSmokeTest::memoNullTest(toBrowser *browser)
 // delete by that key would go to the other one. MySQL and MariaDB: a
 // DATETIME(6). PostgreSQL: any timestamp in a build without libpq, which the
 // test has this build stand in for.
+// A Post the server answered with warnings says them, and the grid shows
+// what is stored: MySQL and MariaDB store a number rounded to the column's
+// decimals and say so in a warning, also in a strict session.
+void toSmokeTest::postWarningsTest(toBrowser *browser)
+{
+    if (!m_mysql)
+        return;
+    const QString table = "TORA_POST_WARN";
+    m_doing = "post warnings " + table;
+    const QString name = "Data tab, MySQL: a Post the server answered with warnings says them, and the grid shows what is stored";
+    const QString holds = "select group_concat(concat(id, '=', amount, '/', coalesce(note, '')) order by id separator ' ') from " + table;
+    otherSession("drop table if exists " + table);
+    otherSession("create table " + table + " (id int primary key, amount decimal(5,2), note varchar(20))");
+    otherSession("insert into " + table + " values (1, 1.00, 'a'), (2, 2.00, 'b')");
+    const auto said = [&]()
+    {
+        const QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    browser->refresh();
+    waitQuiet(15);
+    if (!openData(browser, table, data, grid))
+    {
+        step(name, false, "the Data tab did not open");
+        return;
+    }
+    RecordForm form(data, grid);
+    const auto set = [&](const QString &id, const QString &heading, const QString &text)
+    {
+        const int row = form.rowOf("id", id);
+        return row >= 0 && grid->editModel()->setData(grid->editModel()->index(row, form.column(heading)), text, Qt::EditRole);
+    };
+    const auto shown = [&](const QString &id, const QString &heading)
+    {
+        const int row = form.rowOf("id", id);
+        return row < 0 ? QString("no row") : grid->editModel()->index(row, form.column(heading)).data(Qt::EditRole).toString();
+    };
+    const auto post = [&]()
+    {
+        said();
+        data->save();
+        waitUntil([&] { return !grid->editModel() || !grid->editModel()->changed(); }, 15);
+        // (the status line gets its text at the next turn of the event loop)
+        waitQuiet(15);
+        wait(500);
+        return said();
+    };
+    QStringList wrong, did;
+
+    // a change that fits: no warning
+    bool typed = set("1", "note", "fits");
+    QString line = post();
+    if (!typed || !line.contains("1 updated") || line.contains("warning"))
+        wrong << QString("a change that fits (typed %1): %2").arg(typed).arg(line);
+
+    // a number with more decimals than the column: stored rounded, with a warning
+    typed = set("1", "amount", "1.555");
+    line = post();
+    if (!typed || !line.contains("1 updated") || !line.contains("1 warning") || !line.contains("amount") || shown("1", "amount") != "1.56")
+        wrong << QString("a number rounded by the server (typed %1), the grid shows %2: %3").arg(typed).arg(shown("1", "amount"), line);
+    else
+        did << line;
+
+    // two cells of two rows, each with its warning, and a new row with one
+    typed = set("1", "amount", "3.333") && set("2", "amount", "4.444");
+    line = post();
+    if (!typed || !line.contains("2 updated") || !line.contains("2 warnings") || shown("1", "amount") != "3.33" || shown("2", "amount") != "4.44")
+        wrong << QString("two rows rounded (typed %1), the grid shows %2 and %3: %4").arg(typed).arg(shown("1", "amount"), shown("2", "amount"), line);
+    grid->setCurrentIndex(grid->editModel()->index(form.rowOf("id", "2"), form.column("id")));
+    grid->addRecord();
+    wait(300);
+    const int draft = grid->currentIndex().row();
+    typed = grid->editModel()->setData(grid->editModel()->index(draft, form.column("id")), "3", Qt::EditRole)
+            && grid->editModel()->setData(grid->editModel()->index(draft, form.column("amount")), "5.678", Qt::EditRole);
+    line = post();
+    if (!typed || !line.contains("1 added") || !line.contains("1 warning") || shown("3", "amount") != "5.68")
+        wrong << QString("a new row rounded (typed %1), the grid shows %2: %3").arg(typed).arg(shown("3", "amount"), line);
+
+    // and after it a Post without one says none
+    typed = set("2", "note", "plain");
+    line = post();
+    if (!typed || !line.contains("1 updated") || line.contains("warning"))
+        wrong << QString("the Post after it (typed %1): %2").arg(typed).arg(line);
+    if (data->hasUncommitted())
+        data->commitPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
+    const QString stored = otherSession(holds);
+    if (stored != "1=3.33/fits 2=4.44/plain 3=5.68/")
+        wrong << "the table holds " + stored;
+    step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") + "; the table holds " + stored : wrong.join(" | "));
+    otherSession("drop table if exists " + table);
+}
+
+// The step above alone, in a Schema Browser of its own
+void toSmokeTest::postWarningsAlone()
+{
+    if (!m_mysql)
+        return;
+    toBrowser *browser = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "Schema Browser" && tool->canHandle(*m_connection))
+            browser = qobject_cast<toBrowser*>(tool->createWindow());
+    waitQuiet(15);
+    if (!browser)
+    {
+        step("Data tab, a Post with warnings: a Schema Browser is there", false);
+        return;
+    }
+    postWarningsTest(browser);
+    toWorkSpaceSingle::Instance().closeToolWidget(browser);
+    wait(300);
+}
+
 void toSmokeTest::keyTimeTest(toBrowser *browser)
 {
     const QString table = m_pg ? "tora_key_time" : "TORA_KEY_TIME";
