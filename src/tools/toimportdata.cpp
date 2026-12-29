@@ -13,6 +13,7 @@
 #include "assistant/toassistantlog.h"
 #include "core/toconnection.h"
 #include "core/toimportsql.h"
+#include "core/torowsmessage.h"
 #include "core/totool.h"
 #include "core/utils.h"
 #include "core/toconfiguration.h"
@@ -1748,6 +1749,14 @@ void toImportData::loadDone(const toImportLoadResult &result)
             says << tr("%1 of the file matched no row of the table.").arg(rowsText(result.unmatched));
         if (result.emptied >= 0 && result.error.isEmpty() && !result.canceled)
             says << tr("The table had %1 rows before it was emptied.").arg(grouped(result.emptied));
+        // what the server remarked on the rows that stay or wait
+        if (result.warned())
+        {
+            QString remark = toRemarksLine(result.remarks);
+            if (!remark.endsWith(QLatin1Char('.')))
+                remark += QLatin1Char('.');
+            says << tr("The server stored them with %1").arg(remark);
+        }
     }
     if (result.rejected > 0 && !result.rejectProblem.isEmpty())
         says << tr("%1 left out.").arg(rowsText(result.rejected)) << result.rejectProblem;
@@ -1757,7 +1766,7 @@ void toImportData::loadDone(const toImportLoadResult &result)
         says << tr("%1 of them the database took without an error and did not store: a trigger or a rule of the table left them out.")
                 .arg(grouped(result.skipped));
     say(says.join(QLatin1Char(' ')),
-        result.uncommitted ? Waiting : !result.error.isEmpty() || result.canceled || result.rejected > 0 || several > 0 ? Problem : Good);
+        result.uncommitted ? Waiting : !result.error.isEmpty() || result.canceled || result.rejected > 0 || several > 0 || result.warned() ? Problem : Good);
     // the table changed under the keys the check compared: another check before another load
     Checked = false;
     CheckButton->setEnabled(!Engine->uncommitted());

@@ -3514,6 +3514,68 @@ void toSmokeTest::importModeTest()
     did << clean;
     told("Import window, MySQL and MariaDB: no session the connection lends after a load has the load's mode: after a commit, a load that failed, a Rollback "
          "and a Cancel");
+    {
+        // What the server only remarks on a row it stores, in the load's
+        // strict session too: a computed column it rounds.
+        const QString noted = "TORA_IMPORT_NOTED";
+        otherSession("drop table " + noted);
+        const QString with = otherSession("create table " + noted + " (ID int primary key, QTY int, THIRD decimal(5,2) as (QTY / 3) stored) engine = InnoDB");
+        const QString thirds = "select concat(count(*), ':', ifnull(group_concat(concat(ID, '=', THIRD) order by ID separator ' '), '')) from " + noted;
+        window->setTable(noted);
+        QStringList off, seen;
+        const auto warns = [&](const QString &what, const QString &content, int mode, int kind, int commit, const QString &expected, const QString &says,
+                               const QString &warning)
+        {
+            bool ok = ready(content, mode, kind, commit, false);
+            loadButton->click();
+            ok = settle() && ok;
+            const QString said = status->text().simplified(), got = otherSession(thirds);
+            const bool right = ok && got == expected && said.contains(says)
+                               && (warning.isEmpty() ? !said.contains("warning") : said.contains(warning) && said.contains("THIRD", Qt::CaseInsensitive));
+            (right ? seen : off) << QString("%1: [%2]%3; said: %4").arg(what, got, got == expected ? QString() : " not [" + expected + "]", said.left(210));
+        };
+        warns("two of three rows rounded", "ID,QTY\n1,1\n2,3\n3,2\n", Insert, AllOrNothing, AtEnd, "3:1=0.33 2=1.00 3=0.67", "3 inserted and committed", "2 warnings");
+        // next door: no warning is said where the server gave none, and none of rows that did not stay
+        warns("rows the server took as they are", "ID,QTY\n4,6\n5,9\n", Insert, AllOrNothing, AtEnd, "5:1=0.33 2=1.00 3=0.67 4=2.00 5=3.00",
+              "2 inserted and committed", QString());
+        warns("a rounded row, then one the server refuses", "ID,QTY\n6,1\n1,1\n", Insert, AllOrNothing, AtEnd, "5:1=0.33 2=1.00 3=0.67 4=2.00 5=3.00",
+              "Nothing was loaded", QString());
+        // an update and an insert, each a statement of its own
+        warns("Merge by the id", "ID,QTY\n1,2\n7,4\n", Merge, AllOrNothing, AtEnd, "6:1=0.67 2=1.00 3=0.67 4=2.00 5=3.00 7=1.33", "2 merged and committed",
+              "2 warnings");
+        warns("good rows only, one refused", "ID,QTY\n8,5\n1,1\n9,3\n", Insert, GoodOnly, AtEnd, "8:1=0.67 2=1.00 3=0.67 4=2.00 5=3.00 7=1.33 8=1.67 9=1.00",
+              "2 inserted and committed", "1 warning");
+        {
+            // not committed: said while the rows wait
+            bool ok = ready("ID,QTY\n10,1\n", Insert, AllOrNothing, Never, false);
+            loadButton->click();
+            ok = settle() && ok;
+            const QString said = status->text().simplified();
+            m_answersOwn = true;
+            QTimer::singleShot(300, this, [&]()
+            {
+                QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                if (!box || box->objectName() != "importEndQuestion")
+                    return;
+                for (QAbstractButton *b : box->buttons())
+                    if (box->buttonRole(b) == QMessageBox::AcceptRole)
+                        b->click();
+            });
+            if (rollbackButton)
+                rollbackButton->click();
+            m_answersOwn = false;
+            ok = settle() && waitUntil([&] { return !window->hasTransaction(); }, 20) && ok;
+            const bool right = ok && said.contains("not committed") && said.contains("1 warning") && otherSession(thirds).startsWith("8:");
+            (right ? seen : off) << QString("not committed, then Rollback: said: %1").arg(said.left(210));
+        }
+        pick("importMode", 0);
+        pick("importLoad", 0);
+        pick("importCommit", 0);
+        step("Import window, MySQL and MariaDB: the warnings the server gave on rows it stored are said with the load's result (a computed column it rounds), "
+             "and none where it gave none or the rows did not stay",
+             !with.startsWith("error") && off.isEmpty(), with.startsWith("error") ? with : off.isEmpty() ? seen.join(" | ") : off.join(" | "));
+        otherSession("drop table " + noted);
+    }
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
     drop();

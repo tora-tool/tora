@@ -26,6 +26,10 @@ QString toRowsMessage(const QString &sql, unsigned long rows);
  * texts themselves where TOra has them. Empty when there is nothing. */
 QString toRemarksMessage(const toQueryRemarks &remarks);
 
+/** The same on one line, for a status line or an answer: several texts
+ * one behind the other, "2 warnings: this; that". */
+QString toRemarksLine(const toQueryRemarks &remarks);
+
 /** said, with the remarks behind it when there are any. */
 QString toWithRemarks(const QString &said, const toQueryRemarks &remarks);
 

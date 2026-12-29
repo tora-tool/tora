@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "core/toqueryremarks.h"
 #include "core/toconnectionlife.h"
 #include "core/tocsvreader.h"
 #include "core/toimportcheck.h"
@@ -127,8 +128,11 @@ struct toImportLoadResult
                                     // stored was in for good at once. UndoNotKnown: what a rollback took back is not known.
     QString engine;                 // the table's storage engine, where it has one that was read
     qint64 skipped = 0;             // of `rejected`: rows the database took and did not store
+    toQueryRemarks remarks;         // the server's warnings on the statements that stored rows: how many, and the first that differ
     double seconds = 0;
 
+    // The server's warnings count where rows of the load stay or wait
+    bool warned() const { return !remarks.isEmpty() && (uncommitted || committed > 0 || (undo == toImport::NotUndoable && done > 0)); }
     // Rows of the table that were changed, as the database counted them: a
     // key that several rows have changes each of them for one row of the file.
     qint64 tableRows() const { return done - unmatched + extra; }

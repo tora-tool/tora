@@ -161,6 +161,16 @@ session is the load's own and is closed afterward. A file of SQL statements
 begins with the same setting and ends by putting back the mode of whoever
 runs it.
 
+What the server stores with a warning instead of refusing it is said with
+the load's result, for example `3 rows read, 3 inserted and committed in
+0.1 s. The server stored them with 2 warnings: Data truncated for column
+'THIRD' at row 1; Data truncated for column 'THIRD' at row 3.` The line
+gives the number of warnings and the first three that differ, and the result
+is shown as one to look at, not as a clean load. In the load's session little
+is left that the server only warns about: a computed column it rounds, or
+what a trigger of the table signals. Warnings of rows that did not stay in
+the table are not counted.
+
 On MySQL and MariaDB a deadlock costs the session the server picks its
 whole transaction, and with it every row sent since the last commit. A
 load that this happens to stops there, with **good rows only** as well, and

@@ -170,6 +170,30 @@ toQColumnDescriptionList toQueryAbstr::describe(void)
     return m_Query->describe();
 }
 
+void toQuery::readRemarks(toConnectionSubLoan &conn, toQueryRemarks &remarks, int most)
+{
+    if (remarks.warnings <= 0 || !remarks.texts.isEmpty() || remarks.listedBy.isEmpty())
+        return;
+    try
+    {
+        toQuery list(conn, remarks.listedBy, toQueryParams());
+        const unsigned columns = list.columns();
+        while (!list.eof())
+        {
+            // (level, code, message)
+            QString last;
+            for (unsigned i = 0; i < columns && !list.eof(); ++i)
+                last = (QString) list.readValue();
+            if (!last.isEmpty() && remarks.texts.size() < most)
+                remarks.texts << last;
+        }
+    }
+    catch (...)
+    {
+        // the count is said without them
+    }
+}
+
 void toQuery::init()
 {
     try

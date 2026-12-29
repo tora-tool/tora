@@ -799,11 +799,34 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
             ++result.rejected;
             leftOut << row.number;
         };
+        // what the server remarked on the statement run last
+        toQueryRemarks said;
         const auto run = [&](const QString &text, const toQueryParams &params = toQueryParams())
         {
             toQuery query(*loan, text, params);
             query.eof();
+            said = query.remarks();
             return qint64(query.rowsProcessed());
+        };
+        // The warnings of a statement of rows, taken right after it: the
+        // first that differ are read while they are the statement's (the
+        // session is the load's own). Counted when its rows are stored.
+        enum { WarningsKept = 3 };
+        const auto warned = [&]()
+        {
+            toQueryRemarks mine = said;
+            said = toQueryRemarks();
+            if (mine.warnings > 0 && result.remarks.texts.size() < WarningsKept)
+                toQuery::readRemarks(*loan, mine, WarningsKept);
+            mine.listedBy.clear();
+            return mine;
+        };
+        const auto remarked = [&](const toQueryRemarks &mine)
+        {
+            result.remarks.warnings += mine.warnings;
+            for (const QString &text : mine.texts)
+                if (result.remarks.texts.size() < WarningsKept && !result.remarks.texts.contains(text))
+                    result.remarks.texts << text;
         };
         // every wanted row as this load reads it
         RowsMark read;
@@ -1045,12 +1068,14 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     if (savepoints)
                         run(QStringLiteral("SAVEPOINT tora_import_row"));
                     qint64 changed = run(s.sql, params);
+                    toQueryRemarks rowSaid = warned();
                     if (!s.then.isEmpty())
                     {
                         toQueryParams after;
                         for (const QString &value : s.thenValues)
                             after << toQValue(value);
                         changed += run(s.then, after);
+                        rowSaid.add(warned());
                     }
                     if (options.mode == Insert && changed == 0)
                     {
@@ -1074,6 +1099,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                         run(QStringLiteral("RELEASE SAVEPOINT tora_import_row"));
                     noteOpen();
                     ++result.done;
+                    remarked(rowSaid);
                     lastDoneRow = row.number;
                     // the key is in several rows of the table: each of them was changed
                     if (options.mode != Insert && changed > 1)
@@ -1150,6 +1176,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                             held = true;
                         }
                         const qint64 stored = run(s.sql, params);
+                        const toQueryRemarks rowsSaid = warned();
                         if (stored != rows.size())
                         {
                             // Fewer rows than were sent, and no saying which:
@@ -1163,6 +1190,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                             throw QString();
                         }
                         sent = true;
+                        remarked(rowsSaid);
                         noteOpen();
                         if (guarded)
                         {

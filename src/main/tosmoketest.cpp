@@ -1648,6 +1648,7 @@ void toSmokeTest::run()
     {
         remarksTest();
         postWarningsAlone();
+        importModeTest();
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);
         leave(m_failed ? 1 : 0);

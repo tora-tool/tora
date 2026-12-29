@@ -57,6 +57,25 @@ int main()
     // texts that were read are given, each on its line
     expectRemarks("1 row updated.", 2, { "Data truncated for column 'v' at row 1", "Out of range value for column 'n' at row 1" }, "SHOW WARNINGS",
                   "1 row updated. 2 warnings:\nData truncated for column 'v' at row 1\nOut of range value for column 'n' at row 1");
+    // on one line, for a status line or an answer: several texts one behind the other, more warnings than texts kept
+    {
+        toQueryRemarks remarks;
+        remarks.warnings = 5;
+        remarks.texts = QStringList { "Data truncated for column 'v' at row 1", "Out of range value for column 'n' at row 1" };
+        const QString line = toRemarksLine(remarks), wanted = "5 warnings: Data truncated for column 'v' at row 1; Out of range value for column 'n' at row 1";
+        if (line != wanted)
+        {
+            std::cout << "FAILED: the remarks on one line: \"" << line.toStdString() << "\", wanted \"" << wanted.toStdString() << "\"\n";
+            ++failures;
+        }
+        remarks.texts.clear();
+        remarks.warnings = 1;
+        if (toRemarksLine(remarks) != "1 warning.")
+        {
+            std::cout << "FAILED: one warning without its text on one line: \"" << toRemarksLine(remarks).toStdString() << "\"\n";
+            ++failures;
+        }
+    }
     // more texts than the count that came with them: the texts count
     expectRemarks("1 row updated.", 0, { "created with compilation errors" }, QString(), "1 row updated. 1 warning: created with compilation errors");
     expect("DELETE FROM RULES\n WHERE RULE_CODE IN ('A','B')", 1320, "1320 rows deleted.");

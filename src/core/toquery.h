@@ -273,6 +273,14 @@ public:
      */
     static std::list<toQValue> readQuery(toConnection &conn, const QString &sql, toQueryParams const &params);
 
+    /** The texts of the warnings a statement left, read by the statement
+     * its provider names (toQueryRemarks::listedBy), into @p remarks. Only
+     * for a session that is TOra's own, and before anything else runs in
+     * it: the warnings are those of its last statement. At most @p most
+     * texts; a failure leaves the count without them.
+     */
+    static void readRemarks(toConnectionSubLoan &conn, toQueryRemarks &remarks, int most = 20);
+
 protected:
     void init() override;
 private:

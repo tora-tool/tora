@@ -1508,14 +1508,8 @@ bool toResultTableData::postChanges()
         return false;
 
     // what the server remarked, on the same line: it changed a value to store it
-    toQueryRemarks said = PostRemarks;
-    if (said.texts.size() > 1)
-        said.texts = QStringList(said.texts.join(QStringLiteral("; ")));
-    Utils::toStatusMessage(toWithRemarks(tr("Posted, not committed: %1 updated, %2 added, %3 deleted")
-                                         .arg(updated, 0, 10)
-                                         .arg(added, 0, 10)
-                                         .arg(deleted, 0, 10), said)
-                           , false, false);
+    const QString posted = tr("Posted, not committed: %1 updated, %2 added, %3 deleted").arg(updated, 0, 10).arg(added, 0, 10).arg(deleted, 0, 10);
+    Utils::toStatusMessage(PostRemarks.isEmpty() ? posted : posted + QLatin1String(". ") + toRemarksLine(PostRemarks), false, false);
 
     // added rows get their keys from the database (ROWID, ORA_ROWSCN), and
     // after a warning the grid shows what is stored, not what was typed
@@ -1954,26 +1948,8 @@ unsigned toResultTableData::postBounded(const QString &sql)
         const unsigned rows = query.rowsProcessed();
         *remarked = query.remarks();
         // The session is the Data tab's own: the warnings are read here,
-        // while they are the statement's, by the statement the provider names.
-        if (remarked->warnings > 0 && remarked->texts.isEmpty() && !remarked->listedBy.isEmpty())
-            try
-            {
-                toQuery list(loan, remarked->listedBy, toQueryParams());
-                const unsigned columns = list.columns();
-                while (!list.eof())
-                {
-                    // (level, code, message)
-                    QString last;
-                    for (unsigned i = 0; i < columns && !list.eof(); ++i)
-                        last = (QString) list.readValue();
-                    if (!last.isEmpty())
-                        remarked->texts << last;
-                }
-            }
-            catch (...)
-            {
-                // the count is said without them
-            }
+        // while they are the statement's.
+        toQuery::readRemarks(loan, *remarked);
         return rows;
     });
     PostRemarks.add(*remarked);

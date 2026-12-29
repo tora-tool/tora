@@ -100,6 +100,14 @@ QString toRemarksMessage(const toQueryRemarks &remarks)
     return said + QLatin1Char('.');
 }
 
+QString toRemarksLine(const toQueryRemarks &remarks)
+{
+    toQueryRemarks one = remarks;
+    if (one.texts.size() > 1)
+        one.texts = QStringList(one.texts.join(QLatin1String("; ")));
+    return toRemarksMessage(one);
+}
+
 QString toWithRemarks(const QString &said, const toQueryRemarks &remarks)
 {
     const QString remarked = toRemarksMessage(remarks);
