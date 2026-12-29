@@ -290,6 +290,13 @@ class toEventQuery : public QObject
          */
         unsigned long rowsProcessed(void) const;
 
+        /** What the server remarked on the statement (warnings): complete
+         * when done() is said. */
+        toQueryRemarks remarks() const
+        {
+            return Remarks;
+        }
+
         /**
          * number of rows fetched in one bulk operation
          */
@@ -379,6 +386,7 @@ class toEventQuery : public QObject
 
         // sets Processed. signal is sent if > 0
         void slotRowsProcessed(unsigned long rows);
+        void slotRemarked(const toQueryRemarks &remarks);
 
         // emitted immediately before the Thread is destroyed
         void slotThreadEnd();
@@ -405,6 +413,7 @@ class toEventQuery : public QObject
 
         // Number of rows processed.
         unsigned long Processed;
+        toQueryRemarks Remarks;
 
         // Description of result
         toQColumnDescriptionList Description;

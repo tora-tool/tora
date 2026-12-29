@@ -100,6 +100,9 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
     {
         executed = ret->exec(sql);
     }
+    // before anything of TOra's own is sent
+    AtStart = executed ? qMax(0, Connection->warningsNow()) : 0;
+    Remarked.warnings += AtStart;
     Connection->statementDone(executed);
     if (!executed)
         Connection->statementFailed(before, ret->lastError());
@@ -226,6 +229,8 @@ toQValue mysqlQuery::readValue(void)
     {
         CurrentColumn = 0;
         EOQ = !Query->next();
+        if (EOQ)
+            rowsEnded();
         // no more rows, or the server ended them with an error (a row that
         // could not be worked out, a session closed, a cancel): the row just
         // read is given, the error is said when the next one is asked for
@@ -300,6 +305,24 @@ bool mysqlQuery::eof(void)
     return EOQ;
 }
 
+toQueryRemarks mysqlQuery::remarks()
+{
+    toQueryRemarks said = Remarked;
+    if (said.warnings > 0)
+        said.listedBy = QString::fromLatin1("SHOW WARNINGS");
+    return said;
+}
+
+void mysqlQuery::rowsEnded()
+{
+    const int now = Connection->warningsNow();
+    if (now > AtStart)
+    {
+        Remarked.warnings += now - AtStart;
+        AtStart = now;
+    }
+}
+
 unsigned long mysqlQuery::rowsProcessed(void)
 {
     try
@@ -360,6 +383,8 @@ void mysqlQuery::checkQuery(void) // Must *not* call while locked
     {
         Record = Query->record();
         EOQ = !Query->next();
+        if (EOQ)
+            rowsEnded();
         CurrentColumn = 0;
         if (EOQ && Query->lastError().isValid())
             throw toConnection::exception(said(Query->lastError()));

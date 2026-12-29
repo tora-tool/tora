@@ -342,7 +342,10 @@ void toResultModel::slotReadData()
                 beginResetModel();
                 endResetModel();
                 const QString rows = Query ? toRowsMessage(Query->sql(), Query->rowsProcessed()) : QString();
-                emit firstResult(rows.isEmpty() ? tr("Statement executed") : rows, false);
+                if (Query)
+                    Remarks = Query->remarks();
+                RemarksSaid = !Remarks.isEmpty();
+                emit firstResult(toWithRemarks(rows.isEmpty() ? tr("Statement executed") : rows, Remarks), false);
             }
         }
 
@@ -868,9 +871,17 @@ void toResultModel::receiveData(toEventQuery*)
 
 void toResultModel::slotFetchLast(toEventQuery*q, unsigned long rows)
 {
+	if (Query && q == Query)
+		Remarks = Query->remarks();
 	if (Query && q == Query && Query->rowsProcessed() > 0)
-		emit lastResult(toRowsMessage(Query->sql(), Query->rowsProcessed()), false);
+		emit lastResult(toWithRemarks(toRowsMessage(Query->sql(), Query->rowsProcessed()), Remarks), false);
 	receiveData(q);
+	// told with the statement's end, after its first rows were shown
+	if (!First && !RemarksSaid && !Remarks.isEmpty())
+	{
+		RemarksSaid = true;
+		emit remarked(Remarks);
+	}
 	// every row was taken before the end was told (a number of rows that
 	// is a multiple of the fetch size): nothing above reads again, and the
 	// result would never count as read to its end

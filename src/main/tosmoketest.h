@@ -136,6 +136,7 @@ class toSmokeTest : public QObject
         void mysqlOpenWorkTest();
         void schemaBeforeListTest();
         void schemaWhileListTest();
+        void remarksTest();
         void recordFormAssistantTest();
         void pgZoneTest();
         void assistantTriggerUndoTest();

@@ -140,6 +140,10 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         /** The database the server last named as the session's, which
          *  comes with its answers: no statement is sent. */
         QString schemaNow(bool lentForSchema) override;
+        /** The number of warnings and notes of the statement answered last,
+         *  which comes with the answer: no statement is sent. -1: this
+         *  driver's library does not say. */
+        int warningsNow();
         void keepAlive() override;
 
         /** With autocommit off a SELECT opens a transaction too: it holds

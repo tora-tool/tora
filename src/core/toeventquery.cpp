@@ -153,7 +153,7 @@ toEventQuery::~toEventQuery()
 
 void toEventQuery::start()
 {
-    static const int registered = qRegisterMetaType<toResultStorePtr>();
+    static const int registered = qRegisterMetaType<toResultStorePtr>() + qRegisterMetaType<toQueryRemarks>();
     Q_UNUSED(registered);
     if ( Worker || Started || WorkDone )
         throw tr("toEventQuery::start - can not restart already stared query");
@@ -177,6 +177,7 @@ void toEventQuery::start()
 
     connect(Worker, &toEventQueryWorker::rowsProcessed,                  //  BG -> main
             this, &toEventQuery::slotRowsProcessed);
+    connect(Worker, &toEventQueryWorker::remarked, this, &toEventQuery::slotRemarked);   // BG -> main
     connect(Worker, &toEventQueryWorker::keeping, this, &toEventQuery::slotKeeping);  // BG -> main
     connect(Worker, &toEventQueryWorker::stored, this, &toEventQuery::slotStored);    // BG -> main
     connect(Worker, &toEventQueryWorker::fetchEnded, this, &toEventQuery::slotFetchEnded); // BG -> main
@@ -493,6 +494,11 @@ void toEventQuery::slotFinished()
     disconnect(this, &toEventQuery::consumed, nullptr, nullptr);
     disconnect(this, &toEventQuery::dataRequested, nullptr, nullptr);
     emit done(this, Processed);
+}
+
+void toEventQuery::slotRemarked(const toQueryRemarks &remarks)
+{
+    Remarks = remarks;
 }
 
 void toEventQuery::slotRowsProcessed(unsigned long rows)

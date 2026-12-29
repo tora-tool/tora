@@ -2133,6 +2133,14 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                                 }
                                 else
                                     buffer = toRowsMessage(sql, query.rowsProcessed());
+                                // what the server remarked on it, behind what it did
+                                const toQueryRemarks remarks = query.remarks();
+                                if (!remarks.isEmpty())
+                                {
+                                    if (!written.isEmpty())
+                                        written = toWithRemarks(written, remarks);
+                                    buffer = toWithRemarks(buffer.isEmpty() ? tr("Statement executed") : buffer, remarks);
+                                }
                             }
                             catch (const QString &problem)
                             {
@@ -2193,6 +2201,9 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
                         // one, a script's INSERT, UPDATE or DELETE never ran at all
                         query.eof();
                         buffer = toRowsMessage(statement.sql, query.rowsProcessed());
+                        const toQueryRemarks remarks = query.remarks();
+                        if (!remarks.isEmpty())
+                            buffer = toWithRemarks(buffer.isEmpty() ? tr("Statement executed") : buffer, remarks);
                     }
                     if (buffer.isEmpty())
                         buffer = tr("Statement executed");
@@ -2731,6 +2742,7 @@ void toWorksheet::slotFirstResult(const QString &sql,
     }
 
     addLog(!hint.isEmpty() ? told : !pending.isEmpty() ? pending : QString(result), sql);
+    m_resultLogItem = !error && sql == m_lastQuery.sql ? LastLogItem : nullptr;
     if (reading)
     {
         m_fetchLogItem = LastLogItem;
@@ -2794,6 +2806,7 @@ void toWorksheet::followFetch()
                 }
                 if (fetch.state == toEventQuery::Fetch::Partial)
                     text += QLatin1Char(' ') + tr("Result incomplete: %1 read and not kept.").arg(Utils::toRows(fetch.skipped));
+                text = toWithRemarks(text, model->remarks());
             }
             break;
         case toEventQuery::Fetch::Stopped:
@@ -3935,6 +3948,28 @@ namespace
     }
 }
 
+// What the server remarked on a statement whose rows were shown before its
+// end: behind what its Messages row says, and on the status line.
+void toWorksheet::slotResultRemarked(const toQueryRemarks &remarks)
+{
+    const QString remarked = toRemarksMessage(remarks);
+    // the row may be gone with the log cleared or trimmed
+    if (m_resultLogItem && (!Logging || Logging->indexOfTopLevelItem(m_resultLogItem) < 0))
+        m_resultLogItem = nullptr;
+    if (!m_resultLogItem)
+    {
+        Utils::toStatusMessage(remarked, false, false);
+        return;
+    }
+    const QString had = loggedWhole(m_resultLogItem, 1);
+    const QString now = had.contains(remarked) ? had : toWithRemarks(had, remarks);
+    if (toLoggedText *logged = dynamic_cast<toLoggedText*>(m_resultLogItem))
+        logged->Whole[1] = now;
+    m_resultLogItem->toTreeWidgetItem::setText(1, now.simplified().left(2000));
+    m_resultLogItem->setToolTip(1, now);
+    Utils::toStatusMessage(now, false, false);
+}
+
 void toWorksheet::slotExecuteLog(void)
 {
     if (sayHeld())
@@ -4188,7 +4223,10 @@ void toWorksheet::slotRefreshModel(class toResultModel *model)
 {
 	ResultModel = model;
 	if (ResultModel)
+	{
 		connect(ResultModel, &toResultModel::lastResult, this, &toWorksheet::slotLastResult);
+		connect(ResultModel, &toResultModel::remarked, this, &toWorksheet::slotResultRemarked);
+	}
 }
 
 void toWorksheet::lockConnection()

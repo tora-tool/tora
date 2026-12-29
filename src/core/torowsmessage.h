@@ -7,6 +7,8 @@
 // executable aside from Oracle client libraries.
 #pragma once
 
+#include "core/toqueryremarks.h"
+
 #include <QtCore/QString>
 
 /** What a statement did, in the words of SQL*Plus and Toad: "1320 rows
@@ -18,6 +20,14 @@
  * ("Statement executed").
  */
 QString toRowsMessage(const QString &sql, unsigned long rows);
+
+/** What the server remarked on a statement that worked, as a sentence to
+ * stand behind what it did: "2 warnings: SHOW WARNINGS lists them.", or the
+ * texts themselves where TOra has them. Empty when there is nothing. */
+QString toRemarksMessage(const toQueryRemarks &remarks);
+
+/** said, with the remarks behind it when there are any. */
+QString toWithRemarks(const QString &said, const toQueryRemarks &remarks);
 
 /** INSERT, UPDATE, DELETE or MERGE when the statement begins with one of
  * them (after comments), else empty: what a message may name it by. */

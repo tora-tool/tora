@@ -35,6 +35,7 @@
 #pragma once
 
 #include <functional>
+#include "core/toqueryremarks.h"
 #include "core/tosubstitution.h"
 #include "core/toconnection.h"
 #include "core/toconfenum.h"
@@ -263,6 +264,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void slotExecuteLog(void);
         void slotFirstResult(const QString &sql, const toConnection::exception &result, bool error);
         void slotLastResult(const QString &message, bool error);
+        void slotResultRemarked(const toQueryRemarks &remarks);
         void slotSaveLast(void);
         void slotSaveStatistics(void);
         void slotRefreshSetup(void);
@@ -515,6 +517,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         // it came to is not known when its first rows show, so the row and
         // the status line follow it to its end.
         toTreeWidgetItem *m_fetchLogItem = nullptr;
+        // the Messages row of the statement whose result the grid has
+        toTreeWidgetItem *m_resultLogItem = nullptr;
         // says again that a statement waits for a choice, once another message has left the line
         QTimer *m_waitsSaid = nullptr;
         // what this tab last told of its statement in the status line

@@ -40,6 +40,7 @@
 #include "core/toconnection.h"
 #include "core/toqvalue.h"
 #include "core/toeventquery.h"
+#include "core/toqueryremarks.h"
 
 #include <QtCore/QObject>
 #include <QtCore/QAbstractTableModel>
@@ -108,6 +109,11 @@ class toResultModel : public QAbstractTableModel
         {
             return !First;
         }
+        /** What the server remarked on the statement (warnings), as far as told. */
+        toQueryRemarks remarks() const
+        {
+            return Remarks;
+        }
         const FetchInfo &fetchInfo() const
         {
             return Fetch;
@@ -128,6 +134,8 @@ class toResultModel : public QAbstractTableModel
     private:
         QString Failure;
         FetchInfo Fetch;
+        toQueryRemarks Remarks;
+        bool RemarksSaid = false;  // firstResult() had them
         bool DoneSaid = false;
         /** done(), once: a kept result says it when stopped and again
          * would when its last stored row is read. */
@@ -375,6 +383,10 @@ class toResultModel : public QAbstractTableModel
          * @param error Error has occurred.
          */
         void lastResult(const QString &message, bool error);
+
+        /** What the server remarked on the statement, known only after
+         * firstResult() had been said without it. */
+        void remarked(const toQueryRemarks &remarks);
 
     protected slots:
         /**

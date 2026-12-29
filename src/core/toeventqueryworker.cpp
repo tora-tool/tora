@@ -262,6 +262,23 @@ void toEventQueryWorker::release()
     }
 }
 
+void toEventQueryWorker::tellRemarks()
+{
+    if (RemarksTold)
+        return;
+    try
+    {
+        const toQueryRemarks remarks = Query.remarks();
+        if (remarks.isEmpty())
+            return;
+        RemarksTold = true;
+        emit remarked(remarks);
+    }
+    catch (...)
+    {
+    }
+}
+
 void toEventQueryWorker::commitAtEnd()
 {
     if (!Commit)
@@ -280,6 +297,7 @@ void toEventQueryWorker::close()
         return;
 
     unsigned long p = Query.rowsProcessed();
+    tellRemarks();
     // The consumer may start the session's next statement on hearing that
     // this one is done: the driver's statement is ended here first, on the
     // thread that ran it.
@@ -547,6 +565,7 @@ void toEventQueryWorker::endFetch(int end, toResultStore::Added why, const QStri
 {
     // the statement is ended on the session first: canceled and undone
     // alone when rows were left
+    tellRemarks();
     Query.release();
     const bool sealed = Store->seal();
     if (!sealed)

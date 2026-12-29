@@ -141,6 +141,9 @@ class toEventQueryWorker : public QObject
         * Emitted if query.rowsProcessed() > 0. Number of affected rows.
         */
         void rowsProcessed(unsigned long rows);
+        /** What the server remarked on the statement (warnings): told when
+         * there is something, before the count, the end and an error. */
+        void remarked(const toQueryRemarks &remarks);
         /** The result is kept whole: its rows go to this store, read from
          * there, and no data() follows. */
         void keeping(toResultStorePtr store);
@@ -188,6 +191,9 @@ class toEventQueryWorker : public QObject
         void close(void);
         /** toEventQuery::setCommitWhenDone: after the last row */
         void commitAtEnd();
+        /** Tells what the server remarked on the statement, once. */
+        void tellRemarks();
+        bool RemarksTold = false;
         /** The end of a kept result: the driver's statement first, then the
          * store sealed, then the commit asked for. `why` says why the rows
          * end before the last one; `own` is said in its place. */

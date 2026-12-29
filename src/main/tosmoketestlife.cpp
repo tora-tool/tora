@@ -2474,6 +2474,118 @@ void toSmokeTest::schemaWhileListTest()
     }
 }
 
+// What the server says of a statement that worked, beside that it worked,
+// reaches the user: MySQL's and MariaDB's count of warnings.
+void toSmokeTest::remarksTest()
+{
+    m_doing = "SQL Editor: what the server remarks on a statement";
+    if (!m_mysql)
+        return;
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (!sheet && tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet *>(tool->createWindow());
+    const QString alone = "SQL Editor, MySQL: a statement the server answered with warnings says how many, and nothing of TOra's is sent before the next one";
+    const QString script = "SQL Editor, MySQL: a script says the warnings of each of its statements";
+    if (!sheet)
+    {
+        step(alone, false, "no SQL Editor");
+        return;
+    }
+    waitQuiet(15);
+    const QString t = "tora_e_warn";
+    QMainWindow *main = qobject_cast<QMainWindow *>(m_window);
+    const auto status = [&]() { return main && main->statusBar() ? main->statusBar()->currentMessage().simplified() : QString(); };
+    // what Messages has for a statement, its newest line
+    const auto logged = [&](const QString &part)
+    {
+        QString found;
+        for (QTabWidget *tabs : sheet->findChildren<QTabWidget *>())
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabText(i).remove('&') == "Messages")
+                    if (QTreeWidget *list = qobject_cast<QTreeWidget *>(tabs->widget(i)))
+                        for (int j = 0; j < list->topLevelItemCount(); ++j)
+                            if (list->topLevelItem(j)->text(0).contains(part))
+                                found = list->topLevelItem(j)->text(1).simplified();
+        return found;
+    };
+    const auto run = [&](const QString &sql, const char *how = "slotExecute")
+    {
+        sheet->editor()->setText(sql);
+        QMetaObject::invokeMethod(sheet, how);
+        wait(300);
+        waitRan(sheet, 30);
+        waitQuiet(15);
+    };
+    const auto cell = [&]()
+    {
+        QString first;
+        for (QTableView *view : sheet->findChildren<QTableView *>())
+            if (first.isEmpty() && view->isVisible() && view->model() && view->model()->rowCount() > 0 && view->model()->columnCount() > 0)
+                for (int column = 0; column < view->model()->columnCount() && first.isEmpty(); ++column)
+                    first = view->model()->index(0, column).data().toString();
+        return first;
+    };
+    const auto rows = [&]()
+    {
+        int most = 0;
+        for (QTableView *view : sheet->findChildren<QTableView *>())
+            if (view->isVisible() && view->model())
+                most = qMax(most, view->model()->rowCount());
+        return most;
+    };
+    run("drop table if exists " + t);
+    run("create table " + t + " (v varchar(5), n tinyint)");
+    // a session that takes what does not fit and says so in warnings
+    run("set session sql_mode = ''");
+
+    QStringList wrong;
+    const QString bad = "insert into " + t + " values ('Anna-Maria', 300)";
+    run(bad);
+    const QString said = status(), kept = logged("'Anna-Maria', 300");
+    if (!said.contains("1 row inserted.") || !said.contains("2 warnings") || !said.contains("SHOW WARNINGS"))
+        wrong << "status after the insert: " + said;
+    if (!kept.contains("2 warnings"))
+        wrong << "Messages after the insert: " + kept;
+    run("select row_count() as tora_rc");
+    if (cell() != "1")
+        wrong << "row_count() right after it: " + cell();
+    run(bad);
+    run("show warnings");
+    if (rows() != 2)
+        wrong << QString("SHOW WARNINGS after the next one lists %1").arg(rows());
+    run("insert into " + t + " values ('ok', 1)");
+    if (!status().contains("1 row inserted.") || status().contains("warning"))
+        wrong << "status after an insert that fits: " + status();
+    run("drop table if exists tora_e_warn_none");
+    const QString note = status();
+    if (!note.contains("1 warning") || note.contains("1 warnings"))
+        wrong << "status after dropping a table that is not there: " + note;
+    run("select cast('abc' as signed) as tora_cast");
+    const QString query = status() + " / " + logged("tora_cast");
+    if (!query.contains("1 warning"))
+        wrong << "a query whose row gave a warning: " + query;
+    step(alone, wrong.isEmpty(), wrong.isEmpty() ? QString("status after the insert: %1; row_count() then 1; SHOW WARNINGS lists 2; a note: %2; a query: %3").arg(said, note, query)
+         : wrong.join(" | "));
+
+    wrong.clear();
+    run(bad + ";\nselect row_count() as tora_rc2;\ninsert into " + t + " values ('ok', 2);\n", "slotExecuteAll");
+    const QString first = logged("'Anna-Maria', 300"), count = cell(), clean = logged("'ok', 2");
+    if (!first.contains("1 row inserted.") || !first.contains("2 warnings"))
+        wrong << "the script's first statement: " + first;
+    if (clean.contains("warning") || !clean.contains("1 row inserted."))
+        wrong << "its statement that fits: " + clean;
+    const QString counted = otherSession("select count(*) from " + t);
+    step(script, wrong.isEmpty(), wrong.isEmpty() ? QString("the first: %1; the one that fits: %2").arg(first, clean) : wrong.join(" | ") + "; rows in the table " + counted);
+
+    if (sheet->hasTransaction())
+        rollBack(sheet);
+    run("drop table if exists " + t);
+    sheet->editor()->setModified(false);
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    wait(300);
+}
+
 // A statement sent right after a connection opens, before the list of
 // schemas is read, runs in the schema the tab is for.
 void toSmokeTest::schemaBeforeListTest()

@@ -362,6 +362,14 @@ history of what you ran. Click an entry to select that statement in the
 editor, or to insert it if it is no longer there. **Previous log entry** and **Next log entry** step through it;
 **Clear execution log** empties it.
 
+On MySQL and MariaDB a statement can work and still be answered with
+warnings, for example a value cut to fit its column in a session without
+strict mode. The entry and the status bar then say how many, as in
+`1 row inserted. 2 warnings: SHOW WARNINGS lists them.` TOra does not read
+the warnings itself, because any statement sent in between would change what
+`ROW_COUNT()` gives you next: run `SHOW WARNINGS` as your next statement to
+read them.
+
 The **Log** tab, the last of the group, shows the program's own log: which
 Oracle client was loaded, how the schema lists were read, and the PL/SQL
 debugger's lines when **Log the PL/SQL debugger** is checked there. The

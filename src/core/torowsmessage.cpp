@@ -81,3 +81,31 @@ QString toRowsMessage(const QString &sql, unsigned long rows)
     return one ? QCoreApplication::translate("toRowsMessage", "1 row processed.")
                : QCoreApplication::translate("toRowsMessage", "%1 rows processed.").arg(count);
 }
+
+QString toRemarksMessage(const toQueryRemarks &remarks)
+{
+    if (remarks.isEmpty())
+        return QString();
+    const int count = qMax(remarks.warnings, int(remarks.texts.size()));
+    QString said = count == 1 ? QCoreApplication::translate("toRowsMessage", "1 warning")
+                   : QCoreApplication::translate("toRowsMessage", "%1 warnings").arg(count);
+    if (!remarks.texts.isEmpty())
+        return said + QLatin1String(":\n") + remarks.texts.join(QLatin1Char('\n'));
+    if (!remarks.listedBy.isEmpty())
+        return count == 1 ? QCoreApplication::translate("toRowsMessage", "%1: %2 lists it.").arg(said, remarks.listedBy)
+               : QCoreApplication::translate("toRowsMessage", "%1: %2 lists them.").arg(said, remarks.listedBy);
+    return said + QLatin1Char('.');
+}
+
+QString toWithRemarks(const QString &said, const toQueryRemarks &remarks)
+{
+    const QString remarked = toRemarksMessage(remarks);
+    if (remarked.isEmpty())
+        return said;
+    if (said.isEmpty())
+        return remarked;
+    // "Statement executed" has no period of its own
+    const QChar last = said.at(said.size() - 1);
+    const bool ended = last == QLatin1Char('.') || last == QLatin1Char('!') || last == QLatin1Char('?') || last == QLatin1Char(':');
+    return said + QLatin1String(ended ? " " : ". ") + remarked;
+}

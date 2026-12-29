@@ -38,6 +38,8 @@
 #include "core/tocache.h"
 #include "core/toqvalue.h"
 
+#include "core/toqueryremarks.h"
+
 #include <QtCore/QObject>
 
 class toQueryAbstr;
@@ -103,6 +105,12 @@ class TORA_EXPORT queryImpl : public QObject
          * thread than is executing the query.
          */
         virtual void cancel(void) = 0;
+        /** What the server said of the statement beside that it worked,
+         * as far as it is known now: asked for when the statement ends. */
+        virtual toQueryRemarks remarks()
+        {
+            return toQueryRemarks();
+        }
         /** The rows are read one at a time and the whole result can be
          * kept by TOra (see toQueryAbstr::kept()). */
         virtual bool streams()

@@ -185,6 +185,26 @@ int toQMySqlConnectionSub::statusNow()
     return int(flags);
 }
 
+int toQMySqlConnectionSub::warningsNow()
+{
+    // unsigned int mysql_warning_count(MYSQL *), in the library the driver has loaded
+    typedef unsigned int (*Count)(void *);
+    static const Count count = []() -> Count
+    {
+        for (const char *name : { "mariadb", "libmariadb" })
+        {
+            QLibrary library(QString::fromLatin1(name), 3);
+            if (!library.load())
+                library.setFileName(QString::fromLatin1(name));
+            if (QFunctionPointer call = library.resolve("mysql_warning_count"))
+                return reinterpret_cast<Count>(call);
+        }
+        return nullptr;
+    }();
+    void *mysql = count ? client() : nullptr;
+    return mysql ? int(count(mysql)) : -1;
+}
+
 QString toQMySqlConnectionSub::schemaNow(bool)
 {
     const ClientInfo info = clientInfo();

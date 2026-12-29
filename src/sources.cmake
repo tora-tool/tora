@@ -87,6 +87,7 @@ set(TORA_HEADERS
   core/tolook.h
   core/tosubstitution.h
   core/torowsmessage.h
+  core/toqueryremarks.h
   core/tooracletns.h
   core/totunnel.h
   core/tobugreport.h

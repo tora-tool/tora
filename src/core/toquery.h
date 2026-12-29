@@ -202,6 +202,10 @@ class toQueryAbstr : public QObject
                 return m_rowsProcessed;
         }
 
+        /** What the server remarked on the statement (warnings), complete
+         * when it has ended. */
+        toQueryRemarks remarks();
+
         /** Get a list of descriptions for the columns. This function is relatively slow. */
         toQColumnDescriptionList describe(void);
 
@@ -230,6 +234,7 @@ class toQueryAbstr : public QObject
         bool m_Kept = false;
         bool m_OneStatement = false;
         unsigned long m_rowsProcessed;
+        toQueryRemarks m_remarks;
 
         queryImpl *m_Query;
         toQueryAbstr(const toQuery &);

@@ -1643,6 +1643,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=remarks: what the server remarks on a statement that worked, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("remarks"))
+    {
+        remarksTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=schemaearly: a statement sent before the list of schemas is read, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("schemaearly"))
     {
@@ -1765,6 +1774,7 @@ void toSmokeTest::run()
     mysqlOpenWorkTest();
     schemaBeforeListTest();
     schemaWhileListTest();
+    remarksTest();
     if (m_pg)
         pgZoneTest();
     assistantStopTest();

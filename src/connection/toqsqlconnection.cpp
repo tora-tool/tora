@@ -236,6 +236,11 @@ namespace
                 return Session.Owner.call([this] { return Driver->mayHaveWritten(); });
             }
 
+            toQueryRemarks remarks() override
+            {
+                return Session.Owner.call([this] { return Driver->remarks(); });
+            }
+
             bool undo(QString &why) override
             {
                 Next = Row.size();

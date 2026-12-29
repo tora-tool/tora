@@ -66,6 +66,11 @@ class mysqlQuery : public qsqlQuery
         unsigned columns(void) override;
 
         toQColumnDescriptionList describe(void) override;
+
+        /** The warnings the server counted, as it sends the count with its
+         *  answer. Their texts are not asked for: a statement that reads
+         *  them changes what ROW_COUNT() gives the user next. */
+        toQueryRemarks remarks() override;
     protected:
         toQColumnDescriptionList describe(QSqlRecord record);
         QString stripBinds(const QString &in);
@@ -85,6 +90,11 @@ class mysqlQuery : public qsqlQuery
         QString said(const class QSqlError &error);
 
         void checkQuery(void);
+
+        toQueryRemarks Remarked;
+        int AtStart = 0;    // the warnings counted when the statement was answered
+        // a result read row by row has its last count with its last row
+        void rowsEnded();
 
         QSqlQuery *createQuery(const QString &query) override;
         // bound: the query's own binds apply. A statement given as text
