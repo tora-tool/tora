@@ -65,6 +65,11 @@ class toQPSqlTraits: public toQSqlTraits
          *  tab finds rows by. */
         QList<QString> primaryKeys(toConnection &, toCache::ObjectRef const&) const override;
 
+        /** The columns of that key which are not known to be read exactly:
+         *  a float while the server rounds what it gives, and every type
+         *  that is not on the list of those known to come back whole. */
+        QMap<QString, QString> inexactKeys(toConnection &, toCache::ObjectRef const&) const override;
+
         /** A cancel request stops a running statement:
          *  toQPSqlConnectionSub::cancel */
         bool hasAsyncBreak() const override

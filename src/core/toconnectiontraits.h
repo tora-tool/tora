@@ -128,9 +128,10 @@ class toConnectionTraits
 
         /**
          * Columns of the table's primary key (in lower case) whose values, as a query gives
-         * them, do not tell one row from every other, each with the reason: a FLOAT of which
-         * the server gives six digits, a time that two moments read alike.
-         * Empty: every column of the key is read exactly.
+         * them, are not known to tell one row from every other, each with the reason: a FLOAT
+         * of which the server gives six digits, a time that two moments read alike, a type
+         * that is not on the provider's list of those read exactly.
+         * Empty: every column of the key is read exactly. (Oracle: a row is known by its ROWID.)
          */
         virtual QMap<QString, QString> inexactKeys(toConnection &, toCache::ObjectRef const&) const
         {

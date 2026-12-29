@@ -57,8 +57,14 @@ cannot be told apart: a `FLOAT`, of which the server gives six digits; a
 `TIME`, `DATETIME` or `TIMESTAMP` with more than three digits of a second,
 which arrives rounded to the millisecond; and a `TIMESTAMP` where the
 session's time zone sets its clocks back, since two moments an hour apart
-read alike there. TOra posts nothing for such a table and names the
-column: change or delete such a row with a statement in the SQL Editor.
+read alike there. On PostgreSQL a `real` or `double precision` key is
+not read exactly while the server rounds what it gives
+(`extra_float_digits` below 1). TOra posts nothing for such a table and
+names the column: change or delete such a row with a statement in the
+SQL Editor. The same holds for a key of a type that is not on TOra's
+list of types read exactly, such as `money` on PostgreSQL: a type TOra
+does not know is not taken for exact. On Oracle a row is known by its
+ROWID.
 
 ## Sorting and filtering {#filter}
 <!-- index: sort and filter; named filters; WHERE clause -->

@@ -137,12 +137,20 @@ QMap<QString, QString> toQMySqlTraits::inexactKeys(toConnection &conn, toCache::
         const QString name = ((QString) columns.readValue()).toLower();
         const QString type = ((QString) columns.readValue()).toLower();
         const int digits = ((QString) columns.readValue()).toInt();
+        // The types whose values are known to come back as the server holds
+        // them. One that is not named here is not taken for exact.
+        static const QSet<QString> exact = { "tinyint", "smallint", "mediumint", "int", "integer", "bigint", "decimal", "numeric", "double",
+                                             "bit", "year", "date", "char", "varchar", "tinytext", "text", "mediumtext", "longtext",
+                                             "binary", "varbinary", "tinyblob", "blob", "mediumblob", "longblob", "enum", "set",
+                                             "uuid", "inet4", "inet6" };
         if (type == QLatin1String("float"))
             doubt.insert(name, QCoreApplication::translate("toQMySqlTraits", "a FLOAT, of which the server gives six digits"));
         else if ((type == QLatin1String("time") || type == QLatin1String("datetime") || type == QLatin1String("timestamp")) && digits > 3)
             doubt.insert(name, QCoreApplication::translate("toQMySqlTraits", "a time with more digits of a second than TOra is given"));
         else if (type == QLatin1String("timestamp"))
             stamps << name;
+        else if (type != QLatin1String("time") && type != QLatin1String("datetime") && !exact.contains(type))
+            doubt.insert(name, QCoreApplication::translate("toQMySqlTraits", "a %1, a type TOra does not know to read exactly").arg(type.toUpper()));
     }
     if (stamps.isEmpty())
         return doubt;

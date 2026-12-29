@@ -37,6 +37,7 @@
 
 #include <QtCore/QRegularExpression>
 #include <QtCore/QSet>
+#include <QtCore/QCoreApplication>
 
 #include "core/toconnection.h"
 #include "core/toconnectionsubloan.h"
@@ -89,6 +90,54 @@ QList<QString> toQPSqlTraits::primaryKeys(toConnection &conn, toCache::ObjectRef
     while (!query.eof())
         keys << quote((QString) query.readValue());
     return keys;
+}
+
+QMap<QString, QString> toQPSqlTraits::inexactKeys(toConnection &conn, toCache::ObjectRef const &obj) const
+{
+    QMap<QString, QString> doubt;
+    toConnectionSubLoan loan(conn);
+    // the type under a domain; an enum by its kind (CAST: "::" reads as a bind here)
+    toQuery columns(loan,
+                    "SELECT a.attname,\n"
+                    "       CAST(CASE WHEN t.typtype = 'd' THEN b.typname ELSE t.typname END AS text),\n"
+                    "       CAST(CASE WHEN t.typtype = 'd' THEN b.typtype ELSE t.typtype END AS text),\n"
+                    "       current_setting('extra_float_digits')\n"
+                    "  FROM pg_index i\n"
+                    "  JOIN pg_class c ON c.oid = i.indrelid\n"
+                    "  JOIN pg_namespace n ON n.oid = c.relnamespace\n"
+                    "  JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = ANY(i.indkey)\n"
+                    "  JOIN pg_type t ON t.oid = a.atttypid\n"
+                    "  LEFT JOIN pg_type b ON b.oid = t.typbasetype\n"
+                    " WHERE i.indisprimary\n"
+                    "   AND n.nspname = :f1<char[101]>\n"
+                    "   AND c.relname = :f2<char[101]>",
+                    toQueryParams() << obj.owner() << obj.name());
+    // The types whose text is known to come back as the server holds the
+    // value. One that is not named here is not taken for exact.
+    static const QSet<QString> exact = { "int2", "int4", "int8", "numeric", "oid", "bool", "text", "varchar", "bpchar", "name", "char",
+                                         "uuid", "date", "time", "timetz", "timestamp", "timestamptz", "bytea", "inet", "cidr",
+                                         "macaddr", "macaddr8" };
+    static const bool smoke = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test"));
+    while (!columns.eof())
+    {
+        // as primaryKeys() names it, in lower case
+        const QString name = quote((QString) columns.readValue()).toLower();
+        const QString type = (QString) columns.readValue();
+        const QString kind = (QString) columns.readValue();
+        const QString digits = (QString) columns.readValue();
+        if (type == QLatin1String("float4") || type == QLatin1String("float8"))
+        {
+            // above 0 a float is written so that the same value comes back
+            bool number = false;
+            const bool rounded = digits.toInt(&number) < 1 || !number || (smoke && qEnvironmentVariableIsSet("TORA_TEST_PG_FLOAT_ROUNDED"));
+            if (rounded)
+                doubt.insert(name, QCoreApplication::translate("toQPSqlTraits", "a float, of which the server gives rounded digits "
+                                                                                "(extra_float_digits is below 1)"));
+        }
+        else if (kind != QLatin1String("e") && !exact.contains(type))
+            doubt.insert(name, QCoreApplication::translate("toQPSqlTraits", "a %1, a type TOra does not know to read exactly").arg(type));
+    }
+    return doubt;
 }
 
 QString toQPSqlTraits::quoteVarchar(const QString &value) const

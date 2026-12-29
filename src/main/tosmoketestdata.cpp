@@ -3468,6 +3468,26 @@ void toSmokeTest::keyTypesTest(toBrowser *browser)
         twins("real, 1.5 and 1.5000001", "k real primary key" + note, "1.5", "1.5000001", QString());
         twins("double precision", "k double precision primary key" + note, "1.5", "1.5000000000000002", QString());
         twins("timestamp with time zone", "k timestamptz primary key" + note, "'2026-11-01 05:30:00+00'", "'2026-11-01 06:30:00+00'", QString());
+        // a float while the server rounds what it gives (the test has the setting taken for 0)
+        qputenv("TORA_TEST_PG_FLOAT_ROUNDED", "1");
+        twins("double precision, the server taken to round it", "k double precision primary key" + note, "0.3", "0.1::float8 + 0.2::float8",
+              "a float, of which the server gives rounded digits");
+        qunsetenv("TORA_TEST_PG_FLOAT_ROUNDED");
+        // a type that is on no list
+        twins("money", "k money primary key" + note, "'1.50'", "'1.51'", "a type TOra does not know to read exactly");
+        // next door: read exactly
+        twins("numeric", "k numeric(20,10) primary key" + note, "1.5", "1.5000000001", QString());
+        twins("uuid", "k uuid primary key" + note, "'00000000-0000-0000-0000-000000000001'", "'00000000-0000-0000-0000-000000000002'", QString());
+        otherSession("drop table if exists " + table);
+        otherSession("drop type if exists tora_key_mood");
+        otherSession("drop domain if exists tora_key_count");
+        otherSession("create type tora_key_mood as enum ('glad', 'sad')");
+        otherSession("create domain tora_key_count as integer");
+        twins("an enum", "k tora_key_mood primary key" + note, "'glad'", "'sad'", QString());
+        twins("a domain over integer", "k tora_key_count primary key" + note, "1", "2", QString());
+        otherSession("drop table if exists " + table);
+        otherSession("drop type if exists tora_key_mood");
+        otherSession("drop domain if exists tora_key_count");
     }
     // what the server says of time zones, where it knows them by name
     QString zones = "not asked";
