@@ -1747,9 +1747,10 @@ void toSmokeTest::run()
         return;
     }
     // TORA_SMOKE_ONLY=recordform: the Data tab's single record view, alone
-    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("recordform"))
+    // TORA_SMOKE_ONLY=chosen: that the Data tab changes no row and no cell nobody chose, alone
+    if (const QString only = qEnvironmentVariable("TORA_SMOKE_ONLY"); only == QLatin1String("recordform") || only == QLatin1String("chosen"))
     {
-        recordFormAlone();
+        recordFormAlone(only == QLatin1String("chosen"));
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);
         leave(m_failed ? 1 : 0);

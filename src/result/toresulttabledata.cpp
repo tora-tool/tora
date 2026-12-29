@@ -554,6 +554,15 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     });
     connect(readOnly, &QCheckBox::toggled, this, [this, keep](bool on)
     {
+        // What was typed before the tick is posted now, as when the row is
+        // left: under Read Only nothing waits. If that fails the box stays
+        // as it was, with the row to be seen to.
+        if (on && !maybeSave())
+        {
+            const QSignalBlocker quiet(readOnly);
+            readOnly->setChecked(false);
+            return;
+        }
         keep("ReadOnly", on);
         applyReadOnly();
     });
@@ -692,7 +701,9 @@ void toResultTableData::reload()
 // model would do.
 void toResultTableData::applyReadOnly()
 {
-    const bool change = !readOnly->isChecked() && Model && Model->state() == toResultModelEdit::Ready;
+    if (Model)
+        Model->setLookOnly(readOnly->isChecked());
+    const bool change = Model && Model->mayChange();
     Edit->setEditTriggers(change ? EditTriggers : QAbstractItemView::NoEditTriggers);
     Record->setEditTriggers(Edit->editTriggers());
     addAct->setEnabled(change);

@@ -12,6 +12,8 @@
 #include <QtCore/QTimer>
 #include <QtGui/QMouseEvent>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QDrag>
+#include <QtCore/QMimeData>
 #include <QtCore/QScopeGuard>
 #include <QtWidgets/QCheckBox>
 #include <QtWidgets/QScrollArea>
@@ -1919,8 +1921,9 @@ namespace
     };
 }
 
-// The steps of the single record view alone, in a Schema Browser of their own
-void toSmokeTest::recordFormAlone()
+// The steps of the single record view alone, in a Schema Browser of their own;
+// or only those of rows and cells nobody chose
+void toSmokeTest::recordFormAlone(bool chosenOnly)
 {
     toBrowser *browser = nullptr;
     for (toTool *tool : ToolsRegistrySing::Instance())
@@ -1932,11 +1935,18 @@ void toSmokeTest::recordFormAlone()
         step("Data tab, single record view: a Schema Browser is there", false);
         return;
     }
+    if (chosenOnly)
+    {
+        deleteUnchosenTest(browser);
+        dragOverCellsTest(browser);
+        return;
+    }
     recordViewTest(browser);
     addTwiceTest(browser);
     newRowDefaultsTest(browser);
     duplicateXmlTest(browser);
     deleteUnchosenTest(browser);
+    dragOverCellsTest(browser);
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
@@ -4100,6 +4110,228 @@ void toSmokeTest::deleteUnchosenTest(toBrowser *browser)
             wrong << "a button was switched off: " + pressed.join(" ");
         if (!wrong.isEmpty())
             wrong << QString("pressed: %1; Read Only %2").arg(pressed.join(" ")).arg(readOnly && readOnly->isChecked());
+    }
+    step(name, wrong.isEmpty(), wrong.join(" || "));
+    if (data && data->hasUncommitted())
+        data->rollbackPosted();
+    if (grid)
+        grid->revertChanges();
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+// Dragging the mouse over cells marks them and writes nothing; nothing can be
+// dropped into the grid. Under Read Only the model itself changes no row,
+// and what was typed before the tick is posted at the tick.
+void toSmokeTest::dragOverCellsTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_drag_cells" : "TORA_DRAG_CELLS";
+    m_doing = "dragging over cells " + table;
+    otherSession("drop table " + table);
+    const QString made = otherSession("create table " + table + " (id " + (m_oracle ? "number" : "int") + " primary key, name varchar(20), note varchar(20))");
+    for (int id = 1; id <= 4; ++id)
+        otherChange(QString("insert into %1 (id, name, note) values (%2, 'name %2', %3)").arg(table).arg(id).arg(id == 2 ? QString("null") : QString("'note %1'").arg(id)));
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    const QString name = "Data tab: the mouse dragged over cells marks them and changes none, a NULL stays NULL and no row is added; under Read Only "
+                         "the model changes no row by any way, and what was typed before the tick is posted at the tick or the box stays unticked";
+    if (made.startsWith("error") || !openData(browser, table, data, grid))
+    {
+        step(name, false, "the table was not made or its Data tab did not open: " + made.left(120));
+        otherSession("drop table " + table);
+        return;
+    }
+    RecordForm form(data, grid);
+    QCheckBox *readOnly = nullptr;
+    for (QCheckBox *box : data->findChildren<QCheckBox*>())
+        if (box->text().remove('&') == "Read Only")
+            readOnly = box;
+    QStringList wrong;
+    if (!readOnly)
+        wrong << "the Read Only box was not found";
+    else
+    {
+        // the box clicked with the mouse; in a bar too narrow for it, where it is in the bar's menu, by itself
+        const auto tick = [&]()
+        {
+            if (readOnly->isVisible())
+                form.click(readOnly);
+            else
+                readOnly->click();
+        };
+        if (readOnly->isChecked())
+            tick();
+        // each row as id=name/note, the changes that wait, whether a post waits for its commit
+        const auto state = [&]()
+        {
+            QStringList rows;
+            for (int row = 0; grid->editModel() && row < grid->editModel()->rowCount(); ++row)
+                rows << form.value(row, "id").toString() + "=" + form.value(row, "name").toString() + "/"
+                        + (form.value(row, "note").isNull() ? QString("NULL") : form.value(row, "note").toString());
+            std::sort(rows.begin(), rows.end());
+            return QString("%1; %2 waiting; posted %3").arg(rows.join(","))
+                   .arg(grid->editModel() ? grid->editModel()->changes().size() : -1).arg(data->hasUncommitted());
+        };
+        const QString untouched = "1=name 1/note 1,2=name 2/NULL,3=name 3/note 3,4=name 4/note 4; 0 waiting; posted 0";
+        const auto whole = [&]()
+        {
+            if (data->hasUncommitted())
+            {
+                data->rollbackPosted();
+                waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            }
+            grid->revertChanges();
+            waitQuiet(15);
+            waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 4; }, 20);
+            wait(300);
+        };
+        const auto cell = [&](const QString &id, const QString &heading) { return grid->editModel()->index(form.rowOf("id", id), form.column(heading)); };
+        const auto middle = [&](const QString &id, const QString &heading) { return grid->visualRect(cell(id, heading)).center(); };
+        // the left button pressed at one point of the grid, moved to another with the button held, and let go.
+        // (Where that starts a drag, the drag runs its own loop inside the move that began it: the rest comes by timer.)
+        const auto drag = [&](QPoint from, QPoint to)
+        {
+            static int stamp = 500000;
+            form.awake();
+            QWindow *native = form.window()->windowHandle();
+            QWidget *port = grid->viewport();
+            QWidget *window = form.window();
+            if (!native)
+                return;
+            stamp += 5000;
+            const int start = stamp;
+            const auto send = [=](QPoint at, Qt::MouseButtons held, Qt::MouseButton button, QEvent::Type type, int after)
+            {
+                QTimer::singleShot(after, port, [=]()
+                {
+                    qt_handleMouseEvent(native, port->mapTo(window, at), port->mapToGlobal(at), held, button, type, Qt::NoModifier, start + after);
+                });
+            };
+            send(from, Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, 0);
+            for (int i = 1; i <= 6; ++i)
+                send(from + (to - from) * i / 6, Qt::LeftButton, Qt::NoButton, QEvent::MouseMove, 80 * i);
+            send(to, Qt::NoButton, Qt::LeftButton, QEvent::MouseButtonRelease, 600);
+            wait(1500);
+            QDrag::cancel();
+            wait(300);
+            waitQuiet(10);
+        };
+        // A cell of the grid let go over a point of it, as the window system
+        // delivers a drop: without a screen Qt ends every drag as it begins.
+        const auto dropOn = [&](const QModelIndex &held, QPoint to)
+        {
+            const std::unique_ptr<QMimeData> carried(grid->model()->mimeData({ held }));
+            QDragEnterEvent enter(to, Qt::CopyAction | Qt::MoveAction, carried.get(), Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(grid->viewport(), &enter);
+            if (enter.isAccepted())
+            {
+                QDragMoveEvent move(to, Qt::CopyAction | Qt::MoveAction, carried.get(), Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(grid->viewport(), &move);
+                QDropEvent drop(to, Qt::CopyAction | Qt::MoveAction, carried.get(), Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(grid->viewport(), &drop);
+            }
+            wait(300);
+            waitQuiet(10);
+        };
+        const auto markedRows = [&]()
+        {
+            QSet<int> rows;
+            for (const QModelIndex &index : grid->selectionModel()->selectedIndexes())
+                rows << index.row();
+            return rows.size();
+        };
+        waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 4; }, 20);
+        // from the name of row 1 down to the name of row 3
+        drag(middle("1", "name"), middle("3", "name"));
+        if (state() != untouched || markedRows() != 3)
+            wrong << QString("dragged from row 1 to row 3: %1 rows marked; %2").arg(markedRows()).arg(state());
+        whole();
+        // a cell that is NULL, pressed while the hand moves a little
+        drag(middle("2", "note"), middle("2", "note") + QPoint(12, 0));
+        if (state() != untouched)
+            wrong << "a NULL cell pressed with the hand moving: " + state();
+        whole();
+        // let go below the last row
+        drag(middle("1", "name"), QPoint(middle("4", "name").x(), grid->visualRect(cell("4", "name")).bottom() + 30));
+        if (state() != untouched)
+            wrong << "let go below the last row: " + state();
+        whole();
+        // what such a drag ended in: the cell dropped on another one, a NULL on a text, and on the space below the rows
+        const QPoint below(middle("4", "name").x(), grid->visualRect(cell("4", "name")).bottom() + 30);
+        const auto drops = [&](const QString &when)
+        {
+            dropOn(cell("1", "name"), middle("3", "name"));
+            if (state() != untouched)
+                wrong << when + "a name dropped on another: " + state();
+            whole();
+            dropOn(cell("2", "note"), middle("3", "note"));
+            if (state() != untouched)
+                wrong << when + "a NULL dropped on a text: " + state();
+            whole();
+            dropOn(cell("1", "name"), below);
+            if (state() != untouched)
+                wrong << when + "a name dropped below the last row: " + state();
+            whole();
+        };
+        drops(QString());
+        // Read Only: the same, and the model asked directly
+        tick();
+        wait(300);
+        drops("under Read Only, ");
+        drag(middle("1", "name"), middle("3", "name"));
+        toResultModelEdit *model = grid->editModel();
+        const bool set = model->setData(cell("1", "name"), "other", Qt::EditRole);
+        const int added = model->addRow();
+        const bool deleted = model->deleteRow(cell("4", "name"));
+        if (!readOnly->isChecked() || state() != untouched || set || added >= 0 || deleted)
+            wrong << QString("under Read Only (ticked %1): a value set %2, a row added %3, a row deleted %4; %5")
+                     .arg(readOnly->isChecked()).arg(set).arg(added >= 0).arg(deleted).arg(state());
+        if (readOnly->isChecked())
+            tick();
+        whole();
+        // a cell in edit when Read Only is ticked: posted at the tick, and nothing after it
+        const auto type = [&](const QString &id, const QString &heading, const QString &text)
+        {
+            form.click(grid->viewport(), middle(id, heading));
+            grid->QAbstractItemView::edit(cell(id, heading));
+            QApplication::processEvents();
+            for (int i = 0; i < 12; ++i)
+                form.key(Qt::Key_Backspace);
+            for (const QChar c : text)
+                form.key(c.isDigit() ? Qt::Key_0 + c.digitValue() : Qt::Key_A + (c.toUpper().unicode() - 'A'), QString(c));
+        };
+        type("1", "name", "zz");
+        tick();
+        waitUntil([&] { return data->hasUncommitted(); }, 10);
+        waitQuiet(15);
+        waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 4; }, 20);
+        const QString atTick = state();
+        form.click(grid->viewport(), middle("3", "name"));
+        wait(500);
+        waitQuiet(15);
+        const QString typed = "1=zz/note 1,2=name 2/NULL,3=name 3/note 3,4=name 4/note 4; 0 waiting; posted 1";
+        if (!readOnly->isChecked() || atTick != typed || state() != typed)
+            wrong << QString("a cell in edit, then Read Only ticked (%1): at the tick [%2], after a click on another row [%3]")
+                     .arg(readOnly->isChecked()).arg(atTick, state());
+        whole();
+        if (readOnly->isChecked())
+            tick();
+        wait(300);
+        // the same with a value the database refuses (the key of another row): the box stays unticked
+        type("1", "id", "2");
+        tick();
+        wait(1500);
+        waitQuiet(15);
+        const bool ticked = readOnly->isChecked();
+        const QString stored = otherSession("select count(*) from " + table + " where id = 1 and name = 'name 1'");
+        if (ticked || stored != "1" || data->hasUncommitted())
+            wrong << QString("a cell in edit whose post fails, then Read Only ticked: the box is ticked %1, row 1 is in the table %2, posted %3")
+                     .arg(ticked).arg(stored).arg(data->hasUncommitted());
+        if (readOnly->isChecked())
+            tick();
+        whole();
     }
     step(name, wrong.isEmpty(), wrong.join(" || "));
     if (data && data->hasUncommitted())

@@ -10,6 +10,8 @@ the table, then **Commit** or **Roll back**.
 <!-- index: Data tab; edit table data; add row; delete row -->
 
 - Click a cell and type to change it.
+- Hold the mouse button and move over cells to mark them, to copy them for
+  example. That changes nothing.
 - **Add a new record** adds an empty row; **Duplicate an existing record**
   adds a copy of the marked row. Add posts what was edited before
   it first, as leaving the edited row does, and the single record view
@@ -111,7 +113,7 @@ button's drop-down lists the filters kept for the table, to apply one, and
 | First, previous, next and last row | Move through the rows. |
 | **Refresh data** | Reads the rows again. |
 | **Σ** | Count, sum, average, smallest and largest value of the selected cells. |
-| **Read Only** | Shows the rows without letting you change them. |
+| **Read Only** | Shows the rows without letting you change them. What you typed before you tick it is posted first; if the database refuses that, the box stays unticked. |
 | **Auto Refresh** | On: reads the rows as soon as you choose a table. Off: only when you press Refresh, useful for large tables. |
 | **Check Changes** | Oracle. On, as it is from the start: a row that someone else changed or deleted since it was read is not changed or deleted, and the window names the columns that differ. A row nobody touched is saved, also when a row beside it was changed. Long values (LOBs) and bytes are not compared. Off: a row is found by its ROWID alone. |
 | **Sort by PK**, **Desc** | Sort the rows, unless the filter sorts them. On Oracle they are sorted by ROWID, roughly the order they were stored in. |

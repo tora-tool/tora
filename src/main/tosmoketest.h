@@ -70,7 +70,7 @@ class toSmokeTest : public QObject
          * decimals, a value set to what it was, AUTO_INCREMENT */
         void editTypesTest(class toBrowser *browser);
         void editWholeTest(class toBrowser *browser);
-        void recordFormAlone();
+        void recordFormAlone(bool chosenOnly);
         void recordFormStore(class toResultTableData *data, class toResultTableViewEdit *grid);
         void recordViewTest(class toBrowser *browser);
         void recordFormRefreshTest(class toBrowser *browser);
@@ -87,6 +87,7 @@ class toSmokeTest : public QObject
         void newRowDefaultsTest(class toBrowser *browser);
         void duplicateXmlTest(class toBrowser *browser);
         void deleteUnchosenTest(class toBrowser *browser);
+        void dragOverCellsTest(class toBrowser *browser);
         void commitWhileReadingTest(class toBrowser *browser);
         void recordNoKeyTest(class toBrowser *browser);
         void recordKeyBackTest(class toBrowser *browser);

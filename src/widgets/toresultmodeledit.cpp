@@ -40,7 +40,6 @@
 #include "core/toconnectiontraits.h"
 
 #include <QtCore/QDebug>
-#include <QtCore/QMimeData>
 
 toResultModelEdit::toResultModelEdit(toEventQuery *query,
                                      QList<QString> priKeys,
@@ -62,7 +61,7 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
 {
     int newRowPos;
 
-    if (state() != Ready)
+    if (!mayChange())
         return -1;
 
     if (duplicate && (!ind.isValid() || ind.row() >= Rows.size()))
@@ -133,7 +132,7 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
 
 bool toResultModelEdit::deleteRow(QModelIndex index)
 {
-    if (state() != Ready || !index.isValid() || index.row() >= Rows.size())
+    if (!mayChange() || !index.isValid() || index.row() >= Rows.size())
         return false;
 
     toQueryAbstr::Row deleted = Rows[index.row()];
@@ -243,110 +242,6 @@ bool toResultModelEdit::changed(void)
     return !Changes.isEmpty();
 }
 
-bool toResultModelEdit::dropMimeData(const QMimeData *data,
-                                     Qt::DropAction action,
-                                     int row,
-                                     int column,
-                                     const QModelIndex &parent)
-{
-    if (action == Qt::IgnoreAction)
-        return true;
-    if (column == 0)
-        return false;           // can't change row number
-
-    if (row < 0 || column < 0)
-    {
-        // friggen qt expects me to figure it out.  you'd think -1
-        // wouldn't happen often but you'd be wrong.
-        row = parent.row();
-        column = parent.column();
-    }
-
-    if (row < 0)
-    {
-        row = addRow();
-        if (row < 0)
-            return false;
-    }
-
-    if (data->hasText())
-    {
-        // can't do anything with an item without a valid column
-        if (column < 0)
-        {
-            if (data->hasFormat("application/vnd.int.list"))
-            {
-                QByteArray source = data->data("application/vnd.int.list");
-                QDataStream stream(&source, QIODevice::ReadOnly);
-                int sourceRow = 0;
-                int sourceCol = 0;
-                stream >> sourceRow;
-                stream >> sourceCol;
-
-                if (sourceCol > 0)
-                    column = sourceCol;
-                else
-                    return false;
-            }
-            else
-                return false;
-        }
-
-        QModelIndex ind = index(row, column);
-        setData(ind, QVariant(data->text()));
-        return true;
-    }
-    else if (data->hasFormat("application/vnd.tomodel.list"))
-    {
-        QByteArray source = data->data("application/vnd.tomodel.list");
-        QDataStream stream(&source, QIODevice::ReadOnly);
-
-        if (column < 0)
-            column = 1 + PriKeys.size();
-
-        int rows;
-        int columns;
-        stream >> rows;
-        stream >> columns;
-
-        // count of rows down we've gone so far
-        int counter = 0;
-        while (!stream.atEnd() && column <= columnCount())
-        {
-            QString text;
-            stream >> text;
-
-            QModelIndex ind = index(row, column);
-            setData(ind, QVariant(text));
-
-            row++;
-            counter++;
-            if (counter >= rows)
-            {
-                row -= counter;
-                counter = 0;
-                column++;
-            }
-
-            if (!stream.atEnd() && row >= rowCount())
-                row = addRow();
-
-            if (column >= columnCount())
-                return true;    // drop data past end of columns
-        }
-
-        return true;
-    }
-
-    return false;
-}
-
-
-Qt::DropActions toResultModelEdit::supportedDropActions() const
-{
-    return Qt::CopyAction | Qt::MoveAction;
-}
-
 bool toResultModelEdit::setData(const QModelIndex &index,
                                 const QVariant &_value,
                                 int role)
@@ -357,7 +252,7 @@ bool toResultModelEdit::setData(const QModelIndex &index,
     if (index.column() == 0)
         return false;           // can't change number column
 
-    if (state() != Ready || !index.isValid() || index.row() >= Rows.size() || index.column() >= Headers.size())
+    if (!mayChange() || !index.isValid() || index.row() >= Rows.size() || index.column() >= Headers.size())
         return false;
     if (keyColumn(index.column()))
         return false;           // the copy of the key says which row this is
@@ -407,7 +302,7 @@ Qt::ItemFlags toResultModelEdit::flags(const QModelIndex &index) const
 
     if (!index.isValid() || index.row() >= Rows.size())
     {
-        return Qt::ItemIsDropEnabled | defaultFlags;
+        return defaultFlags;
     }
 
     toQueryAbstr::Row const& row = Rows.at(index.row());
@@ -421,7 +316,7 @@ Qt::ItemFlags toResultModelEdit::flags(const QModelIndex &index) const
         return ( defaultFlags | fl ) & ~Qt::ItemIsEditable;
     }
 
-    fl |= defaultFlags | Qt::ItemIsEditable | Qt::ItemIsDropEnabled;
+    fl |= defaultFlags | Qt::ItemIsEditable;
 
     //Check the status of current record
     toRowDesc rowDesc = row.at(0).getRowDesc();

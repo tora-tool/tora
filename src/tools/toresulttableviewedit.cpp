@@ -63,8 +63,9 @@ toResultTableViewEdit::toResultTableViewEdit(QWidget *parent, const char *name)
 {
     setSelectionBehavior(QAbstractItemView::SelectItems);
     setSelectionMode(QAbstractItemView::ContiguousSelection);
-    viewport()->setAcceptDrops(true);
-    setDragDropMode(QAbstractItemView::DragDrop);
+    // The mouse dragged over cells marks them, as in Toad: nothing is dragged
+    // out of the grid and nothing can be dropped into it.
+    setDragDropMode(QAbstractItemView::NoDragDrop);
     toEditWidget::FlagSet.ReadAll = true;
 }
 
@@ -225,7 +226,7 @@ void toResultTableViewEdit::handleNewRows(const QModelIndex &parent,
 void toResultTableViewEdit::keyPressEvent(QKeyEvent * event)
 {
     // Not while the Data tab is switched to Read Only.
-    if (event->matches(QKeySequence::Delete) && editTriggers() != QAbstractItemView::NoEditTriggers)
+    if (event->matches(QKeySequence::Delete) && editModel() && editModel()->mayChange())
     {
         deleteAsked();
         return;
