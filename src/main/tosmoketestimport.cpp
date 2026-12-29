@@ -473,10 +473,15 @@ void toSmokeTest::importTest()
     QFile script(options.sqlFile);
     (void) script.open(QIODevice::ReadOnly);
     QStringList statements;
+    // (Oracle's lines for SQL*Plus are not statements; the lines that set and
+    // reset the mode on MySQL and MariaDB are, and are run with the rest)
     for (const QString &line : QString::fromUtf8(script.readAll()).split(";\n", Qt::SkipEmptyParts))
-        if (!line.trimmed().isEmpty())
+        if (line.contains("INSERT"))
             statements << line.mid(line.indexOf("INSERT"));
-    const QString ran = statements.size() == 3 ? runAll(statements) : QString("%1 statements").arg(statements.size());
+        else if (m_mysql && line.trimmed().startsWith("SET "))
+            statements << line.trimmed();
+    const int lines = m_mysql ? 6 : 3;
+    const QString ran = statements.size() == lines ? runAll(statements) : QString("%1 statements").arg(statements.size());
     step("Import: a file of SQL statements instead of a load gives the same rows when it is run",
          loaded.error.isEmpty() && loaded.done == 3 && ran.isEmpty() && otherSession(count) == "5" && otherSession(one) == wantOne
          && otherSession(two) == QString::fromUtf8("Zo\xC3\xAB|A|3000|null"),
@@ -2035,6 +2040,7 @@ void toSmokeTest::importTest()
     importWriterTest();
     importDeadlockTest();
     importSeveralTest();
+    importModeTest();
 }
 
 // A lone 0 in front of the sign is a decimal, through the window: files of
@@ -3311,4 +3317,203 @@ void toSmokeTest::importSeveralTest()
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
     otherSession("drop table " + table);
+}
+
+// MySQL and MariaDB: what the server does with a value it cannot store as
+// given, and with a 0 for an AUTO_INCREMENT column, is the load's to say and
+// not the session's. Judged by what another session finds in the table, and
+// by the mode of every session the connection lends afterward.
+void toSmokeTest::importModeTest()
+{
+    if (!m_mysql)
+        return;
+    m_doing = "Import window: the load's mode";
+    const QString table = "TORA_IMPORT_MODE";
+    otherSession("drop table " + table);
+    const QString made = otherSession("create table " + table + " (ID int auto_increment primary key, NAME varchar(5) character set latin1, QTY tinyint, "
+                                      "SEEN timestamp null) engine = InnoDB");
+    const auto drop = [&]() { otherSession("drop table " + table); };
+    // the mode the connection's sessions are opened with
+    const QString opened = otherSession("select @@session.sql_mode");
+    if (made.startsWith("error"))
+    {
+        step("Import window, the load's mode: the test's tables", false, made);
+        drop();
+        return;
+    }
+    QTemporaryDir folder;
+    int files = 0;
+    const auto write = [&](const QString &content)
+    {
+        QFile file(folder.filePath(QString("mode%1.csv").arg(++files)));
+        if (file.open(QIODevice::WriteOnly))
+            file.write(content.toUtf8());
+        return file.fileName();
+    };
+    toImportData *window = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(*m_connection))
+            window = qobject_cast<toImportData*>(tool->createWindow());
+    if (!window)
+    {
+        step("Import window, the load's mode: the window opens", false);
+        drop();
+        return;
+    }
+    const auto settle = [&]() { return waitUntil([&]() { return window->idle(); }, 60); };
+    const auto pick = [&](const char *name, int index)
+    {
+        QComboBox *combo = window->findChild<QComboBox*>(name);
+        combo->setCurrentIndex(index);
+        emit combo->activated(index);
+    };
+    QPushButton *loadButton = window->findChild<QPushButton*>("importLoadButton");
+    QPushButton *rollbackButton = window->findChild<QPushButton*>("importRollbackButton");
+    QAbstractButton *cancelButton = window->findChild<QAbstractButton*>("importCancel");
+    QLabel *status = window->findChild<QLabel*>("importStatus");
+    QTableWidget *map = window->findChild<QTableWidget*>("importMapping");
+    // the table: how many rows, and ID=NAME/QTY/SEEN of each
+    const QString holds = "select concat(count(*), ':', ifnull(group_concat(concat(ID, '=', NAME, '/', QTY, '/', ifnull(SEEN, '-')) order by ID separator ' '), '')) from "
+                          + table;
+    window->setTable(table);
+    enum { Insert = 0, Merge = 2 };
+    enum { AllOrNothing = 0, GoodOnly = 1 };
+    enum { AtEnd = 0, Never = 2 };
+    // The file, the mode and the kind of load are set, up to Load
+    const auto ready = [&](const QString &content, int mode, int kind, int commit, bool empty)
+    {
+        if (empty)
+            otherChange("delete from " + table);
+        window->setFile(write(content));
+        bool ok = settle();
+        pick("importMode", mode);
+        pick("importLoad", kind);
+        pick("importCommit", commit);
+        ok = settle() && ok;
+        for (int row = 0; row < map->rowCount(); ++row)
+            if (QTableWidgetItem *item = map->item(row, 3); item && (item->flags() & Qt::ItemIsUserCheckable))
+                item->setCheckState(map->item(row, 0)->text() == "ID" ? Qt::Checked : Qt::Unchecked);
+        wait(300);
+        return settle() && waitUntil([&] { return window->checked() && loadButton->isEnabled(); }, 20) && ok;
+    };
+    // Every session the connection lends now has the mode it was opened
+    // with: one more is borrowed than the pool keeps, all at once.
+    const auto session = [&]() -> QString
+    {
+        wait(300);
+        const int kept = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::CachedConnectionsInt).toInt();
+        std::vector<std::unique_ptr<toConnectionSubLoan>> lent;
+        QStringList others;
+        try
+        {
+            for (int i = 0; i <= kept; ++i)
+            {
+                lent.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                toQuery query(*lent.back(), "select @@session.sql_mode", toQueryParams());
+                const QString mode = query.eof() ? QString("(none)") : (QString) query.readValue();
+                while (!query.eof())
+                    query.readValue();
+                if (mode != opened)
+                    others << mode;
+            }
+        }
+        catch (const QString &problem)
+        {
+            return "the sessions' mode could not be read: " + problem.left(120);
+        }
+        return others.isEmpty() ? QString() : QString("%1 of %2 sessions lent afterward have another mode: %3").arg(others.size()).arg(kept + 1).arg(others.first().left(160));
+    };
+    QStringList wrong, did, lent, clean;
+    const auto judge = [&](const QString &what, bool ok, const QString &expected, const QString &says)
+    {
+        const QString said = status->text().simplified(), got = otherSession(holds), of = session();
+        if (!ok || got != expected || !said.contains(says))
+            wrong << QString("%1: ran %2, holds [%3], not [%4]; said: %5").arg(what).arg(ok).arg(got, expected, said.left(110));
+        else
+            did << QString("%1: [%2] (%3)").arg(what, got, said.left(100));
+        if (of.isEmpty())
+            clean << what;
+        else
+            lent << what + ": " + of;
+    };
+    const auto told = [&](const QString &name)
+    {
+        step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+        wrong.clear();
+        did.clear();
+    };
+    const auto load = [&](const QString &what, const QString &content, int mode, int kind, bool empty, const QString &expected, const QString &says)
+    {
+        bool ok = ready(content, mode, kind, AtEnd, empty);
+        loadButton->click();
+        ok = settle() && ok;
+        judge(what, ok, expected, says);
+    };
+    const QString zero = "ID,NAME,QTY\n0,Unk,1\n1,Ann,1\n2,Bob,1\n", three = "3:0=Unk/1/- 1=Ann/1/- 2=Bob/1/-";
+    load("Insert, a row with the id 0", zero, Insert, AllOrNothing, true, three, "3 inserted and committed");
+    load("Merge by the id, a row with the id 0", zero, Merge, AllOrNothing, true, three, "3 merged and committed");
+    load("Merge by the id over the row with the id 0", "ID,NAME,QTY\n0,Zero,2\n", Merge, AllOrNothing, false, "3:0=Zero/2/- 1=Ann/1/- 2=Bob/1/-",
+         "1 merged and committed");
+    // next door: a row that gives no id still gets the next number
+    load("Insert, no id in the file", "NAME,QTY\nDan,1\n", Insert, AllOrNothing, false, "4:0=Zero/2/- 1=Ann/1/- 2=Bob/1/- 3=Dan/1/-", "1 inserted and committed");
+    told("Import window, MySQL and MariaDB: the id 0 of a file is stored as 0 by Insert and by Merge, and a row without an id still gets the next number");
+
+    // A session that changes what it cannot store: a name the column's
+    // character set does not have, a time past the type's end, a text too
+    // long and a number too large. None is stored as something else.
+    const QString bad = QString::fromUtf8("ID,NAME,QTY,SEEN\n10,Eve,5,2026-01-02 03:04:05\n11,\xC5\x81\xC3\xB3""d\xC5\xBA,1,\n12,Fay,1,2200-01-01 00:00:00\n"
+                                          "13,Anna-Maria,1,\n14,Gus,300,\n");
+    qputenv("TORA_TEST_IMPORT_LOOSE_SESSION", "1");
+    load("good rows only, in a session that is not strict", bad, Insert, GoodOnly, true, "1:10=Eve/5/2026-01-02 03:04:05", "1 inserted and committed");
+    // (the last two TOra's own check finds, and holds an all or nothing load for them: here are the two only the server finds)
+    load("all or nothing, in a session that is not strict", bad.section('\n', 0, 3) + "\n", Insert, AllOrNothing, true, "0:", "");
+    qunsetenv("TORA_TEST_IMPORT_LOOSE_SESSION");
+    told("Import window, MySQL and MariaDB: in a session that is not strict no value is stored as something else (a name outside the column's character set, a "
+         "time past the type's end, a text too long, a number too large)");
+
+    {
+        // not committed, then Rollback: the session goes as after a commit
+        bool ok = ready(zero, Insert, AllOrNothing, Never, true);
+        loadButton->click();
+        ok = settle() && ok;
+        const QString said = status->text().simplified();
+        m_answersOwn = true;
+        QTimer::singleShot(300, this, [&]()
+        {
+            QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+            if (!box || box->objectName() != "importEndQuestion")
+                return;
+            for (QAbstractButton *b : box->buttons())
+                if (box->buttonRole(b) == QMessageBox::AcceptRole)
+                    b->click();
+        });
+        if (rollbackButton)
+            rollbackButton->click();
+        m_answersOwn = false;
+        ok = settle() && waitUntil([&] { return !window->hasTransaction(); }, 20) && ok && said.contains("not committed");
+        judge("not committed, then Rollback", ok, "0:", QString());
+    }
+    {
+        // canceled before its commit
+        bool ok = ready(zero, Insert, AllOrNothing, AtEnd, true) && cancelButton;
+        toTestBarrier::arm("import.commit");
+        loadButton->click();
+        const bool stood = waitUntil([&] { return toTestBarrier::reached("import.commit"); }, 20);
+        if (cancelButton)
+            cancelButton->click();
+        wait(300);
+        toTestBarrier::open("import.commit");
+        ok = settle() && ok && stood && window->loadResult().canceled;
+        judge("canceled before its commit", ok, "0:", QString());
+    }
+    pick("importMode", 0);
+    pick("importLoad", 0);
+    pick("importCommit", 0);
+    wrong << lent;
+    did << clean;
+    told("Import window, MySQL and MariaDB: no session the connection lends after a load has the load's mode: after a commit, a load that failed, a Rollback "
+         "and a Cancel");
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
+    drop();
 }

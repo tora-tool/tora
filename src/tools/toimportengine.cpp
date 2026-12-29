@@ -889,6 +889,10 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                 if (table.dialect == Oracle)
                     // for SQL*Plus: no "&" asked about, no blank line ending a statement
                     sql << "SET DEFINE OFF\nSET SQLBLANKLINES ON\n";
+                // the script stores what the load would: its mode first, and
+                // the mode of whoever runs it is back at its end
+                if (!statements.sessionMode().isEmpty())
+                    sql << "SET @TORA_SQL_MODE = @@SESSION.sql_mode;\n" << statements.sessionMode() << ";\n";
                 if (options.before != toImportOptions::Keep)
                     sql << statements.emptyTable(options.before == toImportOptions::Truncate, options.reuseStorage) << ";\n";
             }
@@ -912,6 +916,15 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     state->sub = *loan;
                 }
                 notCanceled();
+                if (const QString mode = statements.sessionMode(); !mode.isEmpty())
+                {
+                    // The session is the load's own from here: nobody is
+                    // lent it with this mode, it is closed when given back.
+                    (*loan)->setAltered();
+                    if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet("TORA_TEST_IMPORT_LOOSE_SESSION"))
+                        run(QStringLiteral("SET SESSION sql_mode = ''"));
+                    run(mode);
+                }
                 // the storage engine could not be read: what a rollback takes
                 // back, of the rows removed or stored, is not promised
                 result.undo = table.undo();
@@ -1357,6 +1370,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                 }
             }
         }
+        if (options.toFile && sqlFile.isOpen() && !statements.sessionMode().isEmpty())
+            sql << "SET SESSION sql_mode = @TORA_SQL_MODE;\n";
         sql.flush();
         rejects.flush();
         if (rejectFile.isOpen())

@@ -150,6 +150,17 @@ rows are sent again one by one: the failing row is named by its row of the
 file, and with **good rows only** the others go in. Update, Merge and
 Delete are sent row by row.
 
+On MySQL and MariaDB the load asks its session for two things before the
+first row, whatever mode the connection was opened with. A value the column
+cannot hold as it stands in the file (a text too long, a number too large, a
+letter the column's character set does not have, a time outside the type's
+range) is refused by the server and is a failing row; it is never stored as
+something else. And a 0 for an AUTO_INCREMENT column is stored as the number
+0; a row that gives no value for the column still gets the next number. The
+session is the load's own and is closed afterward. A file of SQL statements
+begins with the same setting and ends by putting back the mode of whoever
+runs it.
+
 On MySQL and MariaDB a deadlock costs the session the server picks its
 whole transaction, and with it every row sent since the last commit. A
 load that this happens to stops there, with **good rows only** as well, and

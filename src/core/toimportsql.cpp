@@ -363,6 +363,16 @@ QString Statements::literal(const QList<Converted> &values) const
     return then.isEmpty() ? first : first + QStringLiteral(";\n") + then;
 }
 
+QString Statements::sessionMode() const
+{
+    if (T.dialect != MySql && T.dialect != MariaDb)
+        return QString();
+    // A value the column cannot hold as given is refused, never changed on
+    // the way in, and a 0 for an AUTO_INCREMENT column is the number 0, not
+    // "the next one". What else the session's mode asks for stays.
+    return QStringLiteral("SET SESSION sql_mode = CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'STRICT_ALL_TABLES', 'NO_AUTO_VALUE_ON_ZERO')");
+}
+
 QString Statements::emptyTable(bool truncate, bool reuseStorage) const
 {
     if (!truncate)

@@ -44,6 +44,8 @@ namespace toImport
         QString literal(const QList<Converted> &values) const;
 
         // DELETE FROM the table, or TRUNCATE TABLE it (Oracle: DROP STORAGE or REUSE STORAGE)
+        /** What a load asks of its session before a row is sent: empty where nothing is asked */
+        QString sessionMode() const;
         QString emptyTable(bool truncate, bool reuseStorage) const;
         QString countRows() const;
         // schema.table, quoted
