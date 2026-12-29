@@ -3416,6 +3416,9 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
             break;
         }
 
+        // the last one that ran is the one to run again, not the one from before the script
+        if (stat.statementType != toSyntaxAnalyzer::SQLPLUS)
+            m_lastAsked = stat;
         try
         {
             query(stat, Direct, DontSelectQueryEnum);

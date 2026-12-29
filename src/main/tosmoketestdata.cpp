@@ -1946,6 +1946,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         refreshAllPagesTest(browser);
         endElsewhereTest(browser);
         gridRefreshTest(browser);
+        runAgainTest();
         return;
     }
     recordViewTest(browser);
@@ -1961,6 +1962,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     refreshAllPagesTest(browser);
     endElsewhereTest(browser);
     gridRefreshTest(browser);
+    runAgainTest();
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
@@ -4569,6 +4571,107 @@ void toSmokeTest::gridRefreshTest(toBrowser *browser)
     grid->revertChanges();
     grid->slotStop();
     wait(500);
+}
+
+// "Re-execute Last Statement": after a script that is the script's last one,
+// and a statement with &name asks for its value again, as the saved one does.
+void toSmokeTest::runAgainTest()
+{
+    const QString table = m_pg ? "tora_run_again" : "TORA_RUN_AGAIN";
+    m_doing = "Re-execute Last Statement";
+    const QString scriptStep = "SQL Editor: after a script Re-execute Last Statement runs the script's last statement, not the one run alone before it",
+                  askStep = "SQL Editor: Re-execute Last Statement asks for &name again, and Save last SQL keeps the statement as it was written";
+    otherSession("drop table " + table);
+    otherSession("create table " + table + " (id int, name varchar(20))");
+    const auto gone = qScopeGuard([&] { otherSession("drop table " + table); });
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (!sheet && tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "SQL Editor" && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    waitQuiet(15);
+    if (!sheet)
+    {
+        step(scriptStep, false, "no SQL Editor");
+        return;
+    }
+    const auto settle = [&]
+    {
+        waitUntil([&] { return !sheet->working(); }, 20);
+        wait(300);
+        waitQuiet(15);
+    };
+    const auto execute = [&](const QString &sql)
+    {
+        sheet->editor()->setText(sql);
+        sheet->editor()->setCursorPosition(0, 3);
+        QCoreApplication::processEvents();
+        trigger(sheet, "Execute current statement");
+        settle();
+    };
+    const auto commit = [&]
+    {
+        sheet->commitChanges();
+        settle();
+    };
+    const auto insert = [&](int id) { return QString("insert into %1 (id, name) values (%2, 'n%2')").arg(table).arg(id); };
+    execute("delete from " + table);
+    commit();
+    sheet->editor()->setText(insert(1) + ";\n" + insert(2) + ";\n" + insert(3) + ";\n");
+    QMetaObject::invokeMethod(sheet, "slotExecuteAll");
+    settle();
+    commit();
+    const QString count = "select count(*) from " + table, threes = count + " where id = 3";
+    const QString before = otherSession(count);
+    QMetaObject::invokeMethod(sheet, "slotReexecute");
+    settle();
+    commit();
+    const QString after = otherSession(count), third = otherSession(threes);
+    step(scriptStep, before == "3" && after == "4" && third == "2",
+         QString("the script stored %1 rows; run again: %2 rows, %3 of them the last one's").arg(before, after, third));
+
+    // (substitution variables are Oracle's)
+    if (m_oracle)
+    {
+        int windows = 0;
+        const auto answering = [&](const QString &value, const std::function<void()> &run)
+        {
+            const QScopedValueRollback<bool> own(m_answersOwn, true);
+            QTimer hand;
+            connect(&hand, &QTimer::timeout, this, [&]
+            {
+                QDialog *dialog = qobject_cast<QDialog*>(toQuestion::open());
+                if (!dialog || dialog->objectName() != "substitutionDialog" || dialog->property("smokeAnswered").toBool())
+                    return;
+                dialog->setProperty("smokeAnswered", true);
+                ++windows;
+                for (QLineEdit *edit : dialog->findChildren<QLineEdit*>())
+                    edit->setText(value);
+                dialog->accept();
+            });
+            hand.start(100);
+            run();
+        };
+        const QString sql = "update " + table + " set name = name || 'x' where id = &tora_id";
+        answering("1", [&] { execute(sql); });
+        answering("2", [&]
+        {
+            QMetaObject::invokeMethod(sheet, "slotReexecute");
+            settle();
+        });
+        commit();
+        const QString names = otherSession("select listagg(name, ' ') within group (order by id, name) from " + table + " where id < 3");
+        QSettings settings;
+        const QVariant saved = settings.value("toWorksheet/sql");
+        QMetaObject::invokeMethod(sheet, "slotSaveLast");
+        const QStringList now = QSettings().value("toWorksheet/sql").toStringList();
+        const bool written = !now.isEmpty() && now.last().contains("&tora_id");
+        saved.isValid() ? settings.setValue("toWorksheet/sql", saved) : settings.remove("toWorksheet/sql");
+        step(askStep, windows == 2 && names == "n1x n2x" && written,
+             QString("asked %1 times, the rows hold [%2], saved [%3]").arg(windows).arg(names, now.isEmpty() ? QString() : now.last()));
+    }
+    sheet->editor()->setModified(false);
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    wait(300);
 }
 
 // The browser moves on when the Data page can: a row the database refuses, or
