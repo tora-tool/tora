@@ -915,7 +915,7 @@ bool toSqlText::whenStatementsKnown(std::function<void()> then)
         requestCut();
     m_waiting = std::move(then);
     // what it asks the user when it goes on is asked as it would be now
-    m_waitingByUser = toQuestion::fromUser();
+    m_waitingAct = toQuestion::userAct();
     m_waitingRevision = m_revision;
     m_waitingKey = key;
     // where the cursor and the selection stand: the editor tells of a
@@ -1292,7 +1292,7 @@ void toSqlText::processed(int serial, QList<int> ranges)
     if (current && m_waitingRevision == m_revision && m_waitingKey == m_cutKey && m_waitingCursor == SendScintilla(SCI_GETCURRENTPOS)
             && m_waitingAnchor == SendScintilla(SCI_GETANCHOR))
     {
-        const toQuestion::Resumed asUser(m_waitingByUser);
+        const toQuestion::Resumed asUser(m_waitingAct);
         then();
     }
     else

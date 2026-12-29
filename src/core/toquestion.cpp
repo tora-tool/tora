@@ -244,6 +244,33 @@ namespace
         }
     }
 
+    // How many keys and clicks of the user's there were. One is delivered
+    // more than once (to the window, then to the widget), each time before
+    // anything is done with it.
+    int &acts()
+    {
+        static int count = 0;
+        return count;
+    }
+
+    // The user does something: letting go of a key or a button ends what was begun.
+    bool begins(const QEvent *event)
+    {
+        switch (event->type())
+        {
+            case QEvent::Shortcut:
+            case QEvent::MouseButtonPress:
+            case QEvent::MouseButtonDblClick:
+            case QEvent::TouchBegin:
+            case QEvent::TabletPress:
+                return true;
+            case QEvent::KeyPress:
+                return types(static_cast<const QKeyEvent*>(event));
+            default:
+                return false;
+        }
+    }
+
     // Where no key may reach a button: it is left out of the Tab order and
     // is never the default, so that neither Tab and Space nor Return gets
     // there. A click does, and its own key with Alt. In a question nobody
@@ -704,8 +731,12 @@ namespace toQuestion
     Dispatch::Dispatch(const QEvent *event)
         : m_counted(event && qApp && QThread::currentThread() == qApp->thread())
     {
-        if (m_counted)
-            frames().append(Frame { originOf(event), QThread::currentThread()->loopLevel() });
+        if (!m_counted)
+            return;
+        const Origin origin = originOf(event);
+        if (origin == User && begins(event))
+            ++acts();
+        frames().append(Frame { origin, QThread::currentThread()->loopLevel() });
     }
 
     Dispatch::~Dispatch()
@@ -714,13 +745,13 @@ namespace toQuestion
             frames().removeLast();
     }
 
-    bool fromUser()
+    int userAct()
     {
-        return qApp && QThread::currentThread() == qApp->thread() && byUser();
+        return qApp && QThread::currentThread() == qApp->thread() && byUser() ? acts() : 0;
     }
 
-    Resumed::Resumed(bool byUser)
-        : m_counted(byUser && qApp && QThread::currentThread() == qApp->thread())
+    Resumed::Resumed(int act)
+        : m_counted(act && qApp && QThread::currentThread() == qApp->thread() && act == acts())
     {
         if (m_counted)
             frames().append(Frame { User, QThread::currentThread()->loopLevel() });

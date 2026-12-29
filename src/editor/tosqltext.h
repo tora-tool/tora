@@ -301,7 +301,7 @@ class toSqlText : public toScintilla
         QList<toScriptSplit::Statement> m_cut;
         // an action that waits for the statements
         std::function<void()> m_waiting;
-        bool m_waitingByUser = false;   // the user's own key or click asked for it
+        int m_waitingAct = 0;   // the user's own key or click that asked for it
         int m_waitingRevision = -1;
         CutKey m_waitingKey;
         int m_answers = 0;

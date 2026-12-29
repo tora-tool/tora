@@ -572,7 +572,7 @@ void toSmokeTest::questionKeysTest()
             if (!sheet && tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
                 sheet = qobject_cast<toWorksheet *>(tool->createWindow());
         waitQuiet();
-        QStringList off;
+        QStringList off, left;
         struct Seen
         {
             bool waited = false, came = false, quiet = false, stayed = false;
@@ -580,7 +580,8 @@ void toSmokeTest::questionKeysTest()
         };
         // The statement is typed, the reading held, Execute pressed with the
         // key or called; then the reading ends and the window comes.
-        const auto run = [&](bool byKey, int digit, const char *mark)
+        // Meanwhile the user may go on to something else (then).
+        const auto run = [&](bool byKey, int digit, const char *mark, const std::function<void()> &then = {})
         {
             Seen seen;
             if (!sheet)
@@ -600,6 +601,11 @@ void toSmokeTest::questionKeysTest()
                         break;
                     }
             seen.waited = waitUntil([&]() { return toTestBarrier::reached("editor.statements"); }, 10) && sheet->editor()->waitsForStatements();
+            if (then)
+            {
+                then();
+                seen.waited = seen.waited && sheet->editor()->waitsForStatements();
+            }
             const QString typed = QString::number(digit);
             play(
             {
@@ -648,6 +654,29 @@ void toSmokeTest::questionKeysTest()
         const Seen nobodys = run(false, 8, ":");
         if (!nobodys.waited || !nobodys.came || !nobodys.quiet || nobodys.held.contains("8") || !nobodys.stayed)
             off << "called by no key: " + told(nobodys);
+        // the user's key, and before the window comes the user has clicked into another field, or typed there
+        QLineEdit *field = nullptr;
+        for (QLineEdit *each : m_window->findChildren<QLineEdit*>())
+            if (!field && each->isVisible() && each->isEnabled() && !each->isReadOnly() && !each->visibleRegion().isEmpty())
+                field = each;
+        if (!field && sheet)
+            left << "no field to click into";
+        else if (sheet)
+        {
+            const QString before = field->text();
+            const Seen clicked = run(true, 5, ":", [&]() { click(field); });
+            if (!clicked.waited || !clicked.came || !clicked.quiet || clicked.held.contains("5") || !clicked.stayed)
+                left << "Ctrl+Return, then a click into another field: " + told(clicked);
+            const Seen typing = run(true, 4, ":", [&]()
+            {
+                field->setFocus();
+                key(field, Qt::Key_X, "x");
+            });
+            if (!typing.waited || !typing.came || !typing.quiet || typing.held.contains("4") || !typing.stayed)
+                left << "Ctrl+Return, then a letter in another field: " + told(typing);
+            field->setText(before);
+            wait(300);
+        }
         // and the user's key with nothing to wait for
         Seen direct;
         if (sheet)
@@ -685,5 +714,8 @@ void toSmokeTest::questionKeysTest()
         step("Questions: the window for a statement's values, when Execute had to wait for the text to be read again, is the user's who pressed the key: "
              "it takes the value and Return at once; called by no key or click it is nobody's and takes nothing at once",
              sheet && off.isEmpty(), sheet ? off.join(" || ") : QString("no SQL Editor"));
+        step("Questions: the same window when the user has clicked or typed somewhere else while Execute waited: it is nobody's, and a Return "
+             "meant for the other field does not run the statement",
+             sheet && left.isEmpty(), sheet ? left.join(" || ") : QString("no SQL Editor"));
     }
 }

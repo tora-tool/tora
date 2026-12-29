@@ -81,19 +81,20 @@ namespace toQuestion
             bool m_counted;
     };
 
-    /** What is being handled now comes straight from the user's own key or
-     *  click: a question raised now would be the user's. */
-    TORA_EXPORT bool fromUser();
+    /** The user's own key or click that what is being handled now comes
+     *  straight from: a question raised now would be the user's. 0: none. */
+    TORA_EXPORT int userAct();
 
     /** For work that the user's key or click started and that had to wait
-     *  for something read beside the interface: made with what fromUser()
+     *  for something read beside the interface: made with what userAct()
      *  said when the work was put off, around the work when it goes on.
      *  While one of these lives, what is raised is the user's as it would
-     *  have been without the wait. */
+     *  have been without the wait. A key or a click since then means that
+     *  the user has gone on to something else: then it is nobody's. */
     class TORA_EXPORT Resumed
     {
         public:
-            explicit Resumed(bool byUser);
+            explicit Resumed(int act);
             ~Resumed();
             Resumed(const Resumed &) = delete;
             Resumed &operator=(const Resumed &) = delete;
