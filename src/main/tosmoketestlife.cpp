@@ -2322,6 +2322,58 @@ void toSmokeTest::schemaWhileListTest()
                      "%1 is listed %7 time(s), %8 %9 time(s); %8 picked then: the tab answers [%10] and a statement ran in [%11]")
              .arg(first, pickedMeant).arg(whole).arg(wholeShown, wholeMeant, ranPicked).arg(firstTimes).arg(own).arg(ownTimes).arg(backMeant, ranBack));
     }
+    // ---- a statement of the user's changes the session's schema: the tab follows the server
+    if (!first.isEmpty() && !same(first, own))
+    {
+        const auto execute = [&](const QString &sql)
+        {
+            sheet->editor()->setText(sql);
+            QMetaObject::invokeMethod(sheet, "slotExecute");
+            wait(500);
+            waitQuiet(15);
+        };
+        const auto to = [&](const QString &schema)
+        {
+            return m_oracle ? QString("alter session set current_schema = %1").arg(schema)
+                   : m_pg ? QString("set search_path to %1").arg(schema) : QString("use %1").arg(schema);
+        };
+        const auto state = [&]()
+        {
+            return QString("box [%1], main toolbar [%2], tab [%3]").arg(box->currentText(), bar ? bar->currentText() : QString("(no box)"), sheet->schema());
+        };
+        const auto all = [&](const QString &schema)
+        {
+            return same(box->currentText(), schema) && (!bar || same(bar->currentText(), schema)) && same(sheet->schema(), schema);
+        };
+        execute(to(first));
+        const QString moved = state();
+        const bool movedRight = all(first);
+        const QString ranMoved = ranIn(sheet, "u"), stays = state();
+        const bool staysRight = all(first);
+        // one that fails changes nothing
+        execute(to(m_oracle ? "TORA_NO_SUCH_SCHEMA" : "tora_no_such_schema"));
+        const QString failed = state();
+        // PostgreSQL takes a missing name into its search path: the session then has no first schema but the role's and public
+        const bool failedRight = m_pg ? true : all(first);
+        const QString ranFailed = ranIn(sheet, "f");
+        // a second tab has its own
+        toWorksheet *second = open();
+        const QString secondIn = second ? second->schema() : QString(), ranSecond = second ? ranIn(second, "s") : QString("(no tab)");
+        if (second)
+            close(second);
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(200);
+        execute(to(own));
+        const QString back = state();
+        const bool backRight = all(own);
+        const QString ranBack = ranIn(sheet, "k");
+        step("SQL Editor: after a statement of the user's that changes the session's schema the tab shows and uses the schema the session has",
+             movedRight && same(ranMoved, first) && staysRight && failedRight && (m_pg || same(ranFailed, first))
+             && same(secondIn, own) && same(ranSecond, own) && backRight && same(ranBack, own),
+             QString("[%1]: %2; a statement ran in [%3], then %4; one naming a missing schema: %5, a statement ran in [%6]; "
+                     "a second tab is on [%7] and ran in [%8]; [%9]: %10, a statement ran in [%11]")
+             .arg(to(first), moved, ranMoved, stays, failed, ranFailed, secondIn, ranSecond, to(own), back, ranBack));
+    }
     close(sheet);
 
     // ---- a schema the connection was given that the list does not have, and no schema at all

@@ -77,8 +77,12 @@ toolbar. [Available tools](tools.html) describes each one.
 <!-- index: toolbars; connection selector -->
 
 - **Application**: Open, Save, Undo, Redo, Cut, Copy, Paste and Find.
-- **Connections**: New and Close Connection, Commit and Rollback, Stop, and
-  the **connection selector**, the connection new tools open for.
+- **Connections**: New and Close Connection, Commit and Rollback, Stop, the
+  **connection selector**, the connection new tools open for, and the
+  **schema box**, the schema of the tab in front. A choice there changes
+  that tab alone. When a statement of yours moves the session to another
+  schema (`USE`, `SET search_path`, `ALTER SESSION SET CURRENT_SCHEMA`), the
+  box shows the schema the session is in after it.
 - **Tools**: the tools used most (SQL Editor, Schema Browser, PL/SQL
   Editor, Sessions, Import Table Data, and the PL/SQL Debugger when it is
   enabled) and a **Tools** button with all of them, in the groups of the

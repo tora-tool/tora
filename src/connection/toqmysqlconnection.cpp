@@ -145,6 +145,7 @@ namespace
     // linked with it. Null: this driver's library has no such call.
     typedef char (*ClientInfo)(void *, int, void *, ...);
     const int ServerStatus = 30;    // MARIADB_CONNECTION_SERVER_STATUS: unsigned int
+    const int ConnectionSchema = 15; // MARIADB_CONNECTION_SCHEMA: const char *
 
     ClientInfo clientInfo()
     {
@@ -164,19 +165,36 @@ namespace
     }
 }
 
+void *toQMySqlConnectionSub::client()
+{
+    QVariant handle = Connection.driver()->handle();
+    if (!handle.isValid() || (qstrcmp(handle.typeName(), "MYSQL*") != 0 && qstrcmp(handle.typeName(), "st_mysql*") != 0))
+        return nullptr;
+    return *static_cast<void **>(handle.data());
+}
+
 int toQMySqlConnectionSub::statusNow()
 {
     const ClientInfo info = clientInfo();
     if (!info)
         return -1;
-    QVariant handle = Connection.driver()->handle();
-    if (!handle.isValid() || (qstrcmp(handle.typeName(), "MYSQL*") != 0 && qstrcmp(handle.typeName(), "st_mysql*") != 0))
-        return -1;
-    void *mysql = *static_cast<void **>(handle.data());
+    void *mysql = client();
     unsigned int flags = 0;
     if (!mysql || info(mysql, ServerStatus, &flags) != 0)
         return -1;
     return int(flags);
+}
+
+QString toQMySqlConnectionSub::schemaNow(bool)
+{
+    const ClientInfo info = clientInfo();
+    if (!info)
+        return QString();
+    void *mysql = client();
+    const char *schema = nullptr;
+    if (!mysql || info(mysql, ConnectionSchema, &schema) != 0 || !schema)
+        return QString();
+    return QString::fromUtf8(schema);
 }
 
 toConnectionSub *toQMySqlConnectionImpl::createConnection(void)

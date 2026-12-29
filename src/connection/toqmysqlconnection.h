@@ -137,6 +137,9 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
          *  @@in_transaction, read after such a statement (see Unsure) */
         bool hasTransaction() override;
         int serverTransaction() override;
+        /** The database the server last named as the session's, which
+         *  comes with its answers: no statement is sent. */
+        QString schemaNow(bool lentForSchema) override;
         void keepAlive() override;
 
         /** With autocommit off a SELECT opens a transaction too: it holds
@@ -225,6 +228,8 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
         /** The status flags of the server's last answer; -1 when the
          *  client library does not give them */
         int statusNow();
+        /** The client library's own connection under Qt's, or null */
+        void *client();
         /** MariaDB's own answer (@@in_transaction): 1, 0, or -1 on MySQL,
          *  which has no such variable */
         int transactionAsked();

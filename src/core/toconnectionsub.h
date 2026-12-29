@@ -117,6 +117,17 @@ class TORA_EXPORT toConnectionSub
             return hasTransaction();
         }
 
+        /** The schema the session is in after a statement, as the server
+         * has it: what it told the client library, or its answer to a
+         * question where nothing else tells and the session was lent for a
+         * schema. Empty: not known here.
+         * @param lentForSchema a statement may be spent on the answer */
+        virtual QString schemaNow(bool lentForSchema)
+        {
+            Q_UNUSED(lentForSchema);
+            return QString();
+        }
+
         /** The messages the server sent this session since the last call,
          * oldest first, and forgets them: PostgreSQL's notices (RAISE
          * NOTICE, INFO, WARNING). Oracle's DBMS_OUTPUT is read with a

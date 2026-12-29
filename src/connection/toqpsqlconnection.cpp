@@ -338,6 +338,36 @@ toQPSqlConnectionSub::Status toQPSqlConnectionSub::status()
     return Aborted ? Failed : Open ? InTransaction : Idle;
 }
 
+QString toQPSqlConnectionSub::schemaNow(bool lentForSchema)
+{
+#ifdef TORA_HAVE_LIBPQ
+    if (!lentForSchema)
+        return QString();
+    if (!Owner.here())
+        return Owner.call([this] { return schemaNow(true); });
+    PGconn *conn = handle();
+    if (!conn || Broken)
+        return QString();
+    const Status now = status();
+    if (now != Idle && now != InTransaction)
+        return QString();
+    const char *reported = PQparameterStatus(conn, "search_path");
+    const QString path = reported ? QString::fromUtf8(reported) : QString();
+    if (reported && SchemaAsked && path == PathAsked)
+        return SchemaAnswered;
+    QSqlQuery asks(Connection);
+    if (!asks.exec(QStringLiteral("SELECT current_schema()")) || !asks.next())
+        return QString();
+    SchemaAnswered = asks.value(0).toString();
+    PathAsked = path;
+    SchemaAsked = true;
+    return SchemaAnswered;
+#else
+    Q_UNUSED(lentForSchema);
+    return QString();
+#endif
+}
+
 bool toQPSqlConnectionSub::hasTransaction()
 {
     if (!Owner.here())

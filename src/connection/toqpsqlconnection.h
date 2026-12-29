@@ -116,6 +116,13 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
          *  them on (TOra built with libpq; else none) */
         QStringList takeNotices() override;
 
+        /** The session's first schema. A server from 18 on reports its
+         *  search path when it changes, and the schema is asked for only
+         *  then; an older one is asked after each statement of a session
+         *  lent for a schema. Not asked while the transaction has failed.
+         *  TOra built with libpq; else not known. */
+        QString schemaNow(bool lentForSchema) override;
+
         QString version() override;
         toQueryParams sessionId() override;
 
@@ -194,6 +201,9 @@ class toQPSqlConnectionSub : public toQSqlConnectionSub
         bool Guarded = false;     // the statement running is behind TOra's savepoint
         std::atomic<bool> Earlier{false};     // the statement running has work before it in the transaction
         quint64 Statement = 0;    // counts the statements started
+        // schemaNow(): the search path the server reported when the schema was last asked for, and the answer
+        QString PathAsked, SchemaAnswered;
+        bool SchemaAsked = false;
         bool WasFailed = false;   // the transaction had failed when the statement running began
         // PostgreSQL undoes a SET with the transaction, or the part of it,
         // that it was made in. TOra's own statements that put the session on

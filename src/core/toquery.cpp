@@ -119,8 +119,12 @@ bool toQueryAbstr::eof(void)
         m_eof = retval;
         try
         {
-            QString sql = toSQL::string("Global:CurrentSchema", connection());
-            if (!sql.isEmpty())
+            // the server's own word where the provider has it
+            const QString told = m_ConnectionSubLoan->schemaNow(!m_ConnectionSubLoan.Schema.isEmpty());
+            QString sql = told.isEmpty() ? toSQL::string("Global:CurrentSchema", connection()) : QString();
+            if (!told.isEmpty())
+                m_ConnectionSubLoan->setSchema(told);
+            else if (!sql.isEmpty())
             {
                 queryImpl* Query = m_ConnectionSubLoan->createQuery(this);
                 //m_ConnectionSubLoan->setQuery(this);
