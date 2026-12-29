@@ -589,12 +589,28 @@ void mappings()
         const QStringList before = { "id", "first_name", "last_name", "city" };
         const Mapping byName = mapByHeading(people, before);
         QStringList lost;
-        expect(fed(mapAgain(people, byName, before, { "id", "last_name", "first_name", "city" }, lost)), "0,2,1,3", "two columns changed places");
+        const auto again = [&](const Table &table, const Mapping &mapping, const QStringList &then, const QStringList &now)
+        {
+            lost.clear();
+            return mapAgain(table, mapping, then, now, lost);
+        };
+        expect(fed(again(people, byName, before, { "id", "last_name", "first_name", "city" })), "0,2,1,3", "two columns changed places");
         check(lost.size() == 4 && lost.join("").isEmpty(), "and nothing is lost");
-        expect(fed(mapAgain(people, byName, before, { "First Name", "title", "ID", "last_name", "city" }, lost)), "2,0,3,4", "matched by name again, spaces and all");
-        expect(fed(mapAgain(people, byName, before, { "id", "vorname", "last_name", "city" }, lost)), "0,-,2,3", "a heading that is gone feeds nothing");
+        expect(fed(again(people, byName, before, { "First Name", "title", "ID", "last_name", "city" })), "2,0,3,4", "matched by name again, spaces and all");
+        expect(fed(again(people, byName, before, { "id", "vorname", "last_name", "city" })), "0,-,2,3", "a heading that is gone feeds nothing");
         check(lost.at(1).contains("first_name") && lost.at(0).isEmpty() && lost.at(2).isEmpty(), "and is named: " + lost.join("|"));
-        expect(fed(mapAgain(people, byName, before, { "id", "first_name", "first_name", "last_name", "city" }, lost)), "0,-,3,4", "nor does one that is there twice");
+        {
+            // saved once more before the user has chosen
+            Mapping open = byName;
+            open.sources[1] = Source();
+            const QStringList without = { "id", "vorname", "last_name", "city" };
+            QStringList waiting = lost;
+            expect(fed(mapAgain(people, open, without, { "vorname", "id", "last_name", "city" }, waiting)), "1,-,2,3", "it still feeds nothing after another saving");
+            check(waiting.at(1) == lost.at(1) && waiting.at(0).isEmpty(), "and still waits for the user");
+            expect(fed(mapAgain(people, open, without, before, waiting)), "0,1,2,3", "until its heading is back");
+            check(waiting.join("").isEmpty(), "then nothing waits");
+        }
+        expect(fed(again(people, byName, before, { "id", "first_name", "first_name", "last_name", "city" })), "0,-,3,4", "nor does one that is there twice");
         check(lost.at(1).contains("first_name"), "which is said too");
         Mapping own = mapByHeading(people, { "id", "given", "last_name", "town", "note" });
         own.sources[1].kind = Source::File;
@@ -603,17 +619,17 @@ void mappings()
         own.sources[3].text = "Oslo";
         own.keys[0] = true;
         own.transforms[1].trim = true;
-        const Mapping kept = mapAgain(people, own, { "id", "given", "last_name", "town", "note" }, { "note", "city", "last_name", "given", "id" }, lost);
+        const Mapping kept = again(people, own, { "id", "given", "last_name", "town", "note" }, { "note", "city", "last_name", "given", "id" });
         expect(fed(kept), "4,3,2,=Oslo", "the user's own choice goes with its heading, a constant stays");
         check(kept.keys.value(0) && kept.transforms.value(1).trim && lost.join("").isEmpty(), "with the key and the options");
         Mapping without = byName;
         without.sources[3] = Source();
-        expect(fed(mapAgain(people, without, before, { "city", "id", "first_name", "last_name" }, lost)), "1,2,3,-", "a column the user left out stays out");
-        expect(fed(mapAgain(people, mapByHeading(people, { "id", "first_name" }), { "id", "first_name" }, before, lost)), "0,1,2,3", "one that had no heading is fed by the new one");
+        expect(fed(again(people, without, before, { "city", "id", "first_name", "last_name" })), "1,2,3,-", "a column the user left out stays out");
+        expect(fed(again(people, mapByHeading(people, { "id", "first_name" }), { "id", "first_name" }, before)), "0,1,2,3", "one that had no heading is fed by the new one");
         const Mapping byPlace = mapByPosition(people, 3);
-        expect(fed(mapAgain(people, byPlace, QStringList(3), QStringList(), lost)), "-,-,-,-", "without headings no place is taken for the same column");
+        expect(fed(again(people, byPlace, QStringList(3), QStringList())), "-,-,-,-", "without headings no place is taken for the same column");
         check(!lost.at(0).isEmpty() && !lost.at(2).isEmpty() && lost.at(3).isEmpty(), "and that is said of each that was fed");
-        expect(fed(mapAgain(people, byPlace, QStringList(3), before, lost)), "0,1,2,3", "headings put above the rows: by them");
+        expect(fed(again(people, byPlace, QStringList(3), before)), "0,1,2,3", "headings put above the rows: by them");
     }
 
     // headings

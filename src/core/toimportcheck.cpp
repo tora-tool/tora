@@ -1620,6 +1620,7 @@ Mapping mapAgain(const Table &table, const Mapping &mapping, const QStringList &
     const Mapping matched = before.join(QString()).isEmpty() ? mapByPosition(table, int(before.size())) : mapByHeading(table, before);
     const Mapping matches = mapByHeading(table, now);
     Mapping m = mapping;
+    const QStringList waiting = lost;
     lost = QStringList(table.columns.size());
     for (int i = 0; i < table.columns.size() && i < m.sources.size(); ++i)
     {
@@ -1628,6 +1629,8 @@ Mapping mapAgain(const Table &table, const Mapping &mapping, const QStringList &
         const bool byName = s.kind == was.kind && (s.kind != Source::File || s.column == was.column);
         if (s.kind == Source::Nothing && byName)
             s = matches.sources.at(i);
+        if (s.kind == Source::Nothing)
+            lost[i] = waiting.value(i);
         if (mapping.sources.at(i).kind != Source::File)
             continue;
         const QString heading = before.value(s.column).trimmed();

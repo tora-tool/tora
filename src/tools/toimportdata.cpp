@@ -890,7 +890,11 @@ void toImportData::remap()
     if (!HaveTable)
         return;
     if (shape() == MappedShape && Map->rowCount() == Table.columns.size())
+    {
+        const QStringList lost = Lost;
         fillMapping(mapping());
+        Lost = lost;
+    }
     else
         fillMapping(Headings.isEmpty() ? toImport::mapByPosition(Table, Preview.columns) : toImport::mapByHeading(Table, Headings));
     MappedShape = shape();
@@ -977,7 +981,7 @@ void toImportData::take(const toImportPreview &preview, bool again)
         remap();
     else if (HavePreview && HaveTable)
     {
-        QStringList lost;
+        QStringList lost = Lost;
         fillMapping(toImport::mapAgain(Table, mapping(), before, Headings, lost));
         Lost = lost;
         MappedShape = shape();

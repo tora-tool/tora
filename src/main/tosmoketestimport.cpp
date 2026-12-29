@@ -3946,12 +3946,17 @@ void toSmokeTest::importFileMendedTest()
     said = status->text();
     got = load();
     const bool named = said.contains("first_name", Qt::CaseInsensitive);
+    // saved once more before that: it still waits
+    write("people.csv", "vorname,id,last_name,city\nAnna,1,Berg,Oslo\n");
+    check();
+    const QString twice = load();
     QComboBox *first = window->findChild<QComboBox*>("importSource1");
     pick("importSource1", first->findText("vorname", Qt::MatchContains));
     settle();
     const QString chosen = load();
     step("Import window: a column that lost its heading is named, and nothing is loaded until its source is chosen",
-         got == off && named && chosen == "1/Anna/Berg/Oslo/web", "[" + got + "] " + said.left(200) + " | then [" + chosen + "]");
+         got == off && named && twice == off && chosen == "1/Anna/Berg/Oslo/web",
+         "[" + got + "] " + said.left(200) + " | saved once more: [" + twice + "] | chosen: [" + chosen + "]");
 
     // the headings change places between Check and Load, the rows stay
     write("people.csv", "id,first_name,last_name,city\n1,Anna,Berg,Oslo\n");

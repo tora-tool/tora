@@ -261,6 +261,7 @@ namespace toImport
     // matched by name is matched by name again; constants, sequences and what
     // the user left out stay. A column whose source is not found again, or
     // could be two, has none: `lost` says so, one text for each table column.
+    // What it said before stays for a column that still has no source.
     Mapping mapAgain(const Table &table, const Mapping &mapping, const QStringList &before, const QStringList &now, QStringList &lost);
     // Table columns fed by a file column whose heading is the name of
     // another table column: mapped one off, as a rule. Texts for the user.
