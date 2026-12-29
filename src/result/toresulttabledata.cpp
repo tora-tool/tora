@@ -2116,8 +2116,11 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     if ((mysql || postgres || oracle) && change.duplicated)
         try
         {
+            // (Oracle marks an XMLTYPE column virtual as well, its content
+            // lying in a hidden column beside it; a computed column is never
+            // of a type that has an owner)
             const QString sql = oracle
-                ? QString("SELECT column_name, CASE WHEN virtual_column = 'YES' THEN 'computed' "
+                ? QString("SELECT column_name, CASE WHEN virtual_column = 'YES' AND data_type_owner IS NULL THEN 'computed' "
                           "WHEN identity_column = 'YES' THEN 'numbered' ELSE 'plain' END "
                           "FROM sys.all_tab_cols WHERE owner = %1 AND table_name = %2")
                         .arg(connTraits.quoteVarchar(Owner), connTraits.quoteVarchar(Table))

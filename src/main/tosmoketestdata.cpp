@@ -1935,6 +1935,7 @@ void toSmokeTest::recordFormAlone()
     recordViewTest(browser);
     addTwiceTest(browser);
     newRowDefaultsTest(browser);
+    duplicateXmlTest(browser);
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
@@ -3856,6 +3857,64 @@ void toSmokeTest::addTwiceTest(toBrowser *browser)
 // database numbers, a default that may not be NULL, a default of a number and
 // a computed column are the database's, in a row with one value typed and in
 // a row with none.
+// Oracle marks an XMLTYPE column as virtual in the dictionary, as it does a
+// computed one. A duplicated row holds its XML all the same.
+void toSmokeTest::duplicateXmlTest(toBrowser *browser)
+{
+    if (!m_oracle)
+        return;
+    const QString table = "TORA_COPY_XML";
+    m_doing = "duplicate with XMLTYPE " + table;
+    otherSession("drop table " + table);
+    const QString made = otherSession("create table " + table + " (ID number primary key, DOC xmltype, NOTED xmltype default xmltype('<d/>'), "
+                                      "NAME varchar2(20), TWICE number generated always as (ID * 2) virtual)");
+    otherChange("insert into " + table + " (ID, DOC, NOTED, NAME) values (1, xmltype('<a>one</a>'), xmltype('<n>1</n>'), 'one')");
+    otherChange("insert into " + table + " (ID, DOC, NOTED, NAME) values (5, null, null, 'five')");
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QString found;
+    if (made.startsWith("error") || !openData(browser, table, data, grid))
+        found = "the table was not made or its Data tab did not open: " + made.left(120);
+    else
+    {
+        // the row is copied, given a key of its own, posted and committed
+        const auto copyOf = [&](const QString &id, const QString &as)
+        {
+            RecordForm form(data, grid);
+            if (!waitUntil([&] { return grid->editModel() && form.rowOf("ID", id) >= 0; }, 10))
+                return false;
+            grid->setCurrentIndex(grid->editModel()->index(form.rowOf("ID", id), form.column("ID")));
+            grid->duplicateRecord();
+            const QModelIndex key = grid->editModel()->index(grid->currentIndex().row(), form.column("ID"));
+            grid->editModel()->setData(key, as, Qt::EditRole);
+            const bool posted = data->maybeSave();
+            if (data->hasUncommitted())
+                data->commitPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            wait(800);
+            waitQuiet(15);
+            return posted;
+        };
+        const bool first = copyOf("1", "2");
+        // next door: a row whose XML is NULL keeps NULL, not the column's default
+        const bool second = copyOf("5", "6");
+        const QString same = otherSession(QString("select case when count(*) = 1 then 'the XML of its source' else 'other XML' end from %1 a, %1 b "
+                                                  "where a.ID = 1 and b.ID = 2 and xmlserialize(content a.DOC as varchar2(200)) = "
+                                                  "xmlserialize(content b.DOC as varchar2(200)) and xmlserialize(content a.NOTED as varchar2(200)) = "
+                                                  "xmlserialize(content b.NOTED as varchar2(200))").arg(table));
+        found = QString("posted: %1, %2; 2 holds %3, %4; 6 holds %5").arg(first).arg(second).arg(same,
+                        otherSession("select NAME || '/' || TWICE from " + table + " where ID = 2"),
+                        otherSession("select case when DOC is null and NOTED is null then 'NULLs' else 'something' end || '/' || NAME || '/' || TWICE from "
+                                     + table + " where ID = 6"));
+    }
+    step("Data tab, Oracle: the duplicate of a row with XMLTYPE columns holds their XML, a NULL stays NULL, and the computed column beside them "
+         "is left to the database",
+         found == "posted: 1, 1; 2 holds the XML of its source, one/4; 6 holds NULLs/five/12", found);
+    otherSession("drop table " + table);
+}
+
 void toSmokeTest::newRowDefaultsTest(toBrowser *browser)
 {
     const QString table = m_pg ? "tora_new_defaults" : "TORA_NEW_DEFAULTS";
