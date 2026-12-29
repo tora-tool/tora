@@ -2091,6 +2091,58 @@ void toSmokeTest::assistantTypingTest()
         wrong << QString("write_editor with the keyboard elsewhere: the added block selected %1, replace told %2, the tab holds [%3], the keyboard in %4")
                  .arg(selected).arg(said(told), text(), QApplication::focusWidget() ? QApplication::focusWidget()->metaObject()->className() : "nothing");
 
+    // 4b. a statement the assistant runs moves nothing in the user's editor: the cursor, the selection
+    // and the place of the next letter stay, whether its statement was written below or not
+    QStringList moved;
+    const auto ranLeaving = [&](const QString &what, const QString &expected, bool fails = false)
+    {
+        int lineBefore = 0, indexBefore = 0;
+        editor->getCursorPosition(&lineBefore, &indexBefore);
+        const QJsonObject ran = finish(start("execute_statement", { { "sql", QString("insert into %1 values (%2)").arg(table, fails ? "8, 8, 8" : "8") },
+                                                                    { "reason", "a row for the test" } }), 60);
+        waitRan(sheet, 30);
+        waitQuiet(15);
+        int lineAfter = 0, indexAfter = 0;
+        editor->getCursorPosition(&lineAfter, &indexAfter);
+        const bool selection = editor->hasSelectedText();
+        const QString before = text();
+        type("x");
+        QString after = text(), wanted = before;
+        wanted.insert(editor->positionFromLineIndex(lineBefore, indexBefore), 'x');
+        if (ran.value("ran").toBool() == fails || lineAfter != lineBefore || indexAfter != indexBefore || selection || after != wanted || (!expected.isEmpty() && before != expected))
+            moved << QString("%1: told %2, the cursor at %3,%4 (was %5,%6), selected %7, the tab held [%8], and with a letter typed [%9]")
+                     .arg(what, said(ran)).arg(lineAfter).arg(indexAfter).arg(lineBefore).arg(indexBefore).arg(selection).arg(before.simplified(), after.simplified());
+        rollBack(sheet);
+        waitUntil([&] { return !sheet->hasTransaction(); }, 15);
+    };
+    //    not written: the user's statement is not finished
+    fresh();
+    type(unfinished);
+    wait(1200);
+    ranLeaving("run unwritten behind a statement the user has not finished", unfinished);
+    //    the same with the cursor in the middle of two lines
+    fresh();
+    type("select 1");
+    key(Qt::Key_Return, "\r");
+    type(unfinished);
+    editor->setCursorPosition(0, 3);
+    wait(1200);
+    ranLeaving("run unwritten, the cursor in the first line", "select 1\n" + unfinished);
+    //    and one the database refuses: the cursor is not sent to the place of an error in a text that is not the user's
+    //    (the cursor near the start: the database names a place further on)
+    editor->setCursorPosition(0, 2);
+    ranLeaving("run unwritten and refused by the database", QString(), true);
+    //    written below a finished statement, the user in the editor
+    fresh();
+    type(whole + ";");
+    wait(1200);
+    ranLeaving("written below and run, the user in the editor", QString());
+    editor->setCursorPosition(0, 2);
+    ranLeaving("written below and refused by the database, the user in the editor", QString(), true);
+    step("Assistant while the user types: a statement the assistant runs leaves the user's cursor where it is and selects nothing, so the next "
+         "letter lands where the user was (not written behind an unfinished statement, the cursor at the end or in the middle; written below a "
+         "finished one; a statement the database refuses as well)", moved.isEmpty(), moved.join("; "));
+
     // 5. a tab is not opened under the user's fingers: every letter lands where it was typed
     fresh();
     type("ab");

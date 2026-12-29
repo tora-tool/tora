@@ -177,6 +177,10 @@ class toSyntaxAnalyzer : public QObject
                 /** The assistant's: not run where the server sees more than
                  * one statement in it (toEventQuery::setOneStatement) */
                 bool one = false;
+                /** Not a statement of the editor's text (the assistant's own,
+                 * made from its text): the lines and positions say nothing,
+                 * and nothing in the editor is selected for it. */
+                bool notInEditor = false;
                 statement();
                 statement(unsigned lf, unsigned lt);
                 statement& operator=(statement const& other);

@@ -1804,6 +1804,7 @@ void toWorksheet::runForAssistant(const QString &sql, toSyntaxAnalyzer::statemen
     statement.statementType = type;
     statement.posFrom = statement.posTo = 0;
     statement.one = true;
+    statement.notInEditor = true;
     if (sql.trimmed().isEmpty())
     {
         done(true, tr("there is no statement"));
@@ -1952,7 +1953,7 @@ void toWorksheet::query(toSyntaxAnalyzer::statement const& given, execTypeEnum e
     Result->slotStop();
     RefreshTimer.stop();
 
-    if (!Editor->hasSelectedText() || selectMode)
+    if (!statement.notInEditor && (!Editor->hasSelectedText() || selectMode))
         Editor->setSelection(statement.posFrom, statement.posTo);
 
     TLOG(0, toDecorator, __HERE__)

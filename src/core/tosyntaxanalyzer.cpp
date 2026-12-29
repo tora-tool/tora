@@ -78,6 +78,7 @@ toSyntaxAnalyzer::statement& toSyntaxAnalyzer::statement::operator=(toSyntaxAnal
     unclosedTo = other.unclosedTo;
     blankInside = other.blankInside;
     one = other.one;
+    notInEditor = other.notInEditor;
     return *this;
 }
 
