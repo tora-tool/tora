@@ -92,7 +92,12 @@ The table is read again at every check and once more before a load. When
 its columns were changed since the window read them (a type, a length, a
 column added or dropped), the list shows them as they are now and the
 mapping stays with the columns by their names. A load for columns that are
-no longer the ones that were checked is refused before a row is sent.
+no longer the ones that were checked is refused before a row is sent. When
+a column that had a source or a tick as a key is no longer in the table
+(dropped, or renamed), the window says which, and nothing is loaded until
+you have chosen a source or ticked a key. A key you ticked is not kept
+without one of its columns: no column is ticked then, since the rest of the
+key would find other rows.
 
 A column mapped to nothing gets its default, or NULL. Columns the database
 fills itself (identity and generated columns) take no value.

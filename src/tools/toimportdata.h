@@ -226,6 +226,7 @@ class toImportData : public toToolWidget
         QList<toImport::Transform> Transforms;
         QStringList Notes;          // per table column: what a suggestion assumed
         QStringList Lost;           // per table column: why its source is not in the file any more; Load waits for the user's choice
+        QStringList Gone;           // what the mapping had for columns that left the table; Load waits until the user has set a source or the key
         QList<bool> Undecided;      // per table column: no one format reads its values, or two do, and the user has not chosen
         QList<bool> Chosen;         // per table column: the user chose its format, and what the file's values suggest is not taken
         /** The formats as every row of the file has them (the check's

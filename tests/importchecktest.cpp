@@ -659,19 +659,41 @@ void mappings()
             return columns.join(",");
         };
         const QStringList headings = { "id", "code", "name", "city" };
+        QStringList gone;
         Mapping mine = mapByHeading(was, headings);
         mine.transforms[1].trim = true;
-        expect(fed(mapOnto(was, mine, now, headings)), "0k,1kt,3,2", "sources and options stay with their columns, a new column gets its heading, a new key is a key");
+        expect(fed(mapOnto(was, mine, now, headings, gone)), "0k,1kt,3,2", "sources and options stay with their columns, a new column gets its heading, a new key is a key");
         mine.keys[0] = false;
         mine.sources[2].kind = Source::Constant;
         mine.sources[2].text = "x";
-        expect(fed(mapOnto(was, mine, now, headings)), "0,1kt,3,=x", "a key the user unticked stays unticked, a constant stays");
+        expect(fed(mapOnto(was, mine, now, headings, gone)), "0,1kt,3,=x", "a key the user unticked stays unticked, a constant stays");
         mine.sources[2].kind = Source::File;
         mine.sources[2].column = 3;
-        expect(fed(mapOnto(was, mine, now, headings)), "0,1kt,-,3", "a new column does not take the file column another one is fed by");
+        expect(fed(mapOnto(was, mine, now, headings, gone)), "0,1kt,-,3", "a new column does not take the file column another one is fed by");
         Table fewer = was;
         fewer.columns.removeAt(1);
-        expect(fed(mapOnto(was, mapByHeading(was, headings), fewer, headings)), "0k,2", "a column that is gone takes its source with it");
+        check(gone.isEmpty(), "with every column still there nothing is said to be gone");
+        expect(fed(mapOnto(was, mapByHeading(was, headings), fewer, headings, gone)), "0k,2", "a column that is gone takes its source with it");
+        check(gone.size() == 1 && gone.at(0).contains("CODE") && gone.at(0).contains("\"code\"") && gone.at(0).contains("into no column"),
+              "and what fed it is said to be loaded into no column");
+        // a key the user ticked, one column of it gone: the rest is no key
+        Mapping ticked = mapByHeading(was, headings);
+        ticked.keys[0] = false;
+        ticked.keys[1] = ticked.keys[2] = true;
+        gone.clear();
+        expect(fed(mapOnto(was, ticked, fewer, headings, gone)), "0,2", "a ticked key that lost a column leaves no column a key");
+        check(gone.size() == 1 && gone.at(0).contains("CODE") && gone.at(0).contains("part of the key"), "and the key column is said to be gone");
+        Table renamed = was;
+        renamed.columns[2] = oracleColumn("TITLE", "VARCHAR2", 20, 20, "B", "", "", "Y", false, "", "NO");
+        gone.clear();
+        expect(fed(mapOnto(was, ticked, renamed, headings, gone)), "0,1,-", "a renamed key column: no key, and the new name is fed by nothing");
+        check(gone.size() == 1 && gone.at(0).contains("NAME"), "the old name is the one said to be gone");
+        // a column without a source or a tick leaves quietly, and the key stays
+        ticked.keys[2] = false;
+        ticked.sources[2].kind = Source::Nothing;
+        gone.clear();
+        expect(fed(mapOnto(was, ticked, renamed, headings, gone)), "0,1k,-", "a column that fed nothing and was no key takes nothing with it");
+        check(gone.isEmpty(), "and nothing is said of it");
     }
 
     // headings

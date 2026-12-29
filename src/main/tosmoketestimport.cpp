@@ -4211,6 +4211,96 @@ void toSmokeTest::importTableChangedTest()
     step("Import window: the table named once more is read again, and a constant the user gave stays with its column", constant >= 0 && named == 4 && got == "1/99/Oslo",
          QString("%1 columns (%2): [%3]").arg(named).arg(altered, got));
 
+    // ---- a column of the key the user ticked leaves the table
+    {
+        const QString keyed = m_pg ? "tora_import_keygone" : "TORA_IMPORT_KEYGONE";
+        otherSession("drop table " + keyed);
+        const QString built = otherSession("create table " + keyed + " (ID " + whole + ", GRP " + text20 + ", SEQ " + whole + ", NAME " + text20 + ")");
+        const auto fill = [&](bool seq)
+        {
+            otherChange("delete from " + keyed);
+            for (const QString &row : { "1, 'a', 1", "2, 'a', 2", "3, 'b', 1", "4, 'b', 2" })
+                otherChange("insert into " + keyed + (seq ? " (ID, GRP, SEQ, NAME) values (" + row : " (ID, GRP, NAME) values (" + row.left(row.lastIndexOf(',')))
+                            + ", 'old')");
+        };
+        // the table's rows as GRP=NAME, in the order of GRP and NAME
+        const auto rows = [&]()
+        {
+            const QString each = m_mysql ? "concat(GRP, '=', NAME)" : "GRP || '=' || NAME";
+            return otherSession("select " + (m_oracle ? "listagg(" + each + ", ' ') within group (order by GRP, NAME)"
+                                             : m_pg ? "string_agg(" + each + ", ' ' order by GRP, NAME)"
+                                                    : "group_concat(" + each + " order by GRP, NAME separator ' ')") + " from " + keyed);
+        };
+        const auto pick = [&](const char *name, int index)
+        {
+            if (QComboBox *combo = window->findChild<QComboBox*>(name))
+            {
+                combo->setCurrentIndex(index);
+                emit combo->activated(index);
+            }
+        };
+        const auto tick = [&](const QStringList &keys)
+        {
+            for (int row = 0; row < map->rowCount(); ++row)
+                if (QTableWidgetItem *item = map->item(row, 3); item && (item->flags() & Qt::ItemIsUserCheckable))
+                    item->setCheckState(keys.contains(map->item(row, 0)->text(), Qt::CaseInsensitive) ? Qt::Checked : Qt::Unchecked);
+            wait(300);
+            return settle();
+        };
+        const auto press = [&]()
+        {
+            const bool offered = loadButton->isEnabled();
+            if (offered)
+                loadButton->click();
+            settle();
+            return offered;
+        };
+        fill(true);
+        window->setTable(keyed);
+        settle();
+        window->setFile(write("keyed.csv", "grp,seq,name\na,1,new\nb,2,new\n"));
+        settle();
+        pick("importMode", 1);
+        pick("importCommit", 0);
+        tick({ "GRP", "SEQ" });
+        const bool offered = waitUntil([&] { return window->checked() && loadButton->isEnabled(); }, 20);
+        altered = otherSession("alter table " + keyed + " drop column SEQ");
+        press();                    // refused: the table is not as it was checked
+        check();
+        const bool pressed = press();
+        const QString held = status->text(), kept = rows();
+        // the user's own tick lets it go on
+        tick({ "GRP" });
+        check();
+        const bool let = press();
+        const QString byGroup = rows();
+        step("Import window: a column of the ticked key dropped from the table: Update waits and changes no row until a key is ticked again",
+             !built.startsWith("error") && offered && !pressed && held.contains("part of the key") && kept == "a=old a=old b=old b=old"
+             && let && byGroup == "a=new a=new b=new b=new",
+             QString("made %1, offered %2 (%3), Update pressed %4: [%5] %6 | ticked again %7: [%8]")
+             .arg(built).arg(offered).arg(altered).arg(pressed).arg(kept, held.left(200)).arg(let).arg(byGroup));
+
+        // the same for a Delete, the key column renamed
+        fill(false);
+        window->setFile(write("gone.csv", "id,grp\n1,a\n"));
+        settle();
+        pick("importMode", 3);
+        tick({ "ID", "GRP" });
+        const bool deleting = waitUntil([&] { return window->checked() && loadButton->isEnabled(); }, 20);
+        altered = otherSession("alter table " + keyed + " rename column ID to NUM");
+        press();
+        check();
+        const bool deleted = press();
+        const QString why = status->text(), left = rows();
+        step("Import window: a column of the ticked key renamed in the table: Delete waits and deletes no row",
+             deleting && !deleted && why.contains("part of the key") && left == "a=old a=old b=old b=old",
+             QString("offered %1 (%2), Delete pressed %3: [%4] %5").arg(deleting).arg(altered).arg(deleted).arg(left, why.left(200)));
+        pick("importMode", 0);
+        otherSession("drop table " + keyed);
+        window->setTable(table);
+        settle();
+    }
+
     // ---- the table is gone
     otherSession("drop table " + table);
     check();

@@ -266,7 +266,10 @@ namespace toImport
     // read. A column keeps its source, options and key by its name; a new one
     // is fed by the heading of its name, if no other column has that file
     // column. A key the user had not touched follows the table's primary key.
-    Mapping mapOnto(const Table &before, const Mapping &mapping, const Table &now, const QStringList &headings);
+    // `gone` gets a sentence for each column that left the table with a
+    // source or a tick of the user's key; with such a tick gone, no column is
+    // a key.
+    Mapping mapOnto(const Table &before, const Mapping &mapping, const Table &now, const QStringList &headings, QStringList &gone);
     // The mapping of a file that was saved again with other columns, `before`
     // and `now` their headings (empty texts where it had none). A source goes with its heading; what was
     // matched by name is matched by name again; constants, sequences and what

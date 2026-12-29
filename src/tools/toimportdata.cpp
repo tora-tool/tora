@@ -288,7 +288,10 @@ toImportData::toImportData(QWidget *main, toConnection &connection)
     connect(Map, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item)
     {
         if (!Filling && item->column() == MapKey)
+        {
+            Gone.clear();
             changed();
+        }
     });
 
     QWidget *rowsPane = new QWidget(splitter);
@@ -605,6 +608,9 @@ QStringList toImportData::problems() const
         else if (!Lost.value(row).isEmpty())
             p << tr("%1: %2. Nothing is loaded until its source is chosen in the Source column; choosing the one shown confirms it.")
                  .arg(Table.columns.at(row).name, Lost.at(row));
+    // what the mapping had for a column that left the table is the user's to look at before anything is loaded by what is left
+    for (const QString &one : Gone)
+        p << tr("%1 Nothing is loaded until a source is chosen or a key ticked in the list of columns; choosing a source that is shown confirms it.").arg(one);
     return p;
 }
 
@@ -894,9 +900,10 @@ void toImportData::remap()
         return;
     if (shape() == MappedShape && Map->rowCount() == Table.columns.size())
     {
-        const QStringList lost = Lost;
+        const QStringList lost = Lost, gone = Gone;
         fillMapping(mapping());
         Lost = lost;
+        Gone = gone;
     }
     else
         fillMapping(Headings.isEmpty() ? toImport::mapByPosition(Table, Preview.columns) : toImport::mapByHeading(Table, Headings));
@@ -997,8 +1004,10 @@ void toImportData::take(const toImportPreview &preview, bool again)
     else if (HavePreview && HaveTable)
     {
         QStringList lost = Lost;
+        const QStringList gone = Gone;
         fillMapping(toImport::mapAgain(Table, mapping(), before, Headings, lost));
         Lost = lost;
+        Gone = gone;
         MappedShape = shape();
     }
 }
@@ -1081,8 +1090,10 @@ void toImportData::takeTable(const toImport::Table &now)
         say(now.problem);
         return;
     }
-    const Mapping onto = toImport::mapOnto(before, was, Table, Headings);
+    QStringList gone = Gone;
+    const Mapping onto = toImport::mapOnto(before, was, Table, Headings, gone);
     fillMapping(onto);
+    Gone = gone;
     for (int row = 0; row < Table.columns.size(); ++row)
     {
         const int old = before.indexOf(Table.columns.at(row).name);
@@ -1115,6 +1126,7 @@ void toImportData::fillMapping(const Mapping &mapping)
     Undecided = QList<bool>(Table.columns.size(), false);
     Chosen = QList<bool>(Table.columns.size(), false);
     Lost = QStringList(Table.columns.size());
+    Gone.clear();
     for (int row = 0; row < Table.columns.size(); ++row)
     {
         const Column &c = Table.columns.at(row);
@@ -1285,6 +1297,7 @@ void toImportData::fillMapping(const Mapping &mapping)
             constant->setEnabled(kind == int(Source::Constant));
             format->setEnabled(formatted && (kind == int(Source::File) || kind == int(Source::Constant)));
             Lost[row].clear();
+            Gone.clear();
             suggestFormats(row);
             changed();
         });

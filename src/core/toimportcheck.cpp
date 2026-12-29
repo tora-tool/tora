@@ -1607,9 +1607,37 @@ Mapping mapByPosition(const Table &table, int fileColumns)
     return m;
 }
 
-Mapping mapOnto(const Table &before, const Mapping &mapping, const Table &now, const QStringList &headings)
+Mapping mapOnto(const Table &before, const Mapping &mapping, const Table &now, const QStringList &headings, QStringList &gone)
 {
     Mapping m = emptyMapping(now);
+    // What the mapping had for a column that is in the table no more. A key
+    // the user ticked is no key without one of its columns: the rest of it
+    // finds other rows, so no column is a key until the user ticks one.
+    bool keyGone = false;
+    for (int was = 0; was < before.columns.size() && was < mapping.sources.size(); ++was)
+    {
+        if (now.indexOf(before.columns.at(was).name) >= 0)
+            continue;
+        const Source &source = mapping.sources.at(was);
+        const bool ticked = mapping.keys.value(was) && !before.columns.at(was).key;
+        keyGone = keyGone || ticked;
+        const QString name = before.columns.at(was).name;
+        const QString fedBy = source.kind == Source::File ? (headings.value(source.column).trimmed().isEmpty()
+                                                             ? tr("file column %1").arg(source.column + 1)
+                                                             : tr("the file column \"%1\"").arg(headings.value(source.column).trimmed()))
+                              : QString();
+        if (ticked)
+            gone << (fedBy.isEmpty() ? tr("The column %1, which was ticked as part of the key, is no longer in the table. No column is ticked "
+                                          "as a key now: the rest of the key would find other rows.").arg(name)
+                     : tr("The column %1, which was ticked as part of the key and fed by %2, is no longer in the table. No column is ticked "
+                          "as a key now: the rest of the key would find other rows.").arg(name, fedBy));
+        else if (source.kind == Source::File)
+            gone << tr("The column %1 is no longer in the table: %2, which fed it, is loaded into no column.").arg(name, fedBy);
+        else if (source.kind != Source::Nothing)
+            gone << tr("The column %1 is no longer in the table: the value it was given is loaded into no column.").arg(name);
+    }
+    if (keyGone)
+        m.keys.fill(false);
     QList<int> fed;
     for (int i = 0; i < now.columns.size(); ++i)
     {
@@ -1618,7 +1646,7 @@ Mapping mapOnto(const Table &before, const Mapping &mapping, const Table &now, c
             continue;
         m.sources[i] = mapping.sources.at(was);
         m.transforms[i] = mapping.transforms.value(was);
-        if (mapping.keys.value(was) != before.columns.at(was).key)
+        if (!keyGone && mapping.keys.value(was) != before.columns.at(was).key)
             m.keys[i] = mapping.keys.value(was);
         if (m.sources.at(i).kind == Source::File)
             fed << m.sources.at(i).column;
