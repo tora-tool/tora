@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 #include "assistant/toassistanttools.h"
+#include "core/torowsmessage.h"
 #include "core/topgstatement.h"
 #include "parsing/tosqlwrites.h"
 #include "core/tosqlid.h"
@@ -3002,6 +3003,9 @@ QList<toAssistantTool> makeTools()
                     result.insert("more_rows_exist", true);
                 if (cut)
                     result.insert("long_values_cut", true);
+                // the rows are the server's answer, and so is this: a value it could not read as the query meant
+                if (!rows.remarks.isEmpty())
+                    result.insert("database_warned", toRemarksLine(rows.remarks));
                 if (unseen)
                     result.insert("uncommitted_not_seen", UncommittedNotSeen);
                 done(result);

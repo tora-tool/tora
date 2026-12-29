@@ -448,7 +448,7 @@ add_test(NAME metadataindex COMMAND metadataindextest)
 # The tools of the AI assistant: which there are, what their statements may
 # touch, and what each makes of the answers of a stand-in for the database.
 add_executable(assistanttoolstest assistanttoolstest.cpp
-  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${PROJECT_SOURCE_DIR}/src/core/torowsmessage.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp
   ${PROJECT_SOURCE_DIR}/src/parsing/topgnames.cpp ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp
   ${PROJECT_SOURCE_DIR}/src/core/topgstatement.cpp
   ${PROJECT_SOURCE_DIR}/src/parsing/tosqlwrites.cpp)
@@ -460,7 +460,7 @@ add_test(NAME assistanttools COMMAND assistanttoolstest)
 # What a statement of the assistant's could lose for good: what is asked
 # about on Development and Test connections, and what is not.
 add_executable(assistantlosstest assistantlosstest.cpp ${PROJECT_SOURCE_DIR}/src/assistant/toassistantloss.cpp
-  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${PROJECT_SOURCE_DIR}/src/core/torowsmessage.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp
   ${PROJECT_SOURCE_DIR}/src/parsing/topgnames.cpp ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp
   ${PROJECT_SOURCE_DIR}/src/core/topgstatement.cpp
   ${PROJECT_SOURCE_DIR}/src/parsing/tosqlwrites.cpp)
@@ -474,7 +474,7 @@ add_test(NAME assistantloss COMMAND assistantlosstest)
 qt_wrap_cpp(_mcp_moc ${PROJECT_SOURCE_DIR}/src/assistant/toassistantmcp.h)
 add_executable(assistantmcptest assistantmcptest.cpp ${_mcp_moc}
   ${PROJECT_SOURCE_DIR}/src/assistant/toassistantmcp.cpp
-  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp
+  ${PROJECT_SOURCE_DIR}/src/assistant/toassistanttools.cpp ${PROJECT_SOURCE_DIR}/src/core/torowsmessage.cpp ${TORA_SCRIPTSPLIT_SOURCES} ${PROJECT_SOURCE_DIR}/src/core/tosubstitution.cpp
   ${PROJECT_SOURCE_DIR}/src/core/tometadataindex.cpp ${PROJECT_SOURCE_DIR}/src/parsing/topgnames.cpp
   ${PROJECT_SOURCE_DIR}/src/core/topgstatement.cpp
   ${PROJECT_SOURCE_DIR}/src/parsing/tosqlwrites.cpp)

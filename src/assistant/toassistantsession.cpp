@@ -541,6 +541,26 @@ void toAssistantSession::next()
             }
             rows = give(q, *full ? -1 : qint64(processed));
             rows.remarks = q->remarks();
+            if (job.remarkTexts && rows.remarks.warnings > 0 && rows.remarks.texts.isEmpty() && !rows.remarks.listedBy.isEmpty())
+            {
+                // by the statement the provider names, as the next one of the session
+                Job list;
+                list.loan = job.loan;
+                list.sql = rows.remarks.listedBy;
+                list.maxRows = 20;
+                list.done = [rows, job](const Rows &listed) mutable
+                {
+                    // (level, code, message)
+                    for (const QStringList &each : listed.rows)
+                        if (listed.ok && !each.isEmpty() && !each.last().isEmpty())
+                            rows.remarks.texts << each.last();
+                    rows.remarks.listedBy.clear();
+                    job.done(rows);
+                };
+                m_jobs.prepend(list);
+                next();
+                return;
+            }
             job.done(rows);
             next();
         });
@@ -991,6 +1011,7 @@ void toAssistantSession::guarded(Job query, bool plan, std::function<void(const 
         }
     };
     query.unless = refused;
+    query.remarkTexts = true;
     query.done = [result, oracle, plan](const Rows &rows)
     {
         if (result->ok)
@@ -2921,6 +2942,9 @@ void toAssistantSession::runScriptJudged(const QStringList &statements, const QS
                                 const QString said = toRowsMessage(statement, static_cast<unsigned long>(qMax<qint64>(0, rows.processed)));
                                 return said.isEmpty() ? QString("done") : said;
                             }();
+            // what the server remarked on a statement that worked, as the worksheet says it
+            if (rows.ok)
+                ran.message = toWithRemarks(ran.message, rows.remarks);
             result->statements << ran;
             if (shown)
                 shown->assistantRan(statement, ran.message);
@@ -3832,6 +3856,9 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
             }
     if (!said->isEmpty())
         result.insert("status_line", said->join(" | "));
+    // the server took the row and remarked on it: what is stored may not be what was given
+    if (posted && !data->postRemarks().isEmpty())
+        result.insert("database_warned", toRemarksLine(data->postRemarks()));
     if (!notSet.isEmpty())
         result.insert("error", QString("%1 cannot be changed in this grid; nothing was changed").arg(notSet.join(", ")));
     else if (post && !posted)
@@ -3897,6 +3924,9 @@ void toAssistantSession::loadJudged(bool goodRowsOnly, const QString &lost, toIm
         }
         if (!result.rejectFile.isEmpty())
             out.insert("left_out_written_to", QDir::toNativeSeparators(result.rejectFile));
+        // the server took the rows and remarked on them
+        if (result.warned())
+            out.insert("database_warned", toRemarksLine(result.remarks));
         if (guard)
         {
             // why rows were left out, as the check before the load found it

@@ -210,6 +210,12 @@ Because that session is its own, the agent does not see rows you have
 changed and not committed. Its queries show them as they were, and it is
 told so whenever your tab holds uncommitted work.
 
+What the database only warns about, the agent is told with the result: the
+number of warnings a statement or a script's statement gave, as the SQL
+Editor says it, and their texts for a query of its own, a row it changed in
+the Data tab and a load of the import window. So a value MySQL or MariaDB
+stored changed is not reported to you as the value that was given.
+
 Before compiling an object, TOra saves its source, and **Undo last
 compile** in the **⋯** menu puts it back. When TOra cannot save it, it says
 why and asks you before it compiles; on a **PROD** or **NOT SET** connection

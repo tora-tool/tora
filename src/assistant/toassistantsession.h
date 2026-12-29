@@ -231,6 +231,9 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
             bool alters = false;
             // the text is the agent's: one statement, by the server's reading
             bool one = false;
+            // the session is the assistant's own: the texts of the warnings
+            // the server gave are read behind the statement, before its result is told
+            bool remarkTexts = false;
             std::function<void(const Rows &)> done;
         };
         void next();

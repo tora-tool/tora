@@ -1167,6 +1167,92 @@ void toSmokeTest::assistantLossTest()
         make("update " + old + " set name = 'row 1' where id = 1");
         done("a row of the Data tab is asked about in a MyISAM table only");
 
+        // What the server only remarks: each answer carries it, so that a
+        // value stored changed is not taken for the value that was given.
+        {
+            const QString noted = name("noted");
+            make("create table " + noted + " (id int primary key, amount decimal(5,2), name varchar(20))");
+            make("insert into " + noted + " values (1, 1.11, 'one')");
+            QStringList off;
+            const auto has = [&](const QString &what, const QJsonObject &told, const QString &at, const QString &wanted, bool whole = false)
+            {
+                const QString whereSaid = whole ? QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)) : told.value(at).toString();
+                if (told.contains("error") || (wanted.isEmpty() ? whereSaid.contains("warning") : !whereSaid.contains(wanted)))
+                    off << what + ": " + QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(420);
+            };
+            autoCommit(false);
+            toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+            waitQuiet(15);
+            // a statement in the worksheet
+            has("execute_statement", execute("insert into " + noted + " values (2, 2.555, 'two')"), "database_said", "1 warning");
+            calm();
+            // next door: none where the server gave none
+            has("execute_statement, nothing to remark", execute("insert into " + noted + " values (2, 2.55, 'two')"), "database_said", QString());
+            calm();
+            // a script: by its statements, the count with the one it belongs to
+            told = script("insert into " + noted + " values (3, 3.33, 'three');\ninsert into " + noted + " values (4, 4.555, 'four'), (5, 5.555, 'five');\n"
+                          "update " + noted + " set name = 'x' where id = 3;");
+            const QJsonArray ran = told.value("statements").toArray();
+            if (ran.size() != 3 || ran.at(0).toObject().value("database_said").toString().contains("warning")
+                    || !ran.at(1).toObject().value("database_said").toString().contains("2 warnings")
+                    || ran.at(2).toObject().value("database_said").toString().contains("warning"))
+                off << "run_script: " + QString::fromUtf8(QJsonDocument(told).toJson(QJsonDocument::Compact)).left(520);
+            calm();
+            // a query, in the assistant's own session: the texts are read there
+            has("run_query", call("run_query", { { "sql", "select id, cast('12abc' as signed) as n from " + noted } }), "database_warned", "12abc");
+            has("run_query, nothing to remark", call("run_query", { { "sql", "select id from " + noted } }), QString(), QString(), true);
+            // a row of the Data tab
+            toResultTableData *data = nullptr;
+            toResultTableViewEdit *grid = nullptr;
+            toWorkSpaceSingle::Instance().setCurrentTool(browser);
+            browser->refresh();
+            waitQuiet(15);
+            if (!openData(browser, noted, data, grid) || !waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 1; }, 10))
+                off << "the Data tab of " + noted + ": its rows did not come";
+            else
+            {
+                has("edit_grid_row", call("edit_grid_row", { { "row", 1 }, { "values", QJsonObject { { "amount", "7.777" } } } }), "database_warned", "amount");
+                waitQuiet(15);
+                has("edit_grid_row, nothing to remark", call("edit_grid_row", { { "key", QJsonObject { { "id", "1" } } }, { "values", QJsonObject { { "name", "uno" } } } }),
+                    QString(), QString(), true);
+                if (data->hasPending() || data->hasUncommitted())
+                    data->rollbackPosted();
+                waitQuiet(15);
+            }
+            // a load of the import window
+            {
+                QTemporaryDir folder;
+                QFile file(folder.filePath("noted.csv"));
+                const QString third = name("third");
+                make("create table " + third + " (id int primary key, qty int, third decimal(5,2) as (qty / 3) stored)");
+                if (file.open(QIODevice::WriteOnly))
+                    file.write("id,qty\n1,1\n2,3\n");
+                file.close();
+                toWorkSpaceSingle::Instance().setCurrentTool(import);
+                import->setFile(file.fileName());
+                import->setTable(third);
+                wait(300);
+                if (QComboBox *combo = import->findChild<QComboBox*>("importMode"))
+                {
+                    combo->setCurrentIndex(0);
+                    emit combo->activated(0);
+                }
+                wait(300);
+                if (!waitUntil([&] { return import->idle() && import->hasTable() && import->checked(); }, 30))
+                    off << "the import window: it did not come to rest";
+                else
+                    has("import_load", call("import_load", QJsonObject()), "database_warned", "1 warning: Data truncated for column 'third'");
+                waitUntil([&] { return import->idle(); }, 30);
+                if (import->hasTransaction())
+                    import->rollback();
+                waitUntil([&] { return import->idle() && !import->hasTransaction(); }, 30);
+                make("drop table " + third);
+            }
+            make("drop table " + noted);
+            step("Assistant, MySQL and MariaDB: an answer carries the warnings the server gave (execute_statement, run_script by its statements, run_query with "
+                 "their texts, a row of the Data tab, a load of the import window), and none where it gave none", off.isEmpty(), off.join(" || "));
+        }
+
         // the import window
         {
             QTemporaryDir folder;
