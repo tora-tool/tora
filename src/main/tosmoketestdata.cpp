@@ -4436,7 +4436,7 @@ void toSmokeTest::dragOverCellsTest(toBrowser *browser)
     for (QCheckBox *box : data->findChildren<QCheckBox*>())
         if (box->text().remove('&') == "Read Only")
             readOnly = box;
-    QStringList wrong;
+    QStringList wrong, stood;
     if (!readOnly)
         wrong << "the Read Only box was not found";
     else
@@ -4477,6 +4477,8 @@ void toSmokeTest::dragOverCellsTest(toBrowser *browser)
         };
         const auto cell = [&](const QString &id, const QString &heading) { return grid->editModel()->index(form.rowOf("id", id), form.column(heading)); };
         const auto middle = [&](const QString &id, const QString &heading) { return grid->visualRect(cell(id, heading)).center(); };
+        // (a table without an order: the rows stand as the database gives them)
+        const auto lastBottom = [&]() { return grid->visualRect(grid->editModel()->index(grid->editModel()->rowCount() - 1, form.column("name"))).bottom(); };
         // the left button pressed at one point of the grid, moved to another with the button held, and let go.
         // (Where that starts a drag, the drag runs its own loop inside the move that began it: the rest comes by timer.)
         const auto drag = [&](QPoint from, QPoint to)
@@ -4531,10 +4533,13 @@ void toSmokeTest::dragOverCellsTest(toBrowser *browser)
             return rows.size();
         };
         waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 4; }, 20);
-        // from the name of row 1 down to the name of row 3
+        // from the name of row 1 to the name of row 3, wherever the database put the two
+        for (int row = 0; row < grid->editModel()->rowCount(); ++row)
+            stood << form.value(row, "id").toString();
+        const int span = qAbs(form.rowOf("id", "3") - form.rowOf("id", "1")) + 1;
         drag(middle("1", "name"), middle("3", "name"));
-        if (state() != untouched || markedRows() != 3)
-            wrong << QString("dragged from row 1 to row 3: %1 rows marked; %2").arg(markedRows()).arg(state());
+        if (state() != untouched || markedRows() != span)
+            wrong << QString("dragged from row 1 to row 3: %1 of %2 rows marked; %3").arg(markedRows()).arg(span).arg(state());
         whole();
         // a cell that is NULL, pressed while the hand moves a little
         drag(middle("2", "note"), middle("2", "note") + QPoint(12, 0));
@@ -4542,12 +4547,12 @@ void toSmokeTest::dragOverCellsTest(toBrowser *browser)
             wrong << "a NULL cell pressed with the hand moving: " + state();
         whole();
         // let go below the last row
-        drag(middle("1", "name"), QPoint(middle("4", "name").x(), grid->visualRect(cell("4", "name")).bottom() + 30));
+        drag(middle("1", "name"), QPoint(middle("4", "name").x(), lastBottom() + 30));
         if (state() != untouched)
             wrong << "let go below the last row: " + state();
         whole();
         // what such a drag ended in: the cell dropped on another one, a NULL on a text, and on the space below the rows
-        const QPoint below(middle("4", "name").x(), grid->visualRect(cell("4", "name")).bottom() + 30);
+        const QPoint below(middle("4", "name").x(), lastBottom() + 30);
         const auto drops = [&](const QString &when)
         {
             dropOn(cell("1", "name"), middle("3", "name"));
@@ -4621,7 +4626,9 @@ void toSmokeTest::dragOverCellsTest(toBrowser *browser)
             tick();
         whole();
     }
-    step(name, wrong.isEmpty(), wrong.join(" || "));
+    const bool right = wrong.isEmpty();
+    wrong << "the rows stood " + stood.join(",");
+    step(name, right, wrong.join(" || "));
     if (data && data->hasUncommitted())
         data->rollbackPosted();
     if (grid)
