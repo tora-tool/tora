@@ -2586,6 +2586,8 @@ void toSmokeTest::runPart2()
     if (alive && browser && !editTable.isEmpty())
         postedElsewhereTest(browser);
     if (alive && browser && !editTable.isEmpty())
+        untouchedRowTest(browser);
+    if (alive && browser && !editTable.isEmpty())
         commitWhileReadingTest(browser);
     if (alive && browser && !editTable.isEmpty())
         recordNoKeyTest(browser);

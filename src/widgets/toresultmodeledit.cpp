@@ -168,6 +168,18 @@ bool toResultModelEdit::deleteRow(QModelIndex index)
     return true;
 }
 
+bool toResultModelEdit::dropUntouched()
+{
+    QList<int> untouched;
+    for (const ChangeSet &change : std::as_const(Changes))
+        if (change.kind == Add && !change.duplicated && change.given.isEmpty())
+            untouched << change.row.at(0).getRowDesc().key;
+    bool dropped = false;
+    for (const int number : std::as_const(untouched))
+        dropped = deleteRow(index(rowOfNumber(number), 0)) || dropped;
+    return dropped;
+}
+
 void toResultModelEdit::clearStatus()
 {
     // Go through all records and set their status to be existed

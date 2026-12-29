@@ -17,7 +17,9 @@ the table, then **Commit** or **Roll back**.
   it first, as leaving the edited row does, and the single record view
   shows the new row. A new row sends only the cells that were given a
   value: a column left alone gets its default, its number or its
-  expression from the database.
+  expression from the database. A new row that was given no value at all
+  is taken out again when you leave it, commit or close; the button
+  **Post** stores it as it is.
 - **Delete current record from table** deletes the marked rows. The
   **Delete** key deletes them too, after asking.
 - With no row marked, Delete and Duplicate do nothing and the status line

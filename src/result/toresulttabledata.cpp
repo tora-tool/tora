@@ -801,12 +801,28 @@ void toResultTableData::rowLeft(const QModelIndex &current, const QModelIndex &p
     if (Posting || !Model || Model->removing() || !previous.isValid() || current.row() == previous.row() || !Model->changed()
         || !Model->rowChanged(previous.row()))
         return;
+    const QPersistentModelIndex left(previous);
+    if (!somethingToPost())
+        return;
     const Flagged posting(Posting);
     const bool posted = commitChanges();
     if (posted)
         emit changesSaved();
-    else if (Model && previous.model() == Model && previous.row() < Model->rowCount())
-        Edit->setCurrentIndex(Model->index(previous.row(), qMax(1, previous.column())));
+    else if (Model && left.isValid() && left.model() == Model)
+        Edit->setCurrentIndex(Model->index(left.row(), qMax(1, left.column())));
+}
+
+// What is in edit is about to be posted on the way to something else (the
+// row left, a Commit, another table). A new row nobody gave a value is not
+// posted by that: only the button Post stores it.
+bool toResultTableData::somethingToPost()
+{
+    if (!Model)
+        return false;
+    // (a Post that runs goes through the changes)
+    if (!PostRuns && Model->dropUntouched())
+        Utils::toStatusMessage(tr("The new row was given no value and is taken out again (Post stores one as it is)"), false, false);
+    return Model->changed();
 }
 
 // A new, empty row. What is in edit is posted first, as leaving its row
@@ -820,7 +836,7 @@ void toResultTableData::newRecord()
     endEdit();
     // the column the cursor is in: the new row is typed into where the last one was
     const int column = Model->ownColumns().indexOf(Edit->currentIndex().column());
-    if (Model->changed())
+    if (somethingToPost())
     {
         bool adds = false;
         for (const toResultModelEdit::ChangeSet &change : std::as_const(Model->changes()))
@@ -944,12 +960,13 @@ void toResultTableData::commitPosted()
         return;
     CommitRefused = false;
     endEdit();
-    if (!Session && !(Model && Model->changed()))
+    const bool edited = somethingToPost();
+    if (!Session && !edited)
         return;
     try
     {
         // a row still in edit is posted first, as in Toad
-        if (Model && Model->changed())
+        if (edited)
         {
             bool posted = false;
             {
@@ -1255,6 +1272,8 @@ bool toResultTableData::maybeSave(void)
     // As when the cursor leaves the row: what was edited is posted. Nothing
     // is lost by that, a rollback takes it back.
     if (Posting)
+        return true;
+    if (!somethingToPost())
         return true;
     const Flagged posting(Posting);
     const bool posted = commitChanges();

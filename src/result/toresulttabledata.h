@@ -193,6 +193,7 @@ class toResultTableData
         void showUncommitted();
         // posting when the cursor leaves a row that was edited, as Toad does
         void rowLeft(const QModelIndex &current, const QModelIndex &previous);
+        bool somethingToPost();
         bool Posting = false;
         // a statement of a Post runs and the window is kept alive meanwhile: nothing else of the tab starts
         bool PostRuns = false;
