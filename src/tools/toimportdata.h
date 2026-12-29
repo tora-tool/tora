@@ -146,6 +146,9 @@ class toImportData : public toToolWidget
 
     private:
         void pump();
+        void startLoad();
+        // The files of the work copy were read again before a load: why it may not start, or nothing
+        void sourcesRead(const QString &refused);
         void readHeadings();
         void fillMapping(const toImport::Mapping &mapping);
         void suggestFormats(int row);
@@ -219,6 +222,7 @@ class toImportData : public toToolWidget
         bool takeReadings();
         toImportCheckResult Check;
         toImportLoadResult Loaded;
+        toImportOptions LoadWith;   // the choices as they were when the load was asked for
         QString LoadedInto;     // the table of the last load, as its statements name it
         bool Checked = false;
         /** The file and sheet whose unconfirmed formula results the user

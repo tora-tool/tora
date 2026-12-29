@@ -612,7 +612,7 @@ QStringList toImportData::problems() const
 
 void toImportData::pump()
 {
-    if (Engine->busy())
+    if (Engine->busy() || Running == "sources")
         return;
     if (WantPreview && !Path.isEmpty())
     {
@@ -658,52 +658,93 @@ void toImportData::pump()
         say(tr("Checking..."));
         Engine->check(file(), Table, mapping(), Mode(ModeCombo->currentData().toInt()), fileColumns());
     }
-    else if (WantLoad && Checked)
+    else if (WantLoad && Checked && !WorkTable.isEmpty() && Assist)
     {
-        WantLoad = false;
-        Running = "load";
-        say(tr("Loading..."));
-        toImportOptions o = options();
-        o.sqlFile = property("importSqlFile").toString();
-        // the rows the check read are the rows to load: a file that has
-        // changed since is refused before the table is touched
-        o.checked = Check.seen;
-        LoadedInto = Statements(Table, mapping(), o.mode).tableName();
-        // for the copy of what this load puts into the table: the user's
-        // file its rows come from, and the files never to be written over
-        CopyNever.clear();
-        CopyText = toImportCopy::Text();
-        if (WorkTable.isEmpty())
-        {
-            CopyOriginal = Clipboard ? QString() : Path;
-            if (!Clipboard && !toImportFile::isWorkbook(Path))
-            {
-                CopyText.format = file().format;
-                toImportCopy::likeFile(Path, CopyText);
-            }
-        }
-        else
-        {
-            const QHash<QString, QString> files = Assist ? Assist->snapshot().files : QHash<QString, QString>();
-            CopyNever = files.values();
-            // a table made of several files has none of its own: its copy
-            // goes beside them under its own name
-            CopyOriginal = files.value(WorkTable, Assist ? QDir(Assist->folder()).filePath(WorkTable + QStringLiteral(".xlsx")) : QString());
-            if (files.contains(WorkTable) && !toImportFile::isWorkbook(CopyOriginal))
-            {
-                toCsvReader like;
-                if (like.open(CopyOriginal))
-                    CopyText.format = like.format();
-                toImportCopy::likeFile(CopyOriginal, CopyText);
-            }
-        }
-        if (!CopyOriginal.isEmpty())
-            CopyNever << CopyOriginal;
-        Engine->load(file(), Table, mapping(), o, fileColumns(), Headings);
+        // The work copy holds the rows as they were read: before the first of
+        // them is sent, its files are read again
+        Running = "sources";
+        say(tr("Reading the files again before the load..."));
+        Assist->run([](toImportSession &session) { return session.checkSources(true); }, this,
+                    [this](const QString &refused) { sourcesRead(refused); });
     }
+    else if (WantLoad && Checked)
+        startLoad();
     else
         WantCheck = WantCheck && HavePreview && HaveTable;
     updateButtons();
+}
+
+void toImportData::startLoad()
+{
+    WantLoad = false;
+    Running = "load";
+    say(tr("Loading..."));
+    toImportOptions o = LoadWith;
+    o.sqlFile = property("importSqlFile").toString();
+    // the rows the check read are the rows to load: a file that has
+    // changed since is refused before the table is touched
+    o.checked = Check.seen;
+    LoadedInto = Statements(Table, mapping(), o.mode).tableName();
+    // for the copy of what this load puts into the table: the user's
+    // file its rows come from, and the files never to be written over
+    CopyNever.clear();
+    CopyText = toImportCopy::Text();
+    if (WorkTable.isEmpty())
+    {
+        CopyOriginal = Clipboard ? QString() : Path;
+        if (!Clipboard && !toImportFile::isWorkbook(Path))
+        {
+            CopyText.format = file().format;
+            toImportCopy::likeFile(Path, CopyText);
+        }
+    }
+    else
+    {
+        const QHash<QString, QString> files = Assist ? Assist->snapshot().files : QHash<QString, QString>();
+        CopyNever = files.values();
+        // a table made of several files has none of its own: its copy
+        // goes beside them under its own name
+        CopyOriginal = files.value(WorkTable, Assist ? QDir(Assist->folder()).filePath(WorkTable + QStringLiteral(".xlsx")) : QString());
+        if (files.contains(WorkTable) && !toImportFile::isWorkbook(CopyOriginal))
+        {
+            toCsvReader like;
+            if (like.open(CopyOriginal))
+                CopyText.format = like.format();
+            toImportCopy::likeFile(CopyOriginal, CopyText);
+        }
+    }
+    if (!CopyOriginal.isEmpty())
+        CopyNever << CopyOriginal;
+    Engine->load(file(), Table, mapping(), o, fileColumns(), Headings);
+}
+
+void toImportData::sourcesRead(const QString &refused)
+{
+    Running.clear();
+    const bool canceled = !WantLoad;
+    // changed in the window meanwhile: no longer the load that was asked for
+    if (refused.isEmpty() && !canceled && Checked && !WantCheck && !WantPreview && !WantDescribe && !CheckTimer->isActive())
+    {
+        startLoad();
+        updateButtons();
+        return;
+    }
+    WantLoad = false;
+    if (!refused.isEmpty())
+    {
+        Checked = false;
+        Check.error = refused;
+        showChecks();
+    }
+    const QString why = !refused.isEmpty() ? refused : canceled ? tr("The load was canceled.")
+                        : tr("The load did not start: something was changed in the import window.");
+    const auto then = LoadThen;
+    LoadThen = nullptr;
+    pump();
+    if (canceled && Running.isEmpty())
+        say(why, Problem);
+    if (then)
+        then(why, toImportLoadResult());
 }
 
 void toImportData::setFile(const QString &path)
@@ -1526,9 +1567,9 @@ void toImportData::updateButtons()
     const QStringList p = problems();
     const toImportOptions o = options();
     const bool ready = HavePreview && HaveTable && Checked && p.isEmpty() && Check.rows > 0 && (Check.failingRows == 0 || o.goodOnly);
-    CheckButton->setEnabled(HavePreview && HaveTable && Running != "load" && !kept);
+    CheckButton->setEnabled(HavePreview && HaveTable && Running != "load" && Running != "sources" && !kept);
     LoadButton->setEnabled(ready && !busy && !kept);
-    CancelButton->setEnabled(Running == "check" || Running == "load");
+    CancelButton->setEnabled(Running == "check" || Running == "load" || Running == "sources");
     FormulaButton->setVisible(Checked && unconfirmedMapped() > 0 && TakenFor != takenKey());
     FormulaButton->setEnabled(!busy && !kept);
     CommitButton->setVisible(kept);
@@ -1602,6 +1643,7 @@ void toImportData::load()
         if (box.exec() != QMessageBox::Ok)
             return;
     }
+    LoadWith = o;
     WantLoad = true;
     pump();
 }
@@ -2138,6 +2180,10 @@ toImportAssist *toImportData::beginAssist(const QString &folder)
         Lower->removeTab(Lower->indexOf(Pending));
         delete Pending;
         delete Assist;
+        Assist = nullptr;
+        // its answer went with it
+        if (Running == "sources")
+            sourcesRead(tr("The assisted import was closed before the load began."));
     }
     Assist = new toImportAssist(folder, this);
     Pending = new toImportPending(Assist, Lower);

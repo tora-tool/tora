@@ -2042,6 +2042,7 @@ void toSmokeTest::importTest()
     importSeveralTest();
     importModeTest();
     importTypesTest();
+    importSourceChangedTest();
 }
 
 // A lone 0 in front of the sign is a decimal, through the window: files of
@@ -3715,4 +3716,144 @@ void toSmokeTest::importTypesTest()
     step("Import, MySQL and MariaDB: a year of a file is the one the server reads in its digits (0000 the year 0000, 00 and 0 the year 2000, 99 the year 1999), "
          "and rows are found by such a key and by a BIT key",
          wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+}
+
+// The assistant's import loads from a work copy: a file of it that somebody
+// changed after it was read is not loaded with its old rows
+void toSmokeTest::importSourceChangedTest()
+{
+    m_doing = "Assisted import: a file changed after it was read";
+    const QString table = m_pg ? "tora_import_stale" : "TORA_IMPORT_STALE";
+    otherSession("drop table " + table);
+    const QString made = otherSession("create table " + table + (m_oracle ? " (ID number(6), NAME varchar2(20))" : " (ID int, NAME varchar(20))"));
+    const QString projectBefore = toAssistantPermissions::projectFolder();
+    QTemporaryDir project;
+    toAssistantPermissions::setProjectFolder(project.path());
+    const auto put = [&](const QString &name, const QByteArray &content, const QDateTime &when = QDateTime())
+    {
+        QDir(project.path()).mkpath(QFileInfo(name).path());
+        QFile file(project.filePath(name));
+        if (file.open(QIODevice::WriteOnly))
+            file.write(content);
+        file.flush();
+        if (when.isValid())
+            file.setFileTime(when, QFileDevice::FileModificationTime);
+    };
+    QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
+    const auto tool = [&](const char *name, const QJsonObject &input)
+    {
+        QJsonObject result;
+        bool answered = false;
+        if (const toAssistantTool *found = toAssistantTools::find(name))
+            found->run(input, *session, [&](const QJsonObject &given) { result = given; answered = true; });
+        waitUntil([&] { return answered; }, 30);
+        if (!answered)
+            result.insert("error", "no answer");
+        return result;
+    };
+    const auto text = [](const QJsonObject &object) { return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact)); };
+    const auto rows = [&]() { return otherSession("select count(*) from " + table); };
+    const auto names = [&]() { return otherSession("select min(NAME) from " + table); };
+
+    put("first/people.csv", "ID,NAME\n1,old\n");
+    put("second/people.csv", "ID,NAME\n2,two\n");
+    const auto begin = [&](const QString &folder)
+    {
+        const QJsonObject begun = tool("import_begin", QJsonObject { { "folder", folder } });
+        const QJsonObject added = tool("import_add_file", QJsonObject { { "id", "people" }, { "file", "people.csv" }, { "header_row", 1 }, { "first_row", 2 } });
+        const QJsonObject target = tool("import_set_target", QJsonObject { { "table", "people" }, { "into", table } });
+        return begun.contains("error") || added.contains("error") || target.contains("error") ? text(begun) + text(added) + text(target) : QString();
+    };
+    const QString begun = made.startsWith("error") ? made : begin("first");
+    toImportData *window = nullptr;
+    for (toToolWidget *each : toWorkSpaceSingle::Instance().toolWindowList())
+        if (toImportData *one = qobject_cast<toImportData*>(each); one && one->assist())
+            window = one;
+    if (!begun.isEmpty() || !window)
+        step("Assisted import, a changed file: the test's import", false, begun);
+    else
+    {
+        QPushButton *check = window->findChild<QPushButton*>("importCheck"), *cancel = window->findChild<QPushButton*>("importCancel");
+        QPushButton *load = nullptr;
+        for (QPushButton *each : window->findChildren<QPushButton*>())
+            if (each->text() == "Load")
+                load = each;
+        const QLabel *status = window->findChild<QLabel*>("importStatus");
+        const auto rest = [&]() { return waitUntil([&] { return window->idle(); }, 60); };
+        const auto checked = [&]() { rest(); check->click(); return rest() && window->checked() && load && load->isEnabled(); };
+
+        const bool ready = checked();
+        if (load)
+            load->click();
+        const bool loaded = rest() && rows() == "1" && names() == "old";
+        step("Assisted import: with its files as they were read, the work copy is loaded", ready && loaded, rows() + " rows: " + status->text());
+        otherChange("delete from " + table);
+
+        // Cancel, and a change in the window, before the files are read again
+        const bool again = checked();
+        load->click();
+        const bool offered = cancel->isEnabled();
+        cancel->click();
+        const bool stopped = rest() && rows() == "0";
+        const QString said = status->text();
+        step("Assisted import: Cancel while the files are read again loads nothing and says so", again && offered && stopped && said.contains("canceled"),
+             QString("checked %1, Cancel offered %2, %3 rows: %4").arg(again).arg(offered).arg(rows(), said));
+        otherChange("delete from " + table);
+        const bool third = checked();
+        load->click();
+        window->mapByPosition();
+        const bool dropped = rest() && rows() == "0";
+        step("Assisted import: the mapping changed while the files are read again: the load asked for before does not start", third && dropped,
+             QString("checked %1, %2 rows: %3").arg(third).arg(rows(), status->text()));
+        otherChange("delete from " + table);
+
+        // another import begun while the files are read again
+        const bool fourth = checked();
+        load->click();
+        const QString other = begin("second");
+        const bool gone = rest() && rows() == "0";
+        step("Assisted import: another one begun while the files are read again: the load does not start, and the window goes on", fourth && other.isEmpty() && gone,
+             QString("checked %1, %2 rows, %3: %4").arg(fourth).arg(rows(), other, status->text()));
+        otherChange("delete from " + table);
+
+        // mended by somebody: the same length, and the time of the file put back
+        const bool fifth = checked();
+        const QDateTime when = QFileInfo(project.filePath("second/people.csv")).lastModified();
+        put("second/people.csv", "ID,NAME\n2,new\n", when);
+        const QJsonObject asked = tool("import_load", QJsonObject());
+        rest();
+        const bool held = window->hasTransaction();
+        if (held)
+        {
+            QTimer::singleShot(300, this, []()
+            {
+                if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
+                    for (QAbstractButton *b : box->buttons())
+                        if (box->objectName() == "importEndQuestion" && box->buttonRole(b) == QMessageBox::AcceptRole)
+                            b->click();
+            });
+            window->rollback();
+            rest();
+        }
+        step("Assisted import: a file changed after it was read is not loaded by the assistant, which is told why",
+             fifth && !held && asked.value("error").toString().contains("people.csv") && status->text().contains("people.csv"),
+             QString("checked %1, rows waiting %2: %3").arg(fifth).arg(held).arg(text(asked).left(300)));
+        QComboBox *commit = window->findChild<QComboBox*>("importCommit");
+        commit->setCurrentIndex(0);
+        emit commit->activated(0);
+        const bool sixth = checked();
+        load->click();
+        rest();
+        step("Assisted import: nor by the user's Load; the line at the bottom names the file", sixth && rows() == "0" && status->text().contains("people.csv")
+             && !load->isEnabled(), QString("checked %1, %2 rows: %3").arg(sixth).arg(rows(), status->text()));
+        const QJsonObject target = tool("import_set_target", QJsonObject { { "table", "people" }, { "into", table } });
+        step("Assisted import: nor is its work copy checked against a table for the assistant", target.value("error").toString().contains("people.csv"),
+             text(target).left(300));
+    }
+    delete session;
+    if (window)
+        toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
+    toAssistantPermissions::setProjectFolder(projectBefore);
+    otherSession("drop table " + table);
 }

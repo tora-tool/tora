@@ -198,13 +198,19 @@ void toImportAssistTools::target(toImportData *window, const QJsonObject &input,
         done(QJsonObject { { "error", "rows are loaded and not committed in the import window: the user commits or rolls back first" } });
         return;
     }
-    // the snapshot the window shows may be a moment old: after what was handed over before this
+    // the snapshot the window shows may be a moment old: after what was handed over before this. The rows
+    // are checked and loaded from the work copy, so its files must still be the ones that were read.
     const std::shared_ptr<Answer> answer = std::make_shared<Answer>();
     answer->done = done;
     const QPointer<toImportData> guard(window);
-    assist->run(toImportAssist::Work(), window, [answer, guard, table, into, values](const QString &)
+    assist->run([](toImportSession &session) { return session.checkSources(true); }, window, [answer, guard, table, into, values](const QString &refused)
     {
         toImportData *window = guard;
+        if (!refused.isEmpty())
+        {
+            answer->give(QJsonObject { { "error", refused } });
+            return;
+        }
         if (!window->setWorkTable(table))
         {
             answer->give(QJsonObject { { "error", QStringLiteral("there is no table \"%1\" in the work copy").arg(table) } });
