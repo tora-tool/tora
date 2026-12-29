@@ -84,6 +84,7 @@ class toSmokeTest : public QObject
         void newRowDefaultsTest(class toBrowser *browser);
         void commitWhileReadingTest(class toBrowser *browser);
         void recordNoKeyTest(class toBrowser *browser);
+        void recordKeyBackTest(class toBrowser *browser);
         void errorAtEventTest();
         void lostSessionTest(toBrowser *browser);
         void binaryKeyTest(class toBrowser *browser);

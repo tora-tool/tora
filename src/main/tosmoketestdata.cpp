@@ -1937,6 +1937,7 @@ void toSmokeTest::recordFormAlone()
     newRowDefaultsTest(browser);
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
+    recordKeyBackTest(browser);
     // (Oracle: the steps below are written in the SQL of the other two)
     if (m_oracle)
     {
@@ -3798,6 +3799,82 @@ void toSmokeTest::newRowDefaultsTest(toBrowser *browser)
     otherSession("drop table " + table);
 }
 
+// Keys changed and posted, then rolled back: the view stood on a row whose
+// new key is another row's key again. It shows its own row, and what is
+// typed then is that row's.
+void toSmokeTest::recordKeyBackTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_key_back" : "TORA_KEY_BACK";
+    m_doing = "key back " + table;
+    otherSession("drop table " + table);
+    otherSession("create table " + table + (m_oracle ? " (ID number primary key, NAME varchar2(20))" : m_pg ? " (id int primary key, name varchar(20))"
+                                                                                                         : " (ID int primary key, NAME varchar(20))"));
+    for (const char *row : { "1, 'Ann'", "2, 'Bob'", "3, 'Cid'" })
+        otherChange("insert into " + table + " values (" + row + ")");
+    const QString holds = m_oracle ? "select listagg(ID || '=' || NAME, ' ') within group (order by ID) from " + table
+                          : m_pg ? "select string_agg(id || '=' || name, ' ' order by id) from " + table
+                                 : "select group_concat(concat(ID, '=', NAME) order by ID separator ' ') from " + table;
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QStringList wrong;
+    QString shows = "nothing";
+    if (!openData(browser, table, data, grid))
+        wrong << "the Data tab did not open";
+    else
+    {
+        RecordForm form(data, grid);
+        QAction *post = form.act("Post"), *commit = form.act("Commit the rows posted here"), *rollback = form.act("Roll back the rows posted here");
+        const toResultRecord *shown = data->findChild<toResultRecord*>();
+        const int bob = form.rowOf("name", "Bob"), cid = form.rowOf("name", "Cid");
+        if (!post || !commit || !rollback || !shown || bob < 0 || cid < 0)
+            wrong << "no Post, Commit or Rollback, or the rows are not in the grid";
+        else
+        {
+            const bool keyed = grid->editModel()->setData(grid->editModel()->index(cid, form.column("id")), "99", Qt::EditRole)
+                               && grid->editModel()->setData(grid->editModel()->index(bob, form.column("id")), "3", Qt::EditRole);
+            post->trigger();
+            const bool posted = waitUntil([&] { return data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+            const bool viewed = form.show("name", "Bob");
+            wait(300);
+            rollback->trigger();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            wait(1500);
+            waitQuiet(15);
+            shows = shown->row() < 0 ? "no row: " + shown->note().left(80)
+                    : grid->editModel()->index(shown->row(), form.column("name")).data(Qt::EditRole).toString();
+            // what is typed now belongs to the row the view shows
+            if (shown->row() >= 0)
+            {
+                form.typeLine("name", "Zed");
+                wait(300);
+                post->trigger();
+                waitUntil([&] { return data->hasUncommitted(); }, 15);
+                commit->trigger();
+                waitUntil([&] { return !data->hasUncommitted(); }, 15);
+                waitQuiet(15);
+            }
+            if (!keyed || !posted || !viewed)
+                wrong << QString("keys changed %1, posted %2, the view opened %3").arg(keyed).arg(posted).arg(viewed);
+            form.single->setChecked(false);
+            wait(300);
+        }
+    }
+    const QString after = otherSession(holds);
+    step("Data tab, single record view: after keys were changed, posted and rolled back the view shows the row it stood on, not the row "
+         "that has that key again, and what is typed then is stored in it",
+         wrong.isEmpty() && shows == "Bob" && after == "1=Ann 2=Zed 3=Cid",
+         QString("after the rollback the view shows [%1]; the table holds [%2]").arg(shows, after) + (wrong.isEmpty() ? QString() : " | " + wrong.join(" | ")));
+    if (data && data->hasUncommitted())
+        data->rollbackPosted();
+    if (grid)
+        grid->slotStop();
+    wait(500);
+    otherSession("drop table " + table);
+}
+
 // A table or a view without a key: when the rows are read again the single
 // record view stays at the row's place and says that it is the place; with
 // fewer rows than that it shows none and says why.
@@ -3869,6 +3946,9 @@ void toSmokeTest::recordNoKeyTest(toBrowser *browser)
     if (grid)
         grid->slotStop();
     wait(500);
+    // (the steps that follow refresh the page of tables)
+    toAssistantGui::setControl(browser, "browserObjectType", "Tables");
+    waitQuiet(15);
     otherSession("drop view " + view);
     otherSession("drop table " + table);
 }

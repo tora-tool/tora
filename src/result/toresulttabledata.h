@@ -255,6 +255,16 @@ class toResultTableData
             int place = -1;         // where it stood among the rows
         };
         Shown Last;
+        // Keys that a post of the tab's open transaction changed: the key a
+        // row has now, and the one it had at the last commit, which is its
+        // key again when the transaction is rolled back.
+        struct Rekeyed
+        {
+            QList<toQValue> now, committed;
+        };
+        QList<Rekeyed> KeysPosted;
+        // the transaction was rolled back: the row shown is known by its committed key
+        void keysBack();
         // looking for it as the rows come, as far as they had been read before
         bool Seeking = false;
         void noteShown();

@@ -169,6 +169,9 @@ class toResultModelEdit : public toResultModel
         bool rowChanged(int row) const;
         /** True if the row (of this model) was added and not posted */
         bool rowAdded(int row) const;
+        /** The row that carries this number of the model's own (a row's
+         * place changes, its number does not); -1 when there is none. */
+        int rowOfNumber(int number) const;
         /** True while a row that was only added is taken out of the grid. */
         bool removing() const { return Removing; }
 

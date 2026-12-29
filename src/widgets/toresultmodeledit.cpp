@@ -507,6 +507,14 @@ void toResultModelEdit::keyPosted(int rowKey, int keyColumn, const toQValue &val
         }
 }
 
+int toResultModelEdit::rowOfNumber(int number) const
+{
+    for (int row = 0; row < Rows.size(); ++row)
+        if (!Rows.at(row).isEmpty() && Rows.at(row).at(0).getRowDesc().key == number)
+            return row;
+    return -1;
+}
+
 bool toResultModelEdit::rowChanged(int row) const
 {
     if (row < 0 || row >= Rows.size() || Rows.at(row).isEmpty())

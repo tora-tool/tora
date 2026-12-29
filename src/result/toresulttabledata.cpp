@@ -839,10 +839,24 @@ void toResultTableData::showUncommitted()
 }
 
 // The transaction is over: its session goes back to the others
+void toResultTableData::keysBack()
+{
+    if (Last.row && Last.kind == Shown::Keyed)
+        for (const Rekeyed &key : std::as_const(KeysPosted))
+            if (key.now == Last.key)
+            {
+                Last.key = key.committed;
+                break;
+            }
+    KeysPosted.clear();
+}
+
 void toResultTableData::endSession()
 {
     if (PostRuns)
         return;
+    // (no transaction of the tab is open behind this: the keys are the committed ones)
+    KeysPosted.clear();
     // a query of the grid that still reads in the session is ended first
     Edit->slotStop();
     Session.clear();
@@ -925,6 +939,7 @@ void toResultTableData::commitPosted()
             }
             CommitRefused = true;
             Edit->revertChanges();
+            keysBack();
             endSession();
             reload();
             Utils::toStatusMessage(tr("The commit to %1.%2 failed: %3\nNothing waits for a commit here any more. The rows were read "
@@ -973,6 +988,7 @@ void toResultTableData::rollbackPosted()
     {
         Edit->revertChanges();
         (*Session)->rollback();
+        keysBack();
         Utils::toStatusMessage(tr("Rolled back the rows posted to %1.%2").arg(Owner, Table), false, false);
         endSession();
         // what shows now is what is in the table
@@ -1399,6 +1415,7 @@ bool toResultTableData::postChanges()
             conn->setBroken();
         }
         Edit->revertChanges();
+        keysBack();
         endSession();
         reload();
         Utils::toStatusMessage(tr("The Post was refused (%1) and could not be undone by itself. Everything posted here and not yet "
@@ -1408,9 +1425,28 @@ bool toResultTableData::postChanges()
     }
     if (!error)
     {
+        // (each key as it was before this post, then all of them as they are now)
+        QList<QPair<int, QList<toQValue>>> were;
+        for (auto row = rekeyed.constBegin(); row != rekeyed.constEnd(); ++row)
+            were << qMakePair(row.key(), Model->rowKey(Model->rowOfNumber(row.key())));
         for (auto row = rekeyed.constBegin(); row != rekeyed.constEnd(); ++row)
             for (auto key = row->constBegin(); key != row->constEnd(); ++key)
                 Model->keyPosted(row.key(), key.key(), key.value());
+        const int known = KeysPosted.size();
+        for (const auto &was : std::as_const(were))
+        {
+            const QList<toQValue> now = Model->rowKey(Model->rowOfNumber(was.first));
+            if (was.second.isEmpty() || now == was.second)
+                continue;
+            int held = -1;
+            for (int i = 0; i < known && held < 0; ++i)
+                if (KeysPosted.at(i).now == was.second)
+                    held = i;
+            if (held >= 0)
+                KeysPosted[held].now = now;
+            else
+                KeysPosted << Rekeyed { now, was.second };
+        }
         Changes.clear();
         Model->clearStatus();
         // (its key may be another now; a new row has none until the rows are read again)
