@@ -57,6 +57,12 @@ namespace
         }
         qt_handleKeyEvent(native, QEvent::KeyPress, code, held, text, false, 1);
         qt_handleKeyEvent(native, QEvent::KeyRelease, code, held, text, false, 1);
+        // The key held with it is let go as well. Qt takes the keyboard's
+        // state from the last key event, and a window that opened inside
+        // the press has had keys of its own before the release above.
+        if (held != Qt::NoModifier)
+            qt_handleKeyEvent(native, QEvent::KeyRelease, held & Qt::ControlModifier ? Qt::Key_Control : held & Qt::AltModifier ? Qt::Key_Alt : Qt::Key_Shift,
+                              Qt::NoModifier, QString(), false, 1);
     }
 
     void click(QWidget *on)
