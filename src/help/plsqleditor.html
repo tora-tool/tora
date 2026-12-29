@@ -16,7 +16,7 @@ code, pre { font-family: monospace; }
 <h1>PL/SQL Editor</h1>
 <p>The PL/SQL Editor is for stored code: packages, procedures, functions, types and triggers. Open it with <b>Database &gt; PL/SQL Editor</b>, or from the <a href="browser.html">Schema Browser</a>: choose an object in the code list and press <b>Load in PL/SQL Editor</b>, or double-click it. It works with Oracle only.</p>
 <h2><a name="layout"></a>Layout</h2>
-<p>On the left is a tree of the schema&#x27;s code, under the headings Package, Procedure, Function and Type. Double-click an object to open it; a package (or a type with a body) opens as two tabs, its specification and its body, named <code>SCHEMA.NAME</code> and <code>SCHEMA.NAME body</code>. <b>New Sheet</b> opens an empty tab; <b>Ctrl+W</b> closes the tab in front.</p>
+<p>On the left is a tree of the schema&#x27;s code, under the headings Package, Procedure, Function and Type. Double-click an object to open it; a package (or a type with a body) opens as two tabs, its specification and its body, named <code>SCHEMA.NAME</code> and <code>SCHEMA.NAME body</code>. <b>New Sheet</b> opens an empty tab; <b>Ctrl+W</b> closes the tab in front. Code typed into an empty tab is compiled into the schema the box in the toolbar shows, unless it names one itself; the tab then carries the name of the object and stays with it.</p>
 <p>Under each editor, a list of <b>Errors</b> and <b>Warnings</b> shows the compiler&#x27;s messages with their line numbers; it hides itself when there are none. Click a message to go to its line. Lines with errors are marked in the margin, and the status bar shows the error of the line the cursor is on.</p>
 <h2><a name="toolbar"></a>The toolbar</h2>
 <table cellpadding="4" cellspacing="0" border="1">

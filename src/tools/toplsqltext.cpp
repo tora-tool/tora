@@ -630,15 +630,27 @@ void toPLSQL::changePackage(const QModelIndex &current, const QModelIndex &previ
 void toPLSQL::compileWarn()
 {
     QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
-    currentEditor()->editor()->compile(toPLSQLEditor::Warning);
+    compileSheet(currentEditor()->editor(), toPLSQLEditor::Warning);
     QApplication::restoreOverrideCursor();
+}
+
+bool toPLSQL::compileSheet(toPLSQLEditor *editor, toPLSQLEditor::CompilationType how)
+{
+    const bool ok = editor->compile(how);
+    for (int i = 0; i < Editors->count(); ++i)
+        if (toPLSQLWidget *each = dynamic_cast<toPLSQLWidget *>(Editors->widget(i)); each && each->editor() == editor && !editor->object().isEmpty())
+        {
+            Editors->setTabText(i, editorName(each));
+            each->setObjectName(editorName(each));
+        }
+    return ok;
 }
 
 void toPLSQL::compile(void)
 {
     // compile only current editor/tab
     QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
-    currentEditor()->editor()->compile(toPLSQLEditor::Production);
+    compileSheet(currentEditor()->editor(), toPLSQLEditor::Production);
     QApplication::restoreOverrideCursor();
 //     refresh();
 }
@@ -661,11 +673,9 @@ void toPLSQL::nextError(void)
 
 void toPLSQL::newSheet(void)
 {
+    // (no schema of its own: it goes where the schema box says when it is compiled)
     toPLSQLWidget *text = new toPLSQLWidget(Editors);
-    if (!Schema->selected().isEmpty())
-        text->editor()->setSchema(Schema->selected());
-    else
-        text->editor()->setSchema(connection().user().toUpper());
+    text->editor()->setEditor(this);
     Editors->addTab(text, tr("Untitled"));
     Editors->setCurrentIndex(Editors->indexOf(text));
 }
@@ -1002,7 +1012,7 @@ void toPLSQL::debug(void)
             return;
         // As the editor's Compile does it (in this thread, as upstream's)
         QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
-        const bool ok = guarded->compile(toPLSQLEditor::Debug);
+        const bool ok = compileSheet(guarded, toPLSQLEditor::Debug);
         QApplication::restoreOverrideCursor();
         if (!ok || guarded->hasErrors())
         {

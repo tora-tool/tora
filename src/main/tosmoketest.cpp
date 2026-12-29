@@ -1678,6 +1678,16 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=plsheet: the schema a new sheet of the PL/SQL Editor is compiled into, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("plsheet"))
+    {
+        if (m_oracle)
+            plsqlSheetSchemaTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=mysqlwork: what TOra says of the work that waits in a MySQL or MariaDB session, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("mysqlwork"))
     {
@@ -1793,6 +1803,8 @@ void toSmokeTest::run()
     schemaWhileListTest();
     schemaHeldTest();
     leftColumnSchemaTest();
+    if (m_oracle)
+        plsqlSheetSchemaTest();
     remarksTest();
     if (m_pg)
         pgZoneTest();

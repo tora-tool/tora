@@ -12,7 +12,9 @@ On the left is a tree of the schema's code, under the headings Package,
 Procedure, Function and Type. Double-click an object to open it; a package
 (or a type with a body) opens as two tabs, its specification and its body,
 named `SCHEMA.NAME` and `SCHEMA.NAME body`. **New Sheet** opens an empty
-tab; **Ctrl+W** closes the tab in front.
+tab; **Ctrl+W** closes the tab in front. Code typed into an empty tab is
+compiled into the schema the box in the toolbar shows, unless it names one
+itself; the tab then carries the name of the object and stays with it.
 
 Under each editor, a list of **Errors** and **Warnings** shows the
 compiler's messages with their line numbers; it hides itself when there

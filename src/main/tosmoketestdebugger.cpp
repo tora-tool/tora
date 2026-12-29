@@ -3355,3 +3355,62 @@ void toSmokeTest::debuggerEditorTest(const QString &owner, bool jdwpWorks)
     wait(500);
     dropAll();
 }
+
+// A sheet of the PL/SQL Editor that holds no object of the database is
+// compiled where the schema box says, and named after what it holds then.
+void toSmokeTest::plsqlSheetSchemaTest()
+{
+    m_doing = "PL/SQL Editor: the schema a new sheet is compiled into";
+    const QString name = "PL/SQL Editor: an untitled sheet is compiled into the schema the box shows, not into the one it showed when the sheet was made; "
+                         "the tab then names the object, and the sheet stays with it";
+    toPLSQL *editor = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (!editor && tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "PL/SQL Editor")
+            editor = qobject_cast<toPLSQL*>(tool->createWindow());
+    toResultSchema *box = editor ? editor->findChild<toResultSchema*>("PLSQLEditorSchemaCombo") : nullptr;
+    QTabWidget *tabs = nullptr;
+    for (QTabWidget *each : editor ? editor->findChildren<QTabWidget*>() : QList<QTabWidget*>())
+        if (qobject_cast<toPLSQLWidget*>(each->widget(0)))
+            tabs = each;
+    if (!box || !tabs || !waitUntil([&] { return box->findText("SYS") >= 0; }, 20))
+    {
+        step(name, false, "no PL/SQL Editor with a list of schemas");
+        return;
+    }
+    const QString own = editor->schema();
+    const auto pick = [&](const QString &schema)
+    {
+        const int at = box->findText(schema);
+        box->setCurrentIndex(at);
+        emit box->activated(at);
+        emit box->textActivated(schema);
+        waitQuiet(15);
+    };
+    const auto compile = [&](const QString &body)
+    {
+        editor->currentEditor()->editor()->setText("create or replace procedure TORA_SHEET_P as\nbegin\n  " + body + ";\nend;");
+        QMetaObject::invokeMethod(editor, "compile");
+        waitQuiet(15);
+    };
+    const auto title = [&] { return tabs->tabText(tabs->currentIndex()); };
+    const QString holds = "select nvl(max(text), '-') from user_source where name = 'TORA_SHEET_P' and line = 3";
+    otherSession("drop procedure TORA_SHEET_P");
+    // the sheet is there, made with the own schema in the box; nobody but SYS makes anything in SYS
+    pick("SYS");
+    compile("null");
+    const QString refused = otherSession(holds).simplified(), titleRefused = title();
+    pick(own);
+    compile("dbms_output.put_line('1')");
+    const QString made = otherSession(holds).simplified(), titleMade = title();
+    pick("SYS");
+    compile("dbms_output.put_line('2')");
+    const QString again = otherSession(holds).simplified(), titleAgain = title();
+    step(name, refused == "-" && titleRefused == "Untitled" && made.contains("'1'") && titleMade == own + ".TORA_SHEET_P"
+               && again.contains("'2'") && titleAgain == titleMade,
+         QString("the box on SYS: the own schema holds [%1], the tab is \"%2\"; on the own: [%3], \"%4\"; on SYS once more: [%5], \"%6\"")
+         .arg(refused, titleRefused, made, titleMade, again, titleAgain));
+    otherSession("drop procedure TORA_SHEET_P");
+    editor->currentEditor()->editor()->setModified(false);
+    toWorkSpaceSingle::Instance().closeToolWidget(editor);
+    waitQuiet(15);
+}

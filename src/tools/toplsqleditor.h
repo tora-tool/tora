@@ -105,6 +105,9 @@ public:
     bool discarded() const { return Discarded; }
     void setDiscarded(bool discarded) { Discarded = discarded; }
     bool readErrors(toConnection &connection);
+    /** Compiles the text into the schema it names, else into the one of the
+     *  object the sheet holds; a sheet that holds none goes where the schema
+     *  box of the PL/SQL Editor says. */
     bool compile(CompilationType t);
 
     void setFilename(const QString &file);
@@ -140,7 +143,7 @@ protected:
     // Pointer to a parent PLSQLEditor tool.
     // This is later used when saving one part of package (spec or body) to
     // find another part and save it as well (if set like that in preferences).
-    toPLSQL *Editor;
+    toPLSQL *Editor = nullptr;
 
     // Error raised when CALLING compilation (as opposed to errors found during compilation)
     // Example: ORA-02303: cannot drop or replace a type with type or table dependents

@@ -37,6 +37,7 @@
 #include <QtCore/QSet>
 #include "widgets/totoolwidget.h"
 #include "editor/tosqltext.h"
+#include "tools/toplsqleditor.h"
 
 // Complete types for the signatures moc generates code for
 Q_MOC_INCLUDE("widgets/totreewidget.h")
@@ -53,7 +54,6 @@ class toPLSQLWidget;
 class toTreeWidgetItem;
 class toResultSchema;
 class toDebugText;
-class toPLSQLEditor;
 
 /*! \brief Advanced PL/SQL Editor. It's based on
 Debugger code. But it can compile PL/SQL unit in all cases.
@@ -134,6 +134,8 @@ class toPLSQL : public toToolWidget
         void openObject(const QString &schema, const QString &name, const QString &type, bool withBody);
         QString schema(void) const override;
         toPLSQLEditor *getAnotherPart(QString &pSchema, QString &pObject, QString &pType);
+        /** Compiles a sheet; its tab is named after what it holds from then on */
+        bool compileSheet(toPLSQLEditor *editor, toPLSQLEditor::CompilationType how);
 
     public slots:
         void compile(void);

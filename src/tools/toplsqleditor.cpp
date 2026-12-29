@@ -152,7 +152,11 @@ bool toPLSQLEditor::compile(CompilationType t)
                                            QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
     sql.replace(create, "\\1CREATE OR REPLACE ");
 
-    const QString owner = unit.owner.isEmpty() ? Schema : unit.owner;
+    QString owner = !unit.owner.isEmpty() ? unit.owner : !Schema.isEmpty() ? Schema : Editor ? Editor->schema() : QString();
+    if (owner.isEmpty())
+        owner = toConnection::currentConnection(this).user().toUpper();
+    const QString heldSchema = Schema, heldType = Type, heldObject = Object;
+    bool made = true;
     compilation_error = "";
     try
     {
@@ -172,7 +176,7 @@ bool toPLSQLEditor::compile(CompilationType t)
         {
             // save compilation execution error to be added to error list later by readErrors()
             compilation_error = exc;
-            ret = false;
+            ret = made = false;
         }
     }
     Schema = owner.toUpper();
@@ -204,6 +208,9 @@ bool toPLSQLEditor::compile(CompilationType t)
         }
     }
     readErrors(toConnection::currentConnection(this));
+    // refused: the sheet holds what it held before
+    if (!made)
+        setData(heldSchema, heldType, heldObject);
     emit contentChanged();
     parent_widget->resizeResults();
 
