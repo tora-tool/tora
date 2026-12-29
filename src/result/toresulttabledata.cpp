@@ -708,7 +708,7 @@ void toResultTableData::setModel(toResultModel *model)
     if (AddWished.set && Model)
     {
         if (!AddWished.bound)
-            AddWished = Wish { true, true, Readings };
+            AddWished = Wish { true, true, Readings, AddWished.own };
         else
             AddWished = Wish();
     }
@@ -765,6 +765,8 @@ void toResultTableData::newRecord()
     if (Posting || PostRuns || !Model)
         return;
     endEdit();
+    // the column the cursor is in: the new row is typed into where the last one was
+    const int column = Model->ownColumns().indexOf(Edit->currentIndex().column());
     if (Model->changed())
     {
         bool adds = false;
@@ -783,7 +785,7 @@ void toResultTableData::newRecord()
             // the rows are read again for the key of the row just posted, and
             // a row added now would go with the old ones: it comes when they
             // are here (updateForm)
-            AddWished = Wish { true, false, 0 };
+            AddWished = Wish { true, false, 0, column };
             // (the reading is asked for by the post, at once; if none begins, the wish is over)
             QTimer::singleShot(0, this, [this]()
             {
@@ -1591,9 +1593,17 @@ void toResultTableData::updateForm()
     if (AddWished.set)
     {
         const bool here = AddWished.bound && Model && AddWished.reading == Readings && Model->state() == toResultModelEdit::Ready;
+        const int column = AddWished.own;
         AddWished = Wish();
         if (here)
+        {
             Edit->addRecord();
+            // in the column the cursor was in before the rows were read again
+            const QList<int> own = Model->ownColumns();
+            const QModelIndex now = Edit->currentIndex();
+            if (column >= 0 && column < own.size() && now.isValid() && Model->rowAdded(now.row()) && !Edit->isColumnHidden(own.at(column)))
+                Edit->setCurrentIndex(Model->index(now.row(), own.at(column)));
+        }
     }
     if (singleAct->isChecked())
         showRecord();

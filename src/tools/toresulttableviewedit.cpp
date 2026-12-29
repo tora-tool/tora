@@ -277,11 +277,21 @@ void toResultTableViewEdit::moveToNew(int row)
 {
     if (row < 0 || !editModel())
         return;
-    // the column of the cursor, else the first shown (the key columns are hidden)
+    // the column of the cursor where that is one of the table's own, else
+    // the first of those that shows. (The model says which they are: the
+    // grid hides its copies of the key only after the first rows came.)
+    const QList<int> own = editModel()->ownColumns();
     int column = selectionModel()->currentIndex().column();
-    if (column < 1 || isColumnHidden(column))
-        for (column = 1; column < editModel()->columnCount() - 1 && isColumnHidden(column); ++column)
-            ;
+    if (!own.contains(column) || isColumnHidden(column))
+    {
+        column = own.value(0, 1);
+        for (const int each : own)
+            if (!isColumnHidden(each))
+            {
+                column = each;
+                break;
+            }
+    }
     setCurrentIndex(editModel()->index(row, column));
     scrollTo(currentIndex());
 }

@@ -264,6 +264,7 @@ class toResultTableData
         {
             bool set = false, bound = false;
             int reading = 0;
+            int own = -1;   // the cursor's column, as its place among the table's own columns
         };
         Wish AddWished;
 

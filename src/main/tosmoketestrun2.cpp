@@ -2564,6 +2564,8 @@ void toSmokeTest::runPart2()
         keyTypesTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         addAfterEditTest(browser);
+    if (alive && browser && !editTable.isEmpty() && !m_oracle)
+        addTwiceTest(browser);
     if (alive && browser)
         errorAtEventTest();
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
