@@ -108,6 +108,11 @@ class toBrowserBaseWidget : public QTabWidget
         /** With no object chosen the pages show nothing: not what the object chosen before left in them.
          *  (A Data page with rows not committed stays on view: they are still to be ended.) */
         void showOrBlank();
+        /** What the pages show is from before: each is read anew when it comes to the front. */
+        void forget()
+        {
+            m_cache.clear();
+        }
         /** Before the browser is closed: also asks about rows posted and not committed. See toResultTableData::mayClose(). */
         bool mayClose();
 

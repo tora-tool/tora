@@ -1350,7 +1350,11 @@ void toBrowser::mainTab_currentChanged(int /*ix*/, Caching caching) // caching =
             return;
         }
         if (caching == NO_USE_CACHE)
+        {
             m_objectsMap[ix]->forceRequery();
+            for (const auto pages = m_browsersMap.values(); toBrowserBaseWidget *each : pages)
+                each->forget();
+        }
         m_objectsMap[ix]->refreshWithParams(schema(), Filter ? Filter->wildCard() : "%");
         changeItem();
     }

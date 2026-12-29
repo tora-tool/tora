@@ -1943,6 +1943,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         pageStaysTest(browser);
         postedElsewhereTest(browser);
         untouchedRowTest(browser);
+        refreshAllPagesTest(browser);
         return;
     }
     recordViewTest(browser);
@@ -1955,6 +1956,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     pageStaysTest(browser);
     postedElsewhereTest(browser);
     untouchedRowTest(browser);
+    refreshAllPagesTest(browser);
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
@@ -4231,6 +4233,91 @@ void toSmokeTest::pageOfTableTest(toBrowser *browser)
     wait(300);
     otherSession("drop table " + a);
     otherSession("drop table " + b);
+}
+
+// Refresh is for all pages of the browser, not for the one in front alone: a
+// page that kept its old rows deleted the row that has the old key by now.
+void toSmokeTest::refreshAllPagesTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_refresh_pages" : "TORA_REFRESH_PAGES";
+    m_doing = "Refresh with another page in front";
+    const QString name = "Schema Browser: Refresh with another page or another kind of object in front: the Data page is read anew when it is shown, "
+                         "and Delete there removes the row that stands there now";
+    otherSession("drop table " + table);
+    otherSession("create table " + table + " (id " + (m_oracle ? "number" : "int") + " primary key, name varchar(20))");
+    const auto gone = qScopeGuard([&] { otherSession("drop table " + table); });
+    const QString holds = m_oracle ? "select listagg(id || '=' || name, ' ') within group (order by id) from " + table
+                          : m_pg ? "select string_agg(id || '=' || name, ' ' order by id) from " + table
+                                 : "select group_concat(concat(id, '=', name) order by id separator ' ') from " + table;
+    const auto fill = [&](const QString &second)
+    {
+        otherChange("delete from " + table);
+        otherChange("insert into " + table + " (id, name) values (1, 'one')");
+        otherChange("insert into " + table + " (id, name) values (2, '" + second + "')");
+    };
+    fill("old");
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        step(name, false, "the Data page did not open");
+        return;
+    }
+    RecordForm form(data, grid);
+    QAction *remove = form.act("Delete current record from table");
+    QStringList wrong;
+    for (const bool otherKind : { false, true })
+    {
+        fill("old");
+        browser->refresh();
+        waitQuiet(15);
+        browserPage(browser, "Data");
+        const bool before = browserPick(browser, table) && waitUntil([&] { return form.rowOf("name", "old") >= 0; }, 15);
+        if (otherKind)
+            toAssistantGui::setControl(browser, "browserObjectType", "Views");
+        else
+            browserPage(browser, "Columns");
+        wait(300);
+        waitQuiet(15);
+        // another session gives the key to another row, and the user refreshes
+        fill("new");
+        otherChange("insert into " + table + " (id, name) values (3, 'old')");
+        browser->refresh();
+        wait(300);
+        waitQuiet(15);
+        if (otherKind)
+        {
+            toAssistantGui::setControl(browser, "browserObjectType", "Tables");
+            wait(300);
+            waitQuiet(15);
+        }
+        const bool picked = browserPick(browser, table);
+        browserPage(browser, "Data");
+        waitUntil([&] { return grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready && grid->editModel()->rowCount() == 3; }, 10);
+        const int rows = grid->editModel() ? grid->editModel()->rowCount() : -1, at = form.rowOf("name", "old");
+        if (at >= 0 && remove)
+        {
+            grid->setCurrentIndex(grid->editModel()->index(at, form.column("name")));
+            grid->selectionModel()->select(grid->currentIndex(), QItemSelectionModel::ClearAndSelect);
+            remove->trigger();
+            data->maybeSave();
+            if (data->hasUncommitted())
+                data->commitPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+        }
+        const QString after = otherSession(holds);
+        if (!before || !picked || rows != 3 || after != "1=one 2=new")
+            wrong << QString("%1 in front: opened %2, picked again %3, %4 rows shown, the row \"old\" deleted: the table holds [%5]")
+                     .arg(otherKind ? "Views" : "Columns").arg(before).arg(picked).arg(rows).arg(after);
+        if (data->hasUncommitted())
+            data->rollbackPosted();
+        grid->revertChanges();
+    }
+    step(name, wrong.isEmpty(), wrong.join(" | "));
+    wait(300);
 }
 
 // The browser moves on when the Data page can: a row the database refuses, or
