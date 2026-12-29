@@ -1259,3 +1259,63 @@ void toSmokeTest::runPart7()
     // without the questions of a program that is closed with work open
     leave(m_failed ? 1 : 0);
 }
+
+// A quota is what the user made it: a look at a tablespace changes nothing,
+// and the unit counts as the number does. The statements are read, never run.
+void toSmokeTest::securityQuotaTest()
+{
+    m_doing = "Security Manager, quotas";
+    const QString name = "Security Manager, Quota: a tablespace chosen again keeps its size, a change of the unit changes it, and the statements say what the list says";
+    toToolWidget *security = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (!security && tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Security Manager")
+            security = tool->createWindow();
+    waitQuiet(15);
+    toSecurityQuota *page = security ? security->findChild<toSecurityQuota*>() : nullptr;
+    const QString user = "TORA_SMOKE_NO_SUCH_USER";
+    if (page)
+        page->changeUser(user);
+    QSpinBox *number = page ? page->Size->findChild<QSpinBox*>() : nullptr;
+    QRadioButton *inKb = nullptr;
+    for (QRadioButton *each : page ? page->Size->findChildren<QRadioButton*>() : QList<QRadioButton*>())
+        if (each->text() == "KB")
+            inKb = each;
+    QTreeWidgetItem *one = page ? page->Tablespaces->topLevelItem(0) : nullptr, *two = page ? page->Tablespaces->topLevelItem(1) : nullptr;
+    if (!one || !two || !number || !inKb)
+    {
+        step(name, !page || page->Tablespaces->topLevelItemCount() < 2 ? false : true, QString("the page %1, %2 tablespaces").arg(page != nullptr)
+             .arg(page ? page->Tablespaces->topLevelItemCount() : 0));
+        return;
+    }
+    const auto choose = [&](QTreeWidgetItem *item)
+    {
+        page->Tablespaces->clearSelection();
+        page->Tablespaces->setCurrentItem(item);
+        item->setSelected(true);
+        wait(100);
+    };
+    const auto sql = [&] { return QStringList(page->sql(user)).join("; ").remove("ALTER USER \"" + user + "\" "); };
+    const QString on = " ON \"" + one->text(0) + "\"";
+    choose(one);
+    page->Value->click();
+    number->setValue(5000);
+    const QString typed = one->text(1), typedSql = sql();
+    choose(two);
+    choose(one);
+    const QString again = one->text(1), againSql = sql();
+    const int shown = number->value();
+    inKb->click();
+    const QString unit = one->text(1), unitSql = sql();
+    page->None->click();
+    const QString none = one->text(1), noneSql = sql();
+    page->Unlimited->click();
+    const QString limitless = one->text(1), limitlessSql = sql();
+    step(name, typed == "5120000 KB" && typedSql == "QUOTA 5120000 K" + on && again == typed && againSql == typedSql && shown == 5000
+               && unit == "5000 KB" && unitSql == "QUOTA 5000 K" + on && none == "None" && noneSql.isEmpty()
+               && limitless == "Unlimited" && limitlessSql == "QUOTA UNLIMITED" + on,
+         QString("5000 MB typed: %1, [%2]; after a look at another: %3, [%4], the field %5; KB pressed: %6, [%7]; None: %8, [%9]")
+         .arg(typed, typedSql, again, againSql).arg(shown).arg(unit, unitSql, none, noneSql) + QString("; Unlimited: %1, [%2]").arg(limitless, limitlessSql));
+    page->changeUser(user);
+    toWorkSpaceSingle::Instance().closeToolWidget(security);
+    waitQuiet(15);
+}

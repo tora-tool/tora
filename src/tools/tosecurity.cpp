@@ -149,24 +149,29 @@ class toSecurityTool : public toTool
 static toSecurityTool SecurityTool;
 
 
+qint64 toSecurityQuota::quota(const toTreeWidgetItem *item, int column)
+{
+    return item->data(column, Qt::UserRole).toLongLong();
+}
+
+void toSecurityQuota::setQuota(toTreeWidgetItem *item, int column, qint64 kilobytes)
+{
+    item->setData(column, Qt::UserRole, kilobytes);
+    item->setText(column, kilobytes == NoQuota ? qApp->translate("toSecurityQuota", "None")
+                          : kilobytes == NoLimit ? qApp->translate("toSecurityQuota", "Unlimited")
+                          : QString::fromLatin1("%1 KB").arg(kilobytes));
+}
+
 void toSecurityQuota::changeSize(void)
 {
     if (CurrentItem)
     {
         if (Value->isChecked())
-        {
-            QString siz;
-            siz = QString::asprintf("%.0f KB", double(Size->value()));
-            CurrentItem->setText(1, siz);
-        }
+            setQuota(CurrentItem, Wanted, Size->value());
         else if (None->isChecked())
-        {
-            CurrentItem->setText(1, qApp->translate("toSecurityQuota", "None"));
-        }
+            setQuota(CurrentItem, Wanted, NoQuota);
         else if (Unlimited->isChecked())
-        {
-            CurrentItem->setText(1, qApp->translate("toSecurityQuota", "Unlimited"));
-        }
+            setQuota(CurrentItem, Wanted, NoLimit);
     }
     else
         SizeGroup->setEnabled(false);
@@ -205,8 +210,8 @@ void toSecurityQuota::update(void)
         while (!tablespaces.eof())
         {
             item = new toResultViewItem(Tablespaces, item, (QString)tablespaces.readValue());
-            item->setText(1, qApp->translate("toSecurityQuota", "None"));
-            item->setText(3, qApp->translate("toSecurityQuota", "None"));
+            setQuota(item, Wanted, NoQuota);
+            setQuota(item, Given, NoQuota);
         }
     }
     TOCATCH
@@ -214,15 +219,15 @@ void toSecurityQuota::update(void)
 
 void toSecurityQuota::clearItem(toTreeWidgetItem *item)
 {
-    item->setText(1, qApp->translate("toSecurityQuota", "None"));
-    item->setText(2, QString());
-    item->setText(3, qApp->translate("toSecurityQuota", "None"));
+    setQuota(item, Wanted, NoQuota);
+    item->setText(Used, QString());
+    setQuota(item, Given, NoQuota);
 }
 
 void toSecurityQuota::clear(void)
 {
     for (toTreeWidgetItem *item = Tablespaces->firstChild(); item; item = item->nextSibling())
-        item->setText(3, qApp->translate("toSecurityQuota", "None"));
+        setQuota(item, Given, NoQuota);
 }
 
 void toSecurityQuota::changeUser(const QString &user)
@@ -253,20 +258,11 @@ void toSecurityQuota::changeUser(const QString &user)
                 maxQuota = quota.readValue().toDouble();
                 if (item)
                 {
-                    QString usedStr;
-                    QString maxStr;
-                    usedStr = QString::asprintf("%.0f KB", usedQuota / 1024);
-                    if (maxQuota < 0)
-                        maxStr = qApp->translate("toSecurityQuota", "Unlimited");
-                    else if (maxQuota == 0)
-                        maxStr = qApp->translate("toSecurityQuota", "None");
-                    else
-                    {
-                        maxStr = QString::asprintf("%.0f KB", maxQuota / 1024);
-                    }
-                    item->setText(1, maxStr);
-                    item->setText(2, usedStr);
-                    item->setText(3, maxStr);
+                    // (a quota below 1 KB is a limit still)
+                    const qint64 limit = maxQuota < 0 ? NoLimit : maxQuota == 0 ? NoQuota : qMax(qint64(1), qRound64(maxQuota / 1024));
+                    setQuota(item, Wanted, limit);
+                    item->setText(Used, QString::asprintf("%.0f KB", usedQuota / 1024));
+                    setQuota(item, Given, limit);
                     item = item->nextSibling();
                 }
             }
@@ -287,15 +283,17 @@ void toSecurityQuota::changeTablespace(void)
     CurrentItem = Tablespaces->selectedItem();
     if (CurrentItem)
     {
-        QString siz = CurrentItem->text(1);
-        if (siz == qApp->translate("toSecurityQuota", "None"))
+        const qint64 limit = quota(CurrentItem, Wanted);
+        if (limit == NoQuota)
             None->setChecked(true);
-        else if (siz == qApp->translate("toSecurityQuota", "Unlimited"))
+        else if (limit == NoLimit)
             Unlimited->setChecked(true);
         else
         {
+            // shown, not typed: the quota stays what it is until the user changes the field
+            const QSignalBlocker shown(Size);
             Value->setChecked(true);
-            Size->setValue(siz.toInt());
+            Size->setValue(int(qMin(limit, qint64(2097151) * 1024)));
         }
     }
     SizeGroup->setEnabled(true);
@@ -306,15 +304,10 @@ QList<QString> toSecurityQuota::sql(const QString &user)
     QList<QString> retval;
     for (toTreeWidgetItem *item = Tablespaces->firstChild(); item; item = item->nextSibling())
     {
-        if (item->text(1) != item->text(3))
+        const qint64 limit = quota(item, Wanted);
+        if (limit != quota(item, Given))
         {
-            QString siz = item->text(1);
-            if (siz.right(2) == QString::fromLatin1("KB"))
-                siz.truncate(siz.length() - 1);
-            else if (siz == qApp->translate("toSecurityQuota", "None"))
-                siz = QString::fromLatin1("0 K");
-            else if (siz == qApp->translate("toSecurityQuota", "Unlimited"))
-                siz = QString::fromLatin1("UNLIMITED");
+            const QString siz = limit == NoLimit ? QString::fromLatin1("UNLIMITED") : QString::fromLatin1("%1 K").arg(limit);
             retval.append(QString::fromLatin1("ALTER USER \"%1\" QUOTA %2 ON \"%3\"").arg(user).arg(siz).arg(item->text(0)));
         }
     }

@@ -160,6 +160,12 @@ class toSecurityQuota : public QWidget, public Ui::toSecurityQuotaUI
     private:
         toTreeWidgetItem *CurrentItem;
         void clearItem(toTreeWidgetItem *item);
+        // A quota in KB; the list shows a text for it. In the column Wanted
+        // the one to have, in the column Given the one the database has
+        enum { Wanted = 1, Used = 2, Given = 3 };
+        static constexpr qint64 NoQuota = 0, NoLimit = -1;
+        static qint64 quota(const toTreeWidgetItem *item, int column);
+        static void setQuota(toTreeWidgetItem *item, int column, qint64 kilobytes);
     public:
         toSecurityQuota(QWidget *parent);
         void changeUser(const QString &);

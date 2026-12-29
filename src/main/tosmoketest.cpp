@@ -1688,6 +1688,16 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=quota: the quotas of the Security Manager, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("quota"))
+    {
+        if (m_oracle)
+            securityQuotaTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=mysqlwork: what TOra says of the work that waits in a MySQL or MariaDB session, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("mysqlwork"))
     {
@@ -1805,6 +1815,8 @@ void toSmokeTest::run()
     leftColumnSchemaTest();
     if (m_oracle)
         plsqlSheetSchemaTest();
+    if (m_oracle)
+        securityQuotaTest();
     remarksTest();
     if (m_pg)
         pgZoneTest();

@@ -113,10 +113,14 @@ void toFilesize::changeType(bool)
     {
         Value->setMaximum(2147483647);
     }
+    // the same number is another size now
+    emit valueChanged();
 }
 
 void toFilesize::setValue(int sizeInKB)
 {
+    // (one change, not one of the unit and one of the number)
+    const QSignalBlocker unit(MBSize);
     if (sizeInKB % 1024 == 0)
     {
         MBSize->setChecked(true);

@@ -94,6 +94,7 @@ class toSmokeTest : public QObject
         void untouchedRowTest(class toBrowser *browser);
         void leftColumnSchemaTest();
         void plsqlSheetSchemaTest();
+        void securityQuotaTest();
         void refreshAllPagesTest(class toBrowser *browser);
         void endElsewhereTest(class toBrowser *browser);
         void gridRefreshTest(class toBrowser *browser);

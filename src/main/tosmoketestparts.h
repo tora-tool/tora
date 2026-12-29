@@ -156,6 +156,7 @@
 #include "core/toextract.h"
 #include "tools/tobrowser.h"
 #include "tools/toanalyze.h"
+#include "tools/tosecurity.h"
 #include "tools/tosecuritytreemodel.h"
 #include "tools/tobrowsercodewidget.h"
 #include "tools/tobrowserschemawidget.h"
