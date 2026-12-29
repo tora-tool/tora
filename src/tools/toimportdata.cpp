@@ -1718,11 +1718,13 @@ void toImportData::loadDone(const toImportLoadResult &result)
         else if (result.commitFailed)
             ;   // the error has said what is known and what is not: nothing here may claim more
         else if (atOnce && result.committed > 0)
-            says << tr("%1 rows are in the table, up to row %2 of the file, and stay there.").arg(grouped(result.committed), grouped(result.committedTo));
+            says << tr("%1 %2, up to row %3 of the file, and that stays: the table keeps no transactions.")
+                    .arg(rowsText(result.committedTableRows()), verb, grouped(result.committedTo));
         else if (result.committed > 0 && doubt)
-            says << tr("%1 rows are committed, up to row %2 of the file.").arg(grouped(result.committed), grouped(result.committedTo)) << unsure();
+            says << tr("%1 %2 and committed, up to row %3 of the file.").arg(rowsText(result.committedTableRows()), verb, grouped(result.committedTo)) << unsure();
         else if (result.committed > 0)
-            says << tr("%1 rows are committed, up to row %2 of the file; the rest was rolled back.").arg(grouped(result.committed), grouped(result.committedTo));
+            says << tr("%1 %2 and committed, up to row %3 of the file; the rest was rolled back.")
+                    .arg(rowsText(result.committedTableRows()), verb, grouped(result.committedTo));
         else if (result.emptiedForGood && atOnce)
             says << tr("Nothing was loaded, and the table is empty: its %1 were removed before the load, which cannot be taken back.")
                     .arg(rowsText(result.emptied));

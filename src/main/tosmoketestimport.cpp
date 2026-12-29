@@ -2951,8 +2951,8 @@ void toSmokeTest::importDeadlockTest()
     };
     deadlocked("Insert, all or nothing, commit at the end", 0, 0, 0, 1000, 500, 100, "0 rows 0-0", "Nothing was loaded");
     deadlocked("Insert, good rows only, commit at the end", 0, 1, 0, 1000, 500, 100, "0 rows 0-0", "Nothing was loaded");
-    deadlocked("Insert, all or nothing, commit every 500, 50 rows sent together", 0, 0, 1, 500, 50, 600, "500 rows 1-500", "500 rows are committed, up to row 501 of the file");
-    deadlocked("Insert, good rows only, commit every 500, rows sent one by one", 0, 1, 1, 500, 1, 600, "500 rows 1-500", "500 rows are committed, up to row 501 of the file");
+    deadlocked("Insert, all or nothing, commit every 500, 50 rows sent together", 0, 0, 1, 500, 50, 600, "500 rows 1-500", "500 rows inserted and committed, up to row 501 of the file");
+    deadlocked("Insert, good rows only, commit every 500, rows sent one by one", 0, 1, 1, 500, 1, 600, "500 rows 1-500", "500 rows inserted and committed, up to row 501 of the file");
     deadlocked("Merge, good rows only, commit at the end", 2, 1, 0, 1000, 500, 100, "0 rows 0-0", "Nothing was loaded");
     // next door: the rows up to 500 are committed and the statement in the
     // deadlock is all its transaction held. Nothing else went with it, so
@@ -3013,7 +3013,7 @@ void toSmokeTest::importDeadlockTest()
     settle();
     // (what a view's rollback takes back TOra does not promise: the window says that it cannot be confirmed)
     deadlocked("Through a view: Insert, good rows only, commit at the end", 0, 1, 0, 1000, 500, 100, "0 rows 0-0", "cannot be confirmed");
-    deadlocked("Through a view: Insert, good rows only, commit every 500", 0, 1, 1, 500, 1, 600, "500 rows 1-500", "500 rows are committed, up to row 501 of the file");
+    deadlocked("Through a view: Insert, good rows only, commit every 500", 0, 1, 1, 500, 1, 600, "500 rows 1-500", "500 rows inserted and committed, up to row 501 of the file");
     deadlocked("Through a view: Insert, all or nothing, commit at the end", 0, 0, 0, 1000, 500, 100, "0 rows 0-0", "cannot be confirmed");
     window->setTable(table);
     settle();
@@ -3249,6 +3249,58 @@ void toSmokeTest::importSeveralTest()
         else
             did << "the assistant's load: " + told.value("key_in_several_rows").toString().left(80);
         delete session;
+    }
+    // A load that stops on the way: what is committed is said in rows of the
+    // table and by what was done to them, as the message of a whole load does.
+    {
+        const QStringList wrongBefore = wrong, didBefore = did;
+        wrong.clear();
+        did.clear();
+        load("Update, commit every row: three rows by the first, none by the second, the third refused by the table",
+             "CITY,NAME\nOslo,New\nBergen,New\nRome,bad\n", 1, "CITY", 1, "1=New 2=New 3=New 4=d 5=e 6=f 7=g",
+             { "3 rows updated and committed, up to row 3 of the file; the rest was rolled back" }, "are committed");
+        load("Update, commit every row: none by the first, the second refused by the table", "CITY,NAME\nBergen,New\nRome,bad\n", 1, "CITY", 1, untouched,
+             { "0 rows updated and committed, up to row 2 of the file; the rest was rolled back" }, "are committed");
+        load("Update, commit every row: one row by the first, the second refused by the table", "CITY,NAME\nRome,New\nOslo,bad\n", 1, "CITY", 1,
+             "1=a 2=b 3=c 4=New 5=e 6=f 7=g", { "1 row updated and committed, up to row 2 of the file; the rest was rolled back" }, "are committed");
+        if (m_mysql)
+        {
+            // a table without transactions: every row is in at once
+            const QString plain = table + "_M";
+            otherSession("drop table " + plain);
+            otherSession("create table " + plain + " (ID int, CITY varchar(20), NAME varchar(20), constraint " + plain + "_C check (NAME <> 'bad')) engine = MyISAM");
+            for (const char *row : { "1, 'Oslo', 'a'", "2, 'Oslo', 'b'", "3, 'Oslo', 'c'", "4, 'Rome', 'd'" })
+                otherChange("insert into " + plain + " values (" + row + ")");
+            window->setTable(plain);
+            window->setFile(write("CITY,NAME\nOslo,New\nBergen,New\nRome,bad\n"));
+            bool ok = settle();
+            pick("importMode", 1);
+            pick("importLoad", 0);
+            pick("importCommit", 0);
+            ok = settle() && ok;
+            for (int row = 0; row < map->rowCount(); ++row)
+                if (QTableWidgetItem *item = map->item(row, 3); item && (item->flags() & Qt::ItemIsUserCheckable))
+                    item->setCheckState(map->item(row, 0)->text().compare("CITY", Qt::CaseInsensitive) == 0 ? Qt::Checked : Qt::Unchecked);
+            wait(300);
+            ok = settle() && waitUntil([&] { return window->checked() && loadButton->isEnabled(); }, 20) && ok;
+            loadButton->click();
+            ok = settle() && ok;
+            const QString said = status->text().simplified();
+            const QString got = otherSession("select group_concat(concat(ID, '=', NAME) order by ID separator ' ') from " + plain);
+            const QString expected = "3 rows updated, up to row 3 of the file, and that stays: the table keeps no transactions";
+            if (!ok || got != "1=New 2=New 3=New 4=d" || !said.contains(expected) || said.contains("are in the table"))
+                wrong << QString("a table without transactions: ready %1, the table holds [%2], the window says: %3").arg(ok).arg(got, said.left(330));
+            else
+                did << "a table without transactions: [" + expected + "]";
+            window->setTable(table);
+            settle();
+            otherSession("drop table " + plain);
+        }
+        step("Import window: a load that stops on the way says what is committed in rows of the table and by what was done to them (three rows changed by one "
+             "row of the file and none by the next are 3 rows updated, not 2; none at all is 0), also for a table without transactions",
+             wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+        wrong = wrongBefore;
+        did = didBefore;
     }
     pick("importMode", 0);
     pick("importLoad", 0);

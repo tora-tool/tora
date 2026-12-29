@@ -988,6 +988,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     result.committedTo = lastDoneRow;
                     result.committedSeveral = result.several;
                     result.committedExtra = result.extra;
+                    result.committedUnmatched = result.unmatched;
                     committedIn = in;
                 }
             };
@@ -1082,6 +1083,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                         result.committedTo = lastDoneRow;
                         result.committedSeveral = result.several;
                         result.committedExtra = result.extra;
+                        result.committedUnmatched = result.unmatched;
                         committedIn = in;
                     }
                 }
@@ -1290,6 +1292,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     result.committedTo = lastDoneRow;
                     result.committedSeveral = result.several;
                     result.committedExtra = result.extra;
+                    result.committedUnmatched = result.unmatched;
                     committedIn = in;
                 }
             }
