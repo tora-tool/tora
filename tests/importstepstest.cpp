@@ -486,6 +486,20 @@ int main(int argc, char **argv)
         check(plant({ "0", "44560.9999999999", "2957003.9999999" }), "day numbers of the other calendar planted");
         out = steps.apply(serial("s32", "1904", "YYYY-MM-DD HH24:MI:SS"));
         check(out.ok() && made() == "m:1904-01-01 00:00:00 | m:2026-01-01 00:00:00 | n:2957003.9999999", "the 1904 calendar the same", made() + text(out.evidence));
+        // a time of day the target has no place for is counted and makes the step a judgment
+        const auto planText = [&](const QStringList &values)
+        {
+            return plant(values) && scratch.exec("UPDATE w_customers SET k8 = 't'");
+        };
+        const QJsonArray dayAndTime { "DD.MM.YYYY HH24:MI:SS", "DD.MM.YYYY" };
+        check(planText({ "31.12.2026 14:30:00", "30.12.2026 00:00:00", "29.12.2026" }), "dates with a time of day planted");
+        toImportRecipe::Step keeps = step("s33", "date_format", "customers", { { "column", "c8" }, { "from", dayAndTime }, { "to", "YYYY-MM-DD HH24:MI:SS" } });
+        out = steps.test(keeps);
+        check(out.ok() && out.cls == "mechanical" && !out.evidence.contains("time_dropped") && out.evidence.value("parsed").toInt() == 3,
+              "a target with a time keeps it", out.cls + text(out.evidence));
+        out = steps.apply(step("s34", "date_format", "customers", { { "column", "c8" }, { "from", dayAndTime }, { "to", "YYYY-MM-DD" } }));
+        check(out.ok() && out.cls == "judgment" && out.evidence.value("time_dropped").toInt() == 1 && made() == "d:2026-12-31 | d:2026-12-30 | d:2026-12-29",
+              "a target without one says how many times of day it drops, and is a judgment; midnight is none", out.cls + made() + text(out.evidence));
         check(steps.start().isEmpty(), "started again");
     }
 

@@ -1583,7 +1583,7 @@ void toImportSteps::perform(Run &run)
                 return;
             }
         }
-        qint64 parsed = 0, already = 0, ambiguous = 0, differ = 0;
+        qint64 parsed = 0, already = 0, ambiguous = 0, differ = 0, timeDropped = 0;
         QHash<QString, qint64> byFormat, settled, differBy;
         QDate earliest, latest;
         cells(QList<int> { run.index(step.keys.value("column").toString()) }, [&](const Cell &cell)
@@ -1620,6 +1620,7 @@ void toImportSteps::perform(Run &run)
             }
             ++parsed;
             ++byFormat[used];
+            timeDropped += !withTime && hasTime && time != QTime(0, 0);
             earliest = earliest.isValid() ? qMin(earliest, date) : date;
             latest = latest.isValid() ? qMax(latest, date) : date;
             // could it be read another way: by another format of the list, or with day and month exchanged
@@ -1682,7 +1683,10 @@ void toImportSteps::perform(Run &run)
         out.evidence["ambiguous"] = ambiguous;
         out.evidence["ambiguous_differ"] = differ;
         out.evidence["settled_by"] = settledBy;
-        out.cls = undecided ? QStringLiteral("judgment") : QStringLiteral("mechanical");
+        if (timeDropped)
+            out.evidence["time_dropped"] = timeDropped;
+        // a time of day the target has no place for is lost with the step: that is for the user to say
+        out.cls = undecided || timeDropped ? QStringLiteral("judgment") : QStringLiteral("mechanical");
         return;
     }
     if (op == QLatin1String("serial_date"))
