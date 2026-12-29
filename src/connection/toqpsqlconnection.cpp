@@ -767,7 +767,8 @@ void toQPSqlConnectionSub::commit()
     const bool was = Broken;
     const bool undone = Aborted || status() == Failed;
     const bool done = query.exec(QString::fromLatin1("COMMIT"));
-    Open = Aborted = Savepoint = UserBegan = Unsettled = false;
+    // (a statement still read has no work before it in a transaction any more)
+    Open = Aborted = Savepoint = UserBegan = Unsettled = Earlier = false;
     if (!done)
     {
         const QSqlError error = query.lastError();
@@ -804,7 +805,7 @@ void toQPSqlConnectionSub::rollback()
     const bool was = Broken;
     const bool changed = hasTransaction();
     const bool done = query.exec(QString::fromLatin1("ROLLBACK"));
-    Open = Aborted = Savepoint = UserBegan = Unsettled = false;
+    Open = Aborted = Savepoint = UserBegan = Unsettled = Earlier = false;
     if (!done)
     {
         ptr.unlock();

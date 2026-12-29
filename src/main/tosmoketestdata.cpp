@@ -1935,6 +1935,7 @@ void toSmokeTest::recordFormAlone()
     recordViewTest(browser);
     addTwiceTest(browser);
     newRowDefaultsTest(browser);
+    commitWhileReadingTest(browser);
     // (Oracle: the steps below are written in the SQL of the other two)
     if (m_oracle)
     {
@@ -3771,6 +3772,90 @@ void toSmokeTest::newRowDefaultsTest(toBrowser *browser)
     if (data && data->hasUncommitted())
         data->rollbackPosted();
     wait(300);
+    otherSession("drop table " + table);
+}
+
+// Commit and Rollback while the grid still reads rows: the tab ends its own
+// reading with them, and nothing then says that changes still wait.
+void toSmokeTest::commitWhileReadingTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_commit_reads" : "TORA_COMMIT_READS";
+    m_doing = "commit while reading " + table;
+    otherSession("drop table " + table);
+    otherSession("create table " + table + (m_oracle ? " (ID number primary key, NOTE varchar2(20))" : m_pg ? " (id int primary key, note varchar(20))"
+                                                                                                         : " (ID int primary key, NOTE varchar(20))"));
+    // enough rows that their reading takes more than one go of the reader
+    otherChange(m_oracle ? "insert into " + table + " select level, 'n' || level from dual connect by level <= 200000"
+                : m_pg ? "insert into " + table + " select g, 'n' || g from generate_series(1, 200000) g"
+                       : "insert into " + table + " with recursive s (n) as (select 1 union all select n + 1 from s where n < 500) "
+                         "select (a.n - 1) * 500 + b.n, concat('n', (a.n - 1) * 500 + b.n) from s a, s b where a.n <= 400");
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QStringList wrong;
+    if (!openData(browser, table, data, grid))
+        wrong << "the Data tab did not open";
+    else
+    {
+        RecordForm form(data, grid);
+        QAction *post = form.act("Post"), *commit = form.act("Commit the rows posted here"), *rollback = form.act("Roll back the rows posted here");
+        if (!post || !commit || !rollback)
+            wrong << "no Post, Commit or Rollback";
+        else
+            for (const bool commits : { true, false })
+            {
+                waitUntil([&] { return grid->editModel() && grid->editModel()->columnCount() > 1 && grid->editModel()->rowCount() > 0; }, 15);
+                waitQuiet(15);
+                // the first row shown, whichever it is (PostgreSQL puts a changed row last)
+                const int rows = grid->editModel() ? grid->editModel()->rowCount() : -1;
+                const QString id = rows > 0 ? grid->editModel()->index(0, form.column("id")).data(Qt::EditRole).toString() : QString();
+                const QString before = id.isEmpty() ? QString() : otherSession("select note from " + table + " where id = " + id);
+                const QString typed = commits ? "kept" : "dropped";
+                const bool set = rows > 0 && grid->editModel()->setData(grid->editModel()->index(0, form.column("note")), typed, Qt::EditRole);
+                post->trigger();
+                const bool posted = waitUntil([&] { return data->hasUncommitted(); }, 15);
+                // the rows are read again, in the session that holds the posted row, and the reading is held behind its first rows
+                toTestBarrier::arm("fetch.slice");
+                auto release = qScopeGuard([] { toTestBarrier::open("fetch.slice"); });
+                if (QAction *refresh = form.act("Refresh data"))
+                    refresh->trigger();
+                // (PostgreSQL reads on to the end of the rows; the others stop behind what the grid asked for)
+                const bool reading = waitUntil([] { return toTestBarrier::reached("fetch.slice"); }, m_pg ? 15 : 3) || !m_pg;
+                waitUntil([&] { return grid->editModel() && grid->editModel()->columnCount() > 1 && grid->editModel()->rowCount() > 0; }, 15);
+                QStringList heard;
+                QMetaObject::Connection hears;
+                if (m_window && m_window->statusBar())
+                {
+                    m_window->statusBar()->clearMessage();
+                    hears = connect(m_window->statusBar(), &QStatusBar::messageChanged, this, [&heard](const QString &text)
+                    {
+                        if (!text.simplified().isEmpty())
+                            heard << text.simplified();
+                    });
+                }
+                (commits ? commit : rollback)->trigger();
+                toTestBarrier::open("fetch.slice");
+                waitUntil([&] { return !data->hasUncommitted(); }, 15);
+                wait(2500);
+                waitQuiet(15);
+                disconnect(hears);
+                const QString wanted = commits ? "Committed the rows posted to" : "Rolled back the rows posted to";
+                const QString holds = id.isEmpty() ? QString() : otherSession("select note from " + table + " where id = " + id);
+                const bool waits = heard.join(' ').contains("still wait");
+                if (!set || !posted || !reading || !heard.join(' ').contains(wanted) || waits || holds != (commits ? typed : before))
+                    wrong << QString("%1: typed %2, posted %3, reading %4, row %5 [%6] now [%7], said: %8")
+                             .arg(commits ? "Commit" : "Rollback").arg(set).arg(posted).arg(reading).arg(id, before, holds, "\"" + heard.join("\", \"").left(170) + "\"");
+            }
+    }
+    step("Data tab: Commit and Rollback while the grid still reads rows: the status line says what was committed or rolled back, and "
+         "nothing says that changes still wait", wrong.isEmpty(), wrong.join(" | "));
+    if (data && data->hasUncommitted())
+        data->rollbackPosted();
+    // (a reading that is not at its end keeps the table from being dropped on MySQL)
+    if (grid)
+        grid->slotStop();
+    wait(1500);
     otherSession("drop table " + table);
 }
 

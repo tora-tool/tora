@@ -2568,6 +2568,8 @@ void toSmokeTest::runPart2()
         addTwiceTest(browser);
     if (alive && browser && !editTable.isEmpty())
         newRowDefaultsTest(browser);
+    if (alive && browser && !editTable.isEmpty())
+        commitWhileReadingTest(browser);
     if (alive && browser)
         errorAtEventTest();
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
