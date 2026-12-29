@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "core/toqueryremarks.h"
 #include "core/tosubstitution.h"
 
 #include <QtCore/QJsonArray>
@@ -86,6 +87,9 @@ class toAssistantContext
             QStringList columns;
             /** Rows a statement that is no query changed; -1 if not known */
             qint64 processed = -1;
+            /** What the database said of a statement that worked: warnings,
+             *  or Oracle's "success with compilation error" */
+            toQueryRemarks remarks;
         };
 
         /** The kind of database: what SQL it takes and where its dictionary is */

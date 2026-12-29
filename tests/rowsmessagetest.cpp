@@ -58,7 +58,7 @@ int main()
     expectRemarks("1 row updated.", 2, { "Data truncated for column 'v' at row 1", "Out of range value for column 'n' at row 1" }, "SHOW WARNINGS",
                   "1 row updated. 2 warnings:\nData truncated for column 'v' at row 1\nOut of range value for column 'n' at row 1");
     // more texts than the count that came with them: the texts count
-    expectRemarks("1 row updated.", 0, { "created with compilation errors" }, QString(), "1 row updated. 1 warning:\ncreated with compilation errors");
+    expectRemarks("1 row updated.", 0, { "created with compilation errors" }, QString(), "1 row updated. 1 warning: created with compilation errors");
     expect("DELETE FROM RULES\n WHERE RULE_CODE IN ('A','B')", 1320, "1320 rows deleted.");
     expect("delete from t where 1 = 0", 0, "0 rows deleted.");
     expect("update t set a = 1", 1, "1 row updated.");

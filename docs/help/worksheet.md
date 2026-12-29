@@ -370,6 +370,13 @@ the warnings itself, because any statement sent in between would change what
 `ROW_COUNT()` gives you next: run `SHOW WARNINGS` as your next statement to
 read them.
 
+On Oracle a trigger, a procedure, a package or a `FORCE` view that is
+created with compilation errors is answered with a notice, not an error.
+The entry and the status bar give it, as in
+`Statement executed. 1 warning: ORA-24344: success with compilation error`,
+and the object is there but invalid: open it in the PL/SQL Editor to see
+its errors on their lines.
+
 The **Log** tab, the last of the group, shows the program's own log: which
 Oracle client was loaded, how the schema lists were read, and the PL/SQL
 debugger's lines when **Log the PL/SQL debugger** is checked there. The

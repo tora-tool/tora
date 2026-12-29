@@ -2479,14 +2479,16 @@ void toSmokeTest::schemaWhileListTest()
 void toSmokeTest::remarksTest()
 {
     m_doing = "SQL Editor: what the server remarks on a statement";
-    if (!m_mysql)
+    if (!m_mysql && !m_oracle)
         return;
     toWorksheet *sheet = nullptr;
     for (toTool *tool : ToolsRegistrySing::Instance())
         if (!sheet && tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
             sheet = qobject_cast<toWorksheet *>(tool->createWindow());
-    const QString alone = "SQL Editor, MySQL: a statement the server answered with warnings says how many, and nothing of TOra's is sent before the next one";
-    const QString script = "SQL Editor, MySQL: a script says the warnings of each of its statements";
+    const QString alone = m_oracle ? "SQL Editor, Oracle: a trigger or a view created with compilation errors says so, one that compiles and a query do not"
+                          : "SQL Editor, MySQL: a statement the server answered with warnings says how many, and nothing of TOra's is sent before the next one";
+    const QString script = m_oracle ? "SQL Editor, Oracle: a script says which of its statements created something with compilation errors"
+                           : "SQL Editor, MySQL: a script says the warnings of each of its statements";
     if (!sheet)
     {
         step(alone, false, "no SQL Editor");
@@ -2512,6 +2514,8 @@ void toSmokeTest::remarksTest()
     const auto run = [&](const QString &sql, const char *how = "slotExecute")
     {
         sheet->editor()->setText(sql);
+        // on the statement, not on a line that only ends it
+        sheet->editor()->setCursorPosition(0, 0);
         QMetaObject::invokeMethod(sheet, how);
         wait(300);
         waitRan(sheet, 30);
@@ -2534,6 +2538,76 @@ void toSmokeTest::remarksTest()
                 most = qMax(most, view->model()->rowCount());
         return most;
     };
+    if (m_oracle)
+    {
+        const auto state = [&](const QString &name) { return otherSession("select nvl(max(status), 'gone') from user_objects where object_name = '" + name + "'"); };
+        const QString bad = "create or replace trigger tora_e_trg before insert on tora_e_t for each row\nbegin\n  :new.nope := 1;\nend;";
+        const QString good = "create or replace trigger tora_e_trg before insert on tora_e_t for each row\nbegin\n  :new.n := 1;\nend;";
+        const QString view = "create or replace force view tora_e_v as select nope from tora_e_missing";
+        otherSession("begin execute immediate 'drop view tora_e_v'; exception when others then null; end;");
+        otherSession("begin execute immediate 'drop table tora_e_t purge'; exception when others then null; end;");
+        run("create table tora_e_t (n number)");
+        QStringList wrong;
+        run(bad + "\n/\n");
+        const QString said = status(), kept = logged("tora_e_trg");
+        if (!said.contains("1 warning") || !said.contains("ORA-24344") || !kept.contains("ORA-24344") || state("TORA_E_TRG") != "INVALID")
+            wrong << "a trigger that does not compile (" + state("TORA_E_TRG") + "): " + said + " / Messages: " + kept;
+        run(view);
+        const QString forced = status();
+        if (!forced.contains("1 warning") || !forced.contains("ORA-24344") || state("TORA_E_V") != "INVALID")
+            wrong << "a FORCE view on a table that is not there (" + state("TORA_E_V") + "): " + forced;
+        run(good + "\n/\n");
+        const QString fine = status();
+        if (fine.contains("warning") || state("TORA_E_TRG") != "VALID")
+            wrong << "a trigger that compiles (" + state("TORA_E_TRG") + "): " + fine;
+        run("alter trigger tora_e_trg compile");
+        if (status().contains("warning"))
+            wrong << "a compile of a valid trigger: " + status();
+        // a NULL left out of an aggregate is no remark on a query
+        run("select max(n) as tora_e_max from (select cast(null as number) n from dual union all select 1 from dual)");
+        const QString query = status() + " / " + logged("tora_e_max");
+        if (query.contains("warning") || cell() != "1")
+            wrong << "a query over a NULL: " + query + ", its row " + cell();
+        run("insert into tora_e_t values (5)");
+        if (status().contains("warning") || !status().contains("1 row inserted."))
+            wrong << "an insert: " + status();
+        rollBack(sheet);
+        step(alone, wrong.isEmpty(), wrong.isEmpty() ? QString("the trigger: %1; the view: %2; one that compiles: %3; a query: %4").arg(said, forced, fine, query)
+             : wrong.join(" | "));
+
+        wrong.clear();
+        run(good + "\n/\n" + view + ";\n" + bad + "\n/\n", "slotExecuteAll");
+        // every line of Messages for the two triggers and the view, the earlier runs' too
+        QStringList lines;
+        int marked = 0, unmarked = 0, clean = 0, views = 0;
+        for (QTabWidget *tabs : sheet->findChildren<QTabWidget *>())
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabText(i).remove('&') == "Messages")
+                    if (QTreeWidget *list = qobject_cast<QTreeWidget *>(tabs->widget(i)))
+                        for (int j = 0; j < list->topLevelItemCount(); ++j)
+                        {
+                            const QString ran = list->topLevelItem(j)->text(0).simplified(), told = list->topLevelItem(j)->text(1).simplified();
+                            const bool noted = told.contains("ORA-24344");
+                            if (ran.contains(":new.nope"))
+                                ++(noted ? marked : unmarked);
+                            else if (ran.contains(":new.n :=") && !told.contains("warning"))
+                                ++clean;
+                            else if (ran.contains("force view") && noted)
+                                ++views;
+                            lines << ran.right(24) + " => " + told.left(40);
+                        }
+        // each ran once alone and once in the script
+        if (marked != 2 || unmarked != 0 || clean != 2 || views != 2 || state("TORA_E_TRG") != "INVALID")
+            wrong << QString("the trigger %1; with the notice %2, without %3, the one that compiles clean %4, the view %5; Messages: %6")
+                     .arg(state("TORA_E_TRG")).arg(marked).arg(unmarked).arg(clean).arg(views).arg(lines.join(" || "));
+        step(script, wrong.isEmpty(), wrong.isEmpty() ? QString("the statement that does not compile says so each time it ran, the one that compiles does not") : wrong.join(" | "));
+        otherSession("begin execute immediate 'drop view tora_e_v'; exception when others then null; end;");
+        otherSession("begin execute immediate 'drop table tora_e_t purge'; exception when others then null; end;");
+        sheet->editor()->setModified(false);
+        toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+        wait(300);
+        return;
+    }
     run("drop table if exists " + t);
     run("create table " + t + " (v varchar(5), n tinyint)");
     // a session that takes what does not fit and says so in warnings

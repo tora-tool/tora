@@ -540,6 +540,7 @@ void toAssistantSession::next()
                 return;
             }
             rows = give(q, *full ? -1 : qint64(processed));
+            rows.remarks = q->remarks();
             job.done(rows);
             next();
         });
@@ -2410,8 +2411,9 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         auto notRan = std::make_shared<bool>(false);
         create.done = [result, before, notRan](const Rows &rows)
         {
-            // "success with compilation error" is a compile that ran
-            result->ran = rows.ok || rows.error.contains("ORA-24344");
+            // (a compile that left errors ran: Oracle says so in a notice, and
+            // the errors are read from the dictionary)
+            result->ran = rows.ok;
             *notRan = !result->ran;
             if (!rows.ok)
                 result->message = rows.error;
@@ -2464,11 +2466,11 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
                 if (*notRan)
                     return;     // the view was not replaced, and has its triggers
                 if (rows.ok)
-                    result->triggersKept << name;
-                else if (rows.error.contains("ORA-24344"))
                 {
                     result->triggersKept << name;
-                    result->triggerProblems << tr("%1 was created again, but does not compile on the view as it is now").arg(name);
+                    // Oracle's notice: created, with compilation errors
+                    if (!rows.remarks.isEmpty())
+                        result->triggerProblems << tr("%1 was created again, but does not compile on the view as it is now").arg(name);
                 }
                 else
                 {
@@ -2606,8 +2608,8 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
     restore.sql = parts.value(0);
     restore.done = [outcome, skip](const Rows &rows)
     {
-        // ("success with compilation error" is a source that is in again)
-        if (!rows.ok && !rows.error.contains("ORA-24344"))
+        // (a source that is in again with compilation errors is in again)
+        if (!rows.ok)
         {
             outcome->refused = rows.error;
             *skip = true;
@@ -2647,8 +2649,12 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
             {
                 if (*skip)
                     return;
-                if (rows.ok || rows.error.contains("ORA-24344"))
+                if (rows.ok)
+                {
                     outcome->triggers << name;
+                    if (!rows.remarks.isEmpty())
+                        outcome->triggerProblems << tr("%1 was created again, but does not compile on the view as it is now").arg(name);
+                }
                 else
                 {
                     *gone = true;

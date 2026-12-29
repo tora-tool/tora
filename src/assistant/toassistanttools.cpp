@@ -3379,7 +3379,11 @@ QList<toAssistantTool> makeTools()
                     {
                         entry.insert("view_triggers_created_again", QJsonArray::fromStringList(compiled.triggersKept));
                         if (!compiled.triggerProblems.isEmpty())
+                        {
                             entry.insert("view_trigger_problems", QJsonArray::fromStringList(compiled.triggerProblems));
+                            // a trigger that does not compile, or is gone, is not "all valid"
+                            state->allValid = false;
+                        }
                         entry.insert("view_trigger_note", "Oracle drops the INSTEAD OF triggers of a view it replaces. TOra saved their source before the compile and "
                                                           "created them again from it. Tell the user about each one that has a problem: it may not fit the new view.");
                     }

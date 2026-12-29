@@ -91,6 +91,12 @@ public:
 	SqlStatement(OciConnection& conn, OciHandle<OCIStmt> &handle, ub4 lang=OCI_NTV_SYNTAX, int bulk_rows=g_OCIPL_BULK_ROWS);
 
 	bool execute_internal(ub4 rows, ub4 mode);
+	// what the server said of a statement that worked (OCI_SUCCESS_WITH_INFO),
+	// as "ORA-24344: success with compilation error"; empty when it said nothing
+	const tstring& info() const
+	{
+		return _info;
+	}
 	ub4 row_count() const;
 	ub4 fetched_rows() const;
 
@@ -348,6 +354,7 @@ public:	//todo delete me - these fields should not be public
 	const ub4 _lang;
 	const tstring _orig_stmt;
 	mutable tstring _parsed_stmt;
+	tstring _info;
 
 	unsigned _state;
 	STMT_TYPE _stmt_type;

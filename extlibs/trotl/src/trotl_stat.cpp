@@ -540,6 +540,15 @@ bool SqlStatement::execute_internal(ub4 rows, ub4 mode)
 	//std::cout << std::endl
 	//	<< "_iters:" << _iters << std::endl;
 
+	// read before anything else uses the error handle
+	if (res == OCI_SUCCESS_WITH_INFO)
+	{
+		OraText buffer[1024];
+		sb4 errorcode = 0;
+		if (OCICALL(OCIErrorGet(_errh, 1/*recordno*/, NULL, &errorcode, buffer, sizeof(buffer), OCI_HTYPE_ERROR)) == OCI_SUCCESS)
+			_info = (const char*)buffer;
+	}
+
 	_state |= EXECUTED;
 	_last_row = _last_buff_row = 0;
 	// (a statement that failed has no columns to define: asking for them

@@ -89,6 +89,9 @@ QString toRemarksMessage(const toQueryRemarks &remarks)
     const int count = qMax(remarks.warnings, int(remarks.texts.size()));
     QString said = count == 1 ? QCoreApplication::translate("toRowsMessage", "1 warning")
                    : QCoreApplication::translate("toRowsMessage", "%1 warnings").arg(count);
+    // one text on the line of what was said, several each on its own
+    if (remarks.texts.size() == 1)
+        return said + QLatin1String(": ") + remarks.texts.first();
     if (!remarks.texts.isEmpty())
         return said + QLatin1String(":\n") + remarks.texts.join(QLatin1Char('\n'));
     if (!remarks.listedBy.isEmpty())

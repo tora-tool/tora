@@ -5854,6 +5854,19 @@ void toSmokeTest::assistantViewTriggerTest()
             return said;
         };
         const auto names = [](const QJsonObject &entry) { return entry.value("view_triggers_created_again").toVariant().toStringList().join(","); };
+        // the whole answer, for what it says of all units together
+        const auto answer = [&](const QString &sql)
+        {
+            bool answered = false;
+            QJsonObject told;
+            toAssistantTools::find("compile_object")->run(QJsonObject { { "sql", sql } }, session, [&](const QJsonObject &given)
+            {
+                told = given;
+                answered = true;
+            });
+            waitUntil([&] { return answered; }, 30);
+            return told;
+        };
 
         compile("create or replace trigger tora_smoke_vt_trg instead of insert on tora_smoke_vt for each row begin insert into tora_smoke_vt_t values (42); end;");
         QString found = listed();
@@ -5887,6 +5900,19 @@ void toSmokeTest::assistantViewTriggerTest()
         expect("a view its trigger does not fit", found != "gone" && (found == "VALID" || problems.contains("TORA_SMOKE_VT_TRG"))
                && after == "2 column(s), trigger VALID ENABLED, insert by the trigger",
                "the trigger then " + found + ", told: " + problems + "; after Undo: " + after + " | " + said);
+
+        // a trigger that reads a column the new view does not have: it is there, INVALID, and the answer says so
+        compile("create or replace trigger tora_smoke_vt_trg instead of insert on tora_smoke_vt for each row begin insert into tora_smoke_vt_t values (:new.v); end;");
+        const QString fits = otherSession("select nvl(max(status), 'gone') from user_objects where object_name = 'TORA_SMOKE_VT_TRG' and object_type = 'TRIGGER'");
+        const QJsonObject whole = answer("create or replace view tora_smoke_vt as select id from tora_smoke_vt_t");
+        const QJsonObject lost = whole.value("compiled").toArray().at(0).toObject();
+        const QString told = lost.value("view_trigger_problems").toVariant().toStringList().join("; ");
+        found = otherSession("select nvl(max(status), 'gone') from user_objects where object_name = 'TORA_SMOKE_VT_TRG' and object_type = 'TRIGGER'");
+        said = undo();
+        const QString back = otherSession("select nvl(max(status), 'gone') from user_objects where object_name = 'TORA_SMOKE_VT_TRG' and object_type = 'TRIGGER'");
+        expect("a trigger that reads a column the view lost", fits == "VALID" && found == "INVALID" && told.contains("TORA_SMOKE_VT_TRG") && told.contains("does not compile")
+               && !whole.value("all_valid").toBool(true) && back == "VALID",
+               QString("before %1, then %2, told: %3, all_valid %4; after Undo %5 | %6").arg(fits, found, told, whole.value("all_valid").toBool(true) ? "true" : "false", back, said));
     }
     answers.stop();
     step("Assistant, compile_object of a view: its INSTEAD OF trigger, which Oracle drops with the view it replaces, is there afterwards, enabled or disabled as it was, "

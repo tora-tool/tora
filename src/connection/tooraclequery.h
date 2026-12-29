@@ -143,5 +143,19 @@ class oracleQuery : public queryImpl
 
             return ret;
         }
+
+        /** Oracle's notice on a statement that worked, as "success with
+         *  compilation error" for an object created invalid. */
+        toQueryRemarks remarks() override
+        {
+            toQueryRemarks said;
+            const QString info = Query ? QString::fromUtf8(Query->info().c_str()).trimmed() : QString();
+            if (!info.isEmpty())
+            {
+                said.warnings = 1;
+                said.texts << info;
+            }
+            return said;
+        }
 }; //   class oracleQuery : public toQueryAbstr::queryImpl
 

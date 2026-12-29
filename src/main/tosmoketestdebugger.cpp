@@ -2385,6 +2385,19 @@ void toSmokeTest::debuggerWindowTest(const QString &owner)
          before == "FALSE" && questioned && after == "TRUE",
          QString("plsql_debug before %1, after %2; status: %3; asked: %4").arg(before, after, statusText(), QString(asked.join(" | ")).replace('\n', ' ')));
 
+    // A unit that does not compile: the compile for debugging says so
+    asked.clear();
+    otherSession("create or replace procedure tora_dbg_e_gone as begin null; end;");
+    otherSession("create or replace procedure tora_dbg_e_bad as begin tora_dbg_e_gone; end;");
+    otherSession("drop procedure tora_dbg_e_gone");
+    window->debug({owner, "TORA_DBG_E_BAD", "PROCEDURE"}, QString());
+    waitUntil([&] { return statusText().contains("TORA_DBG_E_BAD compiled") || statusText().contains("failed"); }, 30);
+    const QString badSaid = statusText();
+    step(name + ": a unit that does not compile: the compile for debugging says that it has errors",
+         badSaid.contains("compiled with errors") && !badSaid.contains("Set breakpoints"),
+         QString("status: %1; asked: %2").arg(badSaid, QString(asked.join(" | ")).replace('\n', ' ').left(200)));
+    otherSession("drop procedure tora_dbg_e_bad");
+
     // The procedure: its source, a breakpoint from the margin, the call
     asked.clear();
     window->debug({owner, "TORA_DBG_SMOKE", "PROCEDURE"}, QString());

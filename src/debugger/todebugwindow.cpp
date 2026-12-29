@@ -7,6 +7,7 @@
 // executable aside from Oracle client libraries.
 
 
+#include "core/torowsmessage.h"
 #include "core/toeditortheme.h"
 #include "debugger/todebugwindow.h"
 #include <QtCore/QJsonObject>
@@ -1368,22 +1369,26 @@ void toDebugger::debug(const toDebugUnit &unit, const QString &routine, int line
                     return;
                 }
                 setStatus(tr("Compiling %1 with debug information...").arg(titleOf(unit)));
-                inBackground<int>(
+                inBackground<QString>(
                     this,
                     [connection, use, unit] {
                         toConnectionSubLoan loan(*connection);
                         toQuery query(loan, compileForDebug(unit), toQueryParams());
                         query.eof();
-                        return 0;
+                        // Oracle's notice on a compile that left errors
+                        return toRemarksMessage(query.remarks());
                     },
-                    [this, unit, routine, line, launch](const int &, const QString &problem) {
+                    [this, unit, routine, line, launch](const QString &remarked, const QString &problem) {
                         if (!launchCurrent(launch))
                             return;
                         endLaunch();
                         debug(unit, routine, line, false);
                         if (!problem.isEmpty())
-                            setStatus(problem.contains(QLatin1String("ORA-24344")) ? tr("%1 compiled with errors: fix them in the PL/SQL Editor first.").arg(titleOf(unit))
-                                                                                   : tr("The compile failed: %1").arg(problem));
+                            setStatus(tr("The compile failed: %1").arg(problem));
+                        else if (remarked.contains(QLatin1String("ORA-24344")))
+                            setStatus(tr("%1 compiled with errors: fix them in the PL/SQL Editor first.").arg(titleOf(unit)));
+                        else if (!remarked.isEmpty())
+                            setStatus(tr("%1 compiled for debugging. %2").arg(titleOf(unit), remarked));
                         else
                             setStatus(tr("%1 compiled with debug information. Set breakpoints in the margin, then Run (F11).").arg(titleOf(unit)));
                     });
