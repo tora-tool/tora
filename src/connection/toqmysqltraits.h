@@ -34,6 +34,7 @@
 #pragma once
 
 #include "core/toconnectiontraits.h"
+#include "core/tosqlliteral.h"
 #include "core/toconnection.h"
 
 class toQMySqlTraits: public toConnectionTraits
@@ -74,51 +75,12 @@ class toQMySqlTraits: public toConnectionTraits
             return true;
         }
 
+        /** A text for a session of which no more is known than that it is
+         *  MySQL's; who has the session writes with its mode
+         *  (toSqlLiteral::text). */
         QString quoteVarchar(const QString &name) const override
         {
-        	return quoteVarcharStatic(name);
-        }
-
-        static QString quoteVarcharStatic(const QString &name)
-        {
-        	QString retval;
-        	retval.append('\'');
-        	for (int j = 0; j < name.length(); j++)
-        	{
-        		QChar d = name.at(j);
-        		// by its code: toLatin1() is 0 for every character beyond
-        		// Latin-1, which wrote each of them as a NUL
-        		switch (d.unicode())
-        		{
-        		case 0:
-        			retval += QString::fromLatin1("\\0");
-        			break;
-        		case '\n':
-        			retval += QString::fromLatin1("\\n");
-        			break;
-        		case '\t':
-        			retval += QString::fromLatin1("\\t");
-        			break;
-        		case '\r':
-        			retval += QString::fromLatin1("\\r");
-        			break;
-        		case '\'':
-        			// doubled: right with NO_BACKSLASH_ESCAPES too, where
-        			// a backslash before it would end the text
-        			retval += QString::fromLatin1("\'\'");
-        			break;
-        		case '\"':
-        			retval += QString::fromLatin1("\\\"");
-        			break;
-        		case '\\':
-        			retval += QString::fromLatin1("\\\\");
-        			break;
-        		default:
-        			retval += d;
-        		}
-        	}
-        	retval.append('\'');
-        	return retval;
+        	return toSqlLiteral::text(toSqlLiteral::MySql, name);
         }
 
         QList<QString> primaryKeys(toConnection &, toCache::ObjectRef const&) const override;

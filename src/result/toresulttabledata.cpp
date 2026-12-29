@@ -152,11 +152,15 @@ namespace
     // A text as the statement names it. The Oracle connection takes every
     // carriage return out of a statement's text, so one that belongs to the
     // value is written as CHR(13).
-    QString textLiteral(toConnection const &connection, toConnectionTraits const &traits, QString const &text)
+    // MySQL writes a text by the mode of the session that reads it.
+    QString textLiteral(toConnectionSubLoan &conn, QString const &text)
     {
+        toConnection const &connection = conn.ParentConnection;
         if (text.contains(QLatin1Char('\r')) && connection.providerIs("Oracle"))
             return toSqlLiteral::text(toSqlLiteral::Oracle, text);
-        return traits.quoteVarchar(text);
+        if (connection.providerIs("QMYSQL"))
+            return toSqlLiteral::text(toSqlLiteral::MySql, text, conn->textModes());
+        return connection.getTraits().quoteVarchar(text);
     }
 
     // A value of a row as the statement names it. Bytes (the key of a
@@ -170,11 +174,11 @@ namespace
                : connection.providerIs("Oracle") ? toSqlLiteral::Oracle : toSqlLiteral::Other;
     }
 
-    QString rowLiteral(toConnection const &connection, toConnectionTraits const &traits, toQValue const &value)
+    QString rowLiteral(toConnectionSubLoan &conn, toQValue const &value)
     {
         if (value.isBinary())
-            return toSqlLiteral::binary(literalDialect(connection), value.toByteArray());
-        return textLiteral(connection, traits, value.editData());
+            return toSqlLiteral::binary(literalDialect(conn.ParentConnection), value.toByteArray());
+        return textLiteral(conn, value.editData());
     }
 }
 
@@ -189,9 +193,8 @@ QString toResultTableData::declaredType(toConnectionSubLoan &conn, const QString
         return QString();
     if (!DeclaredRead)
     {
-        toConnectionTraits const &traits = conn.ParentConnection.getTraits();
         const QString sql = QString("SELECT column_name, column_type FROM information_schema.columns WHERE table_schema = %1 AND table_name = %2")
-                            .arg(traits.quoteVarchar(Owner), traits.quoteVarchar(Table));
+                            .arg(textLiteral(conn, Owner), textLiteral(conn, Table));
         auto types = std::make_shared<QHash<QString, QString>>();
         postStep([sql, types](toConnectionSubLoan &loan)
         {
@@ -215,7 +218,7 @@ QString toResultTableData::declaredType(toConnectionSubLoan &conn, const QString
 // statement names it
 QString toResultTableData::typedLiteral(toConnectionSubLoan &conn, int column, toQValue const &value, toSqlLiteral::Use use)
 {
-    const QString literal = rowLiteral(conn.ParentConnection, conn.ParentConnection.getTraits(), value);
+    const QString literal = rowLiteral(conn, value);
     if (value.isBinary())
         return literal;
     return toSqlLiteral::typed(literalDialect(conn.ParentConnection), declaredType(conn, Model->headerData(column, Qt::Horizontal, Qt::DisplayRole).toString()),
@@ -2209,13 +2212,13 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
                 ? QString("SELECT column_name, CASE WHEN virtual_column = 'YES' AND data_type_owner IS NULL THEN 'computed' "
                           "WHEN identity_column = 'YES' THEN 'numbered' ELSE 'plain' END "
                           "FROM sys.all_tab_cols WHERE owner = %1 AND table_name = %2")
-                        .arg(connTraits.quoteVarchar(Owner), connTraits.quoteVarchar(Table))
+                        .arg(textLiteral(conn, Owner), textLiteral(conn, Table))
                 : QString("SELECT column_name, %1 FROM information_schema.columns WHERE table_schema = %2 AND table_name = %3")
                         .arg(mysql ? "CASE WHEN COALESCE(generation_expression, '') <> '' THEN 'computed' "
                                      "WHEN extra LIKE '%auto_increment%' THEN 'numbered' ELSE '' END"
                                    : "CASE WHEN is_generated = 'ALWAYS' THEN 'computed' "
                                      "WHEN is_identity = 'YES' OR column_default LIKE 'nextval(%' THEN 'numbered' ELSE '' END",
-                             connTraits.quoteVarchar(Owner), connTraits.quoteVarchar(Table));
+                             textLiteral(conn, Owner), textLiteral(conn, Table));
             auto columns = std::make_shared<QHash<QString, QString>>();
             postStep([sql, columns](toConnectionSubLoan &loan)
             {
@@ -2289,7 +2292,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         // Oracle: the bytes of a duplicated row's BLOB or RAW, as hextoraw()
         if (!mysql && !postgres && change.row[i].isBinary() && !change.row[i].toByteArray().isEmpty())
         {
-            sqlValuePlaceHolders += rowLiteral(conn.ParentConnection, connTraits, change.row[i]);
+            sqlValuePlaceHolders += rowLiteral(conn, change.row[i]);
             continue;
         }
         if (val.isBinary())

@@ -1923,6 +1923,155 @@ namespace
 
 // The steps of the single record view alone, in a Schema Browser of their own;
 // or only those of rows and cells nobody chose
+// MySQL and MariaDB with NO_BACKSLASH_ESCAPES in the session: a backslash in
+// a text is itself there. What TOra writes into a statement is written for
+// the session that reads it: the text stored is the text given, and a key
+// with a backslash finds its own row.
+void toSmokeTest::backslashModeTest(toBrowser *browser)
+{
+    if (!m_mysql)
+        return;
+    m_doing = "a session that reads a backslash as itself";
+    const QString binds = "MySQL with NO_BACKSLASH_ESCAPES in the session: a text given for a bind is stored as it is, backslashes, line breaks and quotes";
+    const QString tab = "MySQL with NO_BACKSLASH_ESCAPES in the session: the Data tab stores a backslash as one, and changes and deletes the row whose key has one, "
+                        "not the row whose key has two";
+    const QString table = "TORA_SLASH_MODE";
+    otherSession("drop table if exists " + table);
+    otherSession("create table " + table + " (ID varchar(20) primary key, PATH varchar(80), NOTE varchar(20)) engine = InnoDB");
+    const auto gone = qScopeGuard([&] { otherSession("drop table if exists " + table); });
+    // written without a backslash, so that both ways of reading give the same rows
+    otherChange("insert into " + table + " values (concat('a', char(92), 'b'), 'one', 'single')");
+    otherChange("insert into " + table + " values (concat('a', char(92), char(92), 'b'), 'two', 'double')");
+    otherChange("insert into " + table + " values ('plain', 'three', 'plain')");
+    const auto holds = [&]() { return otherSession("select group_concat(concat(NOTE, '=', ID, '=', PATH) order by NOTE separator ' | ') from " + table); };
+    // every session the connection lends: one more than it keeps, all at once
+    const auto everySession = [&](const QString &sql) -> QString
+    {
+        const int kept = toConfigurationNewSingle::Instance().option(ToConfiguration::Database::CachedConnectionsInt).toInt();
+        std::vector<std::unique_ptr<toConnectionSubLoan>> lent;
+        QStringList modes;
+        try
+        {
+            for (int i = 0; i <= kept; ++i)
+            {
+                lent.push_back(std::make_unique<toConnectionSubLoan>(*m_connection));
+                toQuery set(*lent.back(), sql, toQueryParams());
+                set.eof();
+                toQuery query(*lent.back(), "select @@session.sql_mode like '%NO_BACKSLASH_ESCAPES%'", toQueryParams());
+                modes << (query.eof() ? QString("?") : (QString) query.readValue());
+                while (!query.eof())
+                    query.readValue();
+                modes.last() += QString("/%1").arg((*lent.back())->textModes());
+            }
+        }
+        catch (const QString &problem)
+        {
+            return "error: " + problem.left(160);
+        }
+        return modes.join(",");
+    };
+    const QString on = everySession("set session sql_mode = concat(@@session.sql_mode, ',NO_BACKSLASH_ESCAPES')");
+    const auto back = qScopeGuard([&] { everySession("set session sql_mode = replace(@@session.sql_mode, ',NO_BACKSLASH_ESCAPES', '')"); });
+    // the server has it on in each, and TOra knows
+    bool allOn = !on.startsWith("error");
+    for (const QString &one : on.split(','))
+    {
+        const int known = one.section('/', 1).toInt();
+        allOn = allOn && one.section('/', 0, 0) == "1" && (known & toScriptSplit::NoBackslashEscapes) && !(known & toScriptSplit::ModesUnknown);
+    }
+
+    // ---- a bind, as the import and the tools send it
+    const QString path = "D:\\new\\table", lines = "one\ntwo\r\nthree", quoted = "say \"it's\" \\";
+    QString sent;
+    try
+    {
+        toConnectionSubLoan loan(*m_connection);
+        for (const auto &row : { std::pair<QString, QString> { "path", path }, { "lines", lines }, { "quoted", quoted } })
+        {
+            toQuery insert(loan, "insert into " + table + " (ID, PATH, NOTE) values (:id<char[40]>, :path<char[100]>, 'bind')",
+                           toQueryParams() << toQValue(row.first) << toQValue(row.second));
+            insert.eof();
+        }
+        loan->commit();
+    }
+    catch (const QString &problem)
+    {
+        sent = problem;
+    }
+    const auto stored = [&](const QString &id) { return otherSession("select hex(PATH) from " + table + " where ID = '" + id + "'"); };
+    const auto hex = [](const QString &text) { return QString::fromLatin1(text.toUtf8().toHex().toUpper()); };
+    QStringList wrong;
+    if (!sent.isEmpty())
+        wrong << "the inserts: " + sent.left(160);
+    if (stored("path") != hex(path))
+        wrong << "the path is stored as " + QString::fromUtf8(QByteArray::fromHex(stored("path").toLatin1()));
+    if (stored("lines") != hex(lines))
+        wrong << "the three lines are stored as " + stored("lines");
+    if (stored("quoted") != hex(quoted))
+        wrong << "the quotes are stored as " + QString::fromUtf8(QByteArray::fromHex(stored("quoted").toLatin1()));
+    if (!allOn)
+        wrong << "the mode in the sessions (on/modes TOra knows): " + on;
+    step(binds, wrong.isEmpty(), wrong.isEmpty() ? "sessions: " + on : wrong.join(" | "));
+    otherChange("delete from " + table + " where NOTE = 'bind'");
+
+    // ---- the Data tab
+    wrong.clear();
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, table, data, grid))
+    {
+        step(tab, false, "the Data tab did not open");
+        return;
+    }
+    RecordForm form(data, grid);
+    waitUntil([&] { return grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready && grid->editModel()->rowCount() == 3; }, 15);
+    const auto post = [&]()
+    {
+        data->maybeSave();
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+    };
+    // a path typed into a cell of a plain row
+    int at = form.rowOf("note", "plain");
+    if (at >= 0)
+    {
+        grid->setCurrentIndex(grid->editModel()->index(at, form.column("path")));
+        grid->editModel()->setData(grid->editModel()->index(at, form.column("path")), path, Qt::EditRole);
+    }
+    post();
+    // the row whose key has one backslash: changed
+    at = form.rowOf("note", "single");
+    if (at >= 0)
+    {
+        grid->setCurrentIndex(grid->editModel()->index(at, form.column("path")));
+        grid->editModel()->setData(grid->editModel()->index(at, form.column("path")), "changed", Qt::EditRole);
+    }
+    post();
+    const QString changed = holds();
+    const QString said = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage().simplified() : QString();
+    if (changed != "double=a\\\\b=two | plain=plain=" + path + " | single=a\\b=changed")
+        wrong << "after a path typed and the row a\\b changed: [" + changed + "] " + said.left(120);
+    // and deleted
+    at = form.rowOf("note", "single");
+    if (QAction *remove = form.act("Delete current record from table"); remove && at >= 0)
+    {
+        grid->setCurrentIndex(grid->editModel()->index(at, form.column("path")));
+        grid->selectionModel()->select(grid->currentIndex(), QItemSelectionModel::ClearAndSelect);
+        remove->trigger();
+        wait(300);
+    }
+    post();
+    const QString deleted = holds();
+    if (deleted != "double=a\\\\b=two | plain=plain=" + path)
+        wrong << "after the row a\\b deleted: [" + deleted + "]";
+    const QString still = everySession("select 1");
+    step(tab, wrong.isEmpty(), wrong.isEmpty() ? QString("[%1], then [%2]; sessions afterward: %3").arg(changed, deleted, still) : wrong.join(" | "));
+}
+
 void toSmokeTest::recordFormAlone(bool chosenOnly)
 {
     toBrowser *browser = nullptr;
@@ -1939,6 +2088,12 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("keymoved"))
     {
         keyChangedTest(browser);
+        return;
+    }
+    // TORA_SMOKE_ONLY=slashmode: a session that reads a backslash as itself, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("slashmode"))
+    {
+        backslashModeTest(browser);
         return;
     }
     if (chosenOnly)

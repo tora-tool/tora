@@ -27,11 +27,16 @@ namespace toSqlLiteral
         QString date, timestamp, timestampTz;
     };
 
-    // a text as a string literal
-    TORA_EXPORT QString text(Dialect dialect, const QString &value);
+    // a text as a string literal. textModes is how the MySQL session that
+    // will read it reads a text (toConnectionSub::textModes()): with
+    // NO_BACKSLASH_ESCAPES a backslash is itself there and nothing is
+    // written with one. 0 is a server as it is installed, for a script
+    // that no session is known for. Where the session's mode is not known
+    // and the text would be written differently by it, a QString is thrown.
+    TORA_EXPORT QString text(Dialect dialect, const QString &value, int textModes = 0);
     // a text too long for a string literal of Oracle (over 4,000 bytes), or
     // of a CLOB: TO_CLOB('...') || TO_CLOB('...'); elsewhere as text()
-    TORA_EXPORT QString longText(Dialect dialect, const QString &value);
+    TORA_EXPORT QString longText(Dialect dialect, const QString &value, int textModes = 0);
     // bytes: HEXTORAW('..') (Oracle, up to 2,000 bytes; more cannot be
     // written as a literal there: NULL with a comment that says so),
     // X'..' (MySQL), '\x..' (PostgreSQL)

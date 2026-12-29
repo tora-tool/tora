@@ -10,6 +10,7 @@
 // of column and each database.
 
 #include "core/tosqlliteral.h"
+#include "parsing/toscriptsplit.h"
 
 #include <QtCore/QDate>
 #include <QtCore/QDateTime>
@@ -51,6 +52,21 @@ int main()
     same("Oracle empty text", text(Oracle, ""), "''");
     same("MySQL NUL and Ctrl+Z", text(MySql, QString("a") + QChar(0) + QChar(26) + "b"), "'a\\0\\Zb'");
     same("non-ASCII as it is", text(MySql, QString::fromUtf8("Łódź € 表")), QString::fromUtf8("'Łódź € 表'"));
+    // a session with NO_BACKSLASH_ESCAPES: a backslash is itself, nothing is written with one
+    same("MySQL text, backslashes plain", text(MySql, nasty, toScriptSplit::NoBackslashEscapes), "'it''s; a \"test\"\nline two;\r\n\nlast & \\ %1 end'");
+    same("MySQL path, backslashes plain", text(MySql, "D:\\new\\table", toScriptSplit::NoBackslashEscapes), "'D:\\new\\table'");
+    same("MySQL path, backslashes escaped", text(MySql, "D:\\new\\table"), "'D:\\\\new\\\\table'");
+    same("MySQL long text takes the mode", longText(MySql, "a\\b", toScriptSplit::NoBackslashEscapes), "'a\\b'");
+    // a session whose mode is not known: what is written the same either way is written, the rest is refused
+    same("MySQL, mode unknown, a text alike in both", text(MySql, "it's \"so\"", toScriptSplit::ModesUnknown), "'it''s \"so\"'");
+    {
+        QString refused;
+        try { text(MySql, "a\\b", toScriptSplit::ModesUnknown); } catch (const QString &said) { refused = said; }
+        same("MySQL, mode unknown, a backslash is refused", refused.contains("sql_mode") ? "refused" : refused, "refused");
+        refused.clear();
+        try { text(MySql, "two\nlines", toScriptSplit::ModesUnknown | toScriptSplit::NoBackslashEscapes); } catch (const QString &said) { refused = said; }
+        same("MySQL, mode unknown, a line break is refused", refused.contains("sql_mode") ? "refused" : refused, "refused");
+    }
 
     // by the column's type
     same("null", value(Oracle, "VARCHAR2", QVariant(), formats), "NULL");

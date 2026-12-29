@@ -7,6 +7,9 @@
 // executable aside from Oracle client libraries.
 
 #include "core/tosqlliteral.h"
+#include "parsing/toscriptsplit.h"
+
+#include <QtCore/QCoreApplication>
 
 #include <QtCore/QDate>
 #include <QtCore/QDateTime>
@@ -51,25 +54,35 @@ namespace
         return pieces.isEmpty() ? QString::fromLatin1("''") : pieces.join(QLatin1String(" || "));
     }
 
-    // MySQL: the backslash is its escape (unless the server runs with
-    // NO_BACKSLASH_ESCAPES, where "\\" is two of them: no way to write one
-    // text for both, and the quote at least is right in both as '')
-    QString mySqlText(const QString &value)
+    // MySQL: the backslash is its escape, unless the session runs with
+    // NO_BACKSLASH_ESCAPES, where it is a backslash and "\\" is two of
+    // them. No text with one is right for both, so it is written for the
+    // session that reads it; the quote is right in both as ''
+    QString mySqlText(const QString &value, int modes)
     {
+        const bool plain = modes & toScriptSplit::NoBackslashEscapes;
+        bool byMode = false;
         QString result = QString(QLatin1Char('\''));
         for (const QChar c : value)
         {
-            switch (c.unicode())
+            const char16_t code = c.unicode();
+            if (code == '\'')
+                result += QLatin1String("''");
+            else if (code != 0 && code != '\n' && code != '\r' && code != 26 && code != '\\')
+                result += c;
+            else
             {
-                case 0:    result += QLatin1String("\\0"); break;
-                case '\n': result += QLatin1String("\\n"); break;
-                case '\r': result += QLatin1String("\\r"); break;
-                case 26:   result += QLatin1String("\\Z"); break;
-                case '\\': result += QLatin1String("\\\\"); break;
-                case '\'': result += QLatin1String("''"); break;
-                default:   result += c;
+                byMode = true;
+                if (plain)
+                    result += c;
+                else
+                    result += code == 0 ? QLatin1String("\\0") : code == '\n' ? QLatin1String("\\n") : code == '\r' ? QLatin1String("\\r")
+                              : code == 26 ? QLatin1String("\\Z") : QLatin1String("\\\\");
             }
         }
+        if (byMode && (modes & toScriptSplit::ModesUnknown))
+            throw QCoreApplication::translate("toSqlLiteral", "The session's sql_mode could not be read, so it is not known how it reads a backslash: "
+                                              "a text with a backslash, a line break or a NUL cannot be written for it.");
         return result + QLatin1Char('\'');
     }
 
@@ -132,21 +145,21 @@ namespace
     }
 }
 
-QString toSqlLiteral::text(Dialect dialect, const QString &value)
+QString toSqlLiteral::text(Dialect dialect, const QString &value, int textModes)
 {
     switch (dialect)
     {
         case Oracle:     return oracleText(value);
-        case MySql:      return mySqlText(value);
+        case MySql:      return mySqlText(value, textModes);
         case PostgreSql: return pgText(value);
         default:         return doubled(value);
     }
 }
 
-QString toSqlLiteral::longText(Dialect dialect, const QString &value)
+QString toSqlLiteral::longText(Dialect dialect, const QString &value, int textModes)
 {
     if (dialect != Oracle)
-        return text(dialect, value);
+        return text(dialect, value, textModes);
     // 1,000 characters are at most 4,000 bytes, the most a literal may hold
     QStringList pieces;
     int from = 0;

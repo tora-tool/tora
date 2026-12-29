@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "connection/toqmysqlquery.h"
+#include "core/tosqlliteral.h"
 #include "connection/toqmysqlprovider.h"
 #include "connection/toqmysqltraits.h"
 #include "connection/toqmysqlsetting.h"
@@ -529,7 +530,7 @@ QStringList mysqlQuery::queryParam(const QString &in, toQueryParams &params)
                     BindParams << str;
                     filteredParams << *cpar;
                 } else {
-                    str = toQMySqlTraits::quoteVarcharStatic(*cpar);
+                    str = toSqlLiteral::text(toSqlLiteral::MySql, *cpar, Connection->textModes());
                 }
                 cpar++;
             	break;
@@ -570,7 +571,7 @@ QStringList mysqlQuery::queryParam(const QString &in, toQueryParams &params)
             		{
             			str = QString(*cpar);
             		} else
-            			str = toQMySqlTraits::quoteVarcharStatic(*cpar);
+            			str = toSqlLiteral::text(toSqlLiteral::MySql, *cpar, Connection->textModes());
             		cpar++;
             	}
 
