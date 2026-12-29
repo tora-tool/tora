@@ -42,6 +42,7 @@ code, pre { font-family: monospace; }
 <tr><td><b>Σ</b></td><td>Count, sum, average, smallest and largest value of the selected cells.</td></tr>
 <tr><td><b>Read Only</b></td><td>Shows the rows without letting you change them.</td></tr>
 <tr><td><b>Auto Refresh</b></td><td>On: reads the rows as soon as you choose a table. Off: only when you press Refresh, useful for large tables.</td></tr>
+<tr><td><b>Check Changes</b></td><td>Oracle. On, as it is from the start: a row that someone else changed or deleted since it was read is not changed or deleted, and the window names the columns that differ. A row nobody touched is saved, also when a row beside it was changed. Long values (LOBs) and bytes are not compared. Off: a row is found by its ROWID alone.</td></tr>
 <tr><td><b>Sort by PK</b>, <b>Desc</b></td><td>Sort the rows, unless the filter sorts them. On Oracle they are sorted by ROWID, roughly the order they were stored in.</td></tr>
 </table>
 <hr>

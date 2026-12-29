@@ -91,4 +91,5 @@ button's drop-down lists the filters kept for the table, to apply one, and
 | **Σ** | Count, sum, average, smallest and largest value of the selected cells. |
 | **Read Only** | Shows the rows without letting you change them. |
 | **Auto Refresh** | On: reads the rows as soon as you choose a table. Off: only when you press Refresh, useful for large tables. |
+| **Check Changes** | Oracle. On, as it is from the start: a row that someone else changed or deleted since it was read is not changed or deleted, and the window names the columns that differ. A row nobody touched is saved, also when a row beside it was changed. Long values (LOBs) and bytes are not compared. Off: a row is found by its ROWID alone. |
 | **Sort by PK**, **Desc** | Sort the rows, unless the filter sorts them. On Oracle they are sorted by ROWID, roughly the order they were stored in. |

@@ -1938,6 +1938,8 @@ void toSmokeTest::recordFormAlone()
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
+    if (m_oracle)
+        changeCheckTest(browser);
     // (Oracle: the steps below are written in the SQL of the other two)
     if (m_oracle)
     {
@@ -3796,6 +3798,116 @@ void toSmokeTest::newRowDefaultsTest(toBrowser *browser)
     if (data && data->hasUncommitted())
         data->rollbackPosted();
     wait(300);
+    otherSession("drop table " + table);
+}
+
+// Oracle, "Check Changes": the mark of a row's last change is one for its
+// block. A row somebody changed is not changed or deleted, whichever cell
+// was changed; a row nobody touched is, also when its neighbor was changed.
+void toSmokeTest::changeCheckTest(toBrowser *browser)
+{
+    const QString table = "TORA_CHECK_CHANGES";
+    m_doing = "check changes " + table;
+    otherSession("drop table " + table);
+    otherSession("create table " + table + " (ID number primary key, NAME varchar2(20), CITY varchar2(20), QTY number(6,2))");
+    const QString holds = "select listagg(ID || '=' || NAME || '/' || CITY || '/' || QTY, ' ') within group (order by ID) from " + table;
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QStringList wrong;
+    // One case: the table with its three rows, read by the grid; then what
+    // somebody else does and commits; then what the user does and posts.
+    const auto tried = [&](const QString &what, const QString &other, const std::function<void(RecordForm &)> &user, const QString &wanted,
+                           const QString &says)
+    {
+        otherChange("delete from " + table);
+        for (const char *row : { "1, 'Bob', 'Rome', 1", "2, 'Eve', 'Oslo', 2", "3, 'Ann', 'Bonn', 3" })
+            otherChange("insert into " + table + " values (" + row + ")");
+        browser->refresh();
+        waitQuiet(15);
+        if (!openData(browser, table, data, grid))
+        {
+            wrong << what + ": the Data tab did not open";
+            return;
+        }
+        RecordForm form(data, grid);
+        if (QAction *refresh = form.act("Refresh data"))
+            refresh->trigger();
+        wait(1200);
+        waitQuiet(15);
+        if (form.rowOf("NAME", "Bob") < 0 || form.rowOf("NAME", "Ann") < 0)
+        {
+            wrong << what + ": the rows are not in the grid";
+            return;
+        }
+        said();
+        if (!other.isEmpty())
+            otherChange(other);
+        user(form);
+        data->save();
+        wait(1500);
+        waitQuiet(15);
+        const QString heard = said();
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        const QString after = otherSession(holds);
+        if (after != wanted || (!says.isEmpty() && !heard.contains(says)) || (says.isEmpty() && heard.contains("Nothing was posted")))
+            wrong << QString("%1: the table holds [%2], said: %3").arg(what, after, heard.left(150));
+        data->cancelEdit();
+        wait(500);
+        said();
+    };
+    const auto set = [&](RecordForm &form, const QString &name, const QString &heading, const QString &value)
+    {
+        const int row = form.rowOf("NAME", name);
+        grid->setCurrentIndex(grid->editModel()->index(row, form.column(heading)));
+        grid->editModel()->setData(grid->editModel()->index(row, form.column(heading)), value, Qt::EditRole);
+    };
+    const auto del = [&](RecordForm &form, const QString &name)
+    {
+        grid->setCurrentIndex(grid->editModel()->index(form.rowOf("NAME", name), form.column("NAME")));
+        grid->deleteRecord();
+    };
+    const QString bob = "1=Bob/Rome/1", eve = "2=Eve/Oslo/2", ann = "3=Ann/Bonn/3";
+    tried("another cell of the row was changed", "update " + table + " set CITY = 'Paris' where ID = 1",
+          [&](RecordForm &form) { set(form, "Bob", "NAME", "Rob"); }, "1=Bob/Paris/1 " + eve + " " + ann, "somebody changed it since (CITY)");
+    tried("the same cell was changed", "update " + table + " set NAME = 'Bill' where ID = 1",
+          [&](RecordForm &form) { set(form, "Bob", "NAME", "Rob"); }, "1=Bill/Rome/1 " + eve + " " + ann, "somebody changed it since (NAME)");
+    tried("the row was deleted", "delete from " + table + " where ID = 1",
+          [&](RecordForm &form) { set(form, "Bob", "NAME", "Rob"); }, eve + " " + ann, "somebody deleted it");
+    tried("a neighbor was changed, the row is changed", "update " + table + " set CITY = 'Bergen' where ID = 2",
+          [&](RecordForm &form) { set(form, "Bob", "NAME", "Rob"); }, "1=Rob/Rome/1 2=Eve/Bergen/2 " + ann, QString());
+    tried("a neighbor was changed, the row is deleted", "update " + table + " set CITY = 'Bergen' where ID = 2",
+          [&](RecordForm &form) { del(form, "Ann"); }, bob + " 2=Eve/Bergen/2", QString());
+    tried("the row was changed and is deleted", "update " + table + " set CITY = 'Kiel' where ID = 3",
+          [&](RecordForm &form) { del(form, "Ann"); }, bob + " " + eve + " 3=Ann/Kiel/3", "somebody changed it since (CITY)");
+    // two cells of one row in one post, the first typed in another form than it is stored
+    tried("two cells of one row, nobody else", QString(),
+          [&](RecordForm &form) { set(form, "Bob", "QTY", "01.50"); set(form, "Bob", "NAME", "Rob"); }, "1=Rob/Rome/1.5 " + eve + " " + ann, QString());
+    step("Data tab, Oracle, Check Changes: a row somebody changed or deleted is not changed or deleted and the window names what changed; a row "
+         "nobody touched is changed and deleted, also when its neighbor was changed, and two cells of it in one post",
+         wrong.isEmpty(), wrong.join(" | "));
+    if (data && data->hasUncommitted())
+        data->rollbackPosted();
+    if (grid)
+        grid->slotStop();
+    wait(500);
     otherSession("drop table " + table);
 }
 

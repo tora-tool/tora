@@ -200,6 +200,11 @@ class toResultTableData
 
         bool hasRowKey(const toQueryAbstr::Row &row) const;
         void keyIsExact() const;
+        QString asReadByAddress(toConnectionSubLoan &conn, const toQueryAbstr::Row &row);
+        // Cells this tab has written since the rows were read, by the row's
+        // number in the model: the grid holds them as typed, the table as
+        // stored, so they are not compared. WrittenNow: by the post that runs.
+        QHash<int, QSet<int>> Written, WrittenNow;
         void keyDoubts(QStringList &doubted, QStringList &rounded) const;
 
         unsigned commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
