@@ -4035,6 +4035,18 @@ void toSmokeTest::importFileMendedTest()
     step("Import window: the sheet that was chosen is gone: nothing is loaded from another until one is chosen",
          got == off && none == -1 && said.contains("February") && march.startsWith("3/Eva/Falk/Bonn/"), "[" + got + "] " + said.left(120) + " | then [" + march + "]");
 
+    // the sheet that is gone was the file's before: another file is read from its own first sheet
+    book("book.xlsx", { { "January", heads, { "1", "Anna", "Berg", "Oslo" } } });
+    check();
+    const bool goneAgain = sheets->currentIndex() == -1 && status->text().contains("March");
+    window->setFile(book("other.xlsx", { { "Solo", heads, { "4", "Gil", "Holm", "Kiel" } } }));
+    settle();
+    said = status->text() + " / " + (window->findChild<QLabel*>("importFileNote") ? window->findChild<QLabel*>("importFileNote")->text() : QString());
+    got = load();
+    step("Import window: after a sheet that is gone, another workbook is read as itself: nothing is said of the sheet or of a saving, and its rows load",
+         goneAgain && got.startsWith("4/Gil/Holm/Kiel/") && !said.contains("March") && !said.contains("any more") && !said.contains("saved again"),
+         QString("gone before %1; [%2] %3").arg(goneAgain).arg(got, said.left(200)));
+
     // the user's word for results of formulas is for the file as it was
     window->setFile(book("calc.xlsx", { { "One", heads, { "1", "Anna", "Berg", "Oslo" } } }, true));
     settle();

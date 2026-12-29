@@ -748,12 +748,10 @@ void toImportData::setFile(const QString &path)
         FileEdit->setText(Path);
         Filling = false;
     }
-    forget();
+    otherFile();
     say(QString());     // what the bottom line said was about the file before
-    SavedAgain = false;
     AutoHeader = true;
     Filling = true;
-    SheetCombo->clear();
     DelimiterCombo->setCurrentIndex(0);
     EncodingCombo->setCurrentIndex(0);
     LastSpin->setValue(0);
@@ -918,6 +916,18 @@ void toImportData::forget()
     Check = toImportCheckResult();
     showRows();
     showFailures();
+}
+
+// Another file is read: nothing that was known of the one before is true of it
+void toImportData::otherFile()
+{
+    forget();
+    SavedAgain = false;
+    SheetGone.clear();
+    const bool filling = Filling;
+    Filling = true;
+    SheetCombo->clear();
+    Filling = filling;
 }
 
 // The row of the headings, if the first row of these is one; else 0
@@ -2261,12 +2271,10 @@ bool toImportData::setWorkTable(const QString &id)
     WorkGeneration = Assist->snapshot().generation;
     Path = QDir(Assist->folder()).filePath(id + QStringLiteral(".work"));
     Clipboard.reset();
-    forget();
+    otherFile();
     AutoHeader = false;
     Filling = true;
     FileEdit->setText(tr("(work copy) %1").arg(id));
-    SavedAgain = false;
-    SheetCombo->clear();
     DelimiterCombo->setCurrentIndex(0);
     EncodingCombo->setCurrentIndex(0);
     HeaderSpin->setValue(0);

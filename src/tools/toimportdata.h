@@ -143,6 +143,7 @@ class toImportData : public toToolWidget
         void showNote();
         void remap();
         void forget();
+        void otherFile();
 
     private:
         void pump();
