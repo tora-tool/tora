@@ -154,6 +154,7 @@ class toImportData : public toToolWidget
         int headingRow(const QList<toImportRow> &rows) const;
         void guessHeadings();
         bool savedAgain(const toImportPreview &read) const;
+        void takeTable(const toImport::Table &now);
         void take(const toImportPreview &preview, bool again);
         QStringList shape() const;
         void fillMapping(const toImport::Mapping &mapping);
@@ -215,6 +216,7 @@ class toImportData : public toToolWidget
         bool HavePreview = false, HaveTable = false;
         bool AutoHeader = true;     // the heading row is TOra's guess until the user sets it
         bool SavedAgain = false;    // with other sheets or columns, while it was open here
+        bool TableChanged = false;  // the table's columns, since they were first read here
         QString SheetGone;          // the sheet that was chosen, when the file has it no more
         bool Filling = false;       // widgets are being set by the program
         QStringList Headings;

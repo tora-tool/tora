@@ -632,6 +632,48 @@ void mappings()
         expect(fed(again(people, byPlace, QStringList(3), before)), "0,1,2,3", "headings put above the rows: by them");
     }
 
+    // the table's columns changed since they were read: the mapping goes over by their names
+    {
+        Table was;
+        was.dialect = Oracle;
+        was.columns << oracleColumn("ID", "NUMBER", 22, 0, "", "6", "0", "N", false, "", "NO")
+                    << oracleColumn("CODE", "NUMBER", 22, 0, "", "6", "0", "Y", false, "", "NO")
+                    << oracleColumn("NAME", "VARCHAR2", 20, 20, "B", "", "", "Y", false, "", "NO");
+        was.columns[0].key = true;
+        Table now = was;
+        check(now.sameAs(was), "a table read twice is the same");
+        now.sequences << "HR.SOME_SEQ";
+        check(now.sameAs(was), "whatever sequences the schema has by then");
+        now.columns[1] = oracleColumn("CODE", "VARCHAR2", 20, 20, "B", "", "", "Y", false, "", "NO");
+        check(!now.sameAs(was), "a column of another type is another table to load into");
+        now.columns[1].key = true;
+        now.columns.insert(2, oracleColumn("CITY", "VARCHAR2", 20, 20, "B", "", "", "Y", false, "", "NO"));
+        const auto fed = [](const Mapping &given) {
+            QStringList columns;
+            for (int i = 0; i < given.sources.size(); ++i)
+            {
+                const Source &s = given.sources.at(i);
+                columns << (s.kind == Source::File ? QString::number(s.column) : s.kind == Source::Constant ? "=" + s.text : QString("-"))
+                           + (given.keys.value(i) ? "k" : "") + (given.transforms.value(i).trim ? "t" : "");
+            }
+            return columns.join(",");
+        };
+        const QStringList headings = { "id", "code", "name", "city" };
+        Mapping mine = mapByHeading(was, headings);
+        mine.transforms[1].trim = true;
+        expect(fed(mapOnto(was, mine, now, headings)), "0k,1kt,3,2", "sources and options stay with their columns, a new column gets its heading, a new key is a key");
+        mine.keys[0] = false;
+        mine.sources[2].kind = Source::Constant;
+        mine.sources[2].text = "x";
+        expect(fed(mapOnto(was, mine, now, headings)), "0,1kt,3,=x", "a key the user unticked stays unticked, a constant stays");
+        mine.sources[2].kind = Source::File;
+        mine.sources[2].column = 3;
+        expect(fed(mapOnto(was, mine, now, headings)), "0,1kt,-,3", "a new column does not take the file column another one is fed by");
+        Table fewer = was;
+        fewer.columns.removeAt(1);
+        expect(fed(mapOnto(was, mapByHeading(was, headings), fewer, headings)), "0k,2", "a column that is gone takes its source with it");
+    }
+
     // headings
     toImportRow h, r;
     h.values << text("EMPLOYEE_ID") << text("LAST_NAME");

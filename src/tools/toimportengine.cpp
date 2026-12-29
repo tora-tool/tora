@@ -714,6 +714,15 @@ bool toImportEngine::check(const toImportFile &file, const Table &table, const M
     return start([this, file, table, mapping, mode, fileColumns, state = S]()
     {
         toImportCheckResult result;
+        // against the columns as they are now, not as they were when the table was chosen
+        result.table = readTable(Connection, table.schema, table.name);
+        if (!result.table.sameAs(table))
+        {
+            result.tableChanged = true;
+            state->busy = false;
+            emit checked(result);
+            return;
+        }
         Opened o = open(file, true);
         result.error = result.read.error = o.error;
         result.read.format = o.format;
@@ -951,6 +960,11 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                                           : tr("it has %1 rows of data, the check read %2").arg(now.rows).arg(options.checked.rows))
                           + QLatin1Char(' ') + tr("Nothing was sent to the database.");
             }
+            // and for the columns the user saw checked
+            if (!readTable(Connection, table.schema, table.name).sameAs(table))
+                throw tr("The table %1 is not as it was when the file was checked: its columns were changed since. Check again; what the check "
+                         "shows then is what a load puts into the table.").arg(statements.tableName())
+                      + QLatin1Char(' ') + tr("Nothing was sent to the database.");
             toTestBarrier::at("import.read");
             Opened o = open(source);
             if (!o.reader)

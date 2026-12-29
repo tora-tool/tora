@@ -107,6 +107,9 @@ struct toImportCheckResult
     toImportRowsSeen seen;          // for the load that follows
     toImportUnconfirmed unconfirmed;        // formula results the file does not confirm, in the rows read
     QByteArray hash;                // a workbook: the SHA-256 of the file the check read
+    // The table is not as the check was given it: as it is now. Nothing was checked.
+    bool tableChanged = false;
+    toImport::Table table;
     toImportPreview read;           // the file as this check read it: it may have been saved again since the preview
 };
 

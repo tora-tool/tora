@@ -670,6 +670,12 @@ int bracketed(const QString &type, int otherwise)
 }
 }   // namespace
 
+bool Table::sameAs(const Table &other) const
+{
+    return dialect == other.dialect && schema == other.schema && name == other.name && columns == other.columns && byteCount == other.byteCount
+           && problem == other.problem && transactions == other.transactions && transactionsKnown == other.transactionsKnown && engine == other.engine;
+}
+
 int Table::indexOf(const QString &column) const
 {
     for (int i = 0; i < columns.size(); ++i)
@@ -1598,6 +1604,29 @@ Mapping mapByPosition(const Table &table, int fileColumns)
         m.sources[i].kind = Source::File;
         m.sources[i].column = next++;
     }
+    return m;
+}
+
+Mapping mapOnto(const Table &before, const Mapping &mapping, const Table &now, const QStringList &headings)
+{
+    Mapping m = emptyMapping(now);
+    QList<int> fed;
+    for (int i = 0; i < now.columns.size(); ++i)
+    {
+        const int was = before.indexOf(now.columns.at(i).name);
+        if (was < 0 || was >= mapping.sources.size())
+            continue;
+        m.sources[i] = mapping.sources.at(was);
+        m.transforms[i] = mapping.transforms.value(was);
+        if (mapping.keys.value(was) != before.columns.at(was).key)
+            m.keys[i] = mapping.keys.value(was);
+        if (m.sources.at(i).kind == Source::File)
+            fed << m.sources.at(i).column;
+    }
+    const Mapping named = mapByHeading(now, headings);
+    for (int i = 0; i < now.columns.size(); ++i)
+        if (before.indexOf(now.columns.at(i).name) < 0 && named.sources.at(i).kind == Source::File && !fed.contains(named.sources.at(i).column))
+            m.sources[i] = named.sources.at(i);
     return m;
 }
 

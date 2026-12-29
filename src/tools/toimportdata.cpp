@@ -774,13 +774,16 @@ void toImportData::setTable(const QString &name)
         return;
     QString schema, table;
     toImportEngine::tableName(connection(), name, schema, table);
-    if (HaveTable && Table.schema == schema && Table.name == table)
-        return;
     Filling = true;
     TableEdit->setText(name.trimmed());
     Filling = false;
-    HaveTable = false;
-    promises();
+    // named once more: its columns are read again, and what was mapped stays with them
+    if (!(HaveTable && Table.schema == schema && Table.name == table))
+    {
+        HaveTable = false;
+        TableChanged = false;
+        promises();
+    }
     Checked = false;
     WantDescribe = true;
     Engine->cancel();
@@ -877,6 +880,8 @@ void toImportData::showNote()
     if (HavePreview)
         note += WorkTable.isEmpty() ? QLatin1Char(' ') + (Headings.isEmpty() ? tr("No heading row.") : tr("Headings in row %1.").arg(HeaderSpin->value()))
                 : QString();
+    if (TableChanged)
+        note += QLatin1Char(' ') + tr("The table's columns were changed since they were first read here: they are shown and checked as the database has them now.");
     if (SavedAgain)
         note += QLatin1Char(' ') + tr("It was saved again with other sheets or columns since it was opened: they are taken by their names, as they are now.");
     FileNote->setText(note);
@@ -1009,6 +1014,13 @@ void toImportData::described(const toImport::Table &table)
         pump();
         return;
     }
+    if (HaveTable && Table.schema == table.schema && Table.name == table.name)
+    {
+        takeTable(table);
+        changed();
+        pump();
+        return;
+    }
     Table = table;
     HaveTable = table.problem.isEmpty();
     promises();
@@ -1031,6 +1043,54 @@ void toImportData::described(const toImport::Table &table)
     remap();
     changed();
     pump();
+}
+
+// The table that is chosen, read again: where its columns were changed, the
+// mapping goes over to them by their names
+void toImportData::takeTable(const toImport::Table &now)
+{
+    if (now.sameAs(Table))
+        return;
+    const toImport::Table before = Table;
+    const Mapping was = mapping();
+    const QStringList lost = Lost;
+    const QList<bool> chosen = Chosen;
+    Table = now;
+    HaveTable = now.problem.isEmpty();
+    TableChanged = HaveTable;
+    Checked = false;
+    Check = toImportCheckResult();
+    promises();
+    showRows();
+    showFailures();
+    if (HavePreview)
+        showNote();
+    if (!HaveTable)
+    {
+        Map->setRowCount(0);
+        say(now.problem);
+        return;
+    }
+    const Mapping onto = toImport::mapOnto(before, was, Table, Headings);
+    fillMapping(onto);
+    for (int row = 0; row < Table.columns.size(); ++row)
+    {
+        const int old = before.indexOf(Table.columns.at(row).name);
+        if (old < 0)
+            continue;
+        if (onto.sources.at(row).kind == Source::Nothing)
+            Lost[row] = lost.value(old);
+        // a format the user chose stays theirs while the column is what it was
+        if (chosen.value(old) && Table.columns.at(row) == before.columns.at(old))
+        {
+            Transforms[row] = onto.transforms.at(row);
+            Notes[row].clear();
+            Undecided[row] = false;
+            Chosen[row] = true;
+            showFormat(row);
+        }
+    }
+    MappedShape = shape();
 }
 
 // ------------------------------------------------------------ the mapping
@@ -1394,6 +1454,17 @@ void toImportData::checkDone(const toImportCheckResult &result)
         if (result.canceled && !CheckTimer->isActive() && !WantCheck && !WantPreview && !WantDescribe)
             say(tr("The check was stopped."));
         WantLoad = false;
+        pump();
+        return;
+    }
+    if (result.tableChanged)
+    {
+        // checked for columns the table does not have any more: once more for those it has
+        Checked = false;
+        takeTable(result.table);
+        WantCheck = HaveTable;
+        showChecks();
+        updateButtons();
         pump();
         return;
     }

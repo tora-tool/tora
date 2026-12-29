@@ -2044,6 +2044,7 @@ void toSmokeTest::importTest()
     importTypesTest();
     importSourceChangedTest();
     importFileMendedTest();
+    importTableChangedTest();
 }
 
 // A lone 0 in front of the sign is a decimal, through the window: files of
@@ -4058,6 +4059,152 @@ void toSmokeTest::importFileMendedTest()
     step("Import window: formula results taken on the user's word are asked about again for the file saved again", doubted && taken && got == off,
          QString("in doubt %1, taken %2, then [%3]").arg(doubted).arg(taken).arg(got));
 #endif
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+// The table is altered while the import window is open: the values are
+// checked and converted for its columns as they are, not as they were
+void toSmokeTest::importTableChangedTest()
+{
+    m_doing = "Import window: the table altered";
+    const QString table = m_pg ? "tora_import_altered" : "TORA_IMPORT_ALTERED";
+    const QString text20 = m_oracle ? "varchar2(20)" : "varchar(20)", whole = m_oracle ? "number(6)" : m_pg ? "integer" : "int";
+    otherSession("drop table " + table);
+    const QString made = otherSession("create table " + table + " (ID " + whole + ", CODE " + whole + ")");
+    toImportData *window = nullptr;
+    if (!made.startsWith("error"))
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(*m_connection))
+                window = qobject_cast<toImportData*>(tool->createWindow());
+    if (!window)
+    {
+        step("Import window, the table altered: the test's table and window", false, made);
+        otherSession("drop table " + table);
+        return;
+    }
+    QTemporaryDir folder;
+    const auto settle = [&]() { return waitUntil([&]() { return window->idle(); }, 60); };
+    QPushButton *checkButton = window->findChild<QPushButton*>("importCheck"), *loadButton = window->findChild<QPushButton*>("importLoadButton");
+    QLabel *status = window->findChild<QLabel*>("importStatus"), *note = window->findChild<QLabel*>("importFileNote");
+    QTableWidget *map = window->findChild<QTableWidget*>("importMapping");
+    // what the table holds, by these columns; it is empty again afterwards
+    const auto holds = [&](const QStringList &columns)
+    {
+        QStringList parts;
+        for (const QString &column : columns)
+            parts << "coalesce(" + (m_mysql ? column : m_pg ? column + "::text" : "to_char(" + column + ")") + ", '-')";
+        const QString each = m_mysql ? "concat_ws('/', " + parts.join(", ") + ")" : parts.join(" || '/' || ");
+        const QString got = otherSession("select " + (m_oracle ? "listagg(" + each + ", ' ') within group (order by ID)"
+                                                      : m_pg ? "string_agg(" + each + ", ' ' order by ID)" : "group_concat(" + each + " order by ID separator ' ')")
+                                         + " from " + table);
+        otherChange("delete from " + table);
+        return got == "(none)" ? QString() : got;
+    };
+    const auto check = [&]() { checkButton->click(); return settle(); };
+    const auto load = [&](const QStringList &columns)
+    {
+        const bool offered = loadButton->isEnabled();
+        if (offered)
+            loadButton->click();
+        settle();
+        const QString got = holds(columns);
+        return offered ? got : "Load is off, " + (got.isEmpty() ? QString("no rows") : got);
+    };
+    const auto write = [&](const QString &name, const QByteArray &content)
+    {
+        QFile file(folder.filePath(name));
+        if (file.open(QIODevice::WriteOnly))
+            file.write(content);
+        return file.fileName();
+    };
+    const auto type = [&](int row) { return map && map->item(row, 1) ? map->item(row, 1)->text() : QString(); };
+    const auto alter = [&](const QString &oracle, const QString &pg, const QString &mysql)
+    {
+        return otherSession("alter table " + table + " " + (m_oracle ? oracle : m_pg ? pg : mysql));
+    };
+    const QStringList two = { "ID", "CODE" }, three = { "ID", "CODE", "CITY" };
+    const QString off = "Load is off, no rows";
+
+    // ---- a whole number made a text: the codes keep their zeros
+    window->setTable(table);
+    settle();
+    window->setFile(write("codes.csv", "id,code\n1,007\n2,012\n3,0450\n"));
+    settle();
+    const QString first = type(1);
+    const bool ready = loadButton->isEnabled();
+    QString altered = alter("modify (CODE " + text20 + ")", "alter column code type " + text20, "modify CODE " + text20);
+    check();
+    const QString then = type(1), noted = note->text();
+    QString got = load(two);
+    step("Import window: a column made a text while the window is open is loaded as a text, and the window shows it as it is now",
+         ready && first != then && then.contains("char", Qt::CaseInsensitive) && noted.contains("were changed") && got == "1/007 2/012 3/0450",
+         QString("ready %1, %2 then %3 (%4): [%5] %6").arg(ready).arg(first, then, altered, got, noted.right(120)));
+
+    // ---- altered between the check and the load
+    check();
+    const bool again = loadButton->isEnabled();
+    altered = alter("modify (CODE " + whole + ")", "alter column code type integer using code::integer", "modify CODE int");
+    got = load(two);
+    const QString said = status->text();
+    check();
+    const QString after = load(two);
+    step("Import window: the table altered after the check: Load refuses and stores nothing, and the next check goes by the columns as they are",
+         again && got.isEmpty() && said.contains("not as it was") && after == "1/7 2/12 3/450", QString("checked %1 (%2): [%3] %4 | then [%5]").arg(again).arg(altered, got, said.left(160), after));
+
+    // ---- a column the file has is added to the table
+    window->setFile(write("cities.csv", "id,code,city\n1,7,Oslo\n"));
+    settle();
+    const int before = map->rowCount();
+    altered = alter("add (CITY " + text20 + ")", "add column city " + text20, "add CITY " + text20);
+    check();
+    const int rows = map->rowCount();
+    got = load(three);
+    step("Import window: a column added to the table is shown and is fed by the file column of its name", before == 2 && rows == 3 && got == "1/7/Oslo",
+         QString("%1 then %2 columns (%3): [%4]").arg(before).arg(rows).arg(altered, got));
+
+    // ---- a column too narrow is made wide enough
+    window->setFile(write("wide.csv", "id,code,city\n1,7,Llanfairpwllgwyngyllgogery\n"));
+    settle();
+    const bool narrow = !loadButton->isEnabled();
+    const QString wider = m_oracle ? "varchar2(40)" : "varchar(40)";
+    altered = alter("modify (CITY " + wider + ")", "alter column city type " + wider, "modify CITY " + wider);
+    check();
+    got = load(three);
+    step("Import window: a value too long for its column passes the check once the column is made wide enough", narrow && got == "1/7/Llanfairpwllgwyngyllgogery",
+         QString("too long at first %1 (%2): [%3]").arg(narrow).arg(altered, got));
+
+    // ---- the table named once more reads its columns again, and keeps what was mapped
+    window->setFile(write("cities.csv", "id,code,city\n1,7,Oslo\n"));
+    settle();
+    QComboBox *source = window->findChild<QComboBox*>("importSource1");
+    const int constant = source ? source->findText("a constant") : -1;
+    if (constant >= 0)
+    {
+        source->setCurrentIndex(constant);
+        emit source->activated(constant);
+    }
+    if (QLineEdit *value = window->findChild<QLineEdit*>("importConstant1"))
+    {
+        value->setText("99");
+        emit value->textEdited("99");
+    }
+    settle();
+    altered = alter("add (NOTE " + text20 + ")", "add column note " + text20, "add NOTE " + text20);
+    window->setTable(table);
+    settle();
+    const int named = map->rowCount();
+    got = load(three);
+    step("Import window: the table named once more is read again, and a constant the user gave stays with its column", constant >= 0 && named == 4 && got == "1/99/Oslo",
+         QString("%1 columns (%2): [%3]").arg(named).arg(altered, got));
+
+    // ---- the table is gone
+    otherSession("drop table " + table);
+    check();
+    const bool none = !loadButton->isEnabled();
+    const QString gone = status->text();
+    step("Import window: a table dropped while the window is open is said, with nothing to load", none && map->rowCount() == 0 && !gone.isEmpty(), gone.left(200));
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
     otherSession("drop table " + table);

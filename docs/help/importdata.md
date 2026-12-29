@@ -88,6 +88,12 @@ names the table's column, and nothing is loaded until you choose its
 source. So it is when a file without headings has more or fewer columns
 than before, and when the sheet you had chosen is gone.
 
+The table is read again at every check and once more before a load. When
+its columns were changed since the window read them (a type, a length, a
+column added or dropped), the list shows them as they are now and the
+mapping stays with the columns by their names. A load for columns that are
+no longer the ones that were checked is refused before a row is sent.
+
 A column mapped to nothing gets its default, or NULL. Columns the database
 fills itself (identity and generated columns) take no value.
 

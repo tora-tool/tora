@@ -60,6 +60,8 @@ namespace toImport
         QStringList values;     // Enum, Set
         QStringList allowed;    // a column of characters: the values a CHECK of the table lets in, when it is a plain list
 
+        bool operator==(const Column &) const = default;
+
         // NOT NULL with nothing to fill it: the file, a constant or a sequence has to
         bool required() const
         {
@@ -92,6 +94,10 @@ namespace toImport
         Undo undo() const { return !transactionsKnown ? UndoNotKnown : transactions ? Undoable : NotUndoable; }
 
         int indexOf(const QString &column) const;
+        // Whether values are checked, converted and stored for it as for the
+        // other: the same columns, counted and kept the same way. (Not the
+        // sequences of the schema: they come and go beside the table.)
+        bool sameAs(const Table &other) const;
     };
 
     // --- the dictionary rows of each database, as their own columns give them
@@ -256,6 +262,11 @@ namespace toImport
     QStringList undecided(const Table &table, const Mapping &mapping, const QStringList &headings);
     // The first file column to the first table column that takes a value, and so on
     Mapping mapByPosition(const Table &table, int fileColumns);
+    // The mapping for a table whose columns were changed since `before` was
+    // read. A column keeps its source, options and key by its name; a new one
+    // is fed by the heading of its name, if no other column has that file
+    // column. A key the user had not touched follows the table's primary key.
+    Mapping mapOnto(const Table &before, const Mapping &mapping, const Table &now, const QStringList &headings);
     // The mapping of a file that was saved again with other columns, `before`
     // and `now` their headings (empty texts where it had none). A source goes with its heading; what was
     // matched by name is matched by name again; constants, sequences and what
