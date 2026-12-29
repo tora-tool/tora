@@ -1134,6 +1134,8 @@ QString toResultTableData::filterName()
 
 void toResultTableData::removeFilter(bool)
 {
+    if (!maybeSave())
+        return;
     if (!AllFilter)
     {
         switch (Utils::toAskUser(this, QMessageBox::Information, tr("Remove filter"), tr("Remove the filter for this table only or for all tables?"), QStringList() << tr("&All") << tr("&This") << tr("Cancel"), 0))
@@ -1160,7 +1162,6 @@ void toResultTableData::removeFilter(bool)
         filterAct->setChecked(false);
     }
 
-    maybeSave();
     reload();
 }
 
@@ -1169,6 +1170,11 @@ void toResultTableData::changeFilter(bool checked)
 {
     Q_UNUSED(checked);
     FilterName = filterName();
+    if (!maybeSave())
+    {
+        filterAct->setChecked(!Criteria.value(FilterName).isEmpty() || !Order.value(FilterName).isEmpty());
+        return;
+    }
 
     // The columns of the table and their types: from what is known of the
     // table already, without waiting for the database; the names at least
@@ -1220,7 +1226,6 @@ void toResultTableData::changeFilter(bool checked)
         Criteria[FilterName] = filter.criteria();
         Order[FilterName] = filter.order();
 
-        maybeSave();
         reload();
     }
 

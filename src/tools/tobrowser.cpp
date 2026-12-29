@@ -1342,6 +1342,13 @@ void toBrowser::mainTab_currentChanged(int /*ix*/, Caching caching) // caching =
 
     if (m_objectsMap.contains(ix))
     {
+        // the list read again has nothing chosen, and the pages are emptied:
+        // what is edited there is posted first
+        if (m_browsersMap.contains(ix) && !m_browsersMap[ix]->maybeSave())
+        {
+            stayWith(ix);
+            return;
+        }
         if (caching == NO_USE_CACHE)
             m_objectsMap[ix]->forceRequery();
         m_objectsMap[ix]->refreshWithParams(schema(), Filter ? Filter->wildCard() : "%");
@@ -1726,7 +1733,13 @@ void toBrowser::changeItem()
     if (m_browsersMap.contains(ix))
     {
         if (ix != codeSplitter)
-            m_browsersMap[ix]->changeParams(schema(), currentItemText());
+        {
+            if (!m_browsersMap[ix]->changeParams(schema(), currentItemText()))
+            {
+                stayWith(ix);
+                return;
+            }
+        }
         else
         {
             // If code browser has been clicked we need to know type of code (function, procedure...) too
@@ -1750,6 +1763,21 @@ void toBrowser::changeItem()
     {
         TLOG(2, toDecorator, __HERE__) << "changeItem() unhandled index" << ix;
     }
+}
+
+void toBrowser::stayWith(QSplitter *ix)
+{
+    toBrowserSchemaTableView *list = dynamic_cast<toBrowserSchemaTableView*>(m_objectsMap.value(ix));
+    if (!list)
+        return;
+    if (list->shownSchema() != schema())
+    {
+        Schema->setSelected(list->shownSchema());
+        Schema->refresh();
+    }
+    // (once the list has done with the pick that brought us here)
+    const QString object = m_browsersMap[ix]->object();
+    QTimer::singleShot(0, list, [list, object]() { list->choose(object); });
 }
 
 void toBrowser::changeItem(const QModelIndex &)

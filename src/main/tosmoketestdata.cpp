@@ -1940,6 +1940,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         deleteUnchosenTest(browser);
         dragOverCellsTest(browser);
         pageOfTableTest(browser);
+        pageStaysTest(browser);
         return;
     }
     recordViewTest(browser);
@@ -1949,6 +1950,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     deleteUnchosenTest(browser);
     dragOverCellsTest(browser);
     pageOfTableTest(browser);
+    pageStaysTest(browser);
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
@@ -4227,6 +4229,185 @@ void toSmokeTest::pageOfTableTest(toBrowser *browser)
     otherSession("drop table " + b);
 }
 
+// The browser moves on when the Data page can: a row the database refuses, or
+// one whose Post still waits, keeps the list, the title and the schema with it.
+void toSmokeTest::pageStaysTest(toBrowser *browser)
+{
+    m_doing = "the browser asks the Data page before it moves";
+    const QString a = m_pg ? "tora_stay_a" : "TORA_STAY_A", b = m_pg ? "tora_stay_b" : "TORA_STAY_B";
+    const QString refusedStep = "Schema Browser: a value the database refuses keeps the list, the title and the Data page on its table; put right, the table picked next shows",
+                  readStep = "Schema Browser: what is typed on the Data page is posted, not lost, when the list is read again or another kind of object is shown",
+                  waitStep = "Schema Browser: a schema picked while a Post waits for another session leaves the browser and the Data page together";
+    for (const QString &table : { a, b })
+    {
+        otherSession("drop table " + table);
+        otherSession("create table " + table + " (id " + (m_oracle ? "number" : "int") + " primary key, name varchar(20) unique)");
+        otherChange("insert into " + table + " (id, name) values (1, 'one')");
+    }
+    otherChange("insert into " + a + " (id, name) values (2, 'two')");
+    const auto gone = qScopeGuard([&]
+    {
+        otherSession("drop table " + a);
+        otherSession("drop table " + b);
+    });
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    toResultSchema *box = browser->findChild<toResultSchema*>();
+    QComboBox *bar = m_window->findChild<QComboBox*>("mainSchemaBox");
+    if (!box || !bar || !openData(browser, a, data, grid))
+    {
+        step(refusedStep, false, "the Data page of the first table did not open");
+        return;
+    }
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->setText(a.left(a.size() - 1));
+    wait(400);
+    waitQuiet(15);
+    RecordForm form(data, grid);
+    const auto rowsAre = [&](int rows)
+    {
+        return waitUntil([&] { return grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready && grid->editModel()->rowCount() == rows; }, 15);
+    };
+    // the row that holds one name is given another, and is left in edit
+    const auto type = [&](const QString &from, const QString &to)
+    {
+        const int row = form.rowOf("name", from);
+        return row >= 0 && grid->editModel()->setData(grid->editModel()->index(row, form.column("name")), to, Qt::EditRole);
+    };
+    const auto chosen = [&]()
+    {
+        for (QTableView *view : browser->findChildren<QTableView*>())
+            if (view->isVisible() && view->model() && !qobject_cast<toResultTableViewEdit*>(view) && view->selectionModel()
+                    && view->selectionModel()->hasSelection())
+                if (const QString name = view->model()->index(view->selectionModel()->selectedIndexes().first().row(), 1).data().toString(); name == a || name == b)
+                    return name;
+        return QString("(nothing)");
+    };
+    const auto state = [&]()
+    {
+        return QString("list [%1], title [%2], %3 rows").arg(chosen(), browser->windowTitle().section(" - ", -1)).arg(grid->editModel() ? grid->editModel()->rowCount() : -1);
+    };
+    const auto stored = [&](const QString &table, int id) { return otherSession(QString("select name from %1 where id = %2").arg(table).arg(id)); };
+    const auto commit = [&]()
+    {
+        if (data->hasPending())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+    };
+
+    rowsAre(2);
+    const bool typed = type("two", "one");
+    const bool picked = browserPick(browser, b);
+    const QString kept = state();
+    const bool stays = chosen() == a && browser->windowTitle().endsWith(a) && rowsAre(2) && form.rowOf("name", "one") >= 0;
+    const int still = grid->editModel() ? int(grid->editModel()->changes().size()) : -1;
+    // put right in the cell it stands in, which is the row of id 2
+    const int second = form.rowOf("id", "2");
+    const bool righted = second >= 0 && grid->editModel()->setData(grid->editModel()->index(second, form.column("name")), "three", Qt::EditRole);
+    browserPick(browser, b);
+    const bool moved = rowsAre(1) && chosen() == b && browser->windowTitle().endsWith(b);
+    const QString then = state();
+    commit();
+    const QString inA = stored(a, 2), inB = stored(b, 1);
+    step(refusedStep, typed && picked && stays && still == 1 && righted && moved && inA == "three" && inB == "one",
+         QString("typed %1, picked the other table: %2, %3 change(s) in edit; put right %4 and picked again: %5; the first table holds [%6], the other [%7]")
+         .arg(typed).arg(kept).arg(still).arg(righted).arg(then, inA, inB));
+
+    data->rollbackPosted();
+    grid->revertChanges();
+    browserPick(browser, a);
+    rowsAre(2);
+    const bool first = type("one", "read again");
+    browser->refresh();
+    wait(500);
+    waitQuiet(15);
+    const bool waits = data->hasUncommitted();
+    commit();
+    const QString afterRead = stored(a, 1);
+    browserPick(browser, a);
+    rowsAre(2);
+    const bool next = type("read again", "left and back");
+    toAssistantGui::setControl(browser, "browserObjectType", "Views");
+    wait(300);
+    waitQuiet(15);
+    toAssistantGui::setControl(browser, "browserObjectType", "Tables");
+    wait(500);
+    waitQuiet(15);
+    const bool waitsToo = data->hasUncommitted();
+    commit();
+    const QString afterKind = stored(a, 1);
+    step(readStep, first && waits && afterRead == "read again" && next && waitsToo && afterKind == "left and back",
+         QString("typed %1, Refresh of the browser: posted %2, stored [%3]; typed %4, Views and back: posted %5, stored [%6]")
+         .arg(first).arg(waits).arg(afterRead).arg(next).arg(waitsToo).arg(afterKind));
+
+    data->rollbackPosted();
+    grid->revertChanges();
+    // (whatever the step before left)
+    otherChange("update " + a + " set name = 'left and back' where id = 1");
+    browser->refresh();
+    wait(300);
+    waitQuiet(15);
+    browserPick(browser, a);
+    waitUntil([&] { return form.rowOf("name", "left and back") >= 0; }, 15);
+    const QString schema = box->currentText();
+    QString other;
+    for (int i = 0; i < bar->count() && other.isEmpty(); ++i)
+        if (bar->itemText(i) != schema)
+            other = bar->itemText(i);
+    QString seen, report;
+    bool together = false;
+    try
+    {
+        toConnectionSubLoan holder(*m_connection);
+        {
+            toQuery lock(holder, QString("update %1 set name = 'theirs' where id = 1").arg(a), toQueryParams());
+            lock.eof();
+        }
+        const bool edited = type("left and back", "waited");
+        bool posting = false, during = false;
+        QTimer::singleShot(400, browser, [&]
+        {
+            during = posting;
+            const int at = bar->findText(other);
+            bar->setCurrentIndex(at);
+            emit bar->activated(at);
+            emit bar->textActivated(other);
+        });
+        QTimer::singleShot(1200, browser, [&] { holder->rollback(); });
+        posting = true;
+        const bool posted = data->maybeSave();
+        posting = false;
+        waitUntil([&] { return false; }, 1);
+        waitQuiet(15);
+        seen = QString("box [%1], main toolbar [%2], %3").arg(box->currentText(), bar->currentText(), state());
+        together = edited && during && posted && box->currentText() == schema && bar->currentText() == schema && box->selected() == schema
+                   && chosen() == a && browser->windowTitle().endsWith(a) && rowsAre(2);
+        report = QString("edited %1, posted %2, picked [%3] over [%4] meanwhile %5").arg(edited).arg(posted).arg(other, schema).arg(during);
+    }
+    catch (const QString &said)
+    {
+        report = "error: " + said;
+    }
+    commit();
+    const QString afterWait = stored(a, 1);
+    step(waitStep, together && !other.isEmpty() && afterWait == "waited", QString("%1: %2; stored [%3]").arg(report, seen, afterWait));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    grid->revertChanges();
+    // (the steps behind this one work in the schema they know)
+    if (const int at = bar->findText(schema); box->currentText() != schema && at >= 0)
+    {
+        bar->setCurrentIndex(at);
+        emit bar->activated(at);
+        emit bar->textActivated(schema);
+        waitQuiet(15);
+    }
+    wait(300);
+}
+
 // Dragging the mouse over cells marks them and writes nothing; nothing can be
 // dropped into the grid. Under Read Only the model itself changes no row,
 // and what was typed before the tick is posted at the tick.
@@ -4734,6 +4915,9 @@ void toSmokeTest::recordNoKeyTest(toBrowser *browser)
     otherSession("create view " + view + " as select id, note from " + table + " union all select id, note from " + table + " where 1 = 0");
     for (const char *row : { "1, 'one'", "2, 'two'", "3, 'three'" })
         otherChange("insert into " + table + " values (" + row + ")");
+    // (the list that is to have it is read again: a step before may have opened it)
+    toAssistantGui::setControl(browser, "browserObjectType", m_oracle ? "Views" : "Tables");
+    waitQuiet(15);
     browser->refresh();
     waitQuiet(15);
     toResultTableData *data = nullptr;

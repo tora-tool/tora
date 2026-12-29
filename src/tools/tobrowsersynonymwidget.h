@@ -59,7 +59,7 @@ class toBrowserSynonymWidget : public toBrowserBaseWidget
 
         /*! Reimplemented due names given in the SCHEMA.SYNONYMNAME
         structure. */
-        virtual void changeParams(QString const& schema, QString const& object, QString const& type = "");
+        virtual bool changeParams(QString const& schema, QString const& object, QString const& type = "");
 
         void changeConnection();
 };

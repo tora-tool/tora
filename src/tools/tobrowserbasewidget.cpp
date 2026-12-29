@@ -105,7 +105,7 @@ int toBrowserBaseWidget::addTab(QWidget * page, const QString & label)
     return pos;
 }
 
-void toBrowserBaseWidget::changeParams(const QString & schema, const QString & object, const QString & type)
+bool toBrowserBaseWidget::changeParams(const QString & schema, const QString & object, const QString & type)
 {
     // Note: "type" may be set when creating an object of a class and that value should
     //       be preserved even when empty value for "type" is given in changeParams.
@@ -113,6 +113,8 @@ void toBrowserBaseWidget::changeParams(const QString & schema, const QString & o
     //       never be required.
     if (m_schema != schema || m_object != object || (m_type != type && !type.isEmpty()))
     {
+        if (!maybeSave())
+            return false;
         m_schema = schema;
         m_object = object;
         if (!type.isEmpty())
@@ -120,6 +122,7 @@ void toBrowserBaseWidget::changeParams(const QString & schema, const QString & o
         updateData(currentWidget()->objectName());
     }
     showOrBlank();
+    return true;
 }
 
 void toBrowserBaseWidget::changeConnection()

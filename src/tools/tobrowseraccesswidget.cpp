@@ -64,9 +64,9 @@ void toBrowserAccessWidget::changeConnection()
         accessContent->setVisible(false);
 }
 
-void toBrowserAccessWidget::changeParams(QString const& schema, QString const& object, QString const& type)
+bool toBrowserAccessWidget::changeParams(QString const& schema, QString const& object, QString const& type)
 {
-    toBrowserBaseWidget::changeParams("mysql", object);
+    return toBrowserBaseWidget::changeParams("mysql", object);
 }
 
 void toBrowserAccessWidget::flushPrivs(void)

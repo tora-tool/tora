@@ -69,7 +69,7 @@ toBrowserSynonymWidget::toBrowserSynonymWidget(QWidget * parent)
     changeConnection();
 }
 
-void toBrowserSynonymWidget::changeParams(QString const& schema, QString const& object, QString const& type)
+bool toBrowserSynonymWidget::changeParams(QString const& schema, QString const& object, QString const& type)
 {
     int pos = object.indexOf(".");
     QString own("PUBLIC");
@@ -81,7 +81,7 @@ void toBrowserSynonymWidget::changeParams(QString const& schema, QString const& 
         name = object.mid(pos + 1);
     }
 
-    toBrowserBaseWidget::changeParams(own, name);
+    return toBrowserBaseWidget::changeParams(own, name);
 }
 
 void toBrowserSynonymWidget::changeConnection()

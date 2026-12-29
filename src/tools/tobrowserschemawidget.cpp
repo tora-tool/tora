@@ -70,15 +70,26 @@ void toBrowserSchemaTableView::chooseKept()
         Kept.clear();
         return;
     }
-    const QModelIndexList found = model()->match(model()->index(0, 1), Qt::EditRole, Kept, 1, Qt::MatchExactly | Qt::MatchCaseSensitive);
+    if (!chooseRow(Kept))
+        Kept.clear();   // it is no longer there: nothing is chosen
+}
+
+bool toBrowserSchemaTableView::chooseRow(const QString &name)
+{
+    const QModelIndexList found = model()->match(model()->index(0, 1), Qt::EditRole, name, 1, Qt::MatchExactly | Qt::MatchCaseSensitive);
     if (found.isEmpty() || !found.first().isValid())
-    {
-        // it is no longer there: nothing is chosen
-        Kept.clear();
-        return;
-    }
+        return false;
     selectionModel()->setCurrentIndex(found.first(), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
     scrollTo(found.first());
+    return true;
+}
+
+void toBrowserSchemaTableView::choose(const QString &name)
+{
+    Kept = name;
+    KeptSchema = ListSchema;
+    if (model() && selectionModel() && objectName() != name)
+        chooseRow(name);
 }
 
 QString toBrowserSchemaTableView::objectName()

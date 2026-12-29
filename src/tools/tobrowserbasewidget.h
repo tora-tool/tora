@@ -71,8 +71,9 @@ class toBrowserBaseWidget : public QTabWidget
         /*! \brief Update internal schema and object name.
         Update data if it's different from previously used schema/object.
         See updateData().
+        \retval bool false when the pages stay with the object they show: a row edited there could not be posted. See maybeSave().
         */
-        virtual void changeParams(const QString & schema, const QString & object, const QString & type = "");
+        virtual bool changeParams(const QString & schema, const QString & object, const QString & type = "");
 
         /*! \brief Change connection for widget. It has to handle visibility
         of tabs depending on DB features.
@@ -101,7 +102,7 @@ class toBrowserBaseWidget : public QTabWidget
         };
 
         /*! \brief Check all editable subwidgets for editation in progress.
-        \retval bool true on "all is save". See toResultData::maybeSave().
+        \retval bool true on "all is save". See toResultTableData::maybeSave().
         */
         bool maybeSave();
         /** With no object chosen the pages show nothing: not what the object chosen before left in them.

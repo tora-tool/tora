@@ -56,7 +56,7 @@ class toBrowserAccessWidget : public toBrowserBaseWidget
         void changeConnection();
 
         //! Reimplemented due schema workaround for this tab
-        virtual void changeParams(const QString & schema, const QString & object, const QString & type = "");
+        virtual bool changeParams(const QString & schema, const QString & object, const QString & type = "");
 
     private slots:
         void flushPrivs(void);

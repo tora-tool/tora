@@ -335,6 +335,10 @@ class toBrowser : public toToolWidget
         QMap<QSplitter*, toBrowserSchemaBase*> m_objectsMap;
         QMap<QSplitter*, toBrowserBaseWidget*> m_browsersMap;
 
+        /*! \brief The pages of ix did not move on: the list and the schema go back to the object they show.
+        */
+        void stayWith(QSplitter *ix);
+
         toBrowserFilter   *Filter;
 
         QAction *refreshAct;

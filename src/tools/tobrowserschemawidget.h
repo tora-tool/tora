@@ -89,6 +89,7 @@ class toBrowserSchemaTableView : public toResultTableView,
         // have no name.
         QString Kept, KeptSchema, ListSchema;
         void chooseKept();
+        bool chooseRow(const QString &name);
         bool namesOfAnotherKind();
 
     public:
@@ -97,6 +98,15 @@ class toBrowserSchemaTableView : public toResultTableView,
         QString objectName();
 
         void refreshWithParams(const QString & schema, const QString & filter);
+
+        //! \brief The schema whose objects are listed.
+        QString shownSchema() const
+        {
+            return ListSchema;
+        }
+
+        //! \brief Choose an object of the list; when the list is still being read, once it is there.
+        void choose(const QString &name);
 
     private slots:
         void updateCache(void);
