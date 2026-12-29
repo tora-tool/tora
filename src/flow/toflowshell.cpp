@@ -35,6 +35,7 @@
 #include "core/toconnection.h"
 #include "core/tomainwindow.h"
 #include "widgets/todockbar.h"
+#include "widgets/toworkspace.h"
 
 #include <QtCore/QSettings>
 #include <QtCore/QTimer>
@@ -1562,7 +1563,10 @@ void toFlowShell::refresh()
     SchemaChip->setEnabled(connected && P.schema->count() > 0);
     // a tool without a schema of its own (the box is off and holds a word for that): the tree keeps what it shows
     if (Schema && (!connected || P.schema->isEnabled()))
-        Schema->setSchema(connected ? schema : QString());
+    {
+        toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
+        Schema->setSchema(connected ? schema : QString(), connected && front ? &front->connection() : nullptr);
+    }
     State->setText(QStringLiteral("<span style='color:%1'>&#9679;</span>&nbsp;&nbsp;%2")
                    .arg(connected ? t.live.name() : t.faint.name(), connected ? tr("Connected") : tr("Not connected")));
     StatusConnection->setVisible(connected);

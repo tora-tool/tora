@@ -159,16 +159,17 @@ class toBrowser : public toToolWidget
          */
         QString currentItemText(int col = 1);
 
-        /** Show an object of the schema shown: the page of its kind, and the
-         * object chosen in the list there.
+        /** Show an object: its schema in the schema box, the page of its kind,
+         * and the object chosen in the list there.
+         * @param schema as the dictionary has it
          * @param kind TABLE, VIEW, INDEX, SEQUENCE, SYNONYM, TRIGGER, or a kind of code
          * @param name as the dictionary has it */
-        void showObject(const QString &kind, const QString &name);
+        void showObject(const QString &schema, const QString &kind, const QString &name);
 
         /** What the Code page does with the code chosen in its list, for a
          * unit named from outside (a menu of another list of objects) */
         enum class CodeAct { Compile, Load, Debug };
-        void actOnCode(CodeAct what, const QString &kind, const QString &name);
+        void actOnCode(CodeAct what, const QString &schema, const QString &kind, const QString &name);
 
         /*! \brief Add a page to the m_mainTab widget;
         \see changeConnection().
@@ -273,8 +274,8 @@ class toBrowser : public toToolWidget
         void testCode(void);
     private:
         // the unit named from outside while one of the three above runs for it
-        QString m_forName, m_forType;
-        bool chosenCode(QString &name, QString &type, bool &whole);
+        QString m_forSchema, m_forName, m_forType;
+        bool chosenCode(QString &owner, QString &name, QString &type, bool &whole);
     private slots:
         void importData(void);
     signals:

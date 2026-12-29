@@ -358,11 +358,12 @@ toFlowConnectionTree::toFlowConnectionTree(toViewConnections *panel, QAction *br
     restyle();
 }
 
-void toFlowConnectionTree::setSchema(const QString &schema)
+void toFlowConnectionTree::setSchema(const QString &schema, toConnection *connection)
 {
-    if (schema == Schema)
+    if (schema == Schema && connection == SchemaIn)
         return;
     Schema = schema;
+    SchemaIn = connection;
     fill();
 }
 
@@ -400,16 +401,20 @@ void toFlowConnectionTree::progressed(int, int, const QString &what)
 
 QString toFlowConnectionTree::schemaOf(toConnection *connection) const
 {
-    try
-    {
-        if (!Schema.isEmpty() && connection == &toConnectionRegistrySing::Instance().currentConnection())
-            return Schema;
-    }
-    catch (...)
-    {
-    }
+    if (!Schema.isEmpty() && connection == SchemaIn)
+        return Schema;
     const QString own = toMetadataIndexer::of(*connection).ownSchema();
     return own.isEmpty() ? connection->defaultSchema() : own;
+}
+
+QString toFlowConnectionTree::schemaOf(const QTreeWidgetItem *object)
+{
+    return object->data(0, SchemaName).toString();
+}
+
+QString toFlowConnectionTree::kindOf(const QTreeWidgetItem *object)
+{
+    return object->parent()->data(0, Key).toString().section('/', -1);
 }
 
 toConnection *toFlowConnectionTree::connectionOf(QTreeWidgetItem *item) const
@@ -671,11 +676,11 @@ void toFlowConnectionTree::fillObjects(QTreeWidgetItem *row, toConnection *conne
         item->setText(0, object.name);
         item->setData(0, What, ObjectRow);
         item->setData(0, Key, parent->data(0, Key).toString() + QLatin1Char('/') + object.name);
+        item->setData(0, SchemaName, schema);
         item->setIcon(0, toFlowIcons::shown(parent->data(0, IconName).toString(), t.blue, 17));
         if (hasColumns(object.type))
         {
             // the columns are looked up when the row is opened
-            item->setData(0, SchemaName, schema);
             item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
             if (Open.contains(item->data(0, Key).toString()))
             {
@@ -746,7 +751,8 @@ void toFlowConnectionTree::activated(QTreeWidgetItem *item)
             item->setExpanded(!item->isExpanded());
             break;
         case ObjectRow:
-            browse(item);
+            if (item->parent())
+                browse(connectionOf(item), schemaOf(item), kindOf(item), item->text(0));
             break;
         case ColumnRow:
             break;
@@ -841,7 +847,7 @@ void toFlowConnectionTree::fillColumns(QTreeWidgetItem *row)
         // from the local index: nothing is asked of the database for a row
         if (toMetadataIndex *index = toMetadataIndexer::of(*connection).index())
         {
-            const QString schema = row->data(0, SchemaName).toString();
+            const QString schema = schemaOf(row);
             columns = index->columns(schema, row->text(0));
             const QList<toMetadataIndex::Constraint> constraints = index->constraints(schema, row->text(0));
             for (const toMetadataIndex::Constraint &one : constraints)
@@ -957,16 +963,14 @@ namespace
     };
 }
 
-void toFlowConnectionTree::browse(QTreeWidgetItem *item)
+void toFlowConnectionTree::browse(toConnection *connection, const QString &schema, const QString &kind, const QString &name)
 {
-    toConnection *connection = connectionOf(item);
-    if (!connection || !Browser || !item->parent())
+    if (!connection || !Browser)
         return;
     toConnectionRegistrySing::Instance().changeConnection(*connection);
     Browser->trigger();
-    const QString kind = item->parent()->data(0, Key).toString().section('/', -1);
     if (toBrowser *browser = qobject_cast<toBrowser*>(toWorkSpaceSingle::Instance().currentTool()))
-        browser->showObject(kind, item->text(0));
+        browser->showObject(schema, kind, name);
 }
 
 namespace
@@ -1029,18 +1033,19 @@ void toFlowConnectionTree::fillMenu(QMenu &menu, QTreeWidgetItem *item)
     }
     if (what == ObjectRow && connection && item->parent())
     {
-        const QString kind = item->parent()->data(0, Key).toString().section('/', -1), name = item->text(0);
+        const QString schema = schemaOf(item), kind = kindOf(item), name = item->text(0);
         const toConnectionTraits &traits = connection->getTraits();
-        const QString full = traits.quote(schemaOf(connection)) + QLatin1Char('.') + traits.quote(name);
+        const QString full = traits.quote(schema) + QLatin1Char('.') + traits.quote(name);
         const bool rows = kind == "TABLE" || kind == "VIEW" || kind == "MATERIALIZED VIEW";
-        QAction *open = menu.addAction(tr("&Open in Schema Browser"), this, [this, item]() { browse(item); });
+        QAction *open = menu.addAction(tr("&Open in Schema Browser"), this,
+                                       [this, connection, schema, kind, name]() { browse(connection, schema, kind, name); });
         open->setObjectName("flowTreeOpen");
         menu.setDefaultAction(open);
-        menu.addAction(tr("&Describe"), this, [this, connection, name]()
+        menu.addAction(tr("&Describe"), this, [this, connection, schema, name]()
         {
             toConnectionRegistrySing::Instance().changeConnection(*connection);
             toCache::ObjectRef object;
-            object.first = schemaOf(connection);
+            object.first = schema;
             object.second = name;
             object.context = object.first;
             // the dialog and what it shows ask their parents for the connection
@@ -1105,7 +1110,7 @@ void toFlowConnectionTree::fillMenu(QMenu &menu, QTreeWidgetItem *item)
         const bool code = kind == "PACKAGE" || kind == "PROCEDURE" || kind == "FUNCTION" || kind == "TYPE";
         if (code && connection->providerIs("Oracle"))
         {
-            const auto act = [this, item, connection, kind, name](toBrowser::CodeAct what)
+            const auto act = [this, connection, schema, kind, name](toBrowser::CodeAct what)
             {
                 // the Code page's own compile, load and debug, for this unit
                 toConnectionRegistrySing::Instance().changeConnection(*connection);
@@ -1113,7 +1118,7 @@ void toFlowConnectionTree::fillMenu(QMenu &menu, QTreeWidgetItem *item)
                     return;
                 Browser->trigger();
                 if (toBrowser *browser = qobject_cast<toBrowser*>(toWorkSpaceSingle::Instance().currentTool()))
-                    browser->actOnCode(what, kind, name);
+                    browser->actOnCode(what, schema, kind, name);
             };
             menu.addAction(tr("Open in &PL/SQL Editor"), this, [act]() { act(toBrowser::CodeAct::Load); })->setObjectName("flowTreeLoad");
             menu.addAction(tr("Co&mpile"), this, [act]() { act(toBrowser::CodeAct::Compile); })->setObjectName("flowTreeCompile");
@@ -1122,14 +1127,13 @@ void toFlowConnectionTree::fillMenu(QMenu &menu, QTreeWidgetItem *item)
             // run it with values typed in, in a tab of its own
             if (kind == "PROCEDURE" || kind == "FUNCTION" || kind == "PACKAGE")
             {
-                const QString owner = schemaOf(connection);
-                menu.addAction(kind == "PACKAGE" ? tr("&Test a Routine...") : tr("&Test"), this, [connection, owner, kind, name]()
+                menu.addAction(kind == "PACKAGE" ? tr("&Test a Routine...") : tr("&Test"), this, [connection, schema, kind, name]()
                 {
                     toConnectionRegistrySing::Instance().changeConnection(*connection);
                     if (kind == "PACKAGE")
-                        toRoutineTest::choose(*connection, owner, name);
+                        toRoutineTest::choose(*connection, schema, name);
                     else
-                        toRoutineTest::open(*connection, owner, QString(), name);
+                        toRoutineTest::open(*connection, schema, QString(), name);
                 })->setObjectName("flowTreeTest");
             }
         }
@@ -1146,12 +1150,11 @@ void toFlowConnectionTree::fillMenu(QMenu &menu, QTreeWidgetItem *item)
         if (connection->providerIs("Oracle"))
         {
             // made when asked for: reading it takes a moment on a large table
-            const QString owner = schemaOf(connection);
-            const auto made = [connection, owner, kind, name](QString &text) -> bool
+            const auto made = [connection, schema, kind, name](QString &text) -> bool
             {
                 try
                 {
-                    text = ddlOf(*connection, owner, kind, name);
+                    text = ddlOf(*connection, schema, kind, name);
                 }
                 catch (const QString &why)
                 {
@@ -1202,8 +1205,8 @@ void toFlowConnectionTree::fillMenu(QMenu &menu, QTreeWidgetItem *item)
         if (kind == "TABLE")
         {
             // the changes to a table and to what belongs to it, each behind a window that shows its statements
-            toObjectMenu *changes = new toObjectMenu(*connection, schemaOf(connection), name, this, &menu);
-            connect(changes, &toObjectMenu::listChanged, this, [this, connection]() { read(connection, schemaOf(connection)); });
+            toObjectMenu *changes = new toObjectMenu(*connection, schema, name, this, &menu);
+            connect(changes, &toObjectMenu::listChanged, this, [this, connection, schema]() { read(connection, schema); });
             changes->table(menu.addMenu(tr("&Table")));
             changes->columns(menu.addMenu(tr("Col&umn")));
             changes->constraints(menu.addMenu(tr("Co&nstraint")));

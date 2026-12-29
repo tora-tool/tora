@@ -92,6 +92,7 @@ class toSmokeTest : public QObject
         void pageStaysTest(class toBrowser *browser);
         void postedElsewhereTest(class toBrowser *browser);
         void untouchedRowTest(class toBrowser *browser);
+        void leftColumnSchemaTest();
         void refreshAllPagesTest(class toBrowser *browser);
         void endElsewhereTest(class toBrowser *browser);
         void gridRefreshTest(class toBrowser *browser);

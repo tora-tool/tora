@@ -4243,6 +4243,232 @@ void toSmokeTest::pageOfTableTest(toBrowser *browser)
     otherSession("drop table " + b);
 }
 
+// A row of the left column is an object of the schema it was listed for: what
+// is opened from it is that one, also where the login's own schema has one of
+// the same name.
+void toSmokeTest::leftColumnSchemaTest()
+{
+    m_doing = "the left column, an object of another schema";
+    const QString name = "Left column: Open in Schema Browser opens the table of the schema its row was listed for, not the one of that name in the login's own, "
+                         "and an edit there goes into it";
+    const QString codeName = "Left column: Open in PL/SQL Editor opens the routine of the schema its row was listed for, not the one of that name in the login's own";
+    const QString rowName = "Left column: the row of a connection whose tab is not in front does not name the schema of the tab that is";
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (!sheet && tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    waitQuiet(15);
+    toResultSchema *box = sheet ? sheet->findChild<toResultSchema*>() : nullptr;
+    QComboBox *bar = m_window->findChild<QComboBox*>("mainSchemaBox");
+    QTreeWidget *tree = m_window->findChild<QTreeWidget*>("flowConnectionsTree");
+    if (!sheet || !box || !bar || !tree)
+    {
+        step(name, false, QString("an SQL Editor %1, its schema box %2, the left column %3").arg(sheet != nullptr).arg(box != nullptr).arg(tree != nullptr));
+        return;
+    }
+    const QString own = sheet->schema();
+    QString other = "tora_left_b", table = "tora_left_t";
+    if (!m_pg)
+    {
+        // the login makes no schema there: a table of another one that it may read
+        const QString found = otherSession(m_mysql
+            ? "select min(concat(t.table_schema, '.', t.table_name)) from information_schema.tables t where t.table_type = 'BASE TABLE' "
+              "and t.table_schema not in (database(), 'information_schema') and not exists (select 1 from information_schema.tables o "
+              "where o.table_schema = database() and o.table_name = t.table_name)"
+            : "select min(t.owner || '.' || t.table_name) keep (dense_rank first order by u.oracle_maintained) from all_tables t "
+              "join all_users u on u.username = t.owner where t.owner not in ('SYS', user) and t.secondary = 'N' and t.nested = 'NO' "
+              "and regexp_like(t.table_name, '^[A-Z][A-Z0-9_]*$') "
+              "and not exists (select 1 from user_objects o where o.object_name = t.table_name)");
+        other = found.section('.', 0, 0);
+        table = found.section('.', 1);
+    }
+    else
+    {
+        otherSession("drop schema if exists tora_left_b cascade");
+        otherSession("create schema tora_left_b");
+        otherSession("create table tora_left_b." + table + " (id int primary key, name varchar(20))");
+        otherChange("insert into tora_left_b." + table + " values (1, 'of the other')");
+        otherSession("drop table if exists " + own + "." + table);
+    }
+    if (table.isEmpty())
+    {
+        step(name, true, "skipped: the login may read no table of another schema");
+        return;
+    }
+    if (!m_pg)
+        otherSession("create table " + table + " (tora_own int)");
+    else
+    {
+        otherSession("create table " + own + "." + table + " (id int primary key, name varchar(20))");
+        otherChange("insert into " + own + "." + table + " values (1, 'of the own')");
+    }
+    const auto gone = qScopeGuard([&]
+    {
+        otherSession("drop table " + own + "." + table);
+        if (m_pg)
+            otherSession("drop schema tora_left_b cascade");
+    });
+    // the user's choice in the box of the main toolbar, and the row the left column has for it then
+    const auto listed = [&](const QString &schema, const QString &object) -> QTreeWidgetItem *
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        if (bar->findText(schema) < 0)
+            box->toResultCombo::query(toSQL::string(toSQL::TOSQL_USERLIST, *m_connection) + "   ", toQueryParams());
+        waitQuiet(15);
+        const int at = bar->findText(schema);
+        if (at < 0)
+            return nullptr;
+        bar->setCurrentIndex(at);
+        emit bar->activated(at);
+        emit bar->textActivated(schema);
+        QTreeWidgetItem *row = nullptr;
+        waitUntil([&]
+        {
+            row = nullptr;
+            for (int i = 0; i < tree->topLevelItemCount(); ++i)
+                if (tree->topLevelItem(i)->data(0, Qt::UserRole).toInt() == 1 && !tree->topLevelItem(i)->isExpanded())
+                    tree->topLevelItem(i)->setExpanded(true);
+            for (QTreeWidgetItem *each : tree->findItems(object, Qt::MatchExactly | Qt::MatchRecursive))
+                if (each->parent() && each->parent()->parent() && each->parent()->parent()->toolTip(0).endsWith("Schema " + schema))
+                    row = each;
+            return row != nullptr;
+        }, 60);
+        return row;
+    };
+    QTreeWidgetItem *row = listed(other, table);
+    if (!row)
+        step(name, false, QString("%1.%2 did not come into the left column; its box shows [%3], the tab [%4]").arg(other, table, bar->currentText(), sheet->schema()));
+    else
+    {
+        emit tree->itemActivated(row, 0);
+        toBrowser *browser = qobject_cast<toBrowser*>(toWorkSpaceSingle::Instance().currentTool());
+        waitUntil([&] { return browser && browser->windowTitle().endsWith(table); }, 15);
+        waitQuiet(15);
+        const QString shown = browser ? browser->schema() : QString("(no browser)"), title = browser ? browser->windowTitle() : QString();
+        QString first, inOther, inOwn;
+        bool ownColumns = false, posted = false;
+        if (browser && !m_pg)
+        {
+            browserPage(browser, "Columns");
+            waitQuiet(15);
+            for (QTableView *view : browser->findChildren<QTableView*>())
+                for (int at = 0; view->model() && at < view->model()->columnCount(); ++at)
+                    if (view->model()->rowCount() && !view->model()->match(view->model()->index(0, at), Qt::DisplayRole, "tora_own", 1, Qt::MatchFixedString).isEmpty())
+                        ownColumns = true;
+        }
+        else if (browser)
+        {
+            browserPage(browser, "Data");
+            toResultTableData *data = nullptr;
+            for (toResultTableData *each : browser->findChildren<toResultTableData*>())
+                if (each->isVisible())
+                    data = each;
+            toResultTableViewEdit *grid = data ? data->findChild<toResultTableViewEdit*>() : nullptr;
+            waitUntil([&] { return grid && grid->editModel() && grid->editModel()->rowCount() == 1; }, 15);
+            if (grid && grid->editModel() && grid->editModel()->rowCount() == 1)
+            {
+                RecordForm form(data, grid);
+                first = form.value(0, "name").toString();
+                grid->editModel()->setData(grid->editModel()->index(0, form.column("name")), "changed", Qt::EditRole);
+                posted = data->maybeSave();
+                if (data->hasUncommitted())
+                    data->commitPosted();
+                waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            }
+            inOther = otherSession("select name from " + other + "." + table);
+            inOwn = otherSession("select name from " + own + "." + table);
+        }
+        const bool right = shown == other && title.endsWith(table)
+                           && (!m_pg ? !ownColumns : first == "of the other" && posted && inOther == "changed" && inOwn == "of the own");
+        step(name, right, QString("the row of %1.%2: the browser is in [%3] under [%4]; %5").arg(other, table, shown, title,
+             !m_pg ? QString("the own table's column shown: %1").arg(ownColumns)
+             : QString("its row [%1], after an edit (posted %2) the other table holds [%3], the own [%4]").arg(first).arg(posted).arg(inOther, inOwn)));
+        if (browser)
+            toWorkSpaceSingle::Instance().closeToolWidget(browser);
+        waitQuiet(15);
+    }
+
+    // a connection beside it: the schema of the tab in front is not its own
+    toConnection *second = nullptr;
+    QString why;
+    try
+    {
+        toConnectionOptions same = m_connection->connectionOptions();
+        same.schema = same.schema.isEmpty() ? own : QString();
+        second = new toConnection(same);
+        toConnectionRegistrySing::Instance().addConnection(second);
+        second->setName("smoke beside");
+    }
+    catch (const QString &error)
+    {
+        why = error;
+        second = nullptr;
+    }
+    if (second)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        wait(1000);
+        toConnectionRegistrySing::Instance().changeConnection(*second);
+        wait(1500);
+        QString front, beside;
+        for (int i = 0; i < tree->topLevelItemCount(); ++i)
+            if (tree->topLevelItem(i)->data(0, Qt::UserRole).toInt() == 1)
+                (tree->topLevelItem(i)->text(0).contains("smoke beside") ? beside : front) = tree->topLevelItem(i)->toolTip(0).section("Schema ", -1);
+        step(rowName, front == other && beside == own,
+             QString("the tab in front is in %1, its connection's row says %2, the other one's %3 (it is in %4)").arg(sheet->schema(), front, beside, own));
+        toConnectionRegistrySing::Instance().changeConnection(*m_connection);
+        toConnectionRegistrySing::Instance().removeConnection(second);
+        wait(500);
+    }
+    else
+        step(rowName, false, "no second connection: " + why);
+
+    if (m_oracle)
+    {
+        const QString found = otherSession("select min(s.owner || '.' || s.name) from all_source s where s.type in ('PROCEDURE', 'FUNCTION') and s.line = 1 "
+                                           "and s.owner not in ('SYS', user) and regexp_like(s.name, '^[A-Z][A-Z0-9_]*$') "
+                                           "and exists (select 1 from all_objects a where a.owner = s.owner and a.object_name = s.name and a.object_type = s.type) "
+                                           "and not exists (select 1 from user_objects o where o.object_name = s.name)");
+        const QString owner = found.section('.', 0, 0), routine = found.section('.', 1);
+        if (routine.isEmpty())
+            step(codeName, true, "skipped: the login sees no routine of another user");
+        else
+        {
+            otherSession("create or replace procedure " + routine + " as begin null; end;");
+            QTreeWidgetItem *code = listed(owner, routine);
+            QMenu *rowMenu = nullptr;
+            for (QMenu *menu : tree->findChildren<QMenu*>())
+                if (menu->property("assistantMenu").isValid())
+                    rowMenu = menu;
+            QString tab = "(not opened)";
+            if (code && rowMenu)
+            {
+                tree->setCurrentItem(code);
+                emit rowMenu->aboutToShow();
+                for (QAction *action : rowMenu->actions())
+                    if (action->objectName() == "flowTreeLoad")
+                    {
+                        action->trigger();
+                        break;
+                    }
+                waitQuiet(15);
+                if (toPLSQL *editor = qobject_cast<toPLSQL*>(toWorkSpaceSingle::Instance().currentTool()))
+                    if (toPLSQLWidget *open = editor->currentEditor())
+                        tab = open->editor()->schema() + "." + open->editor()->object();
+            }
+            QStringList shows;
+            for (int i = 0; !code && i < tree->topLevelItemCount(); ++i)
+                for (int k = 0; k < tree->topLevelItem(i)->childCount(); ++k)
+                    shows << tree->topLevelItem(i)->child(k)->text(0) + " " + tree->topLevelItem(i)->child(k)->text(1);
+            step(codeName, tab == owner + "." + routine, QString("the row of %1.%2 (listed %3%4) opened [%5]").arg(owner, routine).arg(code != nullptr)
+                 .arg(code ? QString() : "; there is " + shows.join(", ") + ", the box says " + bar->currentText(), tab));
+            otherSession("drop procedure " + routine);
+        }
+    }
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    waitQuiet(15);
+}
+
 // Refresh is for all pages of the browser, not for the one in front alone: a
 // page that kept its old rows deleted the row that has the old key by now.
 void toSmokeTest::refreshAllPagesTest(toBrowser *browser)

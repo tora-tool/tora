@@ -1597,7 +1597,7 @@ void toBrowser::chooseObjectType(int index)
         changeItem(); // another kind of code on the same page: nothing is chosen in it now
 }
 
-void toBrowser::showObject(const QString &kind, const QString &name)
+void toBrowser::showObject(const QString &schema, const QString &kind, const QString &name)
 {
     QWidget *page = kind == "TABLE" ? tableSplitter : kind == "VIEW" || kind == "MATERIALIZED VIEW" ? viewSplitter
                     : kind == "INDEX" ? indexSplitter : kind == "SEQUENCE" ? sequenceSplitter
@@ -1616,9 +1616,18 @@ void toBrowser::showObject(const QString &kind, const QString &name)
         Utils::toStatusMessage(tr("The Schema Browser has no page for %1 on this database").arg(kind.toLower()), false, false);
         return;
     }
+    if (schema != this->schema())
+    {
+        Schema->setSelected(schema);
+        // (a page that is not in front reads its list when it comes there)
+        if (m_mainTab->currentWidget() == page)
+            changeSchema(0);
+        else
+            Schema->refresh();
+    }
     chooseObjectType(at);
     showObjectType();
-    toResultTableView *list = dynamic_cast<toResultTableView*>(m_objectsMap.value(qobject_cast<QSplitter*>(page)));
+    toBrowserSchemaTableView *list = dynamic_cast<toBrowserSchemaTableView*>(m_objectsMap.value(qobject_cast<QSplitter*>(page)));
     if (!list)
     {
         // the code is a tree by kind: the field above it narrows it to the name
@@ -1630,8 +1639,14 @@ void toBrowser::showObject(const QString &kind, const QString &name)
     QTimer *wait = new QTimer(list);
     wait->setInterval(150);
     wait->setProperty("left", 60);
-    connect(wait, &QTimer::timeout, list, [this, wait, list, name]()
+    connect(wait, &QTimer::timeout, list, [this, wait, list, schema, name]()
     {
+        if (list->shownSchema() != schema)
+        {
+            // the user has gone to another schema meanwhile
+            wait->deleteLater();
+            return;
+        }
         const QAbstractItemModel *rows = list->model();
         for (int row = 0; rows && row < rows->rowCount(); ++row)
             if (rows->index(row, 1).data().toString() == name)
@@ -1827,10 +1842,14 @@ void toBrowser::changeItem(const QModelIndex &)
         m_browsersMap[ix]->setCurrentIndex(toBrowserCodeWidget::BodyTab);
 }
 
-bool toBrowser::chosenCode(QString &name, QString &type, bool &whole)
+bool toBrowser::chosenCode(QString &owner, QString &name, QString &type, bool &whole)
 {
     if (m_forName.isEmpty())
+    {
+        owner = connection().getTraits().unQuote(schema());
         return codeView->chosenCode(name, type, whole);
+    }
+    owner = m_forSchema;
     name = m_forName;
     type = m_forType;
     // a package or a type named as a whole: its specification and its body
@@ -1838,8 +1857,9 @@ bool toBrowser::chosenCode(QString &name, QString &type, bool &whole)
     return true;
 }
 
-void toBrowser::actOnCode(CodeAct what, const QString &kind, const QString &name)
+void toBrowser::actOnCode(CodeAct what, const QString &schema, const QString &kind, const QString &name)
 {
+    m_forSchema = schema;
     m_forName = name;
     m_forType = kind;
     try
@@ -1853,25 +1873,26 @@ void toBrowser::actOnCode(CodeAct what, const QString &kind, const QString &name
     }
     catch (...)
     {
+        m_forSchema.clear();
         m_forName.clear();
         m_forType.clear();
         throw;
     }
+    m_forSchema.clear();
     m_forName.clear();
     m_forType.clear();
 }
 
 void toBrowser::compileCode(void)
 {
-    QString name, type;
+    QString owner, name, type;
     bool whole = false;
-    if (!chosenCode(name, type, whole))
+    if (!chosenCode(owner, name, type, whole))
     {
         Utils::toStatusMessage(tr("Choose a package, procedure, function or type to compile"));
         return;
     }
     toConnection &conn = connection();
-    const QString owner = conn.getTraits().unQuote(schema());
     // a package or type itself: spec and body; one of its parts: that part
     const bool body = type.endsWith(" BODY");
     const QString kind = body ? type.left(type.size() - 5) : type;
@@ -1992,11 +2013,10 @@ void toBrowser::importData(void)
 
 void toBrowser::testCode(void)
 {
-    QString name, type;
+    QString owner, name, type;
     bool whole = false;
-    if (!chosenCode(name, type, whole) || !connection().providerIs("Oracle"))
+    if (!chosenCode(owner, name, type, whole) || !connection().providerIs("Oracle"))
         return;
-    const QString owner = connection().getTraits().unQuote(schema());
     if (type == "PROCEDURE" || type == "FUNCTION")
         toRoutineTest::open(connection(), owner, QString(), name);
     else if (type.startsWith("PACKAGE"))
@@ -2007,9 +2027,9 @@ void toBrowser::testCode(void)
 
 void toBrowser::debugCode(void)
 {
-    QString name, type;
+    QString owner, name, type;
     bool whole = false;
-    if (!chosenCode(name, type, whole) || !connection().providerIs("Oracle"))
+    if (!chosenCode(owner, name, type, whole) || !connection().providerIs("Oracle"))
         return;
     if (type.startsWith("TYPE"))
     {
@@ -2019,15 +2039,15 @@ void toBrowser::debugCode(void)
     toDebugger *debugger = toDebugger::of(connection());
     if (!debugger)
         return;
-    debugger->debug({connection().getTraits().unQuote(schema()), name, type}, QString());
+    debugger->debug({owner, name, type}, QString());
     toWorkSpaceSingle::Instance().setCurrentTool(debugger);
 }
 
 void toBrowser::loadCode(void)
 {
-    QString name, type;
+    QString owner, name, type;
     bool whole = false;
-    if (!chosenCode(name, type, whole))
+    if (!chosenCode(owner, name, type, whole))
         return; // a heading: a double click opens or closes it
     toConnection &conn = connection();
     if (!conn.providerIs("Oracle"))
@@ -2064,7 +2084,7 @@ void toBrowser::loadCode(void)
     }
     if (!editor)
         return;
-    editor->openObject(conn.getTraits().unQuote(schema()), name, type, whole);
+    editor->openObject(owner, name, type, whole);
     toWorkSpaceSingle::Instance().setCurrentTool(editor);
 }
 

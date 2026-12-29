@@ -7,6 +7,9 @@
 // executable aside from Oracle client libraries.
 #pragma once
 
+#include "core/toconnection.h"
+
+#include <QtCore/QPointer>
 #include <QtCore/QSet>
 #include <QtWidgets/QWidget>
 
@@ -15,7 +18,6 @@ class QLineEdit;
 class QMenu;
 class QTreeWidget;
 class QTreeWidgetItem;
-class toConnection;
 class toViewConnections;
 
 /** The connections and, under each open one, the objects of its schema by
@@ -33,8 +35,8 @@ class toFlowConnectionTree : public QWidget
         /** @param panel the Connections panel @param browser the action that opens the Schema Browser tool */
         toFlowConnectionTree(toViewConnections *panel, QAction *browser, QWidget *parent);
 
-        /** The schema that the connection in front works in */
-        void setSchema(const QString &schema);
+        /** The schema that a connection works in: the one of the tab in front */
+        void setSchema(const QString &schema, toConnection *connection);
         /** Reads the objects of the connection in front again */
         void reload();
         /** Colors of the appearance in effect */
@@ -63,12 +65,15 @@ class toFlowConnectionTree : public QWidget
         QStringList paths(int most) const;
         QString pathOf(const QTreeWidgetItem *item) const;
         QString choosePath(const QString &path);
-        /** The object of a row in the Schema Browser of its connection */
-        void browse(QTreeWidgetItem *item);
+        /** An object in a Schema Browser of its connection */
+        void browse(toConnection *connection, const QString &schema, const QString &kind, const QString &name);
         /** Has the index built, or the schema added to it */
         void read(toConnection *connection, const QString &schema);
         void progressed(int done, int total, const QString &what);
         QString schemaOf(toConnection *connection) const;
+        /** The schema an object's row was listed for */
+        static QString schemaOf(const QTreeWidgetItem *object);
+        static QString kindOf(const QTreeWidgetItem *object);
         toConnection *connectionOf(QTreeWidgetItem *item) const;
         void showEvent(QShowEvent *event) override;
 
@@ -77,7 +82,9 @@ class toFlowConnectionTree : public QWidget
         QLineEdit *Filter;
         QTreeWidget *Tree;
         QMenu *RowMenu = nullptr;
+        // the schema the tab in front works in, and the connection it is of
         QString Schema;
+        QPointer<toConnection> SchemaIn;
         // connections whose row the user opened, and what was read for that: once each
         QSet<QString> Asked, Tried;
         // open connections seen so far; a saved one was opened from here and has not shown up yet
