@@ -1655,10 +1655,15 @@ void toSmokeTest::run()
         return;
     }
     // TORA_SMOKE_ONLY=schemaearly: a statement sent before the list of schemas is read, alone
-    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("schemaearly"))
+    // TORA_SMOKE_ONLY=schemaheld: the schema of a session the tab holds, alone
+    if (const QString only = qEnvironmentVariable("TORA_SMOKE_ONLY"); only == QLatin1String("schemaearly") || only == QLatin1String("schemaheld"))
     {
-        schemaBeforeListTest();
-        schemaWhileListTest();
+        if (only == QLatin1String("schemaearly"))
+        {
+            schemaBeforeListTest();
+            schemaWhileListTest();
+        }
+        schemaHeldTest();
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);
         leave(m_failed ? 1 : 0);
@@ -1777,6 +1782,7 @@ void toSmokeTest::run()
     mysqlOpenWorkTest();
     schemaBeforeListTest();
     schemaWhileListTest();
+    schemaHeldTest();
     remarksTest();
     if (m_pg)
         pgZoneTest();

@@ -2476,6 +2476,202 @@ void toSmokeTest::schemaWhileListTest()
     }
 }
 
+// A tab that holds its session: the schema the user picks is the next
+// statement's, and what a statement of the user's set in the session stays
+// as the user set it. The box shows both; only the pick is sent.
+void toSmokeTest::schemaHeldTest()
+{
+    m_doing = "SQL Editor: the schema of a session the tab holds";
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (!sheet && tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet *>(tool->createWindow());
+    waitQuiet(15);
+    toResultSchema *box = sheet ? sheet->findChild<toResultSchema *>() : nullptr;
+    QComboBox *bar = m_window->findChild<QComboBox *>("mainSchemaBox");
+    const QString pickStep = "SQL Editor: a schema picked while the tab holds its session (locked, or with a change that waits) is the next statement's, "
+                             "and one picked while a statement runs stays picked";
+    const QString scriptStep = "SQL Editor: after a script that changes the session's schema and ends in no query, the tab shows and uses the schema the session has";
+    if (!sheet || !box || !bar)
+    {
+        step(pickStep, false, "no SQL Editor with a schema box");
+        return;
+    }
+    const auto same = [](const QString &a, const QString &b) { return a.compare(b, Qt::CaseInsensitive) == 0; };
+    const auto execute = [&](const QString &sql, const char *how = "slotExecute")
+    {
+        sheet->editor()->setText(sql);
+        sheet->editor()->setCursorPosition(0, 0);
+        QMetaObject::invokeMethod(sheet, how);
+        wait(300);
+        waitRan(sheet, 30);
+        waitQuiet(15);
+    };
+    // the first value a query of the tab answers, which ends in a colon and the tag
+    const auto answerOf = [&](const QString &expression, const QString &tag) -> QString
+    {
+        sheet->editor()->setText(m_mysql ? QString("select concat(%1, ':%2')").arg(expression, tag)
+                                 : QString("select %1 || ':%2'%3").arg(expression, tag, m_oracle ? " from dual" : ""));
+        QMetaObject::invokeMethod(sheet, "slotExecute");
+        QString ran;
+        waitUntil([&]
+        {
+            for (QTableView *view : sheet->findChildren<QTableView *>())
+                if (view->isVisible() && view->model() && view->model()->rowCount() > 0)
+                    for (int column = 0; column < view->model()->columnCount(); ++column)
+                        if (const QString text = view->model()->index(0, column).data().toString(); text.endsWith(":" + tag))
+                            ran = text.left(text.size() - tag.size() - 1);
+            return !ran.isNull();
+        }, 10);
+        waitRan(sheet, 15);
+        return ran.isNull() ? QString("(no answer)") : ran;
+    };
+    int asked = 0;
+    const auto ranIn = [&]()
+    {
+        return answerOf(m_oracle ? "sys_context('userenv', 'current_schema')" : m_pg ? "coalesce(current_schema(), '')" : "coalesce(database(), '')",
+                        QString("h%1").arg(++asked));
+    };
+    // the user's choice in the main toolbar's box
+    const auto pick = [&](const QString &schema)
+    {
+        const int at = bar->findText(schema, Qt::MatchFixedString);
+        if (at < 0)
+            return;
+        const QString text = bar->itemText(at);
+        bar->setCurrentIndex(at);
+        emit bar->activated(at);
+        emit bar->textActivated(text);
+    };
+    const auto shows = [&](const QString &schema)
+    {
+        return same(box->currentText(), schema) && same(bar->currentText(), schema) && same(sheet->schema(), schema);
+    };
+    const auto state = [&]() { return QString("box [%1], main toolbar [%2], tab [%3]").arg(box->currentText(), bar->currentText(), sheet->schema()); };
+    const auto rollBack = [&]()
+    {
+        sheet->rollbackChanges();
+        waitQuiet(15);
+    };
+
+    const QString own = sheet->schema(), other = box->count() ? box->itemText(0) : QString();
+    const QString table = m_pg ? "tora_held" : "TORA_HELD";
+    const QString full = own + "." + table;
+    otherSession("drop table " + full);
+    otherSession("create table " + full + " (id " + (m_oracle ? "number" : "int") + ")");
+    otherChange("insert into " + full + " values (1)");
+    QAction *lock = nullptr;
+    for (QAction *action : sheet->findChildren<QAction *>())
+        if (action->text().startsWith("Lock connection"))
+            lock = action;
+    if (other.isEmpty() || same(other, own) || !lock)
+        step(pickStep, !other.isEmpty() && lock, QString("skipped: the list starts with the tab's own schema %1").arg(own));
+    else
+    {
+        QStringList wrong;
+        // locked by the button
+        lock->setChecked(true);
+        QString before = ranIn();
+        pick(other);
+        QString shown = state();
+        bool right = shows(other);
+        QString ran = ranIn();
+        if (!same(before, own) || !right || !same(ran, other) || !shows(other))
+            wrong << QString("locked, in [%1], %2 picked: %3; the next statement ran in [%4], then %5").arg(before, other, shown, ran, state());
+        pick(own);
+        ran = ranIn();
+        if (!same(ran, own) || !shows(own))
+            wrong << QString("%1 picked again: the next statement ran in [%2], then %3").arg(own, ran, state());
+        // picked while a statement runs
+        sheet->editor()->setText(m_oracle ? "begin dbms_session.sleep(2); end;" : m_pg ? "select pg_sleep(2)" : "select sleep(2)");
+        QMetaObject::invokeMethod(sheet, "slotExecute");
+        wait(700);
+        pick(other);
+        waitRan(sheet, 20);
+        waitQuiet(15);
+        shown = state();
+        right = shows(other);
+        ran = ranIn();
+        if (!right || !same(ran, other) || !shows(other))
+            wrong << QString("%1 picked while a statement ran: after it %2; the next statement ran in [%3], then %4").arg(other, shown, ran, state());
+        pick(own);
+        ranIn();
+        lock->setChecked(false);
+        waitQuiet(15);
+        // held by a change that waits
+        execute("update " + full + " set id = 2");
+        pick(other);
+        ran = ranIn();
+        if (!same(ran, other) || !shows(other) || !sheet->hasTransaction())
+            wrong << QString("a change waits (%1), %2 picked: the next statement ran in [%3], then %4").arg(sheet->hasTransaction()).arg(other, ran, state());
+        rollBack();
+        pick(own);
+        ran = ranIn();
+        if (!same(ran, own) || !shows(own) || otherSession("select id from " + full) != "1")
+            wrong << QString("after the rollback, %1 picked: the next statement ran in [%2], then %3").arg(own, ran, state());
+        step(pickStep, wrong.isEmpty(), wrong.join(" || "));
+
+        // a script moves the session and ends in a statement that is no query
+        execute(m_oracle ? QString("alter session set current_schema = %1;\nbegin null; end;\n/\n").arg(other)
+                : m_pg ? QString("set search_path to %1;\nset application_name to 'tora held';\n").arg(other)
+                : QString("use %1;\nset @tora_held = 1;\n").arg(other), "slotExecuteAll");
+        shown = state();
+        right = shows(other);
+        ran = ranIn();
+        step(scriptStep, right && same(ran, other) && shows(other),
+             QString("a script moved the session to %1: %2; the next statement ran in [%3], then %4").arg(other, shown, ran, state()));
+        rollBack();
+        pick(own);
+        ranIn();
+    }
+
+    // PostgreSQL: the user's own search path, of two schemas and without public
+    if (m_pg)
+    {
+        const QString pathStep = "SQL Editor, PostgreSQL: after the user's SET search_path to two schemas the next statement runs with that path: it changes the "
+                                 "table of the second schema, not the one of that name in public";
+        const auto count = [&](const QString &schema) { return otherSession("select count(*) from " + schema + ".tora_path_t"); };
+        for (const QString schema : { "tora_path_a", "tora_path_b" })
+        {
+            otherSession("drop schema if exists " + schema + " cascade");
+            otherSession("create schema " + schema);
+        }
+        otherSession("drop table if exists public.tora_path_t");
+        for (const QString schema : { "tora_path_b", "public" })
+        {
+            otherSession("create table " + schema + ".tora_path_t (id int)");
+            otherChange("insert into " + schema + ".tora_path_t values (1)");
+        }
+        box->toResultCombo::query(toSQL::string(toSQL::TOSQL_USERLIST, *m_connection) + "   ", toQueryParams());
+        waitQuiet(15);
+        execute("set search_path to tora_path_a, tora_path_b");
+        const QString shown = state();
+        const bool right = shows("tora_path_a");
+        const QString path = answerOf("current_setting('search_path')", "s1");
+        execute("delete from tora_path_t where id = 1");
+        sheet->commitChanges();
+        waitQuiet(15);
+        const QString after = answerOf("current_setting('search_path')", "s2");
+        const QString b = count("tora_path_b"), pub = count("public");
+        // a pick after it is the user's as well: TOra's path for that schema
+        pick("tora_path_b");
+        const QString picked = ranIn();
+        step(pathStep, right && path == "tora_path_a, tora_path_b" && after == path && b == "0" && pub == "1" && same(picked, "tora_path_b"),
+             QString("after the SET: %1, the path is [%2]; a DELETE and Commit left %3 row(s) in tora_path_b and %4 in public (0 and 1 expected), the path is [%5]; "
+                     "tora_path_b picked: a statement ran in [%6]").arg(shown, path, b, pub, after, picked));
+        rollBack();
+        pick(own);
+        ranIn();
+        for (const QString schema : { "tora_path_a", "tora_path_b" })
+            otherSession("drop schema if exists " + schema + " cascade");
+        otherSession("drop table if exists public.tora_path_t");
+    }
+    sheet->editor()->setModified(false);
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    wait(300);
+    otherSession("drop table " + full);
+}
+
 // What the server says of a statement that worked, beside that it worked,
 // reaches the user: MySQL's and MariaDB's count of warnings.
 void toSmokeTest::remarksTest()

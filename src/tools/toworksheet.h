@@ -412,6 +412,8 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         void queryStarted(const toSyntaxAnalyzer::statement &stat);
         void lockConnection();
         void unlockConnection();
+        /** The tab shows the schema its session is in after a statement. */
+        void followSession();
         bool checkUnlockConnection();
 
         toWorksheetText   *Editor = nullptr;

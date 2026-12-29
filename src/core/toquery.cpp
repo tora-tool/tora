@@ -123,6 +123,14 @@ bool toQueryAbstr::eof(void)
     if (retval && !m_eof) //
     {
         m_eof = retval;
+        if (m_Query)
+        {
+            m_remarks = m_Query->remarks();
+            m_rowsProcessed = m_Query->rowsProcessed();
+            delete m_Query;
+        }
+        m_Query = NULL;
+        // (after that: a PostgreSQL session with a result still open is busy and says nothing)
         try
         {
             // the server's own word where the provider has it
@@ -143,13 +151,6 @@ bool toQueryAbstr::eof(void)
         catch (...)
         {
         }
-        if (m_Query)
-        {
-            m_remarks = m_Query->remarks();
-            m_rowsProcessed = m_Query->rowsProcessed();
-            delete m_Query;
-        }
-        m_Query = NULL;
     }
 
     return retval;

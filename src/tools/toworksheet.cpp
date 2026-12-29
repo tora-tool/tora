@@ -1318,11 +1318,22 @@ void toWorksheet::slotSchemaChanged(const QString &)
     if (Trace && Trace->busy())
         return;
     dropPending();
-    if (LockedConnection)
-    {
-        (*LockedConnection).SchemaInitialized = false;
-        (*LockedConnection).Schema = schema();
-    }
+}
+
+// The box and the tab show the schema the server says the session is in. It
+// is there already: nothing is sent for it, which on PostgreSQL would put
+// TOra's search path in the place of the user's. A schema picked since the
+// statement was sent is newer than the answer and stays (lockConnection).
+void toWorksheet::followSession()
+{
+    if (!LockedConnection || !(*LockedConnection).SchemaInitialized || (*LockedConnection).Schema != schema())
+        return;
+    const QString now = (*LockedConnection)->schema();
+    if (now.isEmpty() || now == schema())
+        return;
+    (*LockedConnection).Schema = now;
+    Schema->setSelected(now);
+    Schema->refresh();
 }
 
 void toWorksheet::closeEvent(QCloseEvent *event)
@@ -3433,6 +3444,7 @@ int toWorksheet::runScript(const QString &text, int firstLine, bool selection)
         return ran + 1;
     }
 
+    followSession();
     if (ran > 0 || failed || unread)
         ResultTab->setCurrentWidget(ScriptOutput);
     if (unread && !stoppedWhy.isEmpty())
@@ -3550,11 +3562,7 @@ void toWorksheet::slotQueryDone(void)
     //     EXECUTE IMMEDIATE 'ALTER SESSION SET CURRENT_SCHEMA=ABC';
     //   END;
     // was executed
-    if (LockedConnection && !(*LockedConnection)->schema().isEmpty() && (*LockedConnection)->schema() != schema())
-    {
-        Schema->setSelected((*LockedConnection)->schema());
-        Schema->refresh();
-    }
+    followSession();
     // TODO: LockedConnection.isNull is mandatory here. For some unknown reason slotQueryDone can be called twice for the same query
     if (!lockConnectionActClicked && LockedConnection)
     {
@@ -4245,7 +4253,16 @@ void toWorksheet::slotRefreshModel(class toResultModel *model)
 void toWorksheet::lockConnection()
 {
     if (LockedConnection) // Do not lock connection twice
+    {
+        // Before each statement: a schema picked since the last one is told
+        // to the session the tab holds.
+        if (const QString chosen = schema(); !chosen.isEmpty() && (*LockedConnection).Schema != chosen)
+        {
+            (*LockedConnection).Schema = chosen;
+            (*LockedConnection).SchemaInitialized = false;
+        }
         return;
+    }
 
     try
     {
