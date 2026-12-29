@@ -32,6 +32,7 @@
  *
  * END_COMMON_COPYRIGHT_HEADER */
 
+#include "core/toquestion.h"
 #include "core/toglobalevent.h"
 #include "editor/tosqltext.h"
 #include "core/tolook.h"
@@ -913,6 +914,8 @@ bool toSqlText::whenStatementsKnown(std::function<void()> then)
     if (m_askedRevision != m_revision || !(m_askedKey == key))
         requestCut();
     m_waiting = std::move(then);
+    // what it asks the user when it goes on is asked as it would be now
+    m_waitingByUser = toQuestion::fromUser();
     m_waitingRevision = m_revision;
     m_waitingKey = key;
     // where the cursor and the selection stand: the editor tells of a
@@ -1288,7 +1291,10 @@ void toSqlText::processed(int serial, QList<int> ranges)
     // as it was asked: the same text, reading, cursor and selection
     if (current && m_waitingRevision == m_revision && m_waitingKey == m_cutKey && m_waitingCursor == SendScintilla(SCI_GETCURRENTPOS)
             && m_waitingAnchor == SendScintilla(SCI_GETANCHOR))
+    {
+        const toQuestion::Resumed asUser(m_waitingByUser);
         then();
+    }
     else
         Utils::toStatusMessage(tr("The text or the cursor has changed: nothing was run"), false, false);
 }

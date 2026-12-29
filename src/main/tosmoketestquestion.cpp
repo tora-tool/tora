@@ -10,6 +10,11 @@
 #include "core/toquestion.h"
 #include "core/utils.h"
 #include "core/toconfiguration.h"
+#include "core/totool.h"
+#include "core/toconnectionlife.h"
+#include "widgets/toworkspace.h"
+#include "tools/toworksheet.h"
+#include "editor/toworksheettext.h"
 #include "core/toeditorconfiguration.h"
 #include "shortcuteditor/shortcuteditordialog.h"
 #include "shortcuteditor/shortcutmodel.h"
@@ -83,7 +88,7 @@ namespace
     bool own(const QDialog *dialog)
     {
         const QMessageBox *box = qobject_cast<const QMessageBox*>(dialog);
-        if (dialog->objectName() == "smokeForm")
+        if (dialog->objectName() == "smokeForm" || dialog->objectName() == "substitutionDialog" || dialog->inherits("toParamGet"))
             return true;
         return box && QStringList({ "Delete everything?", "Run this on PRODUCTION?", "What now?", "Done.", "Save the file?", "Drop the table?",
                                     "Work waits.", "Some of key values are empty. These items will be lost. Do you want to return to the "
@@ -550,4 +555,129 @@ void toSmokeTest::questionKeysTest()
     step("Questions: one is shown as a window that is not to take the keyboard, and TOra gives it the keyboard when the user has stopped typing",
          asked && handed, QString("asked for no keyboard: %1; with it after a quiet second: %2; without it at first on this display: %3")
          .arg(asked ? "yes" : "no", handed ? "yes" : "no", came ? "yes" : "no"));
+
+    // ---- Execute right behind the last letter: the run waits until the
+    // text is read again, and the window for its values is still the user's
+    // (PostgreSQL has no such window: neither :name nor &name is TOra's there)
+    if (!m_pg)
+    {
+        toWorksheet *sheet = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (!sheet && tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                sheet = qobject_cast<toWorksheet *>(tool->createWindow());
+        waitQuiet();
+        QStringList off;
+        struct Seen
+        {
+            bool waited = false, came = false, quiet = false, stayed = false;
+            QString held, cell;
+        };
+        // The statement is typed, the reading held, Execute pressed with the
+        // key or called; then the reading ends and the window comes.
+        const auto run = [&](bool byKey, int digit, const char *mark)
+        {
+            Seen seen;
+            if (!sheet)
+                return seen;
+            toTestBarrier::arm("editor.statements");
+            sheet->editor()->setText(QString("select %1tora_q as v%2;\n").arg(mark, m_oracle ? " from dual" : ""));
+            sheet->editor()->setCursorPosition(0, 3);
+            sheet->editor()->setFocus();
+            QCoreApplication::processEvents();
+            if (byKey)
+                key(sheet->editor(), Qt::Key_Return, "\r", Qt::ControlModifier);
+            else
+                for (QAction *each : sheet->findChildren<QAction*>())
+                    if (each->toolTip().startsWith("Execute current statement") || each->text().remove('&') == "Execute current statement")
+                    {
+                        each->trigger();
+                        break;
+                    }
+            seen.waited = waitUntil([&]() { return toTestBarrier::reached("editor.statements"); }, 10) && sheet->editor()->waitsForStatements();
+            const QString typed = QString::number(digit);
+            play(
+            {
+                { 200, [&, typed](QDialog *window)
+                       {
+                           seen.came = true;
+                           seen.quiet = window->testAttribute(Qt::WA_ShowWithoutActivating);
+                           key(window, Qt::Key_0 + typed.toInt(), typed);
+                           if (const QLineEdit *value = window->findChild<QLineEdit*>())
+                               seen.held = value->text();
+                           key(window, Qt::Key_Return, "\r");
+                       } },
+                { 300, [&](QDialog *window) { seen.stayed = true; window->reject(); } },
+            }, 1500);
+            toTestBarrier::open("editor.statements");
+            waitUntil([&]() { return !sheet->editor()->waitsForStatements() && !toQuestion::open(); }, 10);
+            wait(700);
+            waitUntil([&]() { return !sheet->working(); }, 20);
+            wait(200);
+            for (QTableView *view : sheet->findChildren<QTableView *>())
+                if (seen.cell.isEmpty() && view->isVisible() && view->model() && view->model()->rowCount() > 0)
+                    for (int column = 0; column < view->model()->columnCount(); ++column)
+                        seen.cell += view->model()->index(0, column).data().toString() + "|";
+            // (the script's own end is not to reach a question of the next run)
+            ++Playing;
+            return seen;
+        };
+        const auto told = [](const Seen &seen)
+        {
+            return QString("waited %1, the window came %2, shown as one that is not to take the keyboard %3, it held \"%4\" behind the digit, "
+                           "still open after Return %5, the grid's first row [%6]")
+                   .arg(seen.waited).arg(seen.came).arg(seen.quiet).arg(seen.held).arg(seen.stayed).arg(seen.cell);
+        };
+        // the user's own key: the window takes the value and Return at once
+        const Seen mine = run(true, 7, ":");
+        if (!mine.waited || !mine.came || mine.quiet || mine.held != "7" || mine.stayed || !mine.cell.contains("7"))
+            off << "Ctrl+Return, :name: " + told(mine);
+        // (substitution variables are Oracle's)
+        if (m_oracle)
+        {
+            const Seen replaced = run(true, 6, "&");
+            if (!replaced.waited || !replaced.came || replaced.quiet || replaced.held != "6" || replaced.stayed || !replaced.cell.contains("6"))
+                off << "Ctrl+Return, &name: " + told(replaced);
+        }
+        // next door: the same run called by no key or click is nobody's, and takes nothing at once
+        const Seen nobodys = run(false, 8, ":");
+        if (!nobodys.waited || !nobodys.came || !nobodys.quiet || nobodys.held.contains("8") || !nobodys.stayed)
+            off << "called by no key: " + told(nobodys);
+        // and the user's key with nothing to wait for
+        Seen direct;
+        if (sheet)
+        {
+            sheet->editor()->setText(QString("select :tora_q as v%1;\n").arg(m_oracle ? " from dual" : ""));
+            sheet->editor()->setCursorPosition(0, 3);
+            sheet->editor()->setFocus();
+            waitUntil([&]() { return sheet->editor()->statementsKnown(); }, 10);
+            play(
+            {
+                { 200, [&](QDialog *window)
+                       {
+                           direct.came = true;
+                           direct.quiet = window->testAttribute(Qt::WA_ShowWithoutActivating);
+                           key(window, Qt::Key_9, "9");
+                           if (const QLineEdit *value = window->findChild<QLineEdit*>())
+                               direct.held = value->text();
+                           key(window, Qt::Key_Return, "\r");
+                       } },
+                { 300, [&](QDialog *window) { direct.stayed = true; window->reject(); } },
+            }, 1500);
+            key(sheet->editor(), Qt::Key_Return, "\r", Qt::ControlModifier);
+            wait(700);
+            waitUntil([&]() { return !sheet->working() && !toQuestion::open(); }, 20);
+            ++Playing;
+            if (!direct.came || direct.quiet || direct.held != "9" || direct.stayed)
+                off << "Ctrl+Return with the text read: " + told(direct);
+        }
+        if (sheet)
+        {
+            sheet->editor()->setModified(false);
+            toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+            wait(300);
+        }
+        step("Questions: the window for a statement's values, when Execute had to wait for the text to be read again, is the user's who pressed the key: "
+             "it takes the value and Return at once; called by no key or click it is nobody's and takes nothing at once",
+             sheet && off.isEmpty(), sheet ? off.join(" || ") : QString("no SQL Editor"));
+    }
 }

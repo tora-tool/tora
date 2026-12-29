@@ -81,6 +81,26 @@ namespace toQuestion
             bool m_counted;
     };
 
+    /** What is being handled now comes straight from the user's own key or
+     *  click: a question raised now would be the user's. */
+    TORA_EXPORT bool fromUser();
+
+    /** For work that the user's key or click started and that had to wait
+     *  for something read beside the interface: made with what fromUser()
+     *  said when the work was put off, around the work when it goes on.
+     *  While one of these lives, what is raised is the user's as it would
+     *  have been without the wait. */
+    class TORA_EXPORT Resumed
+    {
+        public:
+            explicit Resumed(bool byUser);
+            ~Resumed();
+            Resumed(const Resumed &) = delete;
+            Resumed &operator=(const Resumed &) = delete;
+        private:
+            bool m_counted;
+    };
+
     /** For the application's notify(), before the event goes on: true when
      *  it is a click on a question that takes nothing yet. It is dropped
      *  here, ahead of Qt, which gives the keyboard focus to the widget under

@@ -714,6 +714,24 @@ namespace toQuestion
             frames().removeLast();
     }
 
+    bool fromUser()
+    {
+        return qApp && QThread::currentThread() == qApp->thread() && byUser();
+    }
+
+    Resumed::Resumed(bool byUser)
+        : m_counted(byUser && qApp && QThread::currentThread() == qApp->thread())
+    {
+        if (m_counted)
+            frames().append(Frame { User, QThread::currentThread()->loopLevel() });
+    }
+
+    Resumed::~Resumed()
+    {
+        if (m_counted && !frames().isEmpty())
+            frames().removeLast();
+    }
+
     bool tooSoon(QObject *receiver, QEvent *event)
     {
         switch (event->type())
