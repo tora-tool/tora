@@ -243,10 +243,16 @@ class toResultTableData
         // there, the view shows no row and says so.
         struct Shown
         {
+            // How the row is known: by its key; not yet (a new row gets its
+            // key from the database); by its place alone (a table or view
+            // without a key); or not at all (a part of its key is NULL).
+            enum Kind { Keyed, New, NoKey, NullKey };
             bool row = false;
             QString owner, table;
-            QList<toQValue> key;    // empty: a new row, whose key the database gives
+            QList<toQValue> key;    // Keyed: the key
             int among = 0;          // rows that had been read when it was shown
+            Kind kind = Keyed;
+            int place = -1;         // where it stood among the rows
         };
         Shown Last;
         // looking for it as the rows come, as far as they had been read before

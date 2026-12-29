@@ -1415,7 +1415,12 @@ bool toResultTableData::postChanges()
         Model->clearStatus();
         // (its key may be another now; a new row has none until the rows are read again)
         if (singleAct->isChecked())
+        {
+            const bool fresh = Last.row && Last.kind == Shown::New;
             noteShown();
+            if (fresh && Last.key.isEmpty())
+                Last.kind = Shown::New;
+        }
     }
     // nothing was posted before this
     if (error && began)
@@ -1522,8 +1527,19 @@ void toResultTableData::showRecord()
 
 void toResultTableData::noteShown()
 {
-    if (Model && Record->row() >= 0)
-        Last = Shown { true, Owner, Table, Model->rowKey(Record->row()), Model->rowCount() };
+    if (!Model || Record->row() < 0)
+        return;
+    const int row = Record->row();
+    const QList<toQValue> key = Model->rowKey(row);
+    Shown::Kind kind = Shown::Keyed;
+    if (key.isEmpty())
+    {
+        bool keyed = false;
+        for (const QString &part : Model->getPriKeys())
+            keyed = keyed || part != QLatin1String("ORA_ROWSCN");
+        kind = Model->rowAdded(row) ? Shown::New : keyed ? Shown::NullKey : Shown::NoKey;
+    }
+    Last = Shown { true, Owner, Table, key, Model->rowCount(), kind, row };
 }
 
 // The row the view showed before the rows were read again, by its key. More
@@ -1542,6 +1558,28 @@ void toResultTableData::seek()
         showPosition();
         Utils::toStatusMessage(said, false, false);
     };
+    // No key to find a row by, and nothing that could be changed by mistake:
+    // the view stays at the row's place and says that it is the place.
+    if (Last.kind == Shown::NoKey)
+    {
+        if (Last.place >= 0 && Last.place < Model->rowCount())
+        {
+            const int place = Last.place;
+            Edit->selectionModel()->setCurrentIndex(Model->index(place, Model->ownColumns().value(0, 1)), QItemSelectionModel::ClearAndSelect);
+            Utils::toStatusMessage(tr("This table has no key to find a row by: the view stays at row %1. Another row may stand there now.")
+                                   .arg(place + 1), false, false);
+            return;
+        }
+        if (Model->canFetchMore(QModelIndex()))
+        {
+            Seeking = true;
+            Model->fetchMore(QModelIndex());
+            return;
+        }
+        none(tr("This table has no key to find a row by, and it has fewer rows now than the place the view stood at. First, Next and "
+                "Last show a row."));
+        return;
+    }
     // A key TOra does not read exactly matches the row's neighbor as well as
     // the row: no match is taken for it.
     QStringList doubted, rounded;
@@ -1566,9 +1604,12 @@ void toResultTableData::seek()
         Model->fetchMore(QModelIndex());
         return;
     }
-    none(Last.key.isEmpty()
+    none(Last.kind == Shown::New
          ? tr("The row that was shown was a new one. A new row gets its key from the database, so it is not found among the "
               "rows read again. First, Next and Last show a row.")
+         : Last.kind == Shown::NullKey
+         ? tr("The row that was shown has no value in a part of its key, so it is not found among the rows read again. First, Next "
+              "and Last show a row.")
          : tr("The row that was shown is not among the %1 rows read again. First, Next and Last show a row.").arg(Model->rowCount()));
 }
 

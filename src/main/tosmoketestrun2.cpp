@@ -2570,6 +2570,8 @@ void toSmokeTest::runPart2()
         newRowDefaultsTest(browser);
     if (alive && browser && !editTable.isEmpty())
         commitWhileReadingTest(browser);
+    if (alive && browser && !editTable.isEmpty())
+        recordNoKeyTest(browser);
     if (alive && browser)
         errorAtEventTest();
     if (alive && browser && !editTable.isEmpty() && !m_oracle)

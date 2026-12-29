@@ -1440,12 +1440,12 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
     tidy();
 }
 
-bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTableData *&data, toResultTableViewEdit *&grid)
+bool toSmokeTest::openData(toBrowser *browser, const QString &table, toResultTableData *&data, toResultTableViewEdit *&grid, const QString &kind)
 {
     // the table in the list: on the page of tables (a step before may have
     // left the browser on another kind), narrowed by the field, then chosen
     toWorkSpaceSingle::Instance().setCurrentTool(browser);
-    toAssistantGui::setControl(browser, "browserObjectType", "Tables");
+    toAssistantGui::setControl(browser, "browserObjectType", kind);
     waitQuiet(15);
     if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
         filter->setText(table);
@@ -1936,6 +1936,7 @@ void toSmokeTest::recordFormAlone()
     addTwiceTest(browser);
     newRowDefaultsTest(browser);
     commitWhileReadingTest(browser);
+    recordNoKeyTest(browser);
     // (Oracle: the steps below are written in the SQL of the other two)
     if (m_oracle)
     {
@@ -3794,6 +3795,81 @@ void toSmokeTest::newRowDefaultsTest(toBrowser *browser)
     if (data && data->hasUncommitted())
         data->rollbackPosted();
     wait(300);
+    otherSession("drop table " + table);
+}
+
+// A table or a view without a key: when the rows are read again the single
+// record view stays at the row's place and says that it is the place; with
+// fewer rows than that it shows none and says why.
+void toSmokeTest::recordNoKeyTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_no_key" : "TORA_NO_KEY", view = m_pg ? "tora_no_key_v" : "TORA_NO_KEY_V";
+    m_doing = "no key " + table;
+    otherSession("drop view " + view);
+    otherSession("drop table " + table);
+    otherSession("create table " + table + (m_oracle ? " (ID number, NOTE varchar2(20))" : m_pg ? " (id int, note varchar(20))" : " (ID int, NOTE varchar(20))"));
+    // (Oracle knows a table's rows by their ROWID: there it is a view that has no key)
+    otherSession("create view " + view + " as select id, note from " + table + " union all select id, note from " + table + " where 1 = 0");
+    for (const char *row : { "1, 'one'", "2, 'two'", "3, 'three'" })
+        otherChange("insert into " + table + " values (" + row + ")");
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QStringList wrong;
+    if (!openData(browser, m_oracle ? view : table, data, grid, m_oracle ? "Views" : "Tables"))
+        wrong << "the Data tab did not open";
+    else
+    {
+        RecordForm form(data, grid);
+        QAction *refresh = form.act("Refresh data");
+        const toResultRecord *shown = data->findChild<toResultRecord*>();
+        const auto said = [&]()
+        {
+            const QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage().simplified() : QString();
+            if (m_window && m_window->statusBar())
+                m_window->statusBar()->clearMessage();
+            return text;
+        };
+        const auto again = [&]()
+        {
+            said();
+            refresh->trigger();
+            wait(1500);
+            waitQuiet(15);
+        };
+        const auto note = [&]() { return shown->row() < 0 ? QString("no row") : grid->editModel()->index(shown->row(), form.column("note")).data(Qt::EditRole).toString(); };
+        if (!refresh || !shown || !form.show("note", "two"))
+            wrong << "no Refresh, or the single record view did not show the row";
+        else
+        {
+            wait(300);
+            again();
+            QString heard = said();
+            if (note() != "two" || !heard.contains("no key to find a row by: the view stays at row 2"))
+                wrong << QString("the rows read again: the view shows [%1], said: %2 | note: %3").arg(note(), heard.left(120), shown->note().left(90));
+            // another row at that place
+            otherChange("delete from " + table + " where id = 1");
+            again();
+            heard = said();
+            if (note() == "no row" || !heard.contains("Another row may stand there now"))
+                wrong << QString("with the first row gone: the view shows [%1], said: %2").arg(note(), heard.left(120));
+            // fewer rows than the place
+            otherChange("delete from " + table + " where id = 3");
+            again();
+            heard = said();
+            if (note() != "no row" || !shown->note().contains("fewer rows now") || !heard.contains("fewer rows now"))
+                wrong << QString("with one row left: the view shows [%1], its note: [%2], said: %3").arg(note(), shown->note().left(90), heard.left(90));
+            form.single->setChecked(false);
+            wait(300);
+        }
+    }
+    step("Data tab, single record view: in a table or view without a key the view stays at the row's place when the rows are read again and "
+         "says that it is the place; with fewer rows it shows none and says why", wrong.isEmpty(), wrong.join(" | "));
+    if (grid)
+        grid->slotStop();
+    wait(500);
+    otherSession("drop view " + view);
     otherSession("drop table " + table);
 }
 

@@ -83,6 +83,7 @@ class toSmokeTest : public QObject
         void addTwiceTest(class toBrowser *browser);
         void newRowDefaultsTest(class toBrowser *browser);
         void commitWhileReadingTest(class toBrowser *browser);
+        void recordNoKeyTest(class toBrowser *browser);
         void errorAtEventTest();
         void lostSessionTest(toBrowser *browser);
         void binaryKeyTest(class toBrowser *browser);
@@ -102,7 +103,8 @@ class toSmokeTest : public QObject
         void importSeveralTest();
         /** The table chosen in the Schema Browser and its rows on the Data
          * tab; false (and a failed step) if it does not come */
-        bool openData(class toBrowser *browser, const QString &table, class toResultTableData *&data, class toResultTableViewEdit *&grid);
+        bool openData(class toBrowser *browser, const QString &table, class toResultTableData *&data, class toResultTableViewEdit *&grid,
+                      const QString &kind = QStringLiteral("Tables"));
         void rollBack(class toWorksheet *sheet);
         QString otherSession(const QString &sql);
         QString otherChange(const QString &sql);
