@@ -8,6 +8,7 @@
 
 // The smoke test: steps of run(). See tosmoketest.cpp.
 
+#include "core/toquestion.h"
 #include "main/tosmoketestparts.h"
 
 void toSmokeTest::runPart7()
@@ -753,7 +754,8 @@ void toSmokeTest::runPart7()
                     int strange = 0;
                     QObject::connect(&presser, &QTimer::timeout, [&]
                     {
-                        QWidget *open = QApplication::activeModalWidget();
+                        // (a question of TOra's is a window with a loop of its own, not a modal one)
+                        QWidget *open = toQuestion::open();
                         if (!open)
                         {
                             strange = 0;
