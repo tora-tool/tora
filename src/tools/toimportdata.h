@@ -150,6 +150,12 @@ class toImportData : public toToolWidget
         // The files of the work copy were read again before a load: why it may not start, or nothing
         void sourcesRead(const QString &refused);
         void readHeadings();
+        QStringList headingsOf(const QList<toImportRow> &rows) const;
+        int headingRow(const QList<toImportRow> &rows) const;
+        void guessHeadings();
+        bool savedAgain(const toImportPreview &read) const;
+        void take(const toImportPreview &preview, bool again);
+        QStringList shape() const;
         void fillMapping(const toImport::Mapping &mapping);
         void suggestFormats(int row);
         void showFormat(int row);
@@ -208,12 +214,15 @@ class toImportData : public toToolWidget
         toImportPreview Preview;
         bool HavePreview = false, HaveTable = false;
         bool AutoHeader = true;     // the heading row is TOra's guess until the user sets it
+        bool SavedAgain = false;    // with other sheets or columns, while it was open here
+        QString SheetGone;          // the sheet that was chosen, when the file has it no more
         bool Filling = false;       // widgets are being set by the program
         QStringList Headings;
         QStringList MappedShape;    // the table and file columns the mapping in the grid was made for
         toImport::Table Table;
         QList<toImport::Transform> Transforms;
         QStringList Notes;          // per table column: what a suggestion assumed
+        QStringList Lost;           // per table column: why its source is not in the file any more; Load waits for the user's choice
         QList<bool> Undecided;      // per table column: no one format reads its values, or two do, and the user has not chosen
         QList<bool> Chosen;         // per table column: the user chose its format, and what the file's values suggest is not taken
         /** The formats as every row of the file has them (the check's
@@ -226,9 +235,11 @@ class toImportData : public toToolWidget
         QString LoadedInto;     // the table of the last load, as its statements name it
         bool Checked = false;
         /** The file and sheet whose unconfirmed formula results the user
-         * took; of any other, they read as errors. */
-        QString TakenFor;
-        QString takenKey() const;
+         * took; of any other, and of the file saved again, they read as
+         * errors. */
+        QByteArray TakenOf;     // the file's SHA-256
+        QString TakenSheet;
+        bool formulasTaken() const;
         /** Formula results the workbook does not confirm, in the file
          * columns that are mapped to a table column, as the check found. */
         qint64 unconfirmedMapped() const;

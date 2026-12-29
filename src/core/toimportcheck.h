@@ -256,6 +256,12 @@ namespace toImport
     QStringList undecided(const Table &table, const Mapping &mapping, const QStringList &headings);
     // The first file column to the first table column that takes a value, and so on
     Mapping mapByPosition(const Table &table, int fileColumns);
+    // The mapping of a file that was saved again with other columns, `before`
+    // and `now` their headings (empty texts where it had none). A source goes with its heading; what was
+    // matched by name is matched by name again; constants, sequences and what
+    // the user left out stay. A column whose source is not found again, or
+    // could be two, has none: `lost` says so, one text for each table column.
+    Mapping mapAgain(const Table &table, const Mapping &mapping, const QStringList &before, const QStringList &now, QStringList &lost);
     // Table columns fed by a file column whose heading is the name of
     // another table column: mapped one off, as a rule. Texts for the user.
     QStringList misfits(const Table &table, const Mapping &mapping, const QStringList &headings);

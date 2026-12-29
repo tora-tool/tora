@@ -504,21 +504,18 @@ toImportFile toImportData::file() const
     }
     f.path = Path;
     f.csv = !toImportFile::isWorkbook(Path);
-    f.sheet = qMax(SheetCombo->currentIndex(), 0);
+    f.sheet = SheetCombo->currentIndex() < 0 ? SheetGone : SheetCombo->currentData().toString();
     f.headerRow = HeaderSpin->value();
     f.firstRow = FirstSpin->value();
     f.lastRow = LastSpin->value();
-    f.takeUnconfirmed = !f.csv && !TakenFor.isEmpty() && TakenFor == takenKey();
+    if (!f.csv && !TakenOf.isEmpty() && TakenSheet == f.sheet)
+        f.takeUnconfirmedOf = TakenOf;
     if (f.csv)
     {
-        f.format = Preview.format;
         const QString delimiter = DelimiterCombo->currentData().toString();
-        const int encoding = EncodingCombo->currentData().toInt();
         if (!delimiter.isEmpty())
-            f.format.delimiter = delimiter.at(0);
-        if (encoding >= 0)
-            f.format.encoding = toCsvReader::Encoding(encoding);
-        f.formatGiven = !delimiter.isEmpty() || encoding >= 0;
+            f.delimiter = delimiter.at(0);
+        f.encoding = EncodingCombo->currentData().toInt();
     }
     return f;
 }
@@ -605,6 +602,9 @@ QStringList toImportData::problems() const
         if (Undecided.value(row))
             p << tr("%1: %2. Nothing is loaded until its format is chosen in the Format column; choosing the one shown confirms it.")
                  .arg(Table.columns.at(row).name, Notes.value(row));
+        else if (!Lost.value(row).isEmpty())
+            p << tr("%1: %2. Nothing is loaded until its source is chosen in the Source column; choosing the one shown confirms it.")
+                 .arg(Table.columns.at(row).name, Lost.at(row));
     return p;
 }
 
@@ -618,22 +618,7 @@ void toImportData::pump()
     {
         WantPreview = false;
         Running = "preview";
-        toImportFile f = file();
-        f.format = toCsvReader::Format();
-        if (!f.formatGiven)
-            Preview.format = toCsvReader::Format();
-        else
-        {
-            const QString delimiter = DelimiterCombo->currentData().toString();
-            const int encoding = EncodingCombo->currentData().toInt();
-            // one of the two chosen: the other as it was detected
-            f.format = Preview.format;
-            if (!delimiter.isEmpty())
-                f.format.delimiter = delimiter.at(0);
-            if (encoding >= 0)
-                f.format.encoding = toCsvReader::Encoding(encoding);
-        }
-        Engine->preview(f);
+        Engine->preview(file());
     }
     else if (WantDescribe)
     {
@@ -694,7 +679,7 @@ void toImportData::startLoad()
         CopyOriginal = Clipboard ? QString() : Path;
         if (!Clipboard && !toImportFile::isWorkbook(Path))
         {
-            CopyText.format = file().format;
+            CopyText.format = Preview.format;
             toImportCopy::likeFile(Path, CopyText);
         }
     }
@@ -765,6 +750,7 @@ void toImportData::setFile(const QString &path)
     }
     forget();
     say(QString());     // what the bottom line said was about the file before
+    SavedAgain = false;
     AutoHeader = true;
     Filling = true;
     SheetCombo->clear();
@@ -844,17 +830,19 @@ void toImportData::fileSettingsChanged()
 
 void toImportData::readHeadings()
 {
-    Headings.clear();
-    if (!WorkTable.isEmpty() && Assist)
-    {
-        Headings = Assist->snapshot().headings.value(WorkTable);
-        return;
-    }
+    Headings = !WorkTable.isEmpty() && Assist ? Assist->snapshot().headings.value(WorkTable) : headingsOf(Preview.rows);
+}
+
+// The headings among the first rows of the file, by the row chosen for them
+QStringList toImportData::headingsOf(const QList<toImportRow> &rows) const
+{
+    QStringList headings;
     const qint64 header = HeaderSpin->value();
-    for (const toImportRow &row : std::as_const(Preview.rows))
+    for (const toImportRow &row : rows)
         if (row.number == header)
             for (const toImportValue &v : row.values)
-                Headings << shown(v).trimmed();
+                headings << shown(v).trimmed();
+    return headings;
 }
 
 // What the file was read as, under the boxes that say it
@@ -889,6 +877,8 @@ void toImportData::showNote()
     if (HavePreview)
         note += WorkTable.isEmpty() ? QLatin1Char(' ') + (Headings.isEmpty() ? tr("No heading row.") : tr("Headings in row %1.").arg(HeaderSpin->value()))
                 : QString();
+    if (SavedAgain)
+        note += QLatin1Char(' ') + tr("It was saved again with other sheets or columns since it was opened: they are taken by their names, as they are now.");
     FileNote->setText(note);
 }
 
@@ -899,13 +889,16 @@ void toImportData::remap()
 {
     if (!HaveTable)
         return;
-    QStringList shape;
-    shape << TableEdit->text().trimmed() << QString::number(Table.columns.size()) << QString::number(Preview.columns) << Headings;
-    if (shape == MappedShape && Map->rowCount() == Table.columns.size())
+    if (shape() == MappedShape && Map->rowCount() == Table.columns.size())
         fillMapping(mapping());
     else
         fillMapping(Headings.isEmpty() ? toImport::mapByPosition(Table, Preview.columns) : toImport::mapByHeading(Table, Headings));
-    MappedShape = shape;
+    MappedShape = shape();
+}
+
+QStringList toImportData::shape() const
+{
+    return QStringList { TableEdit->text().trimmed(), QString::number(Table.columns.size()), QString::number(Preview.columns) } + Headings;
 }
 
 // Another file, or the same read another way: what was checked is of the old one
@@ -918,6 +911,79 @@ void toImportData::forget()
     showFailures();
 }
 
+// The row of the headings, if the first row of these is one; else 0
+int toImportData::headingRow(const QList<toImportRow> &rows) const
+{
+    return looksLikeHeadings(HaveTable ? Table : toImport::Table(), rows) ? int(rows.first().number) : 0;
+}
+
+void toImportData::guessHeadings()
+{
+    const int heading = headingRow(Preview.rows);
+    HeaderSpin->setValue(heading);
+    FirstSpin->setValue(heading > 0 ? heading + 1 : Preview.rows.isEmpty() ? 1 : int(Preview.rows.first().number));
+}
+
+// Whether the file has other sheets, columns or headings than those the
+// window shows and the mapping was made for: it was saved again since
+bool toImportData::savedAgain(const toImportPreview &read) const
+{
+    if (!WorkTable.isEmpty() || read.sheets.isEmpty())
+        return false;
+    if (read.sheets.size() != SheetCombo->count())
+        return true;
+    for (int i = 0; i < read.sheets.size(); ++i)
+        if (read.sheets.at(i).name != SheetCombo->itemData(i).toString())
+            return true;
+    if (!read.error.isEmpty())
+        return false;
+    return read.columns != Preview.columns || (AutoHeader && headingRow(read.rows) != HeaderSpin->value()) || headingsOf(read.rows) != Headings;
+}
+
+// The file as it was read: its sheets, its first rows, its headings.
+// again: the one that was here before, saved with other sheets or columns
+void toImportData::take(const toImportPreview &preview, bool again)
+{
+    const QStringList before = Headings.isEmpty() ? QStringList(Preview.columns) : Headings;
+    SavedAgain = SavedAgain || again;
+    Preview = preview;
+    HavePreview = preview.error.isEmpty() && !preview.rows.isEmpty();
+    Filling = true;
+    if (WorkTable.isEmpty() && !preview.sheets.isEmpty())
+    {
+        const QString shown = SheetCombo->currentIndex() < 0 ? SheetGone : SheetCombo->currentData().toString();
+        const bool first = SheetCombo->count() == 0;
+        SheetCombo->clear();
+        for (const toImportReader::Sheet &sheet : preview.sheets)
+            SheetCombo->addItem(sheet.hidden ? tr("%1 (hidden)").arg(sheet.name) : sheet.name, sheet.name);
+        SheetCombo->setCurrentIndex(first ? 0 : SheetCombo->findData(shown));
+        SheetGone = SheetCombo->currentIndex() < 0 ? shown : QString();
+    }
+    if (AutoHeader && !again)
+        guessHeadings();
+    else if (AutoHeader && HavePreview)
+    {
+        // the rows chosen to be loaded move with the headings
+        const int moved = headingRow(preview.rows) - HeaderSpin->value();
+        HeaderSpin->setValue(HeaderSpin->value() + moved);
+        FirstSpin->setValue(FirstSpin->value() + moved);
+        if (LastSpin->value() > 0)
+            LastSpin->setValue(LastSpin->value() + moved);
+    }
+    Filling = false;
+    readHeadings();
+    showNote();
+    if (!again)
+        remap();
+    else if (HavePreview && HaveTable)
+    {
+        QStringList lost;
+        fillMapping(toImport::mapAgain(Table, mapping(), before, Headings, lost));
+        Lost = lost;
+        MappedShape = shape();
+    }
+}
+
 void toImportData::previewed(const toImportPreview &preview)
 {
     Running.clear();
@@ -926,23 +992,7 @@ void toImportData::previewed(const toImportPreview &preview)
         pump();     // another file was chosen meanwhile
         return;
     }
-    Preview = preview;
-    HavePreview = preview.error.isEmpty() && !preview.rows.isEmpty();
-    Filling = true;
-    if (SheetCombo->count() == 0)
-        for (const toImportReader::Sheet &sheet : preview.sheets)
-            SheetCombo->addItem(sheet.hidden ? tr("%1 (hidden)").arg(sheet.name) : sheet.name);
-    if (AutoHeader)
-    {
-        const bool headings = looksLikeHeadings(HaveTable ? Table : toImport::Table(), preview.rows);
-        const qint64 firstNumber = preview.rows.isEmpty() ? 1 : preview.rows.first().number;
-        HeaderSpin->setValue(headings ? int(firstNumber) : 0);
-        FirstSpin->setValue(headings ? int(firstNumber) + 1 : int(firstNumber));
-    }
-    Filling = false;
-    readHeadings();
-    showNote();
-    remap();
+    take(preview, false);
     changed();
     pump();
 }
@@ -969,11 +1019,8 @@ void toImportData::described(const toImport::Table &table)
     // names of the table in the first row settle whether it is headings
     if (AutoHeader && HavePreview)
     {
-        const bool headings = looksLikeHeadings(Table, Preview.rows);
-        const qint64 firstNumber = Preview.rows.first().number;
         Filling = true;
-        HeaderSpin->setValue(headings ? int(firstNumber) : 0);
-        FirstSpin->setValue(headings ? int(firstNumber) + 1 : int(firstNumber));
+        guessHeadings();
         Filling = false;
         readHeadings();
     }
@@ -993,6 +1040,7 @@ void toImportData::fillMapping(const Mapping &mapping)
     Notes = QStringList(Table.columns.size());
     Undecided = QList<bool>(Table.columns.size(), false);
     Chosen = QList<bool>(Table.columns.size(), false);
+    Lost = QStringList(Table.columns.size());
     for (int row = 0; row < Table.columns.size(); ++row)
     {
         const Column &c = Table.columns.at(row);
@@ -1162,6 +1210,7 @@ void toImportData::fillMapping(const Mapping &mapping)
             const int kind = source->currentData(SourceKind).toInt();
             constant->setEnabled(kind == int(Source::Constant));
             format->setEnabled(formatted && (kind == int(Source::File) || kind == int(Source::Constant)));
+            Lost[row].clear();
             suggestFormats(row);
             changed();
         });
@@ -1268,9 +1317,9 @@ void toImportData::check()
     pump();
 }
 
-QString toImportData::takenKey() const
+bool toImportData::formulasTaken() const
 {
-    return Path + QLatin1Char('\n') + QString::number(qMax(SheetCombo->currentIndex(), 0));
+    return !TakenOf.isEmpty() && TakenOf == Check.hash && TakenSheet == file().sheet;
 }
 
 qint64 toImportData::unconfirmedMapped() const
@@ -1318,7 +1367,8 @@ void toImportData::confirmFormulas()
     box.exec();
     if (box.clickedButton() != take)
         return;
-    TakenFor = takenKey();
+    TakenOf = Check.hash;
+    TakenSheet = file().sheet;
     changed();      // read again, with the results as values
     check();
 }
@@ -1343,8 +1393,20 @@ void toImportData::checkDone(const toImportCheckResult &result)
         pump();
         return;
     }
+    if (savedAgain(result.read))
+    {
+        // checked by columns the file does not have any more: once more by those it has
+        Checked = false;
+        take(result.read, true);
+        WantCheck = true;
+        showChecks();
+        pump();
+        return;
+    }
     Check = result;
     Checked = result.error.isEmpty();
+    if (Checked && WorkTable.isEmpty() && result.read.error.isEmpty())
+        Preview = result.read;      // the same columns; its first rows as they are now
     if (Checked && takeReadings())
     {
         // the file's rows say another format than the first rows did: checked again by it
@@ -1426,6 +1488,11 @@ void toImportData::showChecks()
                 says << m;
                 bad = true;
             }
+        if (!Lost.value(row).isEmpty())
+        {
+            says << Lost.at(row);
+            bad = true;
+        }
         if (!doubts.value(row).isEmpty())
         {
             says << doubts.at(row);
@@ -1551,7 +1618,7 @@ void toImportData::showFailures()
         note += QLatin1Char(' ') + counts.join(QStringLiteral(", ")) + QLatin1Char('.');
     }
     if (const qint64 doubted = unconfirmedMapped(); doubted > 0)
-        note += QLatin1Char(' ') + (TakenFor == takenKey()
+        note += QLatin1Char(' ') + (formulasTaken()
                                     ? tr("%1 formula results that the workbook does not confirm were taken as they stand in the file, as you said.")
                                     : tr("%1 formula results are not confirmed by the workbook and count as failures: "
                                          "\"Formula Results...\" shows the first of them.")).arg(grouped(doubted));
@@ -1570,7 +1637,7 @@ void toImportData::updateButtons()
     CheckButton->setEnabled(HavePreview && HaveTable && Running != "load" && Running != "sources" && !kept);
     LoadButton->setEnabled(ready && !busy && !kept);
     CancelButton->setEnabled(Running == "check" || Running == "load" || Running == "sources");
-    FormulaButton->setVisible(Checked && unconfirmedMapped() > 0 && TakenFor != takenKey());
+    FormulaButton->setVisible(Checked && unconfirmedMapped() > 0 && !formulasTaken());
     FormulaButton->setEnabled(!busy && !kept);
     CommitButton->setVisible(kept);
     RollbackButton->setVisible(kept);
@@ -2123,6 +2190,7 @@ bool toImportData::setWorkTable(const QString &id)
     AutoHeader = false;
     Filling = true;
     FileEdit->setText(tr("(work copy) %1").arg(id));
+    SavedAgain = false;
     SheetCombo->clear();
     DelimiterCombo->setCurrentIndex(0);
     EncodingCombo->setCurrentIndex(0);

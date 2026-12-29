@@ -574,6 +574,48 @@ void mappings()
         check(undecided(one, mapByHeading(one, { "ID", "ID", "UNIT_PRICE" }), { "ID", "ID", "UNIT_PRICE" }).at(1).contains("ID"), "and that is said");
     }
 
+    // a file saved again with other columns: a source goes with its heading
+    {
+        Table people;
+        people.dialect = Oracle;
+        for (const char *name : { "ID", "FIRST_NAME", "LAST_NAME", "CITY" })
+            people.columns << oracleColumn(name, "VARCHAR2", 20, 20, "B", "", "", "Y", false, "", "NO");
+        const auto fed = [](const Mapping &given) {
+            QStringList columns;
+            for (const Source &s : given.sources)
+                columns << (s.kind == Source::File ? QString::number(s.column) : s.kind == Source::Constant ? "=" + s.text : QString("-"));
+            return columns.join(",");
+        };
+        const QStringList before = { "id", "first_name", "last_name", "city" };
+        const Mapping byName = mapByHeading(people, before);
+        QStringList lost;
+        expect(fed(mapAgain(people, byName, before, { "id", "last_name", "first_name", "city" }, lost)), "0,2,1,3", "two columns changed places");
+        check(lost.size() == 4 && lost.join("").isEmpty(), "and nothing is lost");
+        expect(fed(mapAgain(people, byName, before, { "First Name", "title", "ID", "last_name", "city" }, lost)), "2,0,3,4", "matched by name again, spaces and all");
+        expect(fed(mapAgain(people, byName, before, { "id", "vorname", "last_name", "city" }, lost)), "0,-,2,3", "a heading that is gone feeds nothing");
+        check(lost.at(1).contains("first_name") && lost.at(0).isEmpty() && lost.at(2).isEmpty(), "and is named: " + lost.join("|"));
+        expect(fed(mapAgain(people, byName, before, { "id", "first_name", "first_name", "last_name", "city" }, lost)), "0,-,3,4", "nor does one that is there twice");
+        check(lost.at(1).contains("first_name"), "which is said too");
+        Mapping own = mapByHeading(people, { "id", "given", "last_name", "town", "note" });
+        own.sources[1].kind = Source::File;
+        own.sources[1].column = 1;
+        own.sources[3].kind = Source::Constant;
+        own.sources[3].text = "Oslo";
+        own.keys[0] = true;
+        own.transforms[1].trim = true;
+        const Mapping kept = mapAgain(people, own, { "id", "given", "last_name", "town", "note" }, { "note", "city", "last_name", "given", "id" }, lost);
+        expect(fed(kept), "4,3,2,=Oslo", "the user's own choice goes with its heading, a constant stays");
+        check(kept.keys.value(0) && kept.transforms.value(1).trim && lost.join("").isEmpty(), "with the key and the options");
+        Mapping without = byName;
+        without.sources[3] = Source();
+        expect(fed(mapAgain(people, without, before, { "city", "id", "first_name", "last_name" }, lost)), "1,2,3,-", "a column the user left out stays out");
+        expect(fed(mapAgain(people, mapByHeading(people, { "id", "first_name" }), { "id", "first_name" }, before, lost)), "0,1,2,3", "one that had no heading is fed by the new one");
+        const Mapping byPlace = mapByPosition(people, 3);
+        expect(fed(mapAgain(people, byPlace, QStringList(3), QStringList(), lost)), "-,-,-,-", "without headings no place is taken for the same column");
+        check(!lost.at(0).isEmpty() && !lost.at(2).isEmpty() && lost.at(3).isEmpty(), "and that is said of each that was fed");
+        expect(fed(mapAgain(people, byPlace, QStringList(3), before, lost)), "0,1,2,3", "headings put above the rows: by them");
+    }
+
     // headings
     toImportRow h, r;
     h.values << text("EMPLOYEE_ID") << text("LAST_NAME");

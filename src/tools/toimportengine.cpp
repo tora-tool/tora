@@ -111,6 +111,12 @@ struct RowsMark
         b += y;
         ++rows;
     }
+    // part of the mark, and no row of data
+    void addHeadings(const toImportRow &row)
+    {
+        add(row);
+        --rows;
+    }
     bool operator==(const RowsMark &other) const { return a == other.a && b == other.b && rows == other.rows; }
     bool is(const toImportRowsSeen &seen) const { return a == seen.a && b == seen.b && rows == seen.rows; }
     toImportRowsSeen seen() const
@@ -127,11 +133,14 @@ struct RowsMark
 struct Opened
 {
     std::unique_ptr<toImportReader> reader;
+    QList<toImportReader::Sheet> sheets;
     toCsvReader::Format format;
+    QByteArray hash;
     QString error;
 };
 
-Opened open(const toImportFile &file)
+// hashed: a workbook's SHA-256 is wanted
+Opened open(const toImportFile &file, bool hashed = false)
 {
     Opened o;
     if (!file.scratch.isEmpty())
@@ -152,9 +161,13 @@ Opened open(const toImportFile &file)
             o.error = reader->error();
             return o;
         }
-        if (file.formatGiven)
-            reader->setFormat(file.format);
         o.format = reader->format();
+        if (!file.delimiter.isNull())
+            o.format.delimiter = file.delimiter;
+        if (file.encoding >= 0)
+            o.format.encoding = toCsvReader::Encoding(file.encoding);
+        if (!file.delimiter.isNull() || file.encoding >= 0)
+            reader->setFormat(o.format);
         if (!reader->select(0))
         {
             o.error = reader->error();
@@ -165,14 +178,41 @@ Opened open(const toImportFile &file)
     else
     {
         auto reader = std::make_unique<toXlsxReader>();
-        reader->setTakeUnconfirmed(file.takeUnconfirmed);
-        if (!reader->open(file.path) || !reader->select(file.sheet))
+        if (hashed || !file.takeUnconfirmedOf.isEmpty())
+        {
+            // before the reading: of a file replaced in between, the user's
+            // word for its formula results holds for neither
+            QFile whole(file.path);
+            QCryptographicHash hash(QCryptographicHash::Sha256);
+            if (whole.open(QIODevice::ReadOnly) && hash.addData(&whole))
+                o.hash = hash.result();
+        }
+        reader->setTakeUnconfirmed(!o.hash.isEmpty() && o.hash == file.takeUnconfirmedOf);
+        if (!reader->open(file.path))
+        {
+            o.error = reader->error();
+            return o;
+        }
+        o.sheets = reader->sheets();
+        // by its name: sheets change places
+        int sheet = file.sheet.isEmpty() ? 0 : -1;
+        for (int i = 0; i < o.sheets.size() && sheet < 0; ++i)
+            if (o.sheets.at(i).name == file.sheet)
+                sheet = i;
+        if (sheet < 0)
+        {
+            o.error = toImportEngine::tr("The workbook has no sheet \"%1\" any more: choose the sheet to load.").arg(file.sheet);
+            return o;
+        }
+        if (!reader->select(sheet))
         {
             o.error = reader->error();
             return o;
         }
         o.reader = std::move(reader);
     }
+    if (o.reader)
+        o.sheets = o.reader->sheets();
     return o;
 }
 
@@ -645,15 +685,12 @@ bool toImportEngine::preview(const toImportFile &file, int rows)
         Opened o = open(file);
         p.error = o.error;
         p.format = o.format;
+        p.sheets = o.sheets;
         if (o.reader)
         {
-            p.sheets = o.reader->sheets();
             toImportRow row;
             while (p.rows.size() < rows && o.reader->next(row))
-            {
-                p.columns = qMax(p.columns, int(row.values.size()));
-                p.rows << row;
-            }
+                p.add(row);
             if (p.rows.size() < rows)
                 p.error = o.reader->error();
         }
@@ -677,8 +714,11 @@ bool toImportEngine::check(const toImportFile &file, const Table &table, const M
     return start([this, file, table, mapping, mode, fileColumns, state = S]()
     {
         toImportCheckResult result;
-        Opened o = open(file);
-        result.error = o.error;
+        Opened o = open(file, true);
+        result.error = result.read.error = o.error;
+        result.read.format = o.format;
+        result.read.sheets = o.sheets;
+        result.hash = o.hash;
         if (o.reader)
         {
             Checker checker(table, mapping, mode, fileColumns);
@@ -686,6 +726,8 @@ bool toImportEngine::check(const toImportFile &file, const Table &table, const M
             RowsMark read;
             QElapsedTimer told;
             told.start();
+            // the last wanted row is behind: what follows is no part of the check, it only completes `read`
+            bool ended = false;
             while (o.reader->next(row))
             {
                 if (state->cancel)
@@ -693,10 +735,17 @@ bool toImportEngine::check(const toImportFile &file, const Table &table, const M
                     result.canceled = true;
                     break;
                 }
+                if (result.read.rows.size() < PreviewRows)
+                    result.read.add(row);
                 bool past = false;
-                if (!wanted(file, row, past))
+                if (ended || !wanted(file, row, past))
                 {
                     if (past)
+                        result.unconfirmed = o.reader->unconfirmed();
+                    else if (!ended && row.number == file.headerRow)
+                        read.addHeadings(row);
+                    ended = ended || past;
+                    if (ended && result.read.rows.size() >= PreviewRows)
                         break;
                     continue;
                 }
@@ -716,13 +765,16 @@ bool toImportEngine::check(const toImportFile &file, const Table &table, const M
                     emit progress(checker.rows(), checker.failingRows(), 0);
                 }
             }
-            if (!result.canceled && result.error.isEmpty())
+            if (!result.canceled && !ended)
                 result.error = o.reader->error();
+            if (result.read.rows.size() < PreviewRows)
+                result.read.error = o.reader->error();
             result.rows = checker.rows();
             result.failingRows = checker.failingRows();
             result.counts = checker.counts();
             result.readings = checker.readings();
-            result.unconfirmed = o.reader->unconfirmed();
+            if (!ended)
+                result.unconfirmed = o.reader->unconfirmed();
             if (!result.canceled && result.error.isEmpty())
                 result.seen = read.seen();
         }
@@ -886,6 +938,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                     {
                         if (past)
                             break;
+                        if (each.number == file.headerRow)
+                            now.addHeadings(each);
                         continue;
                     }
                     now.add(each);
@@ -893,7 +947,7 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                 if (!first.reader->error().isEmpty())
                     throw first.reader->error();
                 if (!now.is(options.checked))
-                    throw changedFile.arg(now.rows == options.checked.rows ? tr("its rows are others")
+                    throw changedFile.arg(now.rows == options.checked.rows ? tr("its headings or rows are others")
                                           : tr("it has %1 rows of data, the check read %2").arg(now.rows).arg(options.checked.rows))
                           + QLatin1Char(' ') + tr("Nothing was sent to the database.");
             }
@@ -1242,6 +1296,8 @@ bool toImportEngine::load(const toImportFile &file, const Table &table, const Ma
                 {
                     if (past)
                         break;
+                    if (row.number == file.headerRow)
+                        read.addHeadings(row);
                     continue;
                 }
                 ++result.rows;
@@ -1508,10 +1564,7 @@ bool toImportEngine::saveCopy(const QString &path, bool workbook, const toImport
             if (!o.reader)
                 throw o.error;
             // a workbook's copy has the name of the sheet the rows came from
-            QString sheet;
-            const QList<toImportReader::Sheet> sheets = o.reader->sheets();
-            if (loaded.file.sheet >= 0 && loaded.file.sheet < sheets.size())
-                sheet = sheets.at(loaded.file.sheet).name;
+            const QString sheet = loaded.file.sheet.isEmpty() ? o.sheets.value(0).name : loaded.file.sheet;
             toImportCopy copy;
             const QString refused = copy.open(part, workbook, text, sheet);
             if (!refused.isEmpty())

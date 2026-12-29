@@ -1601,6 +1601,52 @@ Mapping mapByPosition(const Table &table, int fileColumns)
     return m;
 }
 
+Mapping mapAgain(const Table &table, const Mapping &mapping, const QStringList &before, const QStringList &now, QStringList &lost)
+{
+    const auto exact = [](const QString &name) { return name.trimmed().toLower(); };
+    // where the heading is, when it is there once; else -1
+    const auto only = [&](const QStringList &headings, const QString &name)
+    {
+        int found = -1;
+        for (int h = 0; h < headings.size(); ++h)
+            if (exact(headings.at(h)) == name)
+            {
+                if (found >= 0)
+                    return -1;
+                found = h;
+            }
+        return found;
+    };
+    const Mapping matched = before.join(QString()).isEmpty() ? mapByPosition(table, int(before.size())) : mapByHeading(table, before);
+    const Mapping matches = mapByHeading(table, now);
+    Mapping m = mapping;
+    lost = QStringList(table.columns.size());
+    for (int i = 0; i < table.columns.size() && i < m.sources.size(); ++i)
+    {
+        Source &s = m.sources[i];
+        const Source &was = matched.sources.at(i);
+        const bool byName = s.kind == was.kind && (s.kind != Source::File || s.column == was.column);
+        if (s.kind == Source::Nothing && byName)
+            s = matches.sources.at(i);
+        if (mapping.sources.at(i).kind != Source::File)
+            continue;
+        const QString heading = before.value(s.column).trimmed();
+        const int again = heading.isEmpty() || only(before, exact(heading)) < 0 ? -1 : only(now, exact(heading));
+        if (again >= 0)
+            s.column = again;
+        else if (byName && matches.sources.at(i).kind == Source::File)
+            s = matches.sources.at(i);
+        else
+        {
+            lost[i] = heading.isEmpty()
+                      ? tr("it was fed by file column %1, which has no heading to find it by in the file as it was saved again").arg(s.column + 1)
+                      : tr("it was fed by the file column \"%1\", which the file as it was saved again does not have, or has twice").arg(heading);
+            s = Source();
+        }
+    }
+    return m;
+}
+
 QStringList misfits(const Table &table, const Mapping &mapping, const QStringList &headings)
 {
     QStringList result;

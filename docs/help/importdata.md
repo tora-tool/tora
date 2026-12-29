@@ -42,7 +42,7 @@ range of an array formula, where only the first cell holds the formula.
 of these results for each column, as they would be loaded. If they are
 the values you expect, **Take the Values** has the file checked again
 with all of them taken as they stand; that holds for this file and sheet
-only. If they are not, open the workbook in Excel or LibreOffice and
+only, and not for the file once it is saved again. If they are not, open the workbook in Excel or LibreOffice and
 save it, and the results are in it. A formula with no result at all in
 the workbook stays a failure. Cells without a formula are read from such
 a workbook as from any other.
@@ -79,6 +79,14 @@ heading two columns, none is taken: the column stays without a source and
 **Check** says which headings to choose from. Without headings
 they are mapped **by position**. The three buttons beside the table name
 map again either way, or clear the mapping.
+
+You can mend the file while the window is open: save it and press
+**Check**. When its columns or sheets have changed places since, TOra finds
+them again by their names; constants, keys, options and the sources you
+chose yourself stay. Where a heading is not found again, the status line
+names the table's column, and nothing is loaded until you choose its
+source. So it is when a file without headings has more or fewer columns
+than before, and when the sheet you had chosen is gone.
 
 A column mapped to nothing gets its default, or NULL. Columns the database
 fills itself (identity and generated columns) take no value.

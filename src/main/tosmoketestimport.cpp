@@ -2043,6 +2043,7 @@ void toSmokeTest::importTest()
     importModeTest();
     importTypesTest();
     importSourceChangedTest();
+    importFileMendedTest();
 }
 
 // A lone 0 in front of the sign is a decimal, through the window: files of
@@ -3855,5 +3856,204 @@ void toSmokeTest::importSourceChangedTest()
         toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
     toAssistantPermissions::setProjectFolder(projectBefore);
+    otherSession("drop table " + table);
+}
+
+// The file is saved again while the import window is open, with its columns
+// or sheets in other places: they are taken by their names, and nothing is
+// loaded where a name is not found again
+void toSmokeTest::importFileMendedTest()
+{
+    m_doing = "Import window: the file saved again";
+    const QString table = m_pg ? "tora_import_mended" : "TORA_IMPORT_MENDED";
+    otherSession("drop table " + table);
+    const QString made = otherSession("create table " + table + (m_oracle ? " (ID number(6), FIRST_NAME varchar2(20), LAST_NAME varchar2(20), CITY varchar2(20), ORIGIN varchar2(20))"
+                                      : " (ID int, FIRST_NAME varchar(20), LAST_NAME varchar(20), CITY varchar(20), ORIGIN varchar(20))"));
+    toImportData *window = nullptr;
+    if (!made.startsWith("error"))
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Import Table Data" && tool->canHandle(*m_connection))
+                window = qobject_cast<toImportData*>(tool->createWindow());
+    if (!window)
+    {
+        step("Import window, a file saved again: the test's table and window", false, made);
+        otherSession("drop table " + table);
+        return;
+    }
+    QTemporaryDir folder;
+    const auto settle = [&]() { return waitUntil([&]() { return window->idle(); }, 60); };
+    const auto pick = [&](const QString &name, int index)
+    {
+        QComboBox *combo = window->findChild<QComboBox*>(name);
+        combo->setCurrentIndex(index);
+        emit combo->activated(index);
+    };
+    QPushButton *checkButton = window->findChild<QPushButton*>("importCheck"), *loadButton = window->findChild<QPushButton*>("importLoadButton");
+    QLabel *status = window->findChild<QLabel*>("importStatus");
+    QComboBox *sheets = window->findChild<QComboBox*>("importSheet");
+    const QString each = m_mysql ? "concat_ws('/', ID, FIRST_NAME, LAST_NAME, coalesce(CITY, '-'), coalesce(ORIGIN, '-'))"
+                         : "ID || '/' || coalesce(FIRST_NAME, '-') || '/' || coalesce(LAST_NAME, '-') || '/' || coalesce(CITY, '-') || '/' || coalesce(ORIGIN, '-')";
+    // what the table holds, which is empty again afterwards
+    const auto holds = [&]()
+    {
+        const QString got = otherSession("select " + (m_oracle ? "listagg(" + each + ", ' ') within group (order by ID)"
+                                                      : m_pg ? "string_agg(" + each + ", ' ' order by ID)" : "group_concat(" + each + " order by ID separator ' ')")
+                                         + " from " + table);
+        otherChange("delete from " + table);
+        return got == "(none)" ? QString() : got;
+    };
+    const auto check = [&]() { checkButton->click(); return settle(); };
+    // Load, if the window offers it, and what the table then holds
+    const auto load = [&]()
+    {
+        const bool offered = loadButton->isEnabled();
+        if (offered)
+            loadButton->click();
+        settle();
+        const QString got = holds();
+        return offered ? got : "Load is off, " + (got.isEmpty() ? QString("no rows") : got);
+    };
+    const auto off = QString("Load is off, no rows");
+    const auto write = [&](const QString &name, const QByteArray &content)
+    {
+        QFile file(folder.filePath(name));
+        if (file.open(QIODevice::WriteOnly))
+            file.write(content);
+        return file.fileName();
+    };
+    window->setTable(table);
+    settle();
+
+    // ---- a text file: the columns change places, a constant is the user's
+    window->setFile(write("people.csv", "id,first_name,last_name,city\nx,Anna,Berg,Oslo\n2,Cid,Dahl,Rome\n"));
+    settle();
+    QComboBox *origin = window->findChild<QComboBox*>("importSource4");
+    pick("importSource4", origin->findText("a constant"));
+    QLineEdit *constant = window->findChild<QLineEdit*>("importConstant4");
+    constant->setText("web");
+    emit constant->textEdited("web");
+    settle();
+    const bool fails = !loadButton->isEnabled();
+    write("people.csv", "id,last_name,first_name,city\n1,Berg,Anna,Oslo\n2,Dahl,Cid,Rome\n");
+    check();
+    QString said = status->text(), got = load();
+    step("Import window: a file mended and saved with its columns in another order goes into the columns of the same names",
+         fails && got == "1/Anna/Berg/Oslo/web 2/Cid/Dahl/Rome/web", "failed at first " + QString(fails ? "yes" : "no") + ": [" + got + "] " + said);
+
+    // a column renamed: its values are not left out without a word
+    write("people.csv", "id,last_name,vorname,city\n1,Berg,Anna,Oslo\n");
+    check();
+    said = status->text();
+    got = load();
+    const bool named = said.contains("first_name", Qt::CaseInsensitive);
+    QComboBox *first = window->findChild<QComboBox*>("importSource1");
+    pick("importSource1", first->findText("vorname", Qt::MatchContains));
+    settle();
+    const QString chosen = load();
+    step("Import window: a column that lost its heading is named, and nothing is loaded until its source is chosen",
+         got == off && named && chosen == "1/Anna/Berg/Oslo/web", "[" + got + "] " + said.left(200) + " | then [" + chosen + "]");
+
+    // the headings change places between Check and Load, the rows stay
+    write("people.csv", "id,first_name,last_name,city\n1,Anna,Berg,Oslo\n");
+    window->setFile(folder.filePath("people.csv"));
+    settle();
+    const bool before = loadButton->isEnabled();
+    write("people.csv", "id,last_name,first_name,city\n1,Anna,Berg,Oslo\n");
+    got = load();
+    said = status->text();
+    check();
+    const QString after = load();
+    step("Import window: headings changed after the check: Load refuses, and the next check goes by the new ones",
+         before && got.isEmpty() && said.contains("no longer reads") && after.startsWith("1/Berg/Anna/Oslo/"), "[" + got + "] " + said.left(160) + " | then [" + after + "]");
+
+    // no headings to go by
+    window->setFile(write("plain.csv", "1,Anna,Berg,Oslo\n2,Cid,Dahl,Rome\n"));
+    settle();
+    const bool plain = loadButton->isEnabled();
+    write("plain.csv", "1,Dr,Anna,Berg,Oslo\n2,Mr,Cid,Dahl,Rome\n");
+    check();
+    said = status->text();
+    got = load();
+    step("Import window: a file without headings that has a column more: nothing is loaded until the columns are chosen", plain && got == off,
+         "[" + got + "] " + said.left(200));
+
+    // the delimiter is the user's, the encoding was found: it is found again
+    window->setFile(write("signs.csv", "id;first_name;last_name;city\n1;J\xc3\xb6rg;Berg;Oslo\n"));
+    settle();
+    pick("importDelimiter", window->findChild<QComboBox*>("importDelimiter")->findData(";"));
+    settle();
+    write("signs.csv", "id;first_name;last_name;city\n1;J\xf6rg;Berg;K\xf6ln\n");
+    check();
+    got = load();
+    step("Import window: a file saved again in another encoding is read in that one, with a delimiter the user chose",
+         got.startsWith(QString::fromUtf8("1/J\xc3\xb6rg/Berg/K\xc3\xb6ln/")), "[" + got + "]");
+
+#ifdef TORA_HAVE_XLSXWRITER
+    // ---- a workbook: by sheet, its name, its headings and one row
+    struct Page { const char *name; QList<QByteArray> headings, row; };
+    const auto book = [&](const QString &name, const QList<Page> &pages, bool formula = false)
+    {
+        lxw_workbook *workbook = workbook_new(QFile::encodeName(folder.filePath(name)).constData());
+        for (const Page &page : pages)
+        {
+            lxw_worksheet *sheet = workbook_add_worksheet(workbook, page.name);
+            for (int i = 0; i < page.headings.size(); ++i)
+                worksheet_write_string(sheet, 0, lxw_col_t(i), page.headings.at(i).constData(), nullptr);
+            for (int i = 0; i < page.row.size(); ++i)
+                worksheet_write_string(sheet, 1, lxw_col_t(i), page.row.at(i).constData(), nullptr);
+            if (formula)
+                worksheet_write_formula(sheet, 1, 0, "=1+1", nullptr);
+        }
+        workbook_close(workbook);
+        return folder.filePath(name);
+    };
+    const QList<QByteArray> heads = { "id", "first_name", "last_name", "city" };
+    window->setFile(book("book.xlsx", { { "January", heads, { "1", "Anna", "Berg", "Oslo" } }, { "February", heads, { "2", "Cid", "Dahl", "Rome" } } }));
+    settle();
+    pick("importSheet", 1);
+    settle();
+    book("book.xlsx", { { "Notes", { "note" }, { "mended" } }, { "January", heads, { "1", "Anna", "Berg", "Oslo" } },
+                        { "February", { "title", "id", "first_name", "last_name", "city" }, { "Dr", "2", "Cid", "Dahl", "Rome" } } });
+    check();
+    got = load();
+    step("Import window: a workbook saved again with a sheet and a column put in front: the sheet that was chosen, by its headings",
+         got.startsWith("2/Cid/Dahl/Rome/") && sheets->currentText() == "February" && sheets->count() == 3, "[" + got + "] from " + sheets->currentText());
+    book("book.xlsx", { { "January", heads, { "1", "Anna", "Berg", "Oslo" } }, { "March", heads, { "3", "Eva", "Falk", "Bonn" } } });
+    check();
+    said = status->text();
+    got = load();
+    const int none = sheets->currentIndex();
+    pick("importSheet", 1);
+    settle();
+    const QString march = load();
+    step("Import window: the sheet that was chosen is gone: nothing is loaded from another until one is chosen",
+         got == off && none == -1 && said.contains("February") && march.startsWith("3/Eva/Falk/Bonn/"), "[" + got + "] " + said.left(120) + " | then [" + march + "]");
+
+    // the user's word for results of formulas is for the file as it was
+    window->setFile(book("calc.xlsx", { { "One", heads, { "1", "Anna", "Berg", "Oslo" } } }, true));
+    settle();
+    QPushButton *formulas = window->findChild<QPushButton*>("importFormulas");
+    const bool doubted = formulas && formulas->isEnabled() && !loadButton->isEnabled();
+    QTimer::singleShot(300, this, []()
+    {
+        if (QMessageBox *box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()); box && box->objectName() == "importFormulaQuestion")
+            for (QAbstractButton *button : box->buttons())
+                if (button->text().remove('&') == "Take the Values")
+                    button->click();
+    });
+    m_answersOwn = true;
+    if (formulas)
+        formulas->click();
+    m_answersOwn = false;
+    settle();
+    const bool taken = loadButton->isEnabled();
+    book("calc.xlsx", { { "One", heads, { "1", "Eva", "Berg", "Oslo" } } }, true);
+    check();
+    got = load();
+    step("Import window: formula results taken on the user's word are asked about again for the file saved again", doubted && taken && got == off,
+         QString("in doubt %1, taken %2, then [%3]").arg(doubted).arg(taken).arg(got));
+#endif
+    toWorkSpaceSingle::Instance().closeToolWidget(window);
+    wait(300);
     otherSession("drop table " + table);
 }

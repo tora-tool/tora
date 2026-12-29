@@ -29,13 +29,15 @@ struct toImportFile
 {
     QString path;
     bool csv = true;                // else a workbook
-    bool formatGiven = false;       // csv: `format` is the user's, not to be detected
-    toCsvReader::Format format;
-    int sheet = 0;
+    QChar delimiter;                // csv: the user's; none: as found in the file
+    int encoding = -1;              // csv: a toCsvReader::Encoding, the user's; -1: as found in the file
+    QString sheet;                  // a workbook: the name of the sheet; none: its first one
     qint64 headerRow = 0;           // the row of the headings; 0 for none
     qint64 firstRow = 1;            // the first row of data
     qint64 lastRow = 0;             // the last one; 0 for the end of the file
-    bool takeUnconfirmed = false;   // a workbook: formula results it does not confirm are taken, on the user's word
+    // A workbook: formula results it does not confirm are taken, on the
+    // user's word, given for the file of this SHA-256 and no other
+    QByteArray takeUnconfirmedOf;
     // A working table of an assisted import in place of a file: the
     // scratch database and the table's id. `path` then only names what
     // is written beside the user's files (the reject file).
@@ -51,9 +53,15 @@ struct toImportPreview
     toCsvReader::Format format;     // csv: as detected, or as given
     QList<toImportRow> rows;        // the first rows of the file, from its row 1
     int columns = 0;                // the widest of them
+
+    void add(const toImportRow &row)
+    {
+        columns = qMax(columns, int(row.values.size()));
+        rows << row;
+    }
 };
 
-// What a check read: a sum over the wanted rows of the file. A load given
+// What a check read: a sum over the row of headings and the wanted rows of the file. A load given
 // it refuses a file that no longer reads the same.
 struct toImportRowsSeen
 {
@@ -98,6 +106,8 @@ struct toImportCheckResult
     QList<toImportShownRow> failingSample;  // the first failing rows
     toImportRowsSeen seen;          // for the load that follows
     toImportUnconfirmed unconfirmed;        // formula results the file does not confirm, in the rows read
+    QByteArray hash;                // a workbook: the SHA-256 of the file the check read
+    toImportPreview read;           // the file as this check read it: it may have been saved again since the preview
 };
 
 struct toImportLoadResult
@@ -157,7 +167,8 @@ class toImportEngine : public QObject
 
         bool busy() const;
         // Each returns false, and does nothing, while another runs
-        bool preview(const toImportFile &file, int rows = 200);
+        enum { PreviewRows = 200 };
+        bool preview(const toImportFile &file, int rows = PreviewRows);
         bool describe(const QString &schema, const QString &table);
         bool check(const toImportFile &file, const toImport::Table &table, const toImport::Mapping &mapping, toImport::Mode mode, int fileColumns);
         bool load(const toImportFile &file, const toImport::Table &table, const toImport::Mapping &mapping, const toImportOptions &options,
