@@ -192,7 +192,64 @@ void mysql()
              "MySQL insert into a BIT column, bound");
         same(Statements(bits, all, Insert).literal({ v("1"), v("5") }), "INSERT INTO `b` (`id`, `flags`) VALUES (1, 5)", "MySQL insert into a BIT column, literal");
     }
+    {
+        // and YEAR takes the text '0' for 2000: a number as well, to store and to find a row by
+        Table years;
+        years.dialect = MySql;
+        years.name = "y";
+        years.columns << mysqlColumn("y", "year", "", "4", "0", "", "NO", false, "", "PRI") << mysqlColumn("flags", "bit(8)", "", "8", "", "", "YES", false, "", "");
+        const Mapping all = files(years);
+        same(Statements(years, all, Insert).bound({ v("0"), v("5") }).sql,
+             "INSERT INTO `y` (`y`, `flags`) VALUES (CAST(:b1<char[4000]> AS UNSIGNED), CAST(:b2<char[4000]> AS UNSIGNED))", "MySQL insert into a YEAR column, bound");
+        same(Statements(years, all, Update).bound({ v("0"), v("5") }).sql,
+             "UPDATE `y` SET `flags` = CAST(:b1<char[4000]> AS UNSIGNED) WHERE `y` = CAST(:b2<char[4000]> AS UNSIGNED)", "MySQL update by a YEAR key, bound");
+        same(Statements(years, all, Delete).literal({ v("0"), v("5") }), "DELETE FROM `y` WHERE `y` = 0", "MySQL delete by a YEAR key, literal");
+    }
     same(Statements(t, m, Insert).emptyTable(true, false), "TRUNCATE TABLE `shop`.`it``em`", "MySQL truncate");
+}
+
+// A bind is a VARCHAR2: against a CHAR or NCHAR key it is made a CHAR, of
+// the greatest length, where a row is found by it, and nowhere else
+void oracleFixed()
+{
+    Table t;
+    t.dialect = Oracle;
+    t.name = "CODES";
+    t.columns << oracleColumn("CODE", "CHAR", 5, 5, "B", "", "", "N", false, "", "NO")
+              << oracleColumn("NCODE", "NCHAR", 10, 5, "C", "", "", "Y", false, "", "NO")
+              << oracleColumn("NAME", "VARCHAR2", 20, 20, "B", "", "", "Y", false, "", "NO");
+    Mapping m = files(t);
+    m.keys[0] = true;
+    const QList<Converted> row = { v("ABC"), v("XY"), v("New") };
+    same(Statements(t, m, Insert).bound(row).sql, "INSERT INTO \"CODES\" (\"CODE\", \"NCODE\", \"NAME\") VALUES (:b1<char[4000],in>, :b2<char[4000],in>, :b3<char[4000],in>)",
+         "Oracle insert into CHAR columns: as it was");
+    same(Statements(t, m, Update).bound(row).sql,
+         "UPDATE \"CODES\" SET \"NCODE\" = :b1<char[4000],in>, \"NAME\" = :b2<char[4000],in> WHERE \"CODE\" = CAST(:b3<char[4000],in> AS CHAR(2000))",
+         "Oracle update by a CHAR key");
+    same(Statements(t, m, Delete).bound(row).sql, "DELETE FROM \"CODES\" WHERE \"CODE\" = CAST(:b1<char[4000],in> AS CHAR(2000))", "Oracle delete by a CHAR key");
+    same(Statements(t, m, Delete).literal(row), "DELETE FROM \"CODES\" WHERE \"CODE\" = 'ABC'", "Oracle delete by a CHAR key, literal: a literal is a CHAR");
+    same(Statements(t, m, Merge).bound(row).sql,
+         "MERGE INTO \"CODES\" t USING (SELECT :b1<char[4000],in> AS \"CODE\", :b2<char[4000],in> AS \"NCODE\", :b3<char[4000],in> AS \"NAME\" FROM dual) s "
+         "ON (t.\"CODE\" = CAST(s.\"CODE\" AS CHAR(2000))) WHEN MATCHED THEN UPDATE SET t.\"NCODE\" = s.\"NCODE\", t.\"NAME\" = s.\"NAME\" "
+         "WHEN NOT MATCHED THEN INSERT (\"CODE\", \"NCODE\", \"NAME\") VALUES (s.\"CODE\", s.\"NCODE\", s.\"NAME\")", "Oracle merge by a CHAR key");
+    m.keys[0] = false;
+    m.keys[1] = true;
+    same(Statements(t, m, Delete).bound(row).sql, "DELETE FROM \"CODES\" WHERE \"NCODE\" = CAST(:b1<char[4000],in> AS NCHAR(1000))", "Oracle delete by an NCHAR key");
+    m.keys[1] = false;
+    m.keys[2] = true;
+    same(Statements(t, m, Delete).bound(row).sql, "DELETE FROM \"CODES\" WHERE \"NAME\" = :b1<char[4000],in>", "Oracle delete by a VARCHAR2 key: as it was");
+    // the function itself: a text longer than any CHAR column holds is left a bind, and finds no row
+    same(toSqlLiteral::typed(toSqlLiteral::Oracle, "CHAR(5 CHAR)", ":b", toSqlLiteral::Find, true, QString(2001, 'x')), ":b", "a text past the longest CHAR");
+    same(toSqlLiteral::typed(toSqlLiteral::Oracle, "CHAR(5 CHAR)", ":b", toSqlLiteral::Find, true, QString(2000, 'x')), "CAST(:b AS CHAR(2000))", "a text of the longest CHAR");
+    same(toSqlLiteral::typed(toSqlLiteral::Oracle, "NCHAR(5)", ":b", toSqlLiteral::Find, true, QString(1001, 'x')), ":b", "a text past the longest NCHAR");
+    same(toSqlLiteral::typed(toSqlLiteral::Oracle, "CHAR(5)", ":b", toSqlLiteral::Store, true, "x"), ":b", "a CHAR to store");
+    same(toSqlLiteral::typed(toSqlLiteral::Oracle, "CHAR(5)", "'x'", toSqlLiteral::Find, false, "x"), "'x'", "a literal to find a CHAR by");
+    same(toSqlLiteral::typed(toSqlLiteral::Oracle, "VARCHAR2(5)", ":b", toSqlLiteral::Find, true, "x"), ":b", "a VARCHAR2");
+    same(toSqlLiteral::typed(toSqlLiteral::MySql, "bit(8)", "'5'", toSqlLiteral::Store, false), "CAST('5' AS UNSIGNED)", "MySQL BIT");
+    same(toSqlLiteral::typed(toSqlLiteral::MySql, "year(4)", "'0'", toSqlLiteral::Find, false), "CAST('0' AS UNSIGNED)", "MySQL YEAR");
+    same(toSqlLiteral::typed(toSqlLiteral::MySql, "bigint(20) unsigned", "'5'", toSqlLiteral::Store, false), "'5'", "MySQL BIGINT");
+    same(toSqlLiteral::typed(toSqlLiteral::MySql, "binary(4)", "'5'", toSqlLiteral::Store, false), "'5'", "MySQL BINARY is no BIT");
+    same(toSqlLiteral::typed(toSqlLiteral::PostgreSql, "bit(8)", "'5'", toSqlLiteral::Store, false), "'5'", "PostgreSQL: nothing added");
 }
 
 void postgres()
@@ -223,6 +280,7 @@ int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     oracle();
+    oracleFixed();
     mysql();
     postgres();
     if (failures)

@@ -285,3 +285,25 @@ QString toSqlLiteral::value(Dialect dialect, const QString &type, const QVariant
             return text(dialect, written);
     }
 }
+
+bool toSqlLiteral::readsByType(Dialect dialect, bool bound)
+{
+    return dialect == MySql || (dialect == Oracle && bound);
+}
+
+QString toSqlLiteral::typed(Dialect dialect, const QString &declared, const QString &operand, Use use, bool bound, const QString &text)
+{
+    // the type's name, without its length and what follows it
+    static const QRegularExpression word(QStringLiteral("^\\s*([A-Za-z0-9_]+)"));
+    const QString type = word.match(declared).captured(1).toLower();
+    if (dialect == MySql && (type == QLatin1String("bit") || type == QLatin1String("year")))
+        return QStringLiteral("CAST(%1 AS UNSIGNED)").arg(operand);
+    if (dialect == Oracle && bound && use == Find)
+    {
+        if (type == QLatin1String("char") && text.toUtf8().size() <= OracleCharBytes)
+            return QStringLiteral("CAST(%1 AS CHAR(%2))").arg(operand).arg(int(OracleCharBytes));
+        if (type == QLatin1String("nchar") && text.size() <= OracleNCharLength)
+            return QStringLiteral("CAST(%1 AS NCHAR(%2))").arg(operand).arg(int(OracleNCharLength));
+    }
+    return operand;
+}

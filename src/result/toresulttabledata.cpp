@@ -57,7 +57,6 @@
 #include <QAction>
 #include <QVBoxLayout>
 #include <QMessageBox>
-#include <QtCore/QRegularExpression>
 #include <QtCore/QSet>
 #include <exception>
 #include <mutex>
@@ -162,31 +161,63 @@ namespace
     // VARBINARY or bytea column, as the Qt drivers give it) are written as
     // bytes: read as a text they lose a byte-order mark and every byte that
     // is no text, and two different keys then name the same row.
+    toSqlLiteral::Dialect literalDialect(toConnection const &connection)
+    {
+        return connection.providerIs("QMYSQL") ? toSqlLiteral::MySql
+               : connection.providerIs("QPSQL") ? toSqlLiteral::PostgreSql
+               : connection.providerIs("Oracle") ? toSqlLiteral::Oracle : toSqlLiteral::Other;
+    }
+
     QString rowLiteral(toConnection const &connection, toConnectionTraits const &traits, toQValue const &value)
     {
         if (value.isBinary())
-            return toSqlLiteral::binary(connection.providerIs("QMYSQL") ? toSqlLiteral::MySql
-                                        : connection.providerIs("QPSQL") ? toSqlLiteral::PostgreSql
-                                        : connection.providerIs("Oracle") ? toSqlLiteral::Oracle : toSqlLiteral::Other,
-                                        value.toByteArray());
+            return toSqlLiteral::binary(literalDialect(connection), value.toByteArray());
         return textLiteral(connection, traits, value.editData());
     }
+}
 
-    // The value for a column of the given type. MySQL reads a text given to
-    // a BIT column as its bytes ('7' is stored as 55, the code of the
-    // character), and Qt's driver shows BIT as a whole number like any
-    // other: a whole number for such a column is written as a number.
-    QString valueLiteral(toConnection const &connection, toConnectionTraits const &traits, QString const &datatype, toQValue const &value)
+// The declared type of a column of the table, as the dictionary has it. Read
+// in the Post's own session, once for a Post, and only where a type reads a
+// text as something else than it shows (toSqlLiteral::typed). Thrown: the
+// types could not be read, and nothing is sent that might be stored as
+// another value.
+QString toResultTableData::declaredType(toConnectionSubLoan &conn, const QString &column)
+{
+    if (!toSqlLiteral::readsByType(literalDialect(conn.ParentConnection), false))
+        return QString();
+    if (!DeclaredRead)
     {
-        if (connection.providerIs("QMYSQL") && datatype.startsWith(QLatin1String("INTEGER"), Qt::CaseInsensitive) && !value.isBinary())
+        toConnectionTraits const &traits = conn.ParentConnection.getTraits();
+        const QString sql = QString("SELECT column_name, column_type FROM information_schema.columns WHERE table_schema = %1 AND table_name = %2")
+                            .arg(traits.quoteVarchar(Owner), traits.quoteVarchar(Table));
+        auto types = std::make_shared<QHash<QString, QString>>();
+        postStep([sql, types](toConnectionSubLoan &loan)
         {
-            static const QRegularExpression whole(QStringLiteral("^-?[0-9]+$"));
-            const QString number = value.editData().trimmed();
-            if (whole.match(number).hasMatch())
-                return number;
-        }
-        return rowLiteral(connection, traits, value);
+            toQuery own(loan, sql, toQueryParams());
+            while (!own.eof())
+            {
+                const QString name = (QString)own.readValue();
+                types->insert(name.toLower(), (QString)own.readValue());
+            }
+            return 0u;
+        });
+        if (types->isEmpty())
+            throw tr("The types of the columns of %1.%2 could not be read: nothing was posted").arg(Owner, Table);
+        Declared = *types;
+        DeclaredRead = true;
     }
+    return Declared.value(column.toLower());
+}
+
+// A value of the row for the column at this place of the grid, as the
+// statement names it
+QString toResultTableData::typedLiteral(toConnectionSubLoan &conn, int column, toQValue const &value, toSqlLiteral::Use use)
+{
+    const QString literal = rowLiteral(conn.ParentConnection, conn.ParentConnection.getTraits(), value);
+    if (value.isBinary())
+        return literal;
+    return toSqlLiteral::typed(literalDialect(conn.ParentConnection), declaredType(conn, Model->headerData(column, Qt::Horizontal, Qt::DisplayRole).toString()),
+                               literal, use, false);
 }
 
 void toResultTableData::watchRowKeys(toResultTableData *tab)
@@ -1286,6 +1317,8 @@ bool toResultTableData::postChanges()
         Utils::toStatusMessage(tr("No changes made"), false, false);
         return false;
     }
+    // (the table may have been altered since the last Post)
+    DeclaredRead = false;
 
     ProgressBar->setVisible(true);
     ProgressBar->setMaximum(Changes.size());
@@ -1933,7 +1966,7 @@ QString toResultTableData::asReadByAddress(toConnectionSubLoan &conn, const toQu
     for (int i = 1; i < Model->getPriKeys().size() + 1; i++)
         if (i - 1 != mark)
             byAddress += CONJUNCTION.arg(connTraits.quote(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString()),
-                                         valueLiteral(conn.ParentConnection, connTraits, Model->headers().value(i).datatype, row[i]));
+                                         typedLiteral(conn, i, row[i], toSqlLiteral::Find));
     // what was read, by column: whether it was NULL, and as it shows
     struct Read { QString name; bool null; QString shown; };
     QList<Read> read;
@@ -2006,8 +2039,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
         // row: the database turns it into the type of the column. It stood
         // there bare, which only a number survived.
         sqlValuePlaceHolders = ASSIGNMENT.arg(connTraits.quote(change.columnName),
-                                              valueLiteral(conn.ParentConnection, connTraits, Model->headers().value(change.column).datatype,
-                                                           toQValue(change.newValue.editData())));
+                                              typedLiteral(conn, change.column, toQValue(change.newValue.editData()), toSqlLiteral::Store));
 
     for (int i = 1; i < Model->getPriKeys().size() + 1; i++)
     {
@@ -2016,7 +2048,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, toResultMode
                                            i,
                                            Qt::Horizontal,
                                            Qt::DisplayRole).toString()),
-                                    valueLiteral(conn.ParentConnection, connTraits, Model->headers().value(i).datatype, change.row[i]));
+                                    typedLiteral(conn, i, change.row[i], toSqlLiteral::Find));
     }
 
     // every place filled in one step: filled one after the other, a "%4" in
@@ -2192,7 +2224,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
                 sqlValuePlaceHolders += toSqlLiteral::longText(toSqlLiteral::Oracle, val.editData());
                 continue;
             }
-            sqlValuePlaceHolders += valueLiteral(conn.ParentConnection, connTraits, Headers[i].datatype, val);
+            sqlValuePlaceHolders += typedLiteral(conn, i, val, toSqlLiteral::Store);
             continue;
         }
     }
@@ -2241,7 +2273,7 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, toResultMode
                                             i,
                                             Qt::Horizontal,
                                             Qt::DisplayRole).toString()),
-                                     valueLiteral(conn.ParentConnection, connTraits, Model->headers().value(i).datatype, change.row[i]));
+                                     typedLiteral(conn, i, change.row[i], toSqlLiteral::Find));
     }
 
     QString sql = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders);

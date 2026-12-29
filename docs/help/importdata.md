@@ -193,7 +193,11 @@ a text key is compared as the column's collation compares it, which as a
 rule finds `José`, `Jose` and `JOSE` alike.
 
 Values are sent as bind variables, never pasted into the statement, so
-quotes, ampersands and line ends in the data arrive as they are.
+quotes, ampersands and line ends in the data arrive as they are. A key is
+compared as its column compares: on Oracle a CHAR or NCHAR key finds its
+row whatever blanks the column pads it with, and on MySQL and MariaDB a
+YEAR or BIT column takes and is found by the number in the file (the year
+`0` or `0000` is the year 0000).
 
 ## The cleaned copy {#copy}
 <!-- index: cleaned copy; import, copy of the rows loaded -->

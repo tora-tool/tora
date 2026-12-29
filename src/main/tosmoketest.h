@@ -79,6 +79,7 @@ class toSmokeTest : public QObject
         void memoNullTest(class toBrowser *browser);
         void keyTimeTest(class toBrowser *browser);
         void keyTypesTest(class toBrowser *browser);
+        void typedValuesTest(class toBrowser *browser);
         void addAfterEditTest(class toBrowser *browser);
         void addTwiceTest(class toBrowser *browser);
         void newRowDefaultsTest(class toBrowser *browser);
@@ -104,6 +105,7 @@ class toSmokeTest : public QObject
         void importDeadlockTest();
         void importSeveralTest();
         void importModeTest();
+        void importTypesTest();
         /** The table chosen in the Schema Browser and its rows on the Data
          * tab; false (and a failed step) if it does not come */
         bool openData(class toBrowser *browser, const QString &table, class toResultTableData *&data, class toResultTableViewEdit *&grid,

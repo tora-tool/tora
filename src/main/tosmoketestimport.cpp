@@ -2041,6 +2041,7 @@ void toSmokeTest::importTest()
     importDeadlockTest();
     importSeveralTest();
     importModeTest();
+    importTypesTest();
 }
 
 // A lone 0 in front of the sign is a decimal, through the window: files of
@@ -3516,4 +3517,139 @@ void toSmokeTest::importModeTest()
     toWorkSpaceSingle::Instance().closeToolWidget(window);
     wait(300);
     drop();
+}
+
+// A key of a type that reads a bound text as something else than it shows:
+// a CHAR or NCHAR column, whose blanks count against a bind on Oracle, and
+// YEAR and BIT on MySQL and MariaDB. Update, Merge and Delete find the row
+// the file names, and no other. Judged by what another session finds.
+void toSmokeTest::importTypesTest()
+{
+    m_doing = "Import: keys by their type";
+    const QString table = m_pg ? "tora_import_fixed" : "TORA_IMPORT_FIXED";
+    const auto column = [&](const char *name) { return m_pg ? QString(name).toLower() : QString(name); };
+    QTemporaryDir folder;
+    int files = 0;
+    const auto write = [&](const QString &content)
+    {
+        QFile file(folder.filePath(QString("typed%1.csv").arg(++files)));
+        if (file.open(QIODevice::WriteOnly))
+            file.write(content.toUtf8());
+        return file.fileName();
+    };
+    toImportEngine engine(*m_connection, this);
+    toImportLoadResult loaded;
+    int signals_ = 0;
+    connect(&engine, &toImportEngine::loaded, this, [&](const toImportLoadResult &r) { loaded = r; ++signals_; });
+    QString schema, name;
+    toImportEngine::tableName(*m_connection, table, schema, name);
+    // The file is loaded by the key column named; returns what the load said
+    const auto load = [&](const QString &of, const QString &content, const QStringList &headings, const QString &key, toImport::Mode mode)
+    {
+        const toImport::Table described = toImportEngine::readTable(*m_connection, schema, of);
+        toImport::Mapping mapping = toImport::mapByHeading(described, headings);
+        for (int i = 0; i < described.columns.size() && i < mapping.keys.size(); ++i)
+            mapping.keys[i] = described.columns.at(i).name.compare(key, Qt::CaseInsensitive) == 0;
+        toImportFile file;
+        file.path = write(content);
+        file.headerRow = 1;
+        file.firstRow = 2;
+        toImportOptions options;
+        options.mode = mode;
+        loaded = toImportLoadResult();
+        const int before = signals_;
+        const bool ran = engine.load(file, described, mapping, options, headings.size(), headings)
+                         && waitUntil([&]() { return signals_ > before; }, 60);
+        return ran ? described.problem + loaded.error : QString("the load did not run ") + described.problem;
+    };
+    QStringList wrong, did;
+    const QString made = otherSession(m_oracle ? "create table " + table + " (CODE char(5), NCODE nchar(5), NAME varchar2(10))"
+                                      // (PostgreSQL's Merge wants a unique key on the column it goes by)
+                                      : m_pg ? "create table " + table + " (code char(5) unique, ncode char(5) unique, name varchar(10))"
+                                             : "create table " + table + " (CODE char(5), NCODE char(5) character set utf8mb4, NAME varchar(10))");
+    // the rows: how many, and key=name of each in the order of the key, the key without the blanks it is padded with
+    const auto holds = [&](const QString &key)
+    {
+        const QString each = QString(m_mysql ? "concat(rtrim(%1), '=', %2)" : "rtrim(%1) || '=' || %2").arg(column(qPrintable(key)), column("NAME"));
+        return otherSession("select " + QString(m_mysql ? "concat(count(*), ':', " : "count(*) || ':' || ")
+                            + (m_oracle ? "listagg(" + each + ", ' ') within group (order by " + column(qPrintable(key)) + ")"
+                               : m_pg ? "string_agg(" + each + ", ' ' order by " + column(qPrintable(key)) + ")"
+                                      : "group_concat(" + each + " order by " + column(qPrintable(key)) + " separator ' ')")
+                            + QString(m_mysql ? ")" : "") + " from " + table);
+    };
+    const auto fill = [&]()
+    {
+        otherChange("delete from " + table);
+        otherChange("insert into " + table + " values ('ABC', 'ABC', 'a')");
+        otherChange("insert into " + table + " values ('DEF', 'DEF', 'd')");
+    };
+    const auto judge = [&](const QString &what, const QString &said, const QString &got, const QString &expected, bool counted)
+    {
+        if (!said.isEmpty() || got != expected || !counted)
+            wrong << QString("%1: holds [%2], not [%3]; %4 done, %5 unmatched; %6").arg(what, got, expected).arg(loaded.done).arg(loaded.unmatched).arg(said.left(120));
+        else
+            did << what;
+    };
+    if (made.startsWith("error"))
+        wrong << "the test's table: " + made.left(160);
+    else
+        for (const QString &key : { QString("CODE"), QString("NCODE") })
+        {
+            const QStringList headings = { key, "NAME" };
+            const QString file = key + ",NAME\nABC,New\nZZ,Zed\n";
+            fill();
+            QString said = load(table, file, headings, key, toImport::Merge);
+            judge("Merge by " + key, said, holds(key), "3:ABC=New DEF=d ZZ=Zed", loaded.done == 2);
+            fill();
+            said = load(table, file, headings, key, toImport::Update);
+            judge("Update by " + key, said, holds(key), "2:ABC=New DEF=d", loaded.unmatched == 1);
+            fill();
+            said = load(table, file, headings, key, toImport::Delete);
+            judge("Delete by " + key, said, holds(key), "1:DEF=d", loaded.unmatched == 1);
+        }
+    if (!made.startsWith("error"))
+    {
+        // next door: a key of characters of any length finds its row as before
+        fill();
+        const QString said = load(table, "NAME,CODE\na,XYZ\nq,QQQ\n", { "NAME", "CODE" }, "NAME", toImport::Update);
+        judge("Update by a VARCHAR key", said, holds("CODE"), "2:DEF=d XYZ=a", loaded.unmatched == 1);
+    }
+    otherSession("drop table " + table);
+    step("Import: Merge, Update and Delete by a CHAR or NCHAR key find the row the file names (Merge adds no second row of the key), and a key of characters "
+         "of any length finds its row as before", wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    if (!m_mysql)
+        return;
+    wrong.clear();
+    did.clear();
+    const QString years = "TORA_IMPORT_YEAR";
+    otherSession("drop table if exists " + years);
+    const QString madeYears = otherSession("create table " + years + " (ID int primary key, Y year, B bit(8))");
+    const QString yearHolds = "select group_concat(concat(ID, '=', Y + 0, '/', B + 0) order by ID separator ' ') from " + years;
+    if (madeYears.startsWith("error"))
+        wrong << "the test's table: " + madeYears.left(160);
+    else
+    {
+        QString said = load(years, "ID,Y,B\n1,0000,5\n2,0,0\n3,2026,255\n4,99,1\n", { "ID", "Y", "B" }, "ID", toImport::Insert);
+        QString got = otherSession(yearHolds);
+        if (!said.isEmpty() || got != "1=0/5 2=0/0 3=2026/255 4=1999/1")
+            wrong << QString("Insert of the years 0000, 0, 2026 and 99: holds [%1]; %2").arg(got, said.left(120));
+        else
+            did << "Insert: [" + got + "]";
+        // by the year 0, which two rows have, and by a BIT
+        said = load(years, "Y,B\n0,7\n", { "Y", "B" }, "Y", toImport::Update);
+        got = otherSession(yearHolds);
+        if (!said.isEmpty() || got != "1=0/7 2=0/7 3=2026/255 4=1999/1")
+            wrong << QString("Update by the year 0: holds [%1]; %2 unmatched; %3").arg(got).arg(loaded.unmatched).arg(said.left(120));
+        else
+            did << "Update by the year 0: [" + got + "]";
+        said = load(years, "B,Y\n255,2000\n", { "B", "Y" }, "B", toImport::Update);
+        got = otherSession(yearHolds);
+        if (!said.isEmpty() || got != "1=0/7 2=0/7 3=2000/255 4=1999/1")
+            wrong << QString("Update by a BIT: holds [%1]; %2 unmatched; %3").arg(got).arg(loaded.unmatched).arg(said.left(120));
+        else
+            did << "Update by a BIT: [" + got + "]";
+    }
+    otherSession("drop table " + years);
+    step("Import, MySQL and MariaDB: the years 0000 and 0 of a file are the year 0000, not 2000, and rows are found by a YEAR key of 0 and by a BIT key",
+         wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
 }

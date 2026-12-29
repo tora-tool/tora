@@ -44,6 +44,7 @@ class toConnectionSubLoan;
 
 #include "widgets/toresultmodeledit.h"
 #include "core/utils.h"
+#include "core/tosqlliteral.h"
 #include "ui_toresulttabledataui.h"
 
 #include <QWidget>
@@ -211,6 +212,8 @@ class toResultTableData
 
         /** Runs a statement of a Post; one that waits longer than PostWaitSeconds is canceled and thrown */
         unsigned postStep(std::function<unsigned(toConnectionSubLoan &)> work);
+        QString declaredType(toConnectionSubLoan &conn, const QString &column);
+        QString typedLiteral(toConnectionSubLoan &conn, int column, toQValue const &value, toSqlLiteral::Use use);
         unsigned postBounded(const QString &sql);
         static const int PostWaitSeconds = 5;
         unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
@@ -314,6 +317,9 @@ class toResultTableData
 
         // Columns of the key that do not tell one row from every other as they are read, and why
         QMap<QString, QString> KeyDoubt;
+        // the declared types of the table's columns, by name in small letters, as read for the Post that runs
+        QHash<QString, QString> Declared;
+        bool DeclaredRead = false;
 
         // Filter selection criteria
         QMap<QString, QString> Criteria;

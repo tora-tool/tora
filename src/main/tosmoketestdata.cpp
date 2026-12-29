@@ -1952,6 +1952,7 @@ void toSmokeTest::recordFormAlone()
     memoNullTest(browser);
     keyTimeTest(browser);
     keyTypesTest(browser);
+    typedValuesTest(browser);
     addAfterEditTest(browser);
     errorAtEventTest();
     lostSessionTest(browser);
@@ -5152,4 +5153,169 @@ void toSmokeTest::lostSessionTest(toBrowser *browser)
         filter->clear();
     browser->refresh();
     waitQuiet(15);
+}
+
+// MySQL and MariaDB: BIT and YEAR read a text as something else than it
+// shows (a text is a BIT's bytes, and the text '0' is the year 2000). What
+// is typed into such a cell is the number stored, a text that is no number
+// is refused, and a row is found by such a key. Judged by what another
+// session finds in the table.
+void toSmokeTest::typedValuesTest(toBrowser *browser)
+{
+    if (!m_mysql)
+        return;
+    const QString table = "TORA_TYPED", keyed = "TORA_TYPED_KEY";
+    m_doing = "typed values " + table;
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    otherSession("drop table if exists " + table);
+    otherSession("drop table if exists " + keyed);
+    const auto always = qScopeGuard([=, this]() { otherSession("drop table if exists " + table); otherSession("drop table if exists " + keyed); });
+    const QString made = otherSession("create table " + table + " (ID int primary key, B8 bit(8), B64 bit(64), Y year, NAME varchar(10))");
+    otherChange("insert into " + table + " values (1, 1, 1, 2001, 'one'), (2, 2, 2, 0, 'two')");
+    const QString holds = "select group_concat(concat(ID, '=', B8 + 0, '/', B64 + 0, '/', Y + 0, '/', NAME) order by ID separator ' ') from " + table;
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    browser->refresh();
+    waitQuiet(15);
+    if (made.startsWith("error") || !openData(browser, table, data, grid))
+    {
+        step("Data tab, MySQL and MariaDB: the test's table of BIT and YEAR columns opens", false, made.left(200));
+        return;
+    }
+    RecordForm form(data, grid);
+    QStringList wrong, did;
+    const auto type = [&](const QString &name, const QString &heading, const QString &text)
+    {
+        const int row = form.rowOf("NAME", name);
+        if (row < 0)
+            return false;
+        grid->setCurrentIndex(grid->editModel()->index(row, form.column(heading)));
+        return grid->editModel()->setData(grid->editModel()->index(row, form.column(heading)), text, Qt::EditRole);
+    };
+    // typed into row "one", posted and committed: the table holds this
+    const auto taken = [&](const QString &heading, const QString &text, const QString &expected)
+    {
+        said();
+        const bool typed = type("one", heading, text);
+        recordFormStore(data, grid);
+        const QString got = otherSession(holds), heard = said();
+        if (!typed || got != expected)
+            wrong << QString("%1 in %2: typed %3, holds [%4], not [%5]; said: %6").arg(text, heading).arg(typed).arg(got, expected, heard.left(120));
+        else
+            did << text + " in " + heading;
+    };
+    // typed, and the Post refused: the table holds what it held
+    const auto refused = [&](const QString &heading, const QString &text)
+    {
+        said();
+        const QString before = otherSession(holds);
+        const bool typed = type("one", heading, text);
+        data->save();
+        wait(1500);
+        waitQuiet(15);
+        const QString heard = said();
+        data->cancelEdit();
+        wait(400);
+        if (data->hasUncommitted())
+            data->rollbackPosted();
+        waitQuiet(15);
+        const QString got = otherSession(holds);
+        if (!typed || got != before || !heard.contains("ERROR"))
+            wrong << QString("%1 in %2: typed %3, holds [%4], held [%5]; said: %6").arg(text, heading).arg(typed).arg(got, before, heard.left(120));
+        else
+            did << text + " in " + heading + " refused";
+    };
+    taken("B64", "5", "1=1/5/2001/one 2=2/2/0/two");
+    taken("B64", "+7", "1=1/7/2001/one 2=2/2/0/two");
+    taken("B64", "18446744073709551615", "1=1/18446744073709551615/2001/one 2=2/2/0/two");
+    taken("B8", "255", "1=255/18446744073709551615/2001/one 2=2/2/0/two");
+    taken("B64", "9", "1=255/9/2001/one 2=2/2/0/two");
+    for (const char *text : { "0x05", "true", "5.00", "b'10101'", "18446744073709551616" })
+        refused("B64", text);
+    refused("B8", "300");
+    step("Data tab, MySQL and MariaDB: a number typed into a BIT column is the number stored, and a text that is no whole number is refused; none is stored "
+         "as its bytes", wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    wrong.clear();
+    did.clear();
+
+    taken("Y", "0", "1=255/9/0/one 2=2/2/0/two");
+    taken("Y", "2026", "1=255/9/2026/one 2=2/2/0/two");
+    taken("Y", "0000", "1=255/9/0/one 2=2/2/0/two");
+    taken("Y", "99", "1=255/9/1999/one 2=2/2/0/two");
+    refused("Y", "abc");
+    refused("Y", "3000");
+    {
+        // a copy of the row with the year 0 holds the year 0
+        said();
+        const int source = form.rowOf("NAME", "two");
+        grid->setCurrentIndex(grid->editModel()->index(source, form.column("ID")));
+        grid->duplicateRecord();
+        wait(500);
+        const int copy = grid->currentIndex().row();
+        const bool typed = copy != source && grid->editModel()->setData(grid->editModel()->index(copy, form.column("ID")), "3", Qt::EditRole);
+        recordFormStore(data, grid);
+        const QString got = otherSession(holds), expected = "1=255/9/1999/one 2=2/2/0/two 3=2/2/0/two";
+        if (!typed || got != expected)
+            wrong << QString("the copy of the row with the year 0: typed %1, holds [%2], not [%3]; said: %4").arg(typed).arg(got, expected, said().left(120));
+        else
+            did << "the copy of the row with the year 0";
+    }
+    step("Data tab, MySQL and MariaDB: 0 typed into a YEAR column is the year 0000, not 2000, also in a copied row; other years as typed, and no year refused",
+         wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    wrong.clear();
+    did.clear();
+
+    // rows found by such a key: the year 0 beside 2000, and the number 5 beside 53, the code of the character 5
+    for (const QString &kind : { QString("year"), QString("bit(8)") })
+    {
+        const bool year = kind == "year";
+        otherSession("drop table if exists " + keyed);
+        const QString madeKeyed = otherSession("create table " + keyed + " (K " + kind + " primary key, NAME varchar(10))");
+        otherChange("insert into " + keyed + " values (" + (year ? "0, 'zero'), (2000, 'other')" : "5, 'five'), (53, 'other')"));
+        const QString keyHolds = "select group_concat(concat(K + 0, '=', NAME) order by K separator ' ') from " + keyed;
+        browser->refresh();
+        waitQuiet(15);
+        if (madeKeyed.startsWith("error") || !openData(browser, keyed, data, grid))
+        {
+            wrong << kind + ": the table or its Data tab: " + madeKeyed.left(120);
+            continue;
+        }
+        RecordForm other(data, grid);
+        const QString first = year ? "zero" : "five";
+        said();
+        int row = other.rowOf("NAME", first);
+        grid->setCurrentIndex(grid->editModel()->index(row, other.column("NAME")));
+        const bool typed = row >= 0 && grid->editModel()->setData(grid->editModel()->index(row, other.column("NAME")), "changed", Qt::EditRole);
+        recordFormStore(data, grid);
+        const QString changed = otherSession(keyHolds), heard = said();
+        row = other.rowOf("NAME", "changed");
+        if (row >= 0)
+        {
+            grid->setCurrentIndex(grid->editModel()->index(row, other.column("NAME")));
+            grid->deleteRecord();
+            recordFormStore(data, grid);
+        }
+        const QString after = otherSession(keyHolds);
+        const QString wantChanged = year ? "0=changed 2000=other" : "5=changed 53=other", wantAfter = year ? "2000=other" : "53=other";
+        if (!typed || changed != wantChanged || after != wantAfter)
+            wrong << QString("a %1 key: typed %2, after the change [%3], after the delete [%4]; said: %5 %6").arg(kind).arg(typed).arg(changed, after, heard.left(100), said().left(100));
+        else
+            did << "a " + kind + " key";
+    }
+    step("Data tab, MySQL and MariaDB: a row is changed and deleted by a YEAR key of 0 and by a BIT key, and the row beside it is left alone",
+         wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
 }

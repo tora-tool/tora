@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/toimportcheck.h"
+#include "core/tosqlliteral.h"
 
 // Generate bound statements for loading or literals for SQL files. Explicit
 // numeric and date conversions keep results independent of session formats.
@@ -56,7 +57,7 @@ namespace toImport
 
     private:
         QString build(const QList<Converted> &values, QStringList *binds, QString *then, QStringList *thenBinds) const;
-        QString expression(const Column &column, const Converted &value, QStringList *binds) const;
+        QString expression(const Column &column, const Converted &value, QStringList *binds, toSqlLiteral::Use use = toSqlLiteral::Store) const;
         QString sequence(const QString &name) const;
 
         Table T;

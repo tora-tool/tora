@@ -19,6 +19,14 @@ the table, then **Commit** or **Roll back**.
 - **Delete current record from table** deletes the row under the cursor.
   The **Delete** key deletes the selected rows too, after asking.
 
+What is typed goes to the database as a text, which the database reads by
+the column's type and refuses when it does not fit. On MySQL and MariaDB a
+BIT and a YEAR column are the exception, because the server reads a text
+for them as something else than it shows: they are sent as a number, so
+`5` typed into a BIT column is the number 5 and `0` in a YEAR column the
+year 0000, and a text that is no whole number (`0x05`, `true`, `5.00`) is
+refused in a strict session, as sessions are unless set otherwise.
+
 Edited rows are shown in italics and blue, added rows in bold and green,
 deleted rows struck through. NULL values are shown dimmed.
 

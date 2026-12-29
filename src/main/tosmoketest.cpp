@@ -1725,10 +1725,10 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
-    // TORA_SMOKE_ONLY=importmode: the mode the import gives its session (MySQL and MariaDB), alone
-    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("importmode"))
+    // TORA_SMOKE_ONLY=importtypes: the import's keys of a type that reads a bound text otherwise, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("importtypes"))
     {
-        importModeTest();
+        importTypesTest();
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);
         leave(m_failed ? 1 : 0);

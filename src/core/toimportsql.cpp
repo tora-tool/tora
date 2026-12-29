@@ -81,7 +81,7 @@ QString Statements::sequence(const QString &name) const
     return q.join(QLatin1Char('.')) + QStringLiteral(".NEXTVAL");
 }
 
-QString Statements::expression(const Column &column, const Converted &value, QStringList *binds) const
+QString Statements::expression(const Column &column, const Converted &value, QStringList *binds, toSqlLiteral::Use use) const
 {
     if (value.null)
         // a column that may not be null and has a default takes the default
@@ -102,7 +102,7 @@ QString Statements::expression(const Column &column, const Converted &value, QSt
                 return value.text.toUtf8().size() <= 4000 ? toSqlLiteral::text(toSqlLiteral::Oracle, value.text)
                                                           : toSqlLiteral::longText(toSqlLiteral::Oracle, value.text);
             if (value.text.size() <= Piece)
-                return bind(value.text);
+                return toSqlLiteral::typed(toSqlLiteral::Oracle, column.type, bind(value.text), use, true, value.text);
             QStringList parts;
             for (const QString &piece : pieces(value.text))
                 parts << QStringLiteral("TO_CLOB(%1)").arg(bind(piece));
@@ -128,19 +128,14 @@ QString Statements::expression(const Column &column, const Converted &value, QSt
         }
     }
     // MySQL, MariaDB, PostgreSQL: the text in its fixed form is read by the
-    // column's own type
+    // column's own type, but for the types that read a text as something else
     if (binds)
-    {
-        // but for BIT on MySQL and MariaDB, which stores a text as its bytes
-        if ((T.dialect == MySql || T.dialect == MariaDb) && column.kind == Column::Number && column.type.startsWith(QLatin1String("bit"), Qt::CaseInsensitive))
-            return QStringLiteral("CAST(%1 AS UNSIGNED)").arg(bind(value.text));
-        return bind(value.text);
-    }
+        return toSqlLiteral::typed(literalDialect(T.dialect), column.type, bind(value.text), use, true, value.text);
     if (column.kind == Column::Number)
         return value.text;
     if (column.kind == Column::Boolean)
         return value.text.toUpper();
-    return toSqlLiteral::text(literalDialect(T.dialect), value.text);
+    return toSqlLiteral::typed(literalDialect(T.dialect), column.type, toSqlLiteral::text(literalDialect(T.dialect), value.text), use, false, value.text);
 }
 
 QString Statements::build(const QList<Converted> &values, QStringList *binds, QString *then, QStringList *thenBinds) const
@@ -160,7 +155,7 @@ QString Statements::build(const QList<Converted> &values, QStringList *binds, QS
     {
         QStringList where;
         for (int i : std::as_const(keys))
-            where << prefix + name(i) + QStringLiteral(" = ") + value(i);
+            where << prefix + name(i) + QStringLiteral(" = ") + expression(T.columns.at(i), values.value(i), binds, toSqlLiteral::Find);
         return where.join(QStringLiteral(" AND "));
     };
 
@@ -190,7 +185,9 @@ QString Statements::build(const QList<Converted> &values, QStringList *binds, QS
             columns << name(i);
             inserted << QStringLiteral("s.") + name(i);
             if (keys.contains(i))
-                on << QStringLiteral("t.%1 = s.%1").arg(name(i));
+                // (the row's value under its name is what a bind is: found by as one)
+                on << QStringLiteral("t.%1 = %2").arg(name(i), toSqlLiteral::typed(toSqlLiteral::Oracle, T.columns.at(i).type, QStringLiteral("s.") + name(i),
+                                                                                    toSqlLiteral::Find, binds != nullptr, values.value(i).text));
             else
                 set << QStringLiteral("t.%1 = s.%1").arg(name(i));
         }
@@ -233,7 +230,7 @@ QString Statements::build(const QList<Converted> &values, QStringList *binds, QS
             selected << e;
         }
         for (int i : std::as_const(keys))
-            missing << name(i) + QStringLiteral(" = ") + second(i);
+            missing << name(i) + QStringLiteral(" = ") + expression(T.columns.at(i), values.value(i), into, toSqlLiteral::Find);
         const QString insert = QStringLiteral("INSERT INTO %1 (%2) SELECT %3 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM %1 WHERE %4)")
                                .arg(tableName(), columns.join(QStringLiteral(", ")), selected.join(QStringLiteral(", ")), missing.join(QStringLiteral(" AND ")));
         if (update.isEmpty())
