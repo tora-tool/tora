@@ -120,6 +120,8 @@ class toResultTableData
 
         /** Whether rows were posted here that are not committed yet */
         bool hasUncommitted() const;
+        /** The tables they were posted to: another one may be on screen by now */
+        QString postedTo() const;
         /** Whether Commit has something to do: rows posted and not
          * committed, or a row still in edit (Commit posts it first) */
         bool hasPending() const;
@@ -187,9 +189,7 @@ class toResultTableData
         // what was posted.
         QSharedPointer<toConnectionSubLoan> Session;
         void endSession();
-        // the tables they were posted to: another one may be on screen by now
         QStringList PostedTo;
-        QString postedTo() const;
         void showUncommitted();
         // posting when the cursor leaves a row that was edited, as Toad does
         void rowLeft(const QModelIndex &current, const QModelIndex &previous);

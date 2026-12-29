@@ -1944,6 +1944,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         postedElsewhereTest(browser);
         untouchedRowTest(browser);
         refreshAllPagesTest(browser);
+        endElsewhereTest(browser);
         return;
     }
     recordViewTest(browser);
@@ -1957,6 +1958,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     postedElsewhereTest(browser);
     untouchedRowTest(browser);
     refreshAllPagesTest(browser);
+    endElsewhereTest(browser);
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
@@ -4317,6 +4319,124 @@ void toSmokeTest::refreshAllPagesTest(toBrowser *browser)
         grid->revertChanges();
     }
     step(name, wrong.isEmpty(), wrong.join(" | "));
+    wait(300);
+}
+
+QString toSmokeTest::answered(QAction *action, const QString &button)
+{
+    QString asked;
+    const QScopedValueRollback<bool> own(m_answersOwn, true);
+    QTimer watch;
+    connect(&watch, &QTimer::timeout, this, [&]
+    {
+        QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+        if (!box || !asked.isEmpty())
+            return;
+        asked = box->text().simplified();
+        for (QAbstractButton *each : box->buttons())
+            if (each->text().remove('&') == button)
+                return each->click();
+        box->reject();
+    });
+    watch.start(100);
+    action->trigger();
+    return asked;
+}
+
+// The main window's Commit and Rollback, with the work in a tab that is not
+// in front: asked about first, and named by the table the rows were posted
+// to. What the tab in front holds is ended without a question.
+void toSmokeTest::endElsewhereTest(toBrowser *browser)
+{
+    const QString a = m_pg ? "tora_elsewhere_a" : "TORA_ELSEWHERE_A", b = m_pg ? "tora_elsewhere_b" : "TORA_ELSEWHERE_B";
+    m_doing = "Commit and Rollback of the main window with another tab in front";
+    const QString name = "Main window: Commit and Rollback ask before they end the work of a tab that is not in front, also of a single one, and name the table; "
+                         "No leaves it; the work of the tab in front is ended without a question";
+    for (const QString &table : { a, b })
+    {
+        otherSession("drop table " + table);
+        otherSession("create table " + table + " (id " + (m_oracle ? "number" : "int") + " primary key, name varchar(20))");
+        otherChange("insert into " + table + " (id, name) values (1, 'one')");
+    }
+    toToolWidget *other = nullptr;
+    const auto gone = qScopeGuard([&]
+    {
+        otherSession("drop table " + a);
+        otherSession("drop table " + b);
+    });
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, a, data, grid))
+    {
+        step(name, false, "the Data tab did not open");
+        return;
+    }
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->setText(a.left(a.size() - 1));
+    wait(400);
+    waitQuiet(15);
+    RecordForm form(data, grid);
+    QAction *commit = toFileMenuSingle::Instance().commitAct, *rollback = toFileMenuSingle::Instance().rollbackAct;
+    const auto stored = [&] { return otherSession("select name from " + a + " where id = 1"); };
+    // a row of the first table posted, the second one picked
+    const auto postAndLeave = [&](const QString &value)
+    {
+        browserPick(browser, a);
+        waitUntil([&] { return grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready && grid->editModel()->rowCount() == 1; }, 15);
+        const bool typed = grid->editModel() && grid->editModel()->setData(grid->editModel()->index(0, form.column("name")), value, Qt::EditRole);
+        data->maybeSave();
+        browserPick(browser, b);
+        return typed && data->hasUncommitted();
+    };
+    QStringList wrong, did;
+    const auto check = [&](bool good, const QString &what) { (good ? did : wrong) << what; };
+
+    const bool one = postAndLeave("kept");
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (!other && tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "SQL Editor" && tool->canHandle(*m_connection))
+            other = tool->createWindow();
+    waitQuiet(15);
+    const bool lit = commit->isEnabled() && rollback->isEnabled();
+    check(one && other && lit, QString("posted %1, a SQL Editor in front %2, Commit and Rollback lit %3").arg(one).arg(other != nullptr).arg(lit));
+    // (a question is known by the table it names, in the case the database gives it)
+    const auto end = [&](QAction *action, const QString &button, bool waits, const QString &holds)
+    {
+        const QString asked = answered(action, button);
+        waitUntil([&] { return data->hasUncommitted() == waits; }, 10);
+        wait(300);
+        waitQuiet(15);
+        const QString now = stored();
+        check(asked.contains(a) && data->hasUncommitted() == waits && now == holds,
+              QString("%1, %2: asked [%3], waits %4, stored [%5]").arg(action == commit ? "Commit" : "Rollback", button, asked, data->hasUncommitted() ? "1" : "0", now));
+    };
+    end(commit, "No", true, "one");
+    end(rollback, "No", true, "one");
+    end(commit, "Yes", false, "kept");
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    wait(300);
+    const bool two = postAndLeave("dropped");
+    check(two, QString("posted again %1").arg(two));
+    if (other)
+        toWorkSpaceSingle::Instance().setCurrentTool(other);
+    wait(300);
+    end(rollback, "Yes", false, "kept");
+    // in front: ended as it is asked for
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    wait(300);
+    const bool three = postAndLeave("in front");
+    const QString asked = answered(commit, "No");
+    waitUntil([&] { return !data->hasUncommitted(); }, 10);
+    waitQuiet(15);
+    const QString last = stored();
+    check(three && asked.isEmpty() && last == "in front", QString("in front: posted %1, asked [%2], stored [%3]").arg(three).arg(asked, last));
+    step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    if (other)
+        toWorkSpaceSingle::Instance().closeToolWidget(other);
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
     wait(300);
 }
 

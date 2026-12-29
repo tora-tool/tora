@@ -22,7 +22,7 @@ front (for example **Browser** while a Schema Browser is in front),
 | **Close Connection** | Closes the current connection and its tools; the entry names the connection. In the workspace, a right-click on a connection's row offers **Disconnect** for that connection, whichever tab is in front. |
 | **Local Index** | The [local index](gettingstarted.html#localindex) of the current connection. |
 | **Import Connections**, **Export Connections** | Read saved connections from a file, or write them to one for another computer; see [To another computer](newconnection.html#export). |
-| **Commit Connection** (Ctrl+Shift+C), **Rollback Connection** | Commits or rolls back the current connection's transaction. |
+| **Commit Connection** (Ctrl+Shift+C), **Rollback Connection** | Commits or rolls back what the tab in front holds. If only other tabs of the connection hold uncommitted work, TOra names them and asks first. |
 | **Current Connection** (Ctrl+Shift+U) | Moves to the connection selector, to choose the connection new tools open for. |
 | **Stop All Queries** (Ctrl+J) | Stops the queries running on the current connection. |
 | **Reread Object Cache** | Reads the list of database objects again, after changes made outside TOra. |

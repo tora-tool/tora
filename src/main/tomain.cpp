@@ -1276,6 +1276,7 @@ void toMain::showLocalIndex()
 // Commit or Rollback of the main window: of the tool that holds the
 // uncommitted work. It went to the tool in front, which need not be that
 // one (a worksheet that had run nothing took TOra down); the work stayed.
+// Work that is not in front is asked about first, that of one tab too.
 void toMain::endTransactions(bool commit)
 {
     // guarded: a Post may wait for the database, and a tab can be closed meanwhile
@@ -1297,7 +1298,7 @@ void toMain::endTransactions(bool commit)
         setNeedCommit(front, false);
         return;
     }
-    // the tool in front if it holds work, else the one that does; several are named and asked about
+    // the tool in front if it holds work, else those that do: they are named and asked about
     QStringList left;
     if (holding.contains(front))
     {
@@ -1306,13 +1307,19 @@ void toMain::endTransactions(bool commit)
                 left << tool->windowTitle();
         holding = { front };
     }
-    else if (holding.size() > 1)
+    else
     {
         QStringList names;
         for (const toToolWidget *tool : std::as_const(holding))
+        {
             names << tool->windowTitle();
+            if (const toBrowser *browser = qobject_cast<const toBrowser*>(tool); browser && browser->hasTransaction())
+                names.last() += tr(" (rows posted to %1)").arg(browser->postedTo().join(", "));
+        }
+        const QString text = holding.size() == 1 ? tr("The uncommitted work is not in the tab in front, but in:\n\n%1\n\n%2 it?")
+                                                 : tr("These hold uncommitted work:\n\n%1\n\n%2 all of it?");
         if (toQuestion::ask(this, QMessageBox::Question, commit ? tr("Commit") : tr("Rollback"),
-                            tr("These hold uncommitted work:\n\n%1\n\n%2 all of it?").arg(names.join("\n"), commit ? tr("Commit") : tr("Roll back")),
+                            text.arg(names.join("\n"), commit ? tr("Commit") : tr("Roll back")),
                             QMessageBox::Yes | QMessageBox::No, QMessageBox::No, commit ? toQuestion::Plain : toQuestion::Destroys) != QMessageBox::Yes)
             return;
     }
@@ -1361,7 +1368,7 @@ void toMain::endTransactions(bool commit)
             if (tool && left.contains(tool->windowTitle()))
                 still << tool->windowTitle();
         if (!still.isEmpty())
-            Utils::toStatusMessage(tr("Still uncommitted in: %1. %2 again ends it there.").arg(still.join(", "), commit ? tr("Commit") : tr("Rollback")),
+            Utils::toStatusMessage(tr("Still uncommitted in: %1. %2 again asks about it.").arg(still.join(", "), commit ? tr("Commit") : tr("Rollback")),
                                    false, false);
     });
     watch->start();

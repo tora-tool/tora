@@ -2150,6 +2150,15 @@ bool toBrowser::hasTransaction() const
     return false;
 }
 
+QStringList toBrowser::postedTo() const
+{
+    QStringList tables;
+    for (const toResultTableData *data : findChildren<toResultTableData*>())
+        if (data->hasUncommitted())
+            tables << data->postedTo();
+    return tables;
+}
+
 #if TORA3_BROWSER_TOOLS
 void toBrowser::modifyTable(void)
 {

@@ -223,7 +223,8 @@ void toSmokeTest::runPart3()
 
         // The main window's Rollback with another, empty SQL Editor in front:
         // it took TOra down (that worksheet had no session), and the work
-        // stayed where it was. It goes to the worksheet that holds the work.
+        // stayed where it was. It goes to the worksheet that holds the work,
+        // and asks before.
         toToolWidget *other = nullptr;
         for (toTool *tool : ToolsRegistrySing::Instance())
             if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "SQL Editor")
@@ -235,8 +236,9 @@ void toSmokeTest::runPart3()
                 rollback = found.action;
         // lit with the other worksheet in front: it was greyed there
         const bool lit = rollback && rollback->isEnabled();
+        QString asked;
         if (rollback)
-            rollback->trigger();
+            asked = answered(rollback, "Yes");
         wait(1000);
         waitUntil([&] { return !sheet->hasTransaction(); }, 15);
         const bool rolledBack = !sheet->hasTransaction();
@@ -245,9 +247,9 @@ void toSmokeTest::runPart3()
         if (other)
             toWorkSpaceSingle::Instance().closeToolWidget(other);
         step("Rollback of the main window with another worksheet in front: no crash, the work rolled back",
-             other && rollback && lit && rolledBack,
+             other && rollback && lit && rolledBack && !asked.isEmpty(),
              !other ? QString("no second SQL Editor") : !rollback ? QString("no Rollback in the toolbar")
-             : !lit ? QString("Rollback was greyed with the other worksheet in front") : rolledBack ? QString() : QString("the work stayed"));
+             : !lit ? QString("Rollback was greyed with the other worksheet in front") : rolledBack ? asked : QString("the work stayed; asked: %1").arg(asked));
         wait(500);
     }
 

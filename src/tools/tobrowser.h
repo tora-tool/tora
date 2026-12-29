@@ -201,6 +201,8 @@ class toBrowser : public toToolWidget
         bool commitChanges();
         void rollbackChanges();
         bool hasTransaction() const override;
+        /** The tables that hold rows posted and not committed: the title names the one on screen */
+        QStringList postedTo() const;
 
         virtual bool close();
 
