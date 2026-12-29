@@ -303,6 +303,13 @@ their plain form: `curly_quotes`, `dashes` (U+2010 to U+2015 to `-`),
 | `map` | `column`, `pairs`: `[{"from": "Jon Smith", "to": "Smith, John"}]`, each an item | judgment, by item | `by_pair` (rows for each), `unmapped_distinct` |
 | `pad` | `column`, `width`, `with` (one character), `side` (`left`) | judgment | `by_length`: how many values of each length before |
 
+`serial_date` reads a day number as a workbook's own date cells are read:
+in the 1900 calendar 1 is 1 January 1900 and 60, the 29 February 1900
+that never was, fails; a number below 1 is a time without a day and
+fails. The time of day is rounded to the second, and a fraction that
+reaches midnight gives the next day. To `YYYY-MM-DD` a number with a time
+of day fails.
+
 No operation sets one cell. A value enters the data only as the `to` of an
 approved `map` pair, the `value` of an approved `add_constant`, or through
 a `lookup`.

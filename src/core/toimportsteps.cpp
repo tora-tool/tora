@@ -8,11 +8,13 @@
 
 #include "core/toimportsteps.h"
 #include "core/toimportnumber.h"
+#include "core/toxlsxreader.h"
 
 #include <QtCore/QHash>
 #include <QtCore/QJsonArray>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QSet>
+#include <QtCore/QTimeZone>
 
 #include <algorithm>
 #include <memory>
@@ -1692,7 +1694,7 @@ void toImportSteps::perform(Run &run)
             out.error = tr("serial_date reads the \"system\" 1900 or 1904 \"to\" YYYY-MM-DD or YYYY-MM-DD HH24:MI:SS");
             return;
         }
-        const QDate zero = system == QLatin1String("1900") ? QDate(1899, 12, 30) : QDate(1904, 1, 1);
+        const bool date1904 = system == QLatin1String("1904");
         qint64 parsed = 0;
         QDate earliest, latest;
         cells(QList<int> { run.index(step.keys.value("column").toString()) }, [&](const Cell &cell)
@@ -1700,17 +1702,22 @@ void toImportSteps::perform(Run &run)
             Made made;
             if (!cell.value || cell.kind == QLatin1Char('d') || cell.kind == QLatin1Char('m'))
                 return made;
-            static const QRegularExpression serial(QStringLiteral("^([0-9]{1,7})(\\.[0-9]+)?$"));
-            const QRegularExpressionMatch match = serial.match(cell.value->trimmed());
-            const qint64 days = match.captured(1).toLongLong();
-            // before 1 March 1900 the 1900 system counts a day that never was
-            if (!match.hasMatch() || days > 2958465 || (system == QLatin1String("1900") && days < 61) || (!withTime && !match.captured(2).isEmpty()
-                    && match.captured(2).toDouble() != 0))
-            {
-                made.what = Made::Failed;
+            static const QRegularExpression serial(QStringLiteral("^[0-9]{1,7}(\\.[0-9]+)?$"));
+            const QString text = cell.value->trimmed();
+            made.what = Made::Failed;
+            if (!serial.match(text).hasMatch())
                 return made;
-            }
-            const QDate date = zero.addDays(days);
+            // a sheet's day numbers have one rule, the workbook reader's: both calendars, the day that
+            // never was, a time without a day, and the fraction that reaches the next midnight
+            const toImportValue read = toXlsxReader::fromSerial(text, toXlsxReader::HasDate | (withTime ? toXlsxReader::HasTime : 0), date1904);
+            if (read.kind != toImportValue::Date && (read.kind != toImportValue::DateTime || !withTime))
+                return made;    // no day, or a time of day the target has no place for
+            QDateTime moment(read.date, read.kind == toImportValue::DateTime ? read.time : QTime(0, 0), QTimeZone::UTC);
+            if (moment.time().msec() >= 500)
+                moment = moment.addSecs(1);    // the target has whole seconds; the day follows
+            const QDate date = moment.date();
+            if (date.year() > 9999)
+                return made;
             ++parsed;
             earliest = earliest.isValid() ? qMin(earliest, date) : date;
             latest = latest.isValid() ? qMax(latest, date) : date;
@@ -1718,7 +1725,7 @@ void toImportSteps::perform(Run &run)
             made.kind = withTime ? QLatin1Char('m') : QLatin1Char('d');
             made.value = date.toString(Qt::ISODate);
             if (withTime)
-                *made.value += QLatin1Char(' ') + QTime(0, 0).addSecs(int(match.captured(2).toDouble() * 86400 + 0.5)).toString(QStringLiteral("HH:mm:ss"));
+                *made.value += QLatin1Char(' ') + moment.time().toString(QStringLiteral("HH:mm:ss"));
             return made;
         });
         out.evidence["parsed"] = parsed;

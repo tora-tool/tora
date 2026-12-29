@@ -445,6 +445,50 @@ int main(int argc, char **argv)
     check(steps.start().isEmpty() && steps.rows("orders") == 309 && steps.rows("customers") == 40 && !steps.hasTable("both")
           && steps.columns("customers").size() == 8 && one(scratch, "SELECT COUNT(*) FROM w_orders WHERE k1 = 'd'") == "5", "started again from the sources");
 
+    // ---- a sheet's day numbers: the midnight a fraction rounds up to is the next day's
+    {
+        QStringList rowIds;
+        if (auto query = scratch.prepare("SELECT _row FROM w_customers ORDER BY _row"))
+            while (query->step())
+                rowIds << query->text(0);
+        const auto plant = [&](const QStringList &values)
+        {
+            bool ok = rowIds.size() >= values.size() && scratch.exec("UPDATE w_customers SET c8 = NULL, k8 = 't'");
+            for (int i = 0; ok && i < values.size(); ++i)
+                ok = scratch.exec(QString("UPDATE w_customers SET c8 = '%1', k8 = 'n' WHERE _row = %2").arg(values.at(i), rowIds.at(i)));
+            return ok;
+        };
+        const auto made = [&]()
+        {
+            QStringList all;
+            if (auto query = scratch.prepare("SELECT k8 || ':' || c8 FROM w_customers WHERE c8 IS NOT NULL ORDER BY _row"))
+                while (query->step())
+                    all << query->text(0);
+            return all.join(" | ");
+        };
+        const auto serial = [&](const QString &id, const QString &system, const QString &to)
+        {
+            return step(id, "serial_date", "customers", { { "column", "c8" }, { "system", system }, { "to", to } });
+        };
+        // every hour from 23:00, as "an hour later" leaves them in a file; then the calendar's edges
+        check(plant({ "46022.9583333333", "46022.9999999999", "46023.0416666667", "46022.999995", "46023.00001", "1", "59", "60", "0.5", "2958465.9999999",
+                      "-1", "1e4" }), "day numbers planted");
+        out = steps.apply(serial("s30", "1900", "YYYY-MM-DD HH24:MI:SS"));
+        check(out.ok() && out.cls == "mechanical" && out.evidence.value("parsed").toInt() == 7 && out.evidence.value("failed").toInt() == 5
+              && out.evidence.value("earliest").toString() == "1900-01-01" && out.evidence.value("latest").toString() == "2026-01-01",
+              "serial_date measured", out.error + text(out.evidence));
+        check(made() == "m:2025-12-31 23:00:00 | m:2026-01-01 00:00:00 | m:2026-01-01 01:00:00 | m:2026-01-01 00:00:00 | m:2026-01-01 00:00:01 | m:1900-01-01 00:00:00"
+              " | m:1900-02-28 00:00:00 | n:60 | n:0.5 | n:2958465.9999999 | n:-1 | n:1e4",
+              "midnight is the next day's, to the second; the day that never was, a time alone and what is outside are left", made());
+        check(plant({ "46022.9999999999", "46022.5", "46023", "0" }), "day numbers planted again");
+        out = steps.apply(serial("s31", "1900", "YYYY-MM-DD"));
+        check(out.ok() && made() == "d:2026-01-01 | n:46022.5 | d:2026-01-01 | n:0", "as days: a time of day is not dropped, a hair before midnight is the day", made() + text(out.evidence));
+        check(plant({ "0", "44560.9999999999", "2957003.9999999" }), "day numbers of the other calendar planted");
+        out = steps.apply(serial("s32", "1904", "YYYY-MM-DD HH24:MI:SS"));
+        check(out.ok() && made() == "m:1904-01-01 00:00:00 | m:2026-01-01 00:00:00 | n:2957003.9999999", "the 1904 calendar the same", made() + text(out.evidence));
+        check(steps.start().isEmpty(), "started again");
+    }
+
     // ---- a pattern that would hang
     toImportRecipe::Step slow = step("s17", "skip_rows", "orders", { { "why", "other" } }, { { "column", "c3" }, { "matches", "^(a+)+$" } });
     check(scratch.exec("UPDATE w_orders SET c3 = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab' WHERE _row = 10"), "a value");
