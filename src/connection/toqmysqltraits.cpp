@@ -77,21 +77,7 @@ QList<QString> toQMySqlTraits::primaryKeys(toConnection &conn, toCache::ObjectRe
     if (!e || e->type != toCache::TABLE )
         return QList<QString>();
 
-    // Cache is used because the function is called twice for the same table
-    static QString cached_table_schema;
-    static QString cached_table_name;
-    static QList<QString> cached_pk;
-    // of which connection: two servers each have a table of that name
-    static const toConnection *cached_connection = nullptr;
-
-    if (&conn == cached_connection && obj.owner() == cached_table_schema && obj.name() == cached_table_name)
-        return cached_pk;
-
-    cached_connection = &conn;
-    cached_table_schema = obj.owner();
-    cached_table_name = obj.name();
-    cached_pk.clear();
-
+    QList<QString> keys;
     toConnectionSubLoan loan(conn);
     toQuery QueryR(loan,
         "SELECT column_name"
@@ -102,9 +88,9 @@ QList<QString> toQMySqlTraits::primaryKeys(toConnection &conn, toCache::ObjectRe
         " ORDER BY ordinal_position",
         toQueryParams() << obj.owner() << obj.name());
     while (!QueryR.eof())
-        cached_pk << QueryR.readValue();
+        keys << QueryR.readValue();
 
-    return cached_pk;
+    return keys;
 }
 
 QString toQMySqlTraits::zoneMovesSql()

@@ -1935,6 +1935,12 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         step("Data tab, single record view: a Schema Browser is there", false);
         return;
     }
+    // TORA_SMOKE_ONLY=keymoved: a table whose key has changed, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("keymoved"))
+    {
+        keyChangedTest(browser);
+        return;
+    }
     if (chosenOnly)
     {
         deleteUnchosenTest(browser);
@@ -1948,6 +1954,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         gridRefreshTest(browser);
         runAgainTest();
         nullInNewRowTest(browser);
+        keyChangedTest(browser);
         return;
     }
     recordViewTest(browser);
@@ -1965,6 +1972,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     gridRefreshTest(browser);
     runAgainTest();
     nullInNewRowTest(browser);
+    keyChangedTest(browser);
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
@@ -4467,6 +4475,78 @@ void toSmokeTest::leftColumnSchemaTest()
     }
     toWorkSpaceSingle::Instance().closeToolWidget(sheet);
     waitQuiet(15);
+}
+
+// The key of a table is asked for each time its rows are read: found by a key
+// the table used to have, two rows were changed for one.
+void toSmokeTest::keyChangedTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_key_moved" : "TORA_KEY_MOVED";
+    m_doing = "Data tab, a table whose key has changed";
+    const QString name = "Data tab: after another session has made the table's key wider, Refresh finds the rows by the new key: a change and a deletion take one row";
+    const auto gone = qScopeGuard([&] { otherSession("drop table " + table); });
+    const QString holds = m_oracle ? "select listagg(id || kind || '=' || name, ' ') within group (order by id, kind) from " + table
+                          : m_pg ? "select string_agg(id || kind || '=' || name, ' ' order by id, kind) from " + table
+                                 : "select group_concat(concat(id, kind, '=', name) order by id, kind separator ' ') from " + table;
+    QStringList wrong;
+    for (const QString engine : m_mysql ? QStringList { "InnoDB", "MyISAM" } : QStringList { QString() })
+    {
+        otherSession("drop table " + table);
+        otherSession("create table " + table + " (id int not null, kind char(1) not null, name varchar(20), constraint tora_key_moved_pk primary key (id))"
+                     + (engine.isEmpty() ? QString() : " engine = " + engine));
+        otherChange("insert into " + table + " values (1, 'a', 'one')");
+        browser->refresh();
+        waitQuiet(15);
+        toResultTableData *data = nullptr;
+        toResultTableViewEdit *grid = nullptr;
+        if (!openData(browser, table, data, grid))
+        {
+            wrong << engine + ": the Data page did not open";
+            continue;
+        }
+        RecordForm form(data, grid);
+        otherSession(m_mysql ? "alter table " + table + " drop primary key, add primary key (id, kind)"
+                     : "alter table " + table + " drop constraint tora_key_moved_pk");
+        if (!m_mysql)
+            otherSession("alter table " + table + " add constraint tora_key_moved_pk primary key (id, kind)");
+        for (const QString kind : { "b", "c" })
+            otherChange("insert into " + table + " values (1, '" + kind + "', 'one')");
+        if (QAction *again = form.act("Refresh"))
+            again->trigger();
+        waitUntil([&] { return grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready && grid->editModel()->rowCount() == 3; }, 15);
+        const auto post = [&]()
+        {
+            data->maybeSave();
+            if (data->hasUncommitted())
+                data->commitPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+        };
+        const int keys = grid->editModel() ? int(grid->editModel()->getPriKeys().size()) : -1;
+        int at = form.rowOf("kind", "b");
+        if (at >= 0)
+        {
+            grid->editModel()->setData(grid->editModel()->index(at, form.column("name")), "two", Qt::EditRole);
+            post();
+        }
+        const QString changed = otherSession(holds);
+        at = form.rowOf("kind", "c");
+        if (QAction *remove = form.act("Delete current record from table"); remove && at >= 0)
+        {
+            grid->setCurrentIndex(grid->editModel()->index(at, form.column("name")));
+            grid->selectionModel()->select(grid->currentIndex(), QItemSelectionModel::ClearAndSelect);
+            remove->trigger();
+            post();
+        }
+        const QString after = otherSession(holds);
+        if (changed != "1a=one 1b=two 1c=one" || after != "1a=one 1b=two")
+            wrong << QString("%1: %2 key columns; row b changed: [%3]; row c deleted: [%4]").arg(engine).arg(keys).arg(changed, after);
+        if (data->hasUncommitted())
+            data->rollbackPosted();
+        grid->revertChanges();
+    }
+    step(name, wrong.isEmpty(), wrong.join(" | "));
+    wait(300);
 }
 
 // Refresh is for all pages of the browser, not for the one in front alone: a

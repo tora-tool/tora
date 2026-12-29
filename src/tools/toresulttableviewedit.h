@@ -82,6 +82,13 @@ class toResultTableViewEdit : public toResultTableView
          * posted and not committed, so that the grid shows them. */
         void queryIn(QSharedPointer<toConnectionSubLoan> &session, const QString &sql, toQueryParams const& param);
 
+        /** The key columns that the statement given next has first in its
+         * list: the rows are found by them. */
+        void setPriKeys(const QList<QString> &keys)
+        {
+            PriKeys = keys;
+        }
+
         toResultModelEdit* editModel();
 
         /** What is being typed into a cell goes into the row, and the cell's

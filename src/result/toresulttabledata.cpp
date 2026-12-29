@@ -681,6 +681,7 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
         SQL += " ORDER BY " + keys.join(", ");
     }
 
+    Edit->setPriKeys(priKeys);
     // with rows posted and not committed the table is read in their session, to show them
     if (Session)
         Edit->queryIn(Session, SQL, toQueryParams() << Owner << Table);
