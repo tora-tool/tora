@@ -932,6 +932,8 @@ toImportValue toXlsxReader::fromSerial(const QString &stored, int kind, bool dat
         return toImportValue::ofError(tr("29 February 1900: a day Excel counts, which did not exist."));
     else
         cell.date = QDate(1899, 12, days < 60 ? 31 : 30).addDays(days);
+    if (cell.date.year() > 9999)  // by the 1904 calendar's later start, or by a last moment that rounds up
+        return toImportValue::ofError(tr("%1 is outside the dates a sheet can hold.").arg(stored));
     if (milliseconds == 0 && (kind & HasDate))
         cell.kind = toImportValue::Date;
     else

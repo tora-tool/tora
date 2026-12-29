@@ -244,6 +244,9 @@ int main(int argc, char **argv)
         check(shownValue(toXlsxReader::fromSerial("2958465", D, false)) == "D:9999-12-31" && toXlsxReader::fromSerial("2958466", D, false).kind == toImportValue::Error
                   && toXlsxReader::fromSerial("-1", D, false).kind == toImportValue::Error,
               "the last day, and what is outside");
+        check(shownValue(toXlsxReader::fromSerial("2957003", D, true)) == "D:9999-12-31" && toXlsxReader::fromSerial("2957004", D, true).kind == toImportValue::Error
+              && toXlsxReader::fromSerial("2958465.999999999", D | T, false).kind == toImportValue::Error,
+              "the last day is the same in both calendars, and no fraction rounds past it", shownValue(toXlsxReader::fromSerial("2957004", D, true)));
         check(shownValue(toXlsxReader::fromSerial("0.5", T, false)) == "TM:12:00:00.000" && shownValue(toXlsxReader::fromSerial("0.354166666666667", T, false)) == "TM:08:30:00.000"
                   && shownValue(toXlsxReader::fromSerial("0.999999999", T, false)) == "TM:23:59:59.999" && shownValue(toXlsxReader::fromSerial("0.00001157407", T, false)) == "TM:00:00:01.000",
               "times to the millisecond", shownValue(toXlsxReader::fromSerial("0.999999999", T, false)));
