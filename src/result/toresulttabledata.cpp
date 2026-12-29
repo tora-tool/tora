@@ -1914,13 +1914,13 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
 
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     const toResultModel::HeaderList & Headers = Model->headers();
-    // MySQL: a cell nobody gave a value is left out, for the column's default or
-    // AUTO_INCREMENT to give its value; an empty text there is an error for a
-    // number and not NULL for a text. (Oracle: an empty text is NULL.)
+    // A cell nobody gave a value is left out, on every database: the column's
+    // default, its identity or its expression gives the value. (An empty text
+    // there is an error for a number on MySQL and PostgreSQL, and a NULL that
+    // takes the default's place on Oracle.)
     const bool mysql = conn.ParentConnection.providerIs("QMYSQL");
-    // PostgreSQL alike: a default or an identity column gives the value
-    // (GENERATED ALWAYS refuses one), and '' is no number
     const bool postgres = conn.ParentConnection.providerIs("QPSQL");
+    const bool oracle = conn.ParentConnection.providerIs("Oracle");
 
     QString sqlColumns, sqlValuePlaceHolders;
 
@@ -1929,10 +1929,15 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     // takes no value at all, and a NULL is no number for an identity.
     QSet<QString> computed, numbered;
     bool known = false;
-    if ((mysql || postgres) && change.duplicated)
+    if ((mysql || postgres || oracle) && change.duplicated)
         try
         {
-            const QString sql = QString("SELECT column_name, %1 FROM information_schema.columns WHERE table_schema = %2 AND table_name = %3")
+            const QString sql = oracle
+                ? QString("SELECT column_name, CASE WHEN virtual_column = 'YES' THEN 'computed' "
+                          "WHEN identity_column = 'YES' THEN 'numbered' ELSE 'plain' END "
+                          "FROM sys.all_tab_cols WHERE owner = %1 AND table_name = %2")
+                        .arg(connTraits.quoteVarchar(Owner), connTraits.quoteVarchar(Table))
+                : QString("SELECT column_name, %1 FROM information_schema.columns WHERE table_schema = %2 AND table_name = %3")
                         .arg(mysql ? "CASE WHEN COALESCE(generation_expression, '') <> '' THEN 'computed' "
                                      "WHEN extra LIKE '%auto_increment%' THEN 'numbered' ELSE '' END"
                                    : "CASE WHEN is_generated = 'ALWAYS' THEN 'computed' "
@@ -1966,7 +1971,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
 
     for (int i = 1 + Model->PriKeys.size(), col = 0; i < change.row.size(); i++)
     {
-        if ((mysql || postgres) && !change.given.contains(i))
+        if (!change.given.contains(i))
         {
             const QString name = Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
             if (known && computed.contains(name))
@@ -1990,7 +1995,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
             sqlValuePlaceHolders += (",");
 
         // a NULL somebody gave: as the literal, where '' would be an empty text
-        if ((mysql || postgres) && change.row[i].isNull())
+        if (change.row[i].isNull())
         {
             sqlValuePlaceHolders += QLatin1String("NULL");
             continue;
@@ -2047,6 +2052,15 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
             sqlValuePlaceHolders += valueLiteral(conn.ParentConnection, connTraits, Headers[i].datatype, val);
             continue;
         }
+    }
+
+    // A row nobody gave anything: a list of no columns is no statement on
+    // Oracle and PostgreSQL. DEFAULT is taken for any column, also one the
+    // database computes or numbers.
+    if (sqlColumns.isEmpty() && 1 + Model->PriKeys.size() < change.row.size())
+    {
+        sqlColumns = connTraits.quote(Model->headerData(1 + Model->PriKeys.size(), Qt::Horizontal, Qt::DisplayRole).toString());
+        sqlValuePlaceHolders = QLatin1String("DEFAULT");
     }
 
     QString sql = INSERT.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlColumns, sqlValuePlaceHolders);

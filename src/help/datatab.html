@@ -17,7 +17,7 @@ code, pre { font-family: monospace; }
 <p>The <b>Data</b> tab of a table in the <a href="browser.html">Schema Browser</a> shows its rows and lets you change them, as in Toad: edit, <b>Post</b> the changes to the table, then <b>Commit</b> or <b>Roll back</b>.</p>
 <p class="figure"><img src="images/schema-browser-data.png" alt="The Data tab of a table, here on PostgreSQL"></p>
 <h2><a name="editing"></a>Editing rows</h2>
-<ul><li>Click a cell and type to change it.</li><li><b>Add a new record</b> adds an empty row; <b>Duplicate an existing record</b> adds a copy of the row under the cursor. Add posts what was edited before it first, as leaving the edited row does, and the single record view shows the new row.</li><li><b>Delete current record from table</b> deletes the row under the cursor. The <b>Delete</b> key deletes the selected rows too, after asking.</li></ul>
+<ul><li>Click a cell and type to change it.</li><li><b>Add a new record</b> adds an empty row; <b>Duplicate an existing record</b> adds a copy of the row under the cursor. Add posts what was edited before it first, as leaving the edited row does, and the single record view shows the new row. A new row sends only the cells that were given a value: a column left alone gets its default, its number or its expression from the database.</li><li><b>Delete current record from table</b> deletes the row under the cursor. The <b>Delete</b> key deletes the selected rows too, after asking.</li></ul>
 <p>Edited rows are shown in italics and blue, added rows in bold and green, deleted rows struck through. NULL values are shown dimmed.</p>
 <h2><a name="post"></a>Post, Commit, Rollback</h2>
 <p>Editing happens in three steps:</p>

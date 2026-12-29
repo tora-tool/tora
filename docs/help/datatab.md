@@ -13,7 +13,9 @@ the table, then **Commit** or **Roll back**.
 - **Add a new record** adds an empty row; **Duplicate an existing record**
   adds a copy of the row under the cursor. Add posts what was edited before
   it first, as leaving the edited row does, and the single record view
-  shows the new row.
+  shows the new row. A new row sends only the cells that were given a
+  value: a column left alone gets its default, its number or its
+  expression from the database.
 - **Delete current record from table** deletes the row under the cursor.
   The **Delete** key deletes the selected rows too, after asking.
 

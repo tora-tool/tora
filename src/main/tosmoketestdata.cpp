@@ -762,12 +762,11 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         }
         // a new row: a NULL that was given goes in as NULL, a column nobody named gets its default
         QString defaults = "not tried", passed = "not tried", copied = "not tried";
-        if (!m_oracle)     // (on Oracle every column of a new row is written)
         {
             const QString withDefault = m_pg ? "tora_key_default" : "TORA_KEY_DEFAULT";
             runAll({ dropOf(withDefault) });
             const QString made = runAll({ "create table " + withDefault + " (id integer primary key, name varchar(20) default 'dflt', qty integer default 3, "
-                                          "twice integer generated always as (id * 2) stored)",
+                                          "twice integer generated always as (id * 2) " + (m_oracle ? "virtual)" : "stored)"),
                                           "insert into " + withDefault + " (id, name, qty) values (1, 'one', 1)" });
             if (made.isEmpty() && shows(withDefault, 1))
             {
@@ -778,6 +777,7 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                 defaults = print(withDefault, "id", "coalesce(name, '<null>')")
                            + QString(" (posted %1, %2)").arg(asNull.value("posted").toBool()).arg(unnamed.value("posted").toBool());
                 const auto holds = [&] { return print(withDefault, "id", m_pg ? "coalesce(name, '<null>') || '/' || coalesce(qty::text, '<null>')"
+                                                                              : m_oracle ? "coalesce(name, '<null>') || '/' || coalesce(to_char(qty), '<null>')"
                                                                               : "concat(coalesce(name, '<null>'), '/', coalesce(qty, '<null>'))"); };
                 const auto again = [&] { return waitUntil([&] { return grid->editModel() && grid->editModel()->columnCount() > 1
                                                                        && rowOf("ID", "5") >= 0; }, 10); };
@@ -1054,12 +1054,12 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         step("Data tab: the large editor a double click opened is freed when it is closed, not kept until the grid goes",
              editorsLeft == 0, QString("editors of the grid left behind: %1").arg(editorsLeft));
         step("Data tab: a new row's value given as NULL is written as NULL, and a column nobody named gets its default",
-             m_oracle || defaults.startsWith("1=one,5=<null>,6=dflt (posted 1, 1)"), defaults);
+             defaults.startsWith("1=one,5=<null>,6=dflt (posted 1, 1)"), defaults);
         step("Data tab: an editor opened on a NULL cell and closed with nothing typed writes nothing, in a row read and in a new one",
-             m_oracle || (passed.startsWith("changes waiting on the row read: 0; new row posted: 1; ")
-                          && passed.contains("5=<null>/<null>") && passed.contains("7=dflt/3")), passed);
+             passed.startsWith("changes waiting on the row read: 0; new row posted: 1; ")
+             && passed.contains("5=<null>/<null>") && passed.contains("7=dflt/3"), passed);
         step("Data tab: a duplicated row holds the NULLs of its source, and a computed column is left to the database",
-             m_oracle || (copied.startsWith("posted: 1; ") && copied.contains("8=<null>/<null>") && copied.endsWith("twice of 8: 16")), copied);
+             copied.startsWith("posted: 1; ") && copied.contains("8=<null>/<null>") && copied.endsWith("twice of 8: 16"), copied);
         if (m_oracle)
         {
             // a date with month and day 0, as a program can store one: the row is read, the value says what it is
@@ -1933,8 +1933,8 @@ void toSmokeTest::recordFormAlone()
         return;
     }
     recordViewTest(browser);
-    if (!m_oracle)
-        addTwiceTest(browser);
+    addTwiceTest(browser);
+    newRowDefaultsTest(browser);
     // (Oracle: the steps below are written in the SQL of the other two)
     if (m_oracle)
     {
@@ -3679,6 +3679,95 @@ void toSmokeTest::addTwiceTest(toBrowser *browser)
          "stands in a column of the table that shows",
          wrong.isEmpty() && after == "one two aaa bbb", "[" + after + "]" + (wrong.isEmpty() ? QString() : " | " + wrong.join(" | "))
          + (wrong.isEmpty() && after == "one two aaa bbb" ? QString() : " | " + heard.mid(3).join("; ")));
+    if (data && data->hasUncommitted())
+        data->rollbackPosted();
+    wait(300);
+    otherSession("drop table " + table);
+}
+
+// A new row names only the columns somebody gave a value: the key the
+// database numbers, a default that may not be NULL, a default of a number and
+// a computed column are the database's, in a row with one value typed and in
+// a row with none.
+void toSmokeTest::newRowDefaultsTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_new_defaults" : "TORA_NEW_DEFAULTS";
+    m_doing = "new row defaults " + table;
+    otherSession("drop table " + table);
+    otherSession("create table " + table
+                 + (m_oracle ? " (ID number generated always as identity primary key, NOTE varchar2(20), STATE varchar2(10) default 'NEW' not null, "
+                               "QTY number default 3, TWICE number generated always as (QTY * 2) virtual)"
+                    : m_pg ? " (id int generated always as identity primary key, note varchar(20), state varchar(10) default 'NEW' not null, "
+                             "qty int default 3, twice int generated always as (qty * 2) stored)"
+                           : " (ID int auto_increment primary key, NOTE varchar(20), STATE varchar(10) not null default 'NEW', "
+                             "QTY int default 3, TWICE int generated always as (QTY * 2) stored)"));
+    otherChange("insert into " + table + " (note) values ('one')");
+    const QString holds = m_oracle ? "select listagg(nvl(NOTE, 'NULL') || '/' || nvl(STATE, 'NULL') || '/' || nvl(to_char(QTY), 'NULL') || '/' || "
+                                     "nvl(to_char(TWICE), 'NULL'), ' ') within group (order by ID) from " + table
+                          : m_pg ? "select string_agg(coalesce(note, 'NULL') || '/' || coalesce(state, 'NULL') || '/' || coalesce(qty::text, 'NULL') || '/' || "
+                                   "coalesce(twice::text, 'NULL'), ' ' order by id) from " + table
+                                 : "select group_concat(concat(coalesce(NOTE, 'NULL'), '/', coalesce(STATE, 'NULL'), '/', coalesce(QTY, 'NULL'), '/', "
+                                   "coalesce(TWICE, 'NULL')) order by ID separator ' ') from " + table;
+    const QString wanted = "one/NEW/3/6 aaa/NEW/3/6 NULL/NEW/3/6";
+    QStringList heard;
+    const auto said = [&](const QString &when)
+    {
+        const QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage().simplified() : QString();
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        heard << when + ": \"" + text.left(150) + "\"";
+    };
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QStringList wrong;
+    if (!openData(browser, table, data, grid))
+        wrong << "the Data tab did not open";
+    else
+    {
+        RecordForm form(data, grid);
+        QAction *add = form.act("Add a new record"), *post = form.act("Post");
+        const int one = form.rowOf("note", "one");
+        if (!add || !post || one < 0)
+            wrong << "no Add a new record or no Post, or the row is not in the grid";
+        else
+        {
+            grid->setFocus();
+            grid->setCurrentIndex(grid->editModel()->index(one, form.column("note")));
+            // a row with its note typed, and left
+            add->trigger();
+            wait(800);
+            waitQuiet(15);
+            for (const QChar c : QString("aaa"))
+                form.key(Qt::Key_A, QString(c));
+            form.key(Qt::Key_Return, "\r");
+            wait(300);
+            grid->setCurrentIndex(grid->editModel()->index(0, form.column("note")));
+            wait(800);
+            waitQuiet(15);
+            said("the typed row left");
+            // a row nobody typed into, posted with the button
+            add->trigger();
+            wait(800);
+            waitQuiet(15);
+            if (!post->isEnabled())
+                wrong << "with an empty new row in the grid Post is off";
+            post->trigger();
+            wait(800);
+            waitQuiet(15);
+            said("the empty row posted");
+            if (data->hasUncommitted())
+                data->commitPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+        }
+    }
+    const QString after = otherSession(holds);
+    step("Data tab: a new row sends only what was typed: the key the database numbers, a default that may not be NULL, a number's default and a "
+         "computed column are the database's, in a row with one value typed and in a row with none",
+         wrong.isEmpty() && after == wanted, "[" + after + "]" + (wrong.isEmpty() ? QString() : " | " + wrong.join(" | "))
+         + (wrong.isEmpty() && after == wanted ? QString() : " | " + heard.join("; ")));
     if (data && data->hasUncommitted())
         data->rollbackPosted();
     wait(300);
