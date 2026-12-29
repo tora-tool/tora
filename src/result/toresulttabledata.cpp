@@ -888,12 +888,17 @@ void toResultTableData::keysBack()
 {
     if (Last.row && Last.kind == Shown::Keyed)
         for (const Rekeyed &key : std::as_const(KeysPosted))
-            if (key.now == Last.key)
+            if (key.now == Last.key && key.owner == Last.owner && key.table == Last.table)
             {
                 Last.key = key.committed;
                 break;
             }
     KeysPosted.clear();
+}
+
+QString toResultTableData::postedTo() const
+{
+    return PostedTo.isEmpty() ? Owner + QLatin1Char('.') + Table : PostedTo.join(QStringLiteral(", "));
 }
 
 void toResultTableData::endSession()
@@ -902,6 +907,7 @@ void toResultTableData::endSession()
         return;
     // (no transaction of the tab is open behind this: the keys are the committed ones)
     KeysPosted.clear();
+    PostedTo.clear();
     // a query of the grid that still reads in the session is ended first
     Edit->slotStop();
     Session.clear();
@@ -983,16 +989,17 @@ void toResultTableData::commitPosted()
                 (*Session)->setBroken();
             }
             CommitRefused = true;
+            const QString to = postedTo();
             Edit->revertChanges();
             keysBack();
             endSession();
             reload();
-            Utils::toStatusMessage(tr("The commit to %1.%2 failed: %3\nNothing waits for a commit here any more. The rows were read "
+            Utils::toStatusMessage(tr("The commit to %1 failed: %2\nNothing waits for a commit here any more. The rows were read "
                                       "again: the grid shows what the table holds now. Look at it before you make the changes again.")
-                                   .arg(Owner, Table, refused.trimmed()));
+                                   .arg(to, refused.trimmed()));
             return;
         }
-        Utils::toStatusMessage(tr("Committed the rows posted to %1.%2").arg(Owner, Table), false, false);
+        Utils::toStatusMessage(tr("Committed the rows posted to %1").arg(postedTo()), false, false);
         endSession();
         // Read again: a row is known by its ROWID and the mark of its last
         // change (ORA_ROWSCN), and that mark is one for all rows of a block.
@@ -1034,7 +1041,7 @@ void toResultTableData::rollbackPosted()
         Edit->revertChanges();
         (*Session)->rollback();
         keysBack();
-        Utils::toStatusMessage(tr("Rolled back the rows posted to %1.%2").arg(Owner, Table), false, false);
+        Utils::toStatusMessage(tr("Rolled back the rows posted to %1").arg(postedTo()), false, false);
         endSession();
         // what shows now is what is in the table
         reload();
@@ -1053,8 +1060,8 @@ bool toResultTableData::mayClose()
         return true;
     }
     setFocus(Qt::OtherFocusReason);
-    const QString text = tr("Rows posted to %1.%2 are not committed.\n\n"
-                            "Commit saves them, Rollback discards them, Cancel leaves the table open.").arg(Owner, Table);
+    const QString text = tr("Rows posted to %1 are not committed.\n\n"
+                            "Commit saves them, Rollback discards them, Cancel leaves the table open.").arg(postedTo());
     switch (Utils::toAskUser(this, QMessageBox::Warning, tr("Uncommitted changes"), text,
                              QStringList() << tr("&Commit") << tr("&Rollback") << tr("Cancel"), 2, 2, { 1 }))
     {
@@ -1481,6 +1488,8 @@ bool toResultTableData::postChanges()
     }
     if (!error)
     {
+        if (const QString to = Owner + QLatin1Char('.') + Table; !PostedTo.contains(to))
+            PostedTo << to;
         for (auto row = WrittenNow.constBegin(); row != WrittenNow.constEnd(); ++row)
             Written[row.key()] += row.value();
         // (each key as it was before this post, then all of them as they are now)
@@ -1498,12 +1507,12 @@ bool toResultTableData::postChanges()
                 continue;
             int held = -1;
             for (int i = 0; i < known && held < 0; ++i)
-                if (KeysPosted.at(i).now == was.second)
+                if (KeysPosted.at(i).now == was.second && KeysPosted.at(i).owner == Owner && KeysPosted.at(i).table == Table)
                     held = i;
             if (held >= 0)
                 KeysPosted[held].now = now;
             else
-                KeysPosted << Rekeyed { now, was.second };
+                KeysPosted << Rekeyed { Owner, Table, now, was.second };
         }
         Changes.clear();
         Model->clearStatus();

@@ -90,6 +90,7 @@ class toSmokeTest : public QObject
         void dragOverCellsTest(class toBrowser *browser);
         void pageOfTableTest(class toBrowser *browser);
         void pageStaysTest(class toBrowser *browser);
+        void postedElsewhereTest(class toBrowser *browser);
         void browserPage(class toBrowser *browser, const QString &text);
         bool browserPick(class toBrowser *browser, const QString &object);
         void commitWhileReadingTest(class toBrowser *browser);

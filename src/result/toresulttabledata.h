@@ -187,6 +187,9 @@ class toResultTableData
         // what was posted.
         QSharedPointer<toConnectionSubLoan> Session;
         void endSession();
+        // the tables they were posted to: another one may be on screen by now
+        QStringList PostedTo;
+        QString postedTo() const;
         void showUncommitted();
         // posting when the cursor leaves a row that was edited, as Toad does
         void rowLeft(const QModelIndex &current, const QModelIndex &previous);
@@ -277,6 +280,7 @@ class toResultTableData
         // key again when the transaction is rolled back.
         struct Rekeyed
         {
+            QString owner, table;
             QList<toQValue> now, committed;
         };
         QList<Rekeyed> KeysPosted;

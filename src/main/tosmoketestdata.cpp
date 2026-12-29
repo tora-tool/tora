@@ -1941,6 +1941,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         dragOverCellsTest(browser);
         pageOfTableTest(browser);
         pageStaysTest(browser);
+        postedElsewhereTest(browser);
         return;
     }
     recordViewTest(browser);
@@ -1951,6 +1952,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     dragOverCellsTest(browser);
     pageOfTableTest(browser);
     pageStaysTest(browser);
+    postedElsewhereTest(browser);
     commitWhileReadingTest(browser);
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
@@ -4406,6 +4408,139 @@ void toSmokeTest::pageStaysTest(toBrowser *browser)
         waitQuiet(15);
     }
     wait(300);
+}
+
+// Rows posted to one table while another is on screen: what is asked and said
+// of them names their table, and a changed key among them is that table's.
+void toSmokeTest::postedElsewhereTest(toBrowser *browser)
+{
+    m_doing = "rows posted to a table that is no longer on screen";
+    const QString a = m_pg ? "tora_post_a" : "TORA_POST_A", b = m_pg ? "tora_post_b" : "TORA_POST_B";
+    const QString saidStep = "Data tab: rows posted to one table, then another table picked: the question, Commit and Rollback name the table that holds the rows",
+                  keyStep = "Data tab, single record view: a key changed in one table and rolled back leaves the view on its own row of the table on screen";
+    for (const QString &table : { a, b })
+    {
+        otherSession("drop table " + table);
+        otherSession("create table " + table + " (id " + (m_oracle ? "number" : "int") + " primary key, name varchar(20))");
+        otherChange("insert into " + table + " (id, name) values (5, 'five')");
+    }
+    otherChange("insert into " + b + " (id, name) values (9, 'nine')");
+    const auto gone = qScopeGuard([&]
+    {
+        otherSession("drop table " + a);
+        otherSession("drop table " + b);
+    });
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!openData(browser, a, data, grid))
+    {
+        step(saidStep, false, "the Data page of the first table did not open");
+        return;
+    }
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->setText(a.left(a.size() - 1));
+    wait(400);
+    waitQuiet(15);
+    RecordForm form(data, grid);
+    QAction *post = form.act("Post"), *commit = form.act("Commit the rows posted here"), *rollback = form.act("Roll back the rows posted here");
+    if (!post || !commit || !rollback)
+    {
+        step(saidStep, false, "no Post, Commit or Rollback");
+        return;
+    }
+    const auto pick = [&](const QString &table, int rows)
+    {
+        return browserPick(browser, table)
+               && waitUntil([&] { return grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready && grid->editModel()->rowCount() == rows; }, 15);
+    };
+    // the row of id 5 in the first table is changed and posted, then the other table is picked
+    const auto postAndLeave = [&](const QString &column, const QString &value)
+    {
+        const bool there = pick(a, 1);
+        const bool typed = there && grid->editModel()->setData(grid->editModel()->index(0, form.column(column)), value, Qt::EditRole);
+        post->trigger();
+        const bool posted = waitUntil([&] { return data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        return typed && posted && pick(b, 2);
+    };
+    // what the status line says while a button does its work
+    const auto press = [&](QAction *button)
+    {
+        QStringList heard;
+        const QMetaObject::Connection hears = connect(m_window->statusBar(), &QStatusBar::messageChanged, this, [&heard](const QString &text)
+        {
+            if (text.contains("the rows posted to"))
+                heard << text.simplified();
+        });
+        button->trigger();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        wait(500);
+        waitQuiet(15);
+        disconnect(hears);
+        return heard.join(" / ");
+    };
+    const auto names = [&](const QString &text) { return text.contains(a) && !text.contains(b); };
+
+    const bool one = postAndLeave("name", "kept");
+    QString asked;
+    {
+        const QScopedValueRollback<bool> own(m_answersOwn, true);
+        QTimer watch;
+        connect(&watch, &QTimer::timeout, this, [&]
+        {
+            QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+            if (!box || !asked.isEmpty())
+                return;
+            asked = box->text().simplified();
+            for (QAbstractButton *button : box->buttons())
+                if (button->text().remove('&') == "Cancel")
+                    button->click();
+        });
+        watch.start(100);
+        if (one)
+            data->mayClose();
+    }
+    const QString committed = press(commit);
+    const QString inA = otherSession("select name from " + a + " where id = 5");
+    const bool two = postAndLeave("name", "dropped");
+    const QString back = press(rollback);
+    const QString thenA = otherSession("select name from " + a + " where id = 5");
+    step(saidStep, one && two && names(asked) && names(committed) && names(back) && inA == "kept" && thenA == "kept",
+         QString("posted and left %1 %2; asked: %3; Commit said: %4; Rollback said: %5; the first table holds [%6], then [%7]")
+         .arg(one).arg(two).arg(asked.left(120), committed.left(90), back.left(90), inA, thenA));
+
+    const bool three = postAndLeave("id", "9");
+    const toResultRecord *shown = data->findChild<toResultRecord*>();
+    const auto shows = [&]()
+    {
+        return !shown || shown->row() < 0 ? QString("no row") : grid->editModel()->index(shown->row(), form.column("name")).data(Qt::EditRole).toString();
+    };
+    const bool viewed = three && form.show("name", "nine");
+    wait(300);
+    const QString before = shows();
+    press(rollback);
+    const QString after = shows();
+    // what is typed now belongs to the row the view shows
+    if (shown && shown->row() >= 0)
+    {
+        form.typeLine("name", "typed");
+        wait(300);
+        post->trigger();
+        waitUntil([&] { return data->hasUncommitted(); }, 15);
+        press(commit);
+    }
+    form.single->setChecked(false);
+    wait(300);
+    const QString five = otherSession("select name from " + b + " where id = 5"), nine = otherSession("select name from " + b + " where id = 9");
+    step(keyStep, three && viewed && before == "nine" && after == "nine" && five == "five" && nine == "typed",
+         QString("posted and left %1, the view showed [%2], after the rollback [%3]; id 5 holds [%4], id 9 [%5]").arg(three).arg(before, after, five, nine));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    grid->revertChanges();
+    grid->slotStop();
+    wait(500);
 }
 
 // Dragging the mouse over cells marks them and writes nothing; nothing can be
