@@ -2586,6 +2586,8 @@ void toSmokeTest::runPart2()
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         duplicateSourceTest(browser);
     if (alive && browser && !editTable.isEmpty())
+        duplicateKeyPartsTest(browser);
+    if (alive && browser && !editTable.isEmpty())
         deleteUnchosenTest(browser);
     if (alive && browser && !editTable.isEmpty())
         dragOverCellsTest(browser);

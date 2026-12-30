@@ -2515,9 +2515,16 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     {
         for (int i = 0; i < keys.size(); ++i)
         {
-            const auto found = sent.constFind(Model->headerData(i + 1, Qt::Horizontal, Qt::DisplayRole).toString());
-            given << (found != sent.constEnd() ? toQValue(found.value()) : toQValue());
-            if (found != sent.constEnd() && !found.value().isNull())
+            const QString part = Model->headerData(i + 1, Qt::Horizontal, Qt::DisplayRole).toString();
+            const auto found = sent.constFind(part);
+            // a part of the key nobody typed into a copied row is the source's, unless the server numbers it
+            const bool fromSource = copied && found == sent.constEnd()
+                                    && std::none_of(numbered.constBegin(), numbered.constEnd(), [&part](const QString &name)
+            {
+                return name.compare(part, Qt::CaseInsensitive) == 0;
+            });
+            given << (found != sent.constEnd() ? toQValue(found.value()) : fromSource ? source.value(i + 1) : toQValue());
+            if (fromSource ? !source.value(i + 1).isNull() : found != sent.constEnd() && !found.value().isNull())
                 typed << i + 1;
         }
         if (typed.size() == keys.size())

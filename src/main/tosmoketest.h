@@ -92,6 +92,7 @@ class toSmokeTest : public QObject
         void duplicateXmlTest(class toBrowser *browser);
         void duplicateStoredTest(class toBrowser *browser);
         void duplicateSourceTest(class toBrowser *browser);
+        void duplicateKeyPartsTest(class toBrowser *browser);
         void deleteUnchosenTest(class toBrowser *browser);
         void dragOverCellsTest(class toBrowser *browser);
         void pageOfTableTest(class toBrowser *browser);

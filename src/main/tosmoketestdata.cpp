@@ -2296,6 +2296,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     duplicateStoredTest(browser);
     if (!m_oracle)
         duplicateSourceTest(browser);
+    duplicateKeyPartsTest(browser);
     deleteUnchosenTest(browser);
     dragOverCellsTest(browser);
     pageOfTableTest(browser);
@@ -5148,6 +5149,82 @@ void toSmokeTest::duplicateXmlTest(toBrowser *browser)
 // Duplicate of a row the table holds: the database copies it when the copy
 // is posted. What the grid does not show or shows shortened is in the copy,
 // the source is read then, and a cell typed into the copy is stored as typed.
+void toSmokeTest::duplicateKeyPartsTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_dup_parts" : "TORA_DUP_PARTS";
+    m_doing = "duplicate, a key of two columns " + table;
+    const QString name = "Data tab: the copy of a row with a key of two columns, one of them typed anew, is found again by its key and takes a "
+                         "change at once";
+    otherSession("drop table " + table);
+    const QString made = otherSession("create table " + table + " (A " + (m_oracle ? "number" : "int") + ", B " + (m_oracle ? "number" : "int")
+                                      + ", NOTE varchar(20), primary key (A, B))");
+    otherChange("insert into " + table + " values (1, 5, 'x')");
+    const QString holds = m_oracle ? "select listagg(A || '/' || B || '/' || NOTE, ' ') within group (order by B) from " + table
+                          : m_pg ? "select string_agg(a || '/' || b || '/' || note, ' ' order by b) from " + table
+                          : "select group_concat(concat(a, '/', b, '/', note) order by b separator ' ') from " + table;
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (made.startsWith("error") || !openData(browser, table, data, grid))
+    {
+        step(name, false, "the table was not made or its Data tab did not open: " + made.left(120));
+        otherSession("drop table " + table);
+        return;
+    }
+    const auto said = [&]()
+    {
+        const QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    RecordForm form(data, grid);
+    QAction *duplicate = form.act("Duplicate an existing record");
+    waitUntil([&] { return grid->editModel() && form.rowOf("NOTE", "x") >= 0; }, 10);
+    const int source = form.rowOf("NOTE", "x");
+    QString first, second;
+    bool made2 = false;
+    if (duplicate && source >= 0)
+    {
+        grid->setCurrentIndex(grid->editModel()->index(source, form.column("B")));
+        grid->selectRow(source);
+        duplicate->trigger();
+        wait(300);
+        const int draft = grid->currentIndex().row();
+        made2 = draft != source && grid->editModel()->rowAdded(draft);
+        if (made2)
+        {
+            grid->editModel()->setData(grid->editModel()->index(draft, form.column("B")), "55", Qt::EditRole);
+            said();
+            data->save();
+            wait(800);
+            waitQuiet(15);
+            first = said();
+            // the row as it stands in the grid after the Post, without Refresh
+            grid->editModel()->setData(grid->editModel()->index(draft, form.column("NOTE")), "y", Qt::EditRole);
+            data->save();
+            wait(800);
+            waitQuiet(15);
+            second = said();
+        }
+    }
+    if (grid->editModel() && grid->editModel()->changed())
+    {
+        data->cancelEdit();
+        waitQuiet(15);
+    }
+    if (data->hasUncommitted())
+        data->commitPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
+    const QString after = otherSession(holds);
+    const bool good = made2 && first.contains("1 added") && !first.contains("not found again") && second.contains("1 updated") && after == "1/5/x 1/55/y";
+    step(name, good, good ? "the table holds " + after
+         : QString("a copy in the grid %1, the Post said [%2], the change said [%3], the table holds [%4]").arg(made2).arg(first.left(200), second.left(160), after));
+    otherSession("drop table " + table);
+}
+
 // (Oracle finds a row by its address, which is exact and names one row)
 void toSmokeTest::duplicateSourceTest(toBrowser *browser)
 {
