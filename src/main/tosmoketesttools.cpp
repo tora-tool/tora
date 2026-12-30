@@ -5942,6 +5942,35 @@ void toSmokeTest::assistantViewTriggerTest()
 // A SQL Editor is asked before it is given another connection. Cancel at the
 // question about its open work changes nothing; after Rollback the tab is on
 // the other connection with nothing of the first.
+// A second connection of the same login. (The same login is opened once
+// only: this one names its schema the other way.)
+toConnection *toSmokeTest::otherConnection(const QString &schema, QString &why)
+{
+    try
+    {
+        toConnectionOptions same = m_connection->connectionOptions();
+        same.schema = same.schema.isEmpty() ? schema : QString();
+        toConnection *other = new toConnection(same);
+        toConnectionRegistrySing::Instance().addConnection(other);
+        other->setName("smoke other");
+        return other;
+    }
+    catch (const QString &error)
+    {
+        why = error;
+    }
+    return nullptr;
+}
+
+void toSmokeTest::dropOtherConnection(toConnection *other)
+{
+    if (!other)
+        return;
+    toConnectionRegistrySing::Instance().changeConnection(*m_connection);
+    toConnectionRegistrySing::Instance().removeConnection(other);
+    wait(500);
+}
+
 void toSmokeTest::leaveConnectionTest()
 {
     m_doing = "a SQL Editor given another connection";
@@ -5957,22 +5986,8 @@ void toSmokeTest::leaveConnectionTest()
         if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
             sheet = qobject_cast<toWorksheet*>(tool->createWindow());
     waitQuiet(15);
-    toConnection *second = nullptr;
     QString why;
-    try
-    {
-        // (the same login is opened once only: this one names its schema the other way)
-        toConnectionOptions same = m_connection->connectionOptions();
-        same.schema = same.schema.isEmpty() && sheet ? sheet->schema() : QString();
-        second = new toConnection(same);
-        toConnectionRegistrySing::Instance().addConnection(second);
-        second->setName("smoke other");
-    }
-    catch (const QString &error)
-    {
-        why = error;
-        second = nullptr;
-    }
+    toConnection *second = otherConnection(sheet ? sheet->schema() : QString(), why);
     if (!sheet || !second || &sheet->connection() != m_connection)
         step(name, false, !sheet ? QString("no SQL Editor") : !second ? "no second connection: " + why : QString("the SQL Editor is not on the first connection"));
     else
@@ -6065,12 +6080,7 @@ void toSmokeTest::leaveConnectionTest()
         toWorkSpaceSingle::Instance().closeToolWidget(sheet);
         wait(300);
     }
-    if (second)
-    {
-        toConnectionRegistrySing::Instance().changeConnection(*m_connection);
-        toConnectionRegistrySing::Instance().removeConnection(second);
-        wait(500);
-    }
+    dropOtherConnection(second);
     otherSession("drop table " + table);
 }
 

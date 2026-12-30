@@ -127,6 +127,11 @@ bool toBrowserBaseWidget::changeParams(const QString & schema, const QString & o
 
 void toBrowserBaseWidget::changeConnection()
 {
+    // rows read on the connection that was left are not kept under the name of the next
+    for (const auto values = m_tabs.values(); const PRESULT &i : values)
+        if (toResultTableData *data = dynamic_cast<toResultTableData*>(i.first))
+            data->clearData();
+
     m_schema = "";
     m_type   = "";
     m_object = "";

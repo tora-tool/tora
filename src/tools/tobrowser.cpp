@@ -2585,6 +2585,16 @@ void toBrowser::closeEvent(QCloseEvent *event)
 }
 
 
+bool toBrowser::leaveConnection()
+{
+    // as before it is closed: what was typed is posted where it was typed,
+    // and what is posted there is committed or rolled back there, or the browser stays
+    for (const auto values = m_browsersMap.values(); toBrowserBaseWidget *w : values)
+        if (!w->mayClose())
+            return false;
+    return true;
+}
+
 bool toBrowser::close()
 {
 

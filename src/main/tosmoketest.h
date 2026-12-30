@@ -181,6 +181,9 @@ class toSmokeTest : public QObject
         void assistantViewTriggerTest();
         void scriptEndTest();
         void leaveConnectionTest();
+        void leaveConnectionDataTest();
+        class toConnection *otherConnection(const QString &schema, QString &why);
+        void dropOtherConnection(class toConnection *other);
         void xmlTogetherTest();
         void assistantStopTest();
         void assistantLossTest();

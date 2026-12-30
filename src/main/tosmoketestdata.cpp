@@ -6886,6 +6886,166 @@ void toSmokeTest::pageStaysTest(toBrowser *browser)
 
 // Rows posted to one table while another is on screen: what is asked and said
 // of them names their table, and a changed key among them is that table's.
+// The Schema Browser is given another connection while its Data tab holds
+// work on the first: the tab is asked as when the browser closes, and
+// nothing of the first connection is shown or written on the next.
+void toSmokeTest::leaveConnectionDataTest()
+{
+    m_doing = "a Schema Browser given another connection";
+    const QString refusedStep = "Schema Browser: given another connection with a cell typed that the database refuses, the browser stays on its "
+                                "connection with the cell",
+                  typedStep = "Schema Browser: given another connection with a cell typed and not posted, the cell is posted where it was typed "
+                              "and the question comes; Cancel leaves the browser on its connection with the row waiting; Rollback takes it to "
+                              "the other one with no row and nothing waiting, and the table read there shows what is stored",
+                  postedStep = "Schema Browser: given another connection with a row posted and not committed, Commit stores it where it was "
+                               "posted; a change made after that waits on the connection the browser is on";
+    const QString table = m_pg ? "tora_leave_data" : "TORA_LEAVE_DATA";
+    otherSession("drop table " + table);
+    otherSession("create table " + table + " (id " + (m_oracle ? "number" : "int") + " primary key, name varchar(20))");
+    otherChange("insert into " + table + " (id, name) values (1, 'one')");
+    const auto gone = qScopeGuard([&] { otherSession("drop table " + table); });
+    toBrowser *browser = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("Schema Browser") && tool->canHandle(*m_connection))
+            browser = qobject_cast<toBrowser*>(tool->createWindow());
+    waitQuiet(15);
+    QString why;
+    toConnection *second = browser ? otherConnection(browser->schema(), why) : nullptr;
+    const auto closed = qScopeGuard([&]
+    {
+        if (browser)
+        {
+            for (toResultTableData *each : browser->findChildren<toResultTableData*>())
+                if (each->hasUncommitted())
+                    each->rollbackPosted();
+            wait(300);
+            toWorkSpaceSingle::Instance().closeToolWidget(browser);
+            wait(300);
+        }
+        dropOtherConnection(second);
+    });
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (!browser || !second || &browser->connection() != m_connection || !openData(browser, table, data, grid))
+    {
+        step(typedStep, false, !browser ? QString("no Schema Browser") : !second ? "no second connection: " + why : QString("the Data page did not open"));
+        return;
+    }
+    // the question, answered by its button; what it asked is kept
+    QString asked;
+    const auto answerWith = [this, &asked](const QString &button)
+    {
+        asked.clear();
+        const auto tries = std::make_shared<int>(0);
+        const auto press = std::make_shared<std::function<void()>>();
+        *press = [this, button, tries, press, &asked]()
+        {
+            if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
+                for (QAbstractButton *each : box->buttons())
+                    if (each->text().remove('&') == button)
+                    {
+                        asked = box->text().simplified();
+                        each->click();
+                        return;
+                    }
+            if (++*tries < 12)
+                QTimer::singleShot(250, this, *press);
+        };
+        QTimer::singleShot(250, this, *press);
+    };
+    const auto type = [&](const QString &value)
+    {
+        const RecordForm form(data, grid);
+        return grid->editModel() && grid->editModel()->rowCount() == 1
+               && grid->editModel()->setData(grid->editModel()->index(0, form.column("name")), value, Qt::EditRole);
+    };
+    const auto shown = [&]()
+    {
+        const RecordForm form(data, grid);
+        return grid->editModel() && grid->editModel()->rowCount() == 1 ? grid->editModel()->index(0, form.column("name")).data(Qt::EditRole).toString()
+                                                                       : QString("no row");
+    };
+    const auto stored = [&]() { return otherSession("select name from " + table + " where id = 1"); };
+    const QScopedValueRollback<bool> own(m_answersOwn, true);
+
+    const QString title = browser->windowTitle();
+
+    // ---- a cell the database refuses
+    const bool tooLong = type(QString(30, QChar('x')));
+    browser->setConnection(*second);
+    wait(1500);
+    waitQuiet(15);
+    const bool kept = &browser->connection() == m_connection && browser->windowTitle() == title && data->hasPending() && !data->hasUncommitted();
+    const QString inCell = shown();
+    for (QWidget *top : QApplication::topLevelWidgets())
+        if (toMessage *message = qobject_cast<toMessage*>(top))
+            if (message->isVisible())
+            {
+                message->Message->clear();
+                message->hide();
+            }
+    data->cancelEdit();
+    wait(300);
+    waitQuiet(15);
+    step(refusedStep, tooLong && kept && inCell.size() == 30 && !data->hasPending() && stored() == "one",
+         QString("typed %1; still on its connection with the cell and nothing posted: %2, the cell holds %3 characters; after the edit was "
+                 "given up something waits: %4; the table holds [%5]")
+             .arg(tooLong).arg(kept).arg(inCell.size()).arg(data->hasPending()).arg(stored()));
+
+    // ---- a cell typed and not posted
+    const bool typed = type("typed");
+    answerWith("Cancel");
+    browser->setConnection(*second);
+    wait(3500);
+    const QString atCancel = asked;
+    const bool stayed = &browser->connection() == m_connection && browser->windowTitle() == title && data->hasUncommitted();
+    answerWith("Rollback");
+    browser->setConnection(*second);
+    wait(3500);
+    waitQuiet(15);
+    const bool moved = &browser->connection() == second && !data->hasPending() && (!grid->editModel() || grid->editModel()->rowCount() == 0);
+    const QString afterRollback = stored();
+    const bool again = openData(browser, table, data, grid);
+    wait(500);
+    waitQuiet(15);
+    const bool quiet = again && !data->hasPending();
+    const QString there = again ? shown() : QString("not opened");
+    step(typedStep, typed && !atCancel.isEmpty() && stayed && moved && afterRollback == "one" && quiet && there == "one",
+         QString("typed %1; asked: [%2]; after Cancel on its connection with the row waiting: %3; after Rollback on the other one with no row: "
+                 "%4; the table holds [%5]; read there with nothing waiting: %6, showing [%7]")
+             .arg(typed).arg(atCancel.left(120)).arg(stayed).arg(moved).arg(afterRollback).arg(quiet).arg(there));
+    if (!again)
+        return;
+
+    // ---- a row posted and not committed, on the connection the browser is on now
+    const bool retyped = type("kept");
+    data->save();
+    const bool posted = waitUntil([&] { return data->hasUncommitted(); }, 15);
+    waitQuiet(15);
+    answerWith("Commit");
+    browser->setConnection(*m_connection);
+    wait(3500);
+    waitQuiet(15);
+    const QString atCommit = asked;
+    const bool back = &browser->connection() == m_connection && !data->hasPending();
+    const QString afterCommit = stored();
+    const bool third = openData(browser, table, data, grid);
+    const bool next = third && type("next");
+    if (next)
+        data->save();
+    const bool waits = next && waitUntil([&] { return data->hasUncommitted(); }, 15);
+    waitQuiet(15);
+    const QString unseen = stored();
+    if (waits)
+        data->rollbackPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
+    step(postedStep, retyped && posted && !atCommit.isEmpty() && back && afterCommit == "kept" && waits && unseen == "kept" && stored() == "kept",
+         QString("posted on the other connection %1; asked: [%2]; back on the first with nothing waiting: %3; the table holds [%4]; the next "
+                 "change waits: %5, the table still holds [%6], after its rollback [%7]")
+             .arg(retyped && posted).arg(atCommit.left(120)).arg(back).arg(afterCommit).arg(waits).arg(unseen, stored()));
+}
+
 void toSmokeTest::postedElsewhereTest(toBrowser *browser)
 {
     m_doing = "rows posted to a table that is no longer on screen";

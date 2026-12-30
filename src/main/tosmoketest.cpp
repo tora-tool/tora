@@ -1756,10 +1756,11 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
-    // TORA_SMOKE_ONLY=leaveconn: a SQL Editor given another connection, alone
+    // TORA_SMOKE_ONLY=leaveconn: a SQL Editor and a Schema Browser given another connection, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("leaveconn"))
     {
         leaveConnectionTest();
+        leaveConnectionDataTest();
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);
         leave(m_failed ? 1 : 0);
@@ -1865,6 +1866,7 @@ void toSmokeTest::run()
         assistantViewTriggerTest();
     scriptEndTest();
     leaveConnectionTest();
+    leaveConnectionDataTest();
     xmlTogetherTest();
     assistantQueryTest();
     assistantOneStatementTest();
