@@ -2292,6 +2292,9 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     // (Oracle: the steps below are written in the SQL of the other two)
     if (m_oracle)
     {
+        readBackTest(browser);
+        addedStaysTest(browser);
+        afterPostTest(browser);
         errorAtEventTest();
         return;
     }
@@ -2303,6 +2306,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     postWarningsTest(browser);
     readBackTest(browser);
     addedStaysTest(browser);
+    afterPostTest(browser);
     keyTypesTest(browser);
     typedValuesTest(browser);
     addAfterEditTest(browser);
@@ -4053,6 +4057,235 @@ void toSmokeTest::addedStaysTest(toBrowser *browser)
     tidy();
 }
 
+// After a Post the rows are where they were: a click with Shift marks the rows
+// that are seen, what is typed right after a Post the server remarked on is
+// kept, and a row whose key a trigger gives is read back by that key where the
+// database returns it.
+void toSmokeTest::afterPostTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_after_post" : "TORA_AFTER_POST";
+    const QString byTrigger = m_pg ? "tora_after_trig" : "TORA_AFTER_TRIG";
+    m_doing = "after a post " + table;
+    const QString name = "Data tab: after a row is added and posted a click with Shift marks the rows seen between the cursor and the click; what is typed right "
+                         "after a Post is kept, also one the server remarked on; a row whose key a trigger gives is read back where the database returns the key, "
+                         "and otherwise says that it was not, and takes no change until Refresh";
+    const auto runAll = [&](const QStringList &statements)
+    {
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            for (const QString &sql : statements)
+            {
+                toQuery query(session, sql, toQueryParams());
+                query.eof();
+            }
+            session->commit();
+        }
+        catch (const QString &said)
+        {
+            return said;
+        }
+        return QString();
+    };
+    const auto dropOf = [&](const QString &name)
+    {
+        return m_oracle ? "begin execute immediate 'drop table " + name + " purge'; exception when others then null; end;"
+                        : "drop table if exists " + name;
+    };
+    const auto tidy = [&]()
+    {
+        runAll({ dropOf(table), dropOf(byTrigger) });
+        if (m_pg)
+            runAll({ "drop function if exists tora_after_trig_key()" });
+    };
+    tidy();
+    const bool maria = m_mysql && otherSession("select version()").contains("mariadb", Qt::CaseInsensitive);
+    QStringList make;
+    make << "create table " + table + (m_oracle ? " (ID number primary key, NOTE varchar2(20), AMOUNT number(5,2))" : " (id int primary key, note varchar(20), amount decimal(5,2))");
+    for (int i = 1; i <= 8; ++i)
+        make << QString("insert into %1 (id, note, amount) values (%2, 'r%2', %2)").arg(table).arg(i);
+    make << "create table " + byTrigger + (m_oracle ? " (ID number primary key, N number, NOTE varchar2(20))" : " (id int primary key, n int, note varchar(20))")
+         << "insert into " + byTrigger + " values (1, 0, 'a')";
+    if (m_oracle)
+        make << "create or replace trigger " + byTrigger + "_BI before insert on " + byTrigger + " for each row begin :new.ID := :new.N + 100; end;";
+    else if (m_pg)
+        make << "create function tora_after_trig_key() returns trigger language plpgsql as $$ begin new.id := new.n + 100; return new; end $$"
+             << "create trigger " + byTrigger + "_bi before insert on " + byTrigger + " for each row execute function tora_after_trig_key()";
+    else
+        make << "create trigger " + byTrigger + "_BI before insert on " + byTrigger + " for each row set new.id = new.n + 100";
+    const QString problem = runAll(make);
+    const auto said = [&]()
+    {
+        const QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    const auto all = [&](const QString &of, const QString &cells)
+    {
+        return otherSession(m_pg ? "select string_agg(" + cells + ", ' ' order by id) from " + of
+                          : m_oracle ? "select listagg(" + cells + ", ' ') within group (order by id) from " + of
+                          : "select group_concat(" + cells + " order by id separator ' ') from " + of);
+    };
+    const QString pair = m_oracle || m_pg ? "id || '=' || note" : "concat(id, '=', note)";
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    browser->refresh();
+    waitQuiet(15);
+    if (!problem.isEmpty() || !openData(browser, table, data, grid))
+    {
+        step(name, false, problem.isEmpty() ? QString("the Data tab did not open") : "the tables could not be made: " + problem.simplified().left(200));
+        tidy();
+        return;
+    }
+    QStringList wrong, did;
+    const auto post = [&]()
+    {
+        said();
+        data->save();
+        waitQuiet(15);
+        wait(500);
+        return said();
+    };
+    {
+        RecordForm form(data, grid);
+        QAction *add = form.act("Add a new record");
+        const int note = form.column("note");
+        const auto cell = [&](int row, const char *heading) { return grid->editModel()->index(row, form.column(heading)).data(Qt::EditRole).toString(); };
+        const auto type = [&](const QString &text)
+        {
+            for (const QChar c : text)
+                form.key(Qt::Key_A + (c.toUpper().unicode() - 'A'), QString(c));
+            form.key(Qt::Key_Return, "\r");
+            wait(200);
+        };
+        const QPointer<toResultModelEdit> first = grid->editModel();
+        const int second = form.rowOf("note", "r2");
+        if (!add || second != 1 || grid->editModel()->rowCount() != 8)
+            wrong << QString("no Add a new record, or the rows are not as made (r2 in row %1 of %2)").arg(second).arg(grid->editModel()->rowCount());
+        else
+        {
+            // 1. a row added under r2 and left with Down; a click with Shift on r6 marks r3 to r6
+            grid->setFocus();
+            grid->setCurrentIndex(grid->editModel()->index(second, note));
+            add->trigger();
+            wait(500);
+            waitQuiet(15);
+            const int draft = grid->currentIndex().row();
+            const bool typed = grid->editModel()->setData(grid->editModel()->index(draft, form.column("id")), "9", Qt::EditRole)
+                               && grid->editModel()->setData(grid->editModel()->index(draft, note), "new", Qt::EditRole);
+            grid->setCurrentIndex(grid->editModel()->index(draft, note));
+            said();
+            form.key(Qt::Key_Down);
+            wait(800);
+            waitQuiet(15);
+            const QString posted = said();
+            const bool same = first == grid->editModel() && grid->editModel()->rowCount() == 9;
+            QStringList marked;
+            if (same)
+            {
+                const QModelIndex sixth = grid->editModel()->index(form.rowOf("note", "r6"), note);
+                // (rowOf moves nothing: the cursor is where Down left it)
+                QWidget *on = grid->viewport(), *top = on->window();
+                const QPoint at = grid->visualRect(sixth).center();
+                if (QWindow *native = top->windowHandle())
+                {
+                    static int stamp = 900000;
+                    stamp += 1000;
+                    qt_handleMouseEvent(native, on->mapTo(top, at), on->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, Qt::ShiftModifier, stamp);
+                    QApplication::processEvents();
+                    qt_handleMouseEvent(native, on->mapTo(top, at), on->mapToGlobal(at), Qt::NoButton, Qt::LeftButton, QEvent::MouseButtonRelease, Qt::ShiftModifier, stamp + 50);
+                    QApplication::processEvents();
+                }
+                wait(300);
+                for (const QModelIndex &each : grid->selectionModel()->selectedIndexes())
+                    marked << each.sibling(each.row(), note).data(Qt::EditRole).toString();
+                marked.removeDuplicates();
+                marked.sort();
+            }
+            if (!typed || !posted.contains("1 added") || !same || marked.join(' ') != "r3 r4 r5 r6")
+                wrong << QString("Shift and a click after an added row (typed %1): the same reading %2, marked [%3], said [%4]").arg(typed).arg(same).arg(marked.join(' '), posted.left(120));
+            else
+                did << "Shift and a click mark r3 to r6";
+            grid->clearSelection();
+
+            // 2. a number the database rounds, the row left with Down, and text typed at once: it is in the row the cursor went to
+            if (same)
+            {
+                const int seventh = form.rowOf("note", "r7");
+                grid->setFocus();
+                grid->setCurrentIndex(grid->editModel()->index(seventh, note));
+                const bool given = grid->editModel()->setData(grid->editModel()->index(seventh, form.column("amount")), "1.555", Qt::EditRole);
+                said();
+                form.key(Qt::Key_Down);
+                type("kept");
+                wait(1200);
+                waitQuiet(15);
+                const QString remarked = said();
+                const QString line = post();
+                const bool still = first == grid->editModel();
+                const int eighth = still ? form.rowOf("id", "8") : -1;
+                if (!given || !still || eighth < 0 || cell(eighth, "note") != "kept" || cell(seventh, "amount") != "1.56" || (m_mysql && !remarked.contains("warning")))
+                    wrong << QString("typed right after a Post (given %1): the same reading %2, row 8 shows [%3], the amount of row 7 [%4]; said [%5] then [%6]")
+                             .arg(given).arg(still).arg(eighth < 0 ? QString("no row") : cell(eighth, "note"), still ? cell(seventh, "amount") : QString(), remarked.left(140), line.left(100));
+                else
+                    did << "what is typed right after a Post is kept";
+            }
+        }
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        const QString stored = all(table, pair);
+        if (stored != "1=r1 2=r2 3=r3 4=r4 5=r5 6=r6 7=r7 8=kept 9=new")
+            wrong << "the table holds " + stored;
+    }
+
+    // 3. the key is a trigger's: read back where the database returns it; where it does not, the row says so
+    data = nullptr;
+    grid = nullptr;
+    if (!openData(browser, byTrigger, data, grid))
+        wrong << "the Data tab of the table with a trigger's key did not open";
+    else
+    {
+        RecordForm form(data, grid);
+        const bool returned = !m_mysql || maria;
+        grid->setCurrentIndex(grid->editModel()->index(0, form.column("note")));
+        grid->addRecord();
+        wait(300);
+        const int draft = grid->currentIndex().row();
+        const bool typed = grid->editModel()->setData(grid->editModel()->index(draft, form.column("n")), "5", Qt::EditRole)
+                           && grid->editModel()->setData(grid->editModel()->index(draft, form.column("note")), "trig", Qt::EditRole);
+        const QString line = post();
+        const QString key = grid->editModel()->index(draft, form.column("id")).data(Qt::EditRole).toString();
+        const bool again = grid->editModel()->setData(grid->editModel()->index(draft, form.column("note")), "again", Qt::EditRole);
+        const QString lineAgain = post();
+        const bool waits = grid->editModel()->changed();
+        if (waits)
+            grid->revertChanges();
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        const QString stored = all(byTrigger, pair);
+        const bool right = returned
+                           ? !line.contains("not found again") && key == "105" && lineAgain.contains("1 updated") && !waits && stored == "1=a 105=again"
+                           : line.contains("not found again") && key != "105" && !lineAgain.contains("updated") && lineAgain.contains("Refresh") && waits && stored == "1=a 105=trig";
+        if (!typed || !again || !line.contains("1 added") || !right)
+            wrong << QString("a key given by a trigger (typed %1, %2; the database returns the key: %3): said [%4], the row's key shows [%5]; changed again [%6], "
+                             "still in edit %7; the table holds [%8]").arg(typed).arg(again).arg(returned).arg(line.left(170), key, lineAgain.left(170)).arg(waits).arg(stored);
+        else
+            did << (returned ? "a trigger's key is read back" : "a trigger's key the database does not return: the row says so and waits for Refresh");
+    }
+    step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    if (data && data->hasUncommitted())
+        data->rollbackPosted();
+    if (grid)
+        grid->revertChanges();
+    wait(300);
+    tidy();
+}
+
 // The step above alone, in a Schema Browser of its own
 void toSmokeTest::readBackAlone()
 {
@@ -4068,6 +4301,7 @@ void toSmokeTest::readBackAlone()
     }
     readBackTest(browser);
     addedStaysTest(browser);
+    afterPostTest(browser);
     toWorkSpaceSingle::Instance().closeToolWidget(browser);
     wait(300);
 }

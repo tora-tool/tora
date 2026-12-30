@@ -82,6 +82,7 @@ class toSmokeTest : public QObject
         void postWarningsAlone();
         void readBackTest(class toBrowser *browser);
         void addedStaysTest(class toBrowser *browser);
+        void afterPostTest(class toBrowser *browser);
         void readBackAlone();
         void keyTypesTest(class toBrowser *browser);
         void typedValuesTest(class toBrowser *browser);

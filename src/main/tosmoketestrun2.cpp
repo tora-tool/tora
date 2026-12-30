@@ -2565,10 +2565,12 @@ void toSmokeTest::runPart2()
         keyTimeTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         postWarningsTest(browser);
-    if (alive && browser && !editTable.isEmpty() && !m_oracle)
+    if (alive && browser && !editTable.isEmpty())
         readBackTest(browser);
-    if (alive && browser && !editTable.isEmpty() && !m_oracle)
+    if (alive && browser && !editTable.isEmpty())
         addedStaysTest(browser);
+    if (alive && browser && !editTable.isEmpty())
+        afterPostTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         keyTypesTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
