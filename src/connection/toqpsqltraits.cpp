@@ -55,6 +55,16 @@ QString toQPSqlTraits::schemaResetSQL(toConnection const &) const
     return QString::fromLatin1("RESET search_path");
 }
 
+toConnectionTraits::LockWait toQPSqlTraits::lockWait(toConnection const &, int seconds) const
+{
+    // lock_timeout, for the read alone: what the transaction had is kept
+    // beside it and put back (both end with the transaction)
+    return LockWait { QStringLiteral("SELECT set_config('tora.lock_wait', current_setting('lock_timeout'), true), "
+                                     "set_config('lock_timeout', '%1s', true)").arg(seconds),
+                      QString(),
+                      QStringLiteral("SELECT set_config('lock_timeout', current_setting('tora.lock_wait'), true)") };
+}
+
 QString toQPSqlTraits::quote(const QString &name) const
 {
     return toPgNames::quote(name);

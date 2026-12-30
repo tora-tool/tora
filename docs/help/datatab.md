@@ -98,9 +98,14 @@ number rounded to the decimals of its column, or, in a session without
 strict mode, a text cut to the column's length. The line that says what
 was posted then gives the warnings as well.
 
-While **Post** is waiting, you can work in another tool. After five
-seconds TOra asks the database to stop the statement. If the statement
-or the cancel request is still running two seconds later, TOra sets that
+While **Post** is waiting, you can work in another tool. A row is locked
+before it is changed or deleted, and the database is told to wait no
+longer than five seconds for a row that another session holds: it then
+says so, and nothing is posted. A statement that writes is asked to stop
+after five seconds. Reading a posted row back takes as long as its
+values take to arrive (the status line says "reading the row back") and
+is stopped only after 60 seconds. If a statement or the cancel request
+is still running two seconds after TOra asked for the stop, TOra sets that
 session aside for rollback and closure. You can no longer commit earlier
 changes in that session. The database may still hold locks until it
 responds. Check the table before you retry.

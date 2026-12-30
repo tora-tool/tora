@@ -944,6 +944,7 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                           .arg(refused.value("error").toString().contains("Another session holds this row")
                                ? QString("said: Another session holds this row") : refused.value("error").toString().right(200)).arg(ms < 15000)
                           .arg(print(table, "id", "name").contains("held"));
+                heldRow += QString("; the database said so: %1").arg(refused.value("error").toString().contains("the database gave up waiting for it"));
             }
             catch (const QString &said)
             {
@@ -990,13 +991,84 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             shows(table, 2);
             ready();
         }
+        // A row that takes longer to read back than a write may wait for a
+        // lock: the Post stands. Past the limit of a read it is refused, and
+        // what was posted before it still waits for its Commit.
+        QString slowRead = "not tried";
+        {
+            shows(table, 2);
+            ready();
+            const QString before = print(table, "id", "name");
+            QTimer opener;
+            opener.setSingleShot(true);
+            connect(&opener, &QTimer::timeout, &opener, [] { toTestBarrier::open("post.readback"); });
+            QString line;
+            QTimer looker;
+            looker.setSingleShot(true);
+            connect(&looker, &QTimer::timeout, &looker, [&] { line = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString(); });
+            toTestBarrier::arm("post.readback");
+            opener.start(6000);
+            looker.start(3000);
+            const QJsonObject slow = call(QJsonObject { { "key", QJsonObject { { "ID", "1" } } }, { "values", QJsonObject { { "NAME", "slow line" } } } });
+            opener.stop();
+            looker.stop();
+            toTestBarrier::open("post.readback");
+            ready();
+            slowRead = QString("read back for 6 s: posted %1, waits for Commit %2, the grid shows it %3, the line said [%4]; ")
+                       .arg(slow.value("posted").toBool()).arg(data->hasUncommitted()).arg(rowOf("NAME", "slow line") >= 0).arg(line);
+            qputenv("TORA_TEST_POST_READ_WAIT", "2");
+            toTestBarrier::arm("post.readback");
+            opener.start(3000);
+            const QJsonObject late = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "too slow" } } } });
+            opener.stop();
+            qunsetenv("TORA_TEST_POST_READ_WAIT");
+            toTestBarrier::open("post.readback");
+            wait(500);
+            ready();
+            slowRead += QString("past the limit: %1; the first still waits %2")
+                        .arg(late.value("error").toString().contains("The database did not answer within 2 s")
+                             ? QString("refused, the database did not answer") : QString(QJsonDocument(late).toJson(QJsonDocument::Compact)).right(200))
+                        .arg(data->hasUncommitted());
+            if (grid->editModel())
+                grid->revertChanges();
+            commit();
+            // (the other row is whatever the cases before left in it)
+            const QString stored = print(table, "id", "name");
+            slowRead += QString("; stored: the first %1, the other as it was %2")
+                        .arg(stored.startsWith("1=slow line,2=")).arg(stored.section(",2=", 1) == before.section(",2=", 1));
+            shows(table, 2);
+            ready();
+        }
+        // PostgreSQL: a trigger of the table refuses the change with the code
+        // of a lock that was not had. That is its own refusal, in its words.
+        QString ownWords = "not tried";
+        if (m_pg)
+        {
+            runAll({ "drop trigger if exists tora_period_closed on " + table, "drop function if exists tora_period_closed()" });
+            const QString made = runAll({ "create function tora_period_closed() returns trigger language plpgsql as "
+                                          "$$ begin raise exception 'the period is closed' using errcode = '55P03'; end $$",
+                                          "create trigger tora_period_closed before update on " + table + " for each row execute function tora_period_closed()" });
+            shows(table, 2);
+            ready();
+            const QJsonObject closed = call(QJsonObject { { "key", QJsonObject { { "ID", "1" } } }, { "values", QJsonObject { { "NAME", "closed" } } } });
+            ownWords = made + closed.value("error").toString().simplified();
+            if (grid->editModel())
+                grid->revertChanges();
+            if (data->hasUncommitted())
+                data->rollbackPosted();
+            wait(600);
+            runAll({ "drop trigger if exists tora_period_closed on " + table, "drop function if exists tora_period_closed()" });
+            shows(table, 2);
+            ready();
+        }
         // Both calls stay outstanding through the deadline. A different
         // window can take input, while this grid refuses a close or repost.
+        // (The write is the one that waits: a new row under a key another
+        // session has given and not committed.)
         {
             toConnectionSubLoan holder(*m_connection);
-            toQuery lock(holder, QString("select id from %1 where id = 2 for update").arg(table), toQueryParams());
-            while (!lock.eof())
-                lock.readValue();
+            toQuery lock(holder, QString("insert into %1 (id, name) values (99, 'theirs')").arg(table), toQueryParams());
+            lock.eof();
             toTestBarrier::arm("post.cancel");
             toTestBarrier::arm("post.discarded");
             auto release = qScopeGuard([]
@@ -1018,7 +1090,7 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             input.start(100);
             QElapsedTimer elapsed;
             elapsed.start();
-            const auto answer = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "abandoned" } } } });
+            const auto answer = call(QJsonObject { { "add", true }, { "values", QJsonObject { { "ID", "99" }, { "NAME", "abandoned" } } } });
             input.stop();
             const auto ms = elapsed.elapsed();
             const bool detached = toTestBarrier::reached("post.cancel") && !toTestBarrier::reached("post.discarded")
@@ -1038,7 +1110,14 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         delete session.data();
         step("Data tab: a row that another session holds is not posted and is said so, without the window waiting for that session",
              heldRow.contains("Another session holds this row") && heldRow.contains("in under 15 s: 1; other sessions see held: 0")
+             && heldRow.contains("the database said so: 1")
              && heldRow.contains("(alive)") && heldRow.contains("work left open in the tab: 0"), heldRow);
+        step("Data tab, PostgreSQL: a trigger's refusal with the code of a lock that was not had is shown in the trigger's words",
+             !m_pg || (ownWords.contains("the period is closed") && !ownWords.contains("Another session holds")),
+             ownWords.contains("the period is closed") ? ownWords.mid(ownWords.indexOf("the period is closed") - 60, 200) : ownWords.left(200));
+        step("Data tab: a row that takes longer to read back than a write may wait is posted; past the limit of a read it is refused and the earlier post stays",
+             slowRead == "read back for 6 s: posted 1, waits for Commit 1, the grid shows it 1, the line said [Posting: reading the row back]; "
+                         "past the limit: refused, the database did not answer; the first still waits 1; stored: the first 1, the other as it was 1", slowRead);
         step("Assistant, edit_grid_row on a Production connection: what the user types while the question stands is kept, and the yes changes nothing then",
              gate.startsWith("typed meanwhile: the Data tab changed while the user was asked") && gate.contains("kept: 1; other sessions see gated: 0")
              && gate.endsWith("a plain yes posts: 1, waits: 1"), gate);

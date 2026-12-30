@@ -47,6 +47,8 @@ class toQPSqlTraits: public toQSqlTraits
         QString schemaSwitchSQL(QString const&) const override;
         QString schemaResetSQL(toConnection const&) const override;
 
+        LockWait lockWait(toConnection const&, int seconds) const override;
+
         /** The name as a statement has to write it: in double quotes
          *  unless it is lower case, a plain identifier and not a reserved
          *  word (an unquoted name is folded to lower case) */

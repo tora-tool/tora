@@ -62,6 +62,11 @@ class toOracleTraits: public toConnectionTraits
         QString schemaSwitchSQL(QString const&) const override;
         QString schemaResetSQL(toConnection const&) const override;
 
+        LockWait lockWait(toConnection const&, int seconds) const override
+        {
+            return LockWait { QString(), QStringLiteral("WAIT %1").arg(seconds), QString() };
+        }
+
         /** Check if connection provider supports table level comments.
          *  @return bool return true if database supports table level comments
          *  See toSQL: toResultCols:TableComment

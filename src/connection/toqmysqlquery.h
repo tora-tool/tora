@@ -88,6 +88,10 @@ class mysqlQuery : public qsqlQuery
         // the error that ended the rows, said when the next row is asked for
         QString Failed;
         QString said(const class QSqlError &error);
+        // the server's number of the error said() put into words last
+        QString Code;
+        // the error as it is thrown: with what its number says
+        toConnection::exception refusal(const QString &message) const;
 
         void checkQuery(void);
 

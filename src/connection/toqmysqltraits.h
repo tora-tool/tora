@@ -60,6 +60,8 @@ class toQMySqlTraits: public toConnectionTraits
         QString schemaSwitchSQL(QString const&) const override;
         QString schemaResetSQL(toConnection const&) const override;
 
+        LockWait lockWait(toConnection const&, int seconds) const override;
+
         /** Check if connection provider supports table level comments.
          *  @return bool return true if database supports table level comments
          *  See toSql: toResultCols:TableComment

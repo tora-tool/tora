@@ -237,14 +237,22 @@ class toResultTableData
         unsigned commitUpdate(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead, const QSet<int> &opaque,
                               const QList<toResultModelEdit::ChangeSet> &cells, QList<toQValue> &after);
 
-        /** Runs a statement of a Post; one that waits longer than PostWaitSeconds is canceled and thrown */
-        unsigned postStep(std::function<unsigned(toConnectionSubLoan &)> work);
+        /** What a step of a Post does. A write that has waited PostWaitSeconds
+         *  is canceled: no database limits that wait by itself. A read takes
+         *  as long as its data and is given up only after PostReadSeconds; a
+         *  read that locks its row tells the server how long to wait for it. */
+        enum class Step { Write, Read };
+        /** Runs a statement of a Post; one that passes the time of its kind is canceled and thrown
+         *  @param doing the words of the status line while it runs, where they are not the usual ones */
+        unsigned postStep(std::function<unsigned(toConnectionSubLoan &)> work, Step kind = Step::Write, const QString &doing = QString());
+        static int postWait(Step kind);
         QString declaredType(toConnectionSubLoan &conn, const QString &column);
         QString typedLiteral(toConnectionSubLoan &conn, int column, toQValue const &value, toSqlLiteral::Use use);
         /** @param answer what the statement returns: the values of its rows, or of its out binds */
         /** @param point a place the smoke test can hold the statement at, in its thread */
-        unsigned postBounded(const QString &sql, QList<toQValue> *answer = nullptr, const char *point = nullptr);
+        unsigned postBounded(const QString &sql, QList<toQValue> *answer = nullptr, const char *point = nullptr, Step kind = Step::Write);
         static const int PostWaitSeconds = 5;
+        static const int PostReadSeconds = 60;
         /** @param key the hidden key of the new row as the database gave it (from place 1); empty where it is not known
          *  @param source a row copied from one the table holds: that row's key (from place 1), and the database copies it */
         unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change, QList<toQValue> &key,

@@ -139,6 +139,8 @@ class psqlQuery : public queryImpl
         // the SQLSTATE of the error said() put into words last
         QString State;
         QString said(const class QSqlError &error);
+        // the error as it is thrown: with its SQLSTATE and what that says
+        toConnection::exception refusal(const QString &message) const;
         void checkQuery(void);
         // bound: the query's own binds apply. A statement given as text
         // (schema switch, reset, init strings) has none of them.

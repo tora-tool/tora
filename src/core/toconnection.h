@@ -377,6 +377,7 @@ class toConnection : public QObject
             private:
                 Transaction How = NotSaid;
                 QString State;
+                bool LockWaitEnded = false;
             public:
                 /** Create an empty exception */
                 inline exception() : QString(), Offset(-1), Line(-1), Column(-1) {}
@@ -421,6 +422,20 @@ class toConnection : public QObject
                 exception &state(const QString &code)
                 {
                     State = code;
+                    return *this;
+                }
+
+                /** Whether the server gave up waiting for a lock that another
+                 *  session holds: said by the provider, from the server's
+                 *  own code for it. */
+                bool lockWaitEnded() const
+                {
+                    return LockWaitEnded;
+                }
+
+                exception &lockWaitEnded(bool ended)
+                {
+                    LockWaitEnded = ended;
                     return *this;
                 }
 

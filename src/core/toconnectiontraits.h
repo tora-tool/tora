@@ -106,6 +106,22 @@ class toConnectionTraits
             return QString();
         }
 
+        /** How a read that locks its rows (FOR UPDATE) is told to wait no
+         * longer than some seconds for a row another session holds: the
+         * words behind its FOR UPDATE, or a statement for the session
+         * before the read and one after it, which puts back what the first
+         * one set. All empty: the database has no such limit here. */
+        struct LockWait
+        {
+            QString before;
+            QString clause;
+            QString after;
+        };
+        virtual LockWait lockWait(class toConnection const&, int /*seconds*/) const
+        {
+            return LockWait();
+        }
+
         /** Check if connection provider supports table level comments.
          *  @return bool return true if database supports table level comments
          *  See toSQL: toResultCols:TableComment

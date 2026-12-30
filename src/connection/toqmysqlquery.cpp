@@ -216,7 +216,7 @@ toQValue mysqlQuery::readValue(void)
         EOQ = true;
         delete Query;
         Query = NULL;
-        throw toConnection::exception(failed);
+        throw refusal(failed);
     }
 
     QVariant retval;
@@ -358,8 +358,15 @@ toQColumnDescriptionList mysqlQuery::describe(void)
     return ret;
 }
 
+toConnection::exception mysqlQuery::refusal(const QString &message) const
+{
+    // 1205: the wait for a lock another session holds is over
+    return toConnection::exception(message).lockWaitEnded(Code == QLatin1String("1205"));
+}
+
 QString mysqlQuery::said(const QSqlError &error)
 {
+    Code = error.nativeErrorCode();
     QString msg = toQMySqlConnectionSub::ErrorString(error);
     // 1317: stopped by KILL QUERY - by the Stop button, or from the
     // Sessions screen. The statement is undone, the session stays open
@@ -377,7 +384,7 @@ void mysqlQuery::checkQuery(void) // Must *not* call while locked
     if (!Query->isActive())
     {
         // as the mysql client says it: ERROR 1064: You have an error ...
-        throw toConnection::exception(said(Query->lastError())).ended(Ended);
+        throw refusal(said(Query->lastError())).ended(Ended);
     }
     // NOTE: mysql_stmt_result_metadata() sometimes returns null for statements like "show create.."
     // See QTBUG-4008.
@@ -389,7 +396,7 @@ void mysqlQuery::checkQuery(void) // Must *not* call while locked
             rowsEnded();
         CurrentColumn = 0;
         if (EOQ && Query->lastError().isValid())
-            throw toConnection::exception(said(Query->lastError()));
+            throw refusal(said(Query->lastError()));
     }
     else
     {

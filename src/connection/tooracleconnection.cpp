@@ -72,6 +72,8 @@ _Noreturn void ReThrowException(const ::trotl::OciException &exc)
             << std::endl;
 
     toConnection::exception ret(QString::fromUtf8(exc.get_mesg()), exc.parse_offset(), exc.line(), exc.column());
+    // ORA-30006: the time of a FOR UPDATE WAIT is over
+    ret.lockWaitEnded(exc.get_code() == 30006);
     throw ret;
 }
 

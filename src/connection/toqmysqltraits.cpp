@@ -60,6 +60,18 @@ QString toQMySqlTraits::schemaSwitchSQL(const QString &schema) const
     return USE_DATABASE.arg(schema);
 }
 
+toConnectionTraits::LockWait toQMySqlTraits::lockWait(toConnection const &conn, int seconds) const
+{
+    if (conn.mariaDb())
+        return LockWait { QString(), QStringLiteral("WAIT %1").arg(seconds), QString() };
+    // MySQL has no such words, and the setting is not one a statement can
+    // carry as a hint: the session's is set for the read and put back.
+    return LockWait { QStringLiteral("SET @tora_lock_wait = @@SESSION.innodb_lock_wait_timeout, "
+                                     "SESSION innodb_lock_wait_timeout = %1").arg(seconds),
+                      QString(),
+                      QStringLiteral("SET SESSION innodb_lock_wait_timeout = @tora_lock_wait") };
+}
+
 QString toQMySqlTraits::schemaResetSQL(toConnection const &conn) const
 {
     // the database the connection was made to. Made to none, there is no
