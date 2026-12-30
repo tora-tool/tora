@@ -135,6 +135,8 @@ bool toResultModelEdit::deleteRow(QModelIndex index)
     if (!mayChange() || !index.isValid() || index.row() >= Rows.size())
         return false;
 
+    // (asked before the copy: a long value has one holder, which stays with the grid's row)
+    const QSet<int> opaque = opaqueOf(Rows.at(index.row()));
     toQueryAbstr::Row deleted = Rows[index.row()];
     toRowDesc rowDesc = deleted[0].getRowDesc();
 
@@ -164,7 +166,7 @@ bool toResultModelEdit::deleteRow(QModelIndex index)
         rowDesc.status = REMOVED;
         Rows[index.row()][0] = toQValue(rowDesc);
     }
-    recordDelete(deleted);
+    recordDelete(deleted, opaque);
     return true;
 }
 
@@ -244,9 +246,6 @@ QList<toQValue> toResultModelEdit::rowKey(int row) const
     const toQueryAbstr::Row &held = Rows.at(row);
     for (int i = 1; i <= PriKeys.size() && i < held.size(); ++i)
     {
-        // (Oracle's mark of the last change says when a row changed, not which row it is)
-        if (PriKeys.at(i - 1) == QLatin1String("ORA_ROWSCN"))
-            continue;
         if (held.at(i).isNull())
             return QList<toQValue>();
         key << held.at(i);
@@ -308,11 +307,13 @@ bool toResultModelEdit::setData(const QModelIndex &index,
 
     {
         // If no prikey is used, data is recorded in change list
+        // (asked before the copy: a long value has one holder, which stays with the grid's row)
+        const QSet<int> opaque = opaqueOf(row);
         toQueryAbstr::Row oldRow = row;           // keep old version
         row[index.column()] = newValue;
         unsorted();
         // for writing to the database
-        recordChange(index, newValue, oldRow);
+        recordChange(index, newValue, oldRow, opaque);
 
         if (!row[index.column()].updateNewValue(newValue))
             return false;
@@ -370,9 +371,19 @@ void toResultModelEdit::revertChanges()
     emit changed(changed());
 }
 
+QSet<int> toResultModelEdit::opaqueOf(const toQueryAbstr::Row &row)
+{
+    QSet<int> opaque;
+    for (int column = 1; column < row.size(); ++column)
+        if (row.at(column).isComplexType())
+            opaque << column;
+    return opaque;
+}
+
 void toResultModelEdit::recordChange(const QModelIndex &index,
                                      const toQValue &newValue,
-                                     const toQueryAbstr::Row &row)
+                                     const toQueryAbstr::Row &row,
+                                     const QSet<int> &opaque)
 {
     // first, if it was an added row, find and update the ChangeSet so
     // they all get inserted as one.
@@ -416,8 +427,18 @@ void toResultModelEdit::recordChange(const QModelIndex &index,
                                    Qt::DisplayRole).toString();
     change.newValue = newValue;
     change.row      = row;
+    change.opaque   = opaque;
     change.column   = index.column();
     change.kind     = Update;
+    // The row as it was read: a cell whose change still waits holds what was
+    // typed, and goes back to what it held. (A cell typed back to that has
+    // no change any more, and holds it already.)
+    for (const ChangeSet &known : std::as_const(Changes))
+        if (known.kind == Update && known.row.at(0).getRowDesc().key == rowDesc.getRowDesc().key && known.column < change.row.size())
+        {
+            change.row[known.column] = known.row.at(known.column);
+            change.opaque.unite(known.opaque);
+        }
 
     Changes.append(change);
     emit changed(changed());
@@ -480,7 +501,7 @@ void toResultModelEdit::recordAdd(const toQueryAbstr::Row &row, bool duplicated)
     emit changed(changed());
 }
 
-void toResultModelEdit::recordDelete(const toQueryAbstr::Row &row)
+void toResultModelEdit::recordDelete(const toQueryAbstr::Row &row, const QSet<int> &opaque)
 {
     // Loop through all previously recorded changes. If there is an insert (add)
     // statement for the row being deleted - remove it (as there is no point of
@@ -505,6 +526,7 @@ void toResultModelEdit::recordDelete(const toQueryAbstr::Row &row)
         struct ChangeSet change;
 
         change.row      = row;
+        change.opaque   = opaque;
         change.kind     = Delete;
 
         Changes.append(change);

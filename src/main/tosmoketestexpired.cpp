@@ -291,8 +291,6 @@ void toSmokeTest::expiredPasswordTest()
         second = new toConnection(its2);
         toConnectionRegistrySing::Instance().addConnection(second);
         toConnectionRegistrySing::Instance().changeConnection(*open);
-        // (the rows of a temporary table have no ORA_ROWSCN)
-        qputenv("TORA_TEST_NO_ROWSCN_TABLE", "PLAN_TABLE$");
         toBrowser *browser = nullptr;
         for (toTool *tool : ToolsRegistrySing::Instance())
             if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "Schema Browser" && tool->canHandle(*open))
@@ -414,7 +412,6 @@ void toSmokeTest::expiredPasswordTest()
             if (kept)
                 now = fresh;
         }
-        qunsetenv("TORA_TEST_NO_ROWSCN_TABLE");
         toConnectionRegistrySing::Instance().removeConnection(std::exchange(second, nullptr));
 
         // ---- threads that meet it together; Cancel, two different words, a word the server refuses

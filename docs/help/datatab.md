@@ -51,6 +51,9 @@ Editing happens in three steps:
 2. **Commit** makes the posted rows permanent and visible to others.
 3. **Rollback** undoes the posted rows instead and reads the table again.
 
+Commit reads nothing again: the grid already shows the rows as they were
+written.
+
 The Data tab works in a database session of its own, so committing or
 rolling back here does not touch the transactions of your SQL Editors.
 While rows are posted but not committed, the status bar shows
@@ -128,5 +131,5 @@ button's drop-down lists the filters kept for the table, to apply one, and
 | **Σ** | Count, sum, average, smallest and largest value of the selected cells. |
 | **Read Only** | Shows the rows without letting you change them. What you typed before you tick it is posted first; if the database refuses that, the box stays unticked. |
 | **Auto Refresh** | On: reads the rows as soon as you choose a table. Off: only when you press Refresh, useful for large tables. |
-| **Check Changes** | Oracle. On, as it is from the start: a row that someone else changed or deleted since it was read is not changed or deleted, and the window names the columns that differ. A row nobody touched is saved, also when a row beside it was changed. Long values (LOBs) and bytes are not compared. Off: a row is found by its ROWID alone. |
+| **Check Changes** | Before a row is changed or deleted it is read by its key and locked. On, as it is from the start: the row is compared with what the grid shows, and a row that someone else changed since it was read is not changed or deleted; the window names the columns that differ. A row nobody touched is saved, also when a row beside it was changed. Long values (LOBs) and bytes are not compared. Off: the row is found by its key alone and written. On or off, a row that is gone, or a key that more than one row has, is refused. |
 | **Sort by PK**, **Desc** | Sort the rows, unless the filter sorts them. On Oracle they are sorted by ROWID, roughly the order they were stored in. |

@@ -2615,7 +2615,7 @@ void toSmokeTest::runPart2()
         recordNoKeyTest(browser);
     if (alive && browser && !editTable.isEmpty())
         recordKeyBackTest(browser);
-    if (alive && browser && !editTable.isEmpty() && m_oracle)
+    if (alive && browser && !editTable.isEmpty())
         changeCheckTest(browser);
     if (alive && browser)
         errorAtEventTest();

@@ -161,25 +161,14 @@ QString toOracleTraits::schemaResetSQL(toConnection const &) const
 QList<QString> toOracleTraits::primaryKeys(toConnection &conn, toCache::ObjectRef const&obj) const
 {
     static const QString ROWID(QString::fromLatin1("ROWID"));
-    static const QString ORA_ROWSCN(QString::fromLatin1("ORA_ROWSCN"));
 
     toCache::CacheEntry const* e = conn.getCache().findEntry(obj);
     if (e && e->type == toCache::TABLE)
     {
-        // Cache Data tab capabilities per table. 1 means ROWID only (no
-        // ORA_ROWSCN), 2 means neither is available.
-        const int without = conn.property("toRowKeysRefused").toMap().value(obj.first + "." + obj.second).toInt();
-        if (without >= 2)
+        // (kept per table by the Data tab: what the cache calls a table gave no ROWID)
+        if (conn.property("toRowKeysRefused").toMap().value(obj.first + "." + obj.second).toBool())
             return QList<QString>();
-        // (the Data tab's "Check Changes", kept under DataTab/ChangeMark)
-        if (without == 1 || !QSettings().value("DataTab/ChangeMark", true).toBool())
-            return QList<QString>() << ROWID;
-        // The smoke test asks for a mark no table has, to see the tab read
-        // the table again without it. Only together with --smoke-test.
-        if (QCoreApplication::arguments().contains("--smoke-test")
-                && obj.second == qEnvironmentVariable("TORA_TEST_NO_ROWSCN_TABLE", QString("\n")))
-            return QList<QString>() << ROWID << QString::fromLatin1("ORA_ROWSCN_NONE");
-        return QList<QString>() << ROWID << ORA_ROWSCN;
+        return QList<QString>() << ROWID;
     }
     else
         return QList<QString>(); // no primary keys for views

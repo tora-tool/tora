@@ -80,12 +80,10 @@
 #include <QSet>
 #include "tools/toresulttableviewedit.h"
 
-// A table the database gives no ORA_ROWSCN for (ORA-00904; seen on an
-// ordinary heap table), or no ROWID (ORA-01445, ORA-01446: what the cache
-// calls a table is a view over a join): the rows are read again without
-// it, instead of an error and an empty tab. Without ORA_ROWSCN a row is
-// found by its ROWID alone, so a change someone else made to it meanwhile
-// is not noticed; without ROWID the rows can be looked at and not changed.
+// A table the database gives no ROWID for (ORA-01445, ORA-01446: what the
+// cache calls a table is a view over a join): the rows are read again
+// without it, instead of an error and an empty tab. Without ROWID the rows
+// can be looked at and not changed.
 namespace
 {
     QSet<toResultTableData*> &dataTabs()
@@ -236,10 +234,9 @@ void toResultTableData::watchRowKeys(toResultTableData *tab)
     watching = true;
     toEventQuery::setErrorFilter([](toEventQuery &query, const QString &message)
     {
-        const bool mark = message.contains("ORA-00904") && message.contains("ORA_ROWSCN");
         const bool address = message.contains("ORA-01445") || message.contains("ORA-01446")
                              || (message.contains("ORA-00904") && message.contains("\"ROWID\""));
-        if (!mark && !address)
+        if (!address)
             return false;
         // A statement may report its error twice. What was taken care of is
         // kept per connection: another connection may run the same text.
@@ -253,19 +250,16 @@ void toResultTableData::watchRowKeys(toResultTableData *tab)
                 continue;
             QVariantMap refused = conn.property("toRowKeysRefused").toMap();
             const QString name = tab->Owner + "." + tab->Table;
-            const int now = address ? 2 : 1;
-            if (refused.value(name).toInt() >= now)
+            if (refused.value(name).toBool())
                 return false;   // asked without it already: the error is another one
-            refused[name] = now;
+            refused[name] = true;
             conn.setProperty("toRowKeysRefused", refused);
             taken << query.sql();
             conn.setProperty("toRowKeysTaken", taken);
-            QTimer::singleShot(0, tab, [tab, now]()
+            QTimer::singleShot(0, tab, [tab]()
             {
                 tab->reload();
-                Utils::toStatusMessage(now == 1
-                                       ? tr("%1.%2 has no ORA_ROWSCN: its rows are found by ROWID alone, and a change made to a row by someone else meanwhile is not noticed").arg(tab->Owner, tab->Table)
-                                       : tr("%1.%2 gives no ROWID: its rows can be looked at, not changed").arg(tab->Owner, tab->Table), false, false);
+                Utils::toStatusMessage(tr("%1.%2 gives no ROWID: its rows can be looked at, not changed").arg(tab->Owner, tab->Table), false, false);
             });
             return true;
         }
@@ -512,14 +506,13 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     readOnly->setToolTip(tr("Look only: no cell can be changed, no row added or deleted"));
     autoRefresh = new QCheckBox(tr("Auto Refresh"), switches);
     autoRefresh->setToolTip(tr("Read the rows as soon as a table is chosen. Switched off, they are read on Refresh only"));
-    // Oracle: a row is found again by its ROWID and the mark of its last
-    // change (ORA_ROWSCN), so that an edit of a row someone else changed
-    // meanwhile is refused. A database that has no such mark for its tables
-    // is read without it by itself; switched off, it is never asked for.
+    // Before a row is changed or deleted it is compared with what the grid
+    // read of it, so that an edit of a row someone else changed meanwhile is
+    // refused. Switched off, the row is found by its key and not compared.
     changeMark = new QCheckBox(tr("Check Changes"), switches);
     changeMark->setObjectName("dataChangeMark");
-    changeMark->setToolTip(tr("Oracle: refuse to save a row that someone else changed since it was read (by its ORA_ROWSCN).\n"
-                              "Switched off, a row is found by its ROWID alone. A table that has no ORA_ROWSCN is read without it anyway."));
+    changeMark->setToolTip(tr("Refuse to change or delete a row that someone else changed since it was read: the row is compared with what the grid shows.\n"
+                              "Switched off, a row is found by its key alone. Long values (LOBs) and bytes are never compared."));
     grid->addWidget(sortByKey, 0, 0);
     grid->addWidget(sortDescending, 0, 1);
     grid->addWidget(readOnly, 0, 2);
@@ -573,13 +566,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
         keep("ReadOnly", on);
         applyReadOnly();
     });
-    connect(changeMark, &QCheckBox::toggled, this, [this, keep](bool on)
-    {
-        // (the key columns are asked of the connection when the rows are read)
-        keep("ChangeMark", on);
-        if (maybeSave())
-            reload();
-    });
+    connect(changeMark, &QCheckBox::toggled, this, [keep](bool on) { keep("ChangeMark", on); });
     connect(autoRefresh, &QCheckBox::toggled, this, [this, keep](bool on)
     {
         keep("AutoRefresh", on);
@@ -638,8 +625,6 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
     }
 
     toConnection &conn = connection();
-    changeMark->setVisible(conn.providerIs("Oracle"));
-    fitBar(this);
     QList<QString> priKeys;
     try
     {
@@ -996,11 +981,6 @@ void toResultTableData::commitPosted()
         }
         Utils::toStatusMessage(tr("Committed the rows posted to %1").arg(postedTo()), false, false);
         endSession();
-        // Read again: a row is known by its ROWID and the mark of its last
-        // change (ORA_ROWSCN), and that mark is one for all rows of a block.
-        // The commit changed it, so what the grid holds of the rows around
-        // the committed ones would no longer be found.
-        reload();
     }
     TOCATCH
 }
@@ -1399,6 +1379,8 @@ bool toResultTableData::postChanges()
     // read anew.
     QHash<int, std::shared_ptr<toQueryAbstr::Row>> readBack;
     QSet<int> lost;
+    // rows whose UPDATE the database answered with no row changed
+    QSet<int> untouched;
     for (int changeIndex = 0; changeIndex < Changes.size();)
     {
         ProgressBar->setValue(changeIndex);
@@ -1420,11 +1402,13 @@ bool toResultTableData::postChanges()
             // (not copied: a long value has one holder)
             const std::shared_ptr<toQueryAbstr::Row> again = readBack.value(number);
             const toQueryAbstr::Row &asRead = again ? *again : std::as_const(change.row);
+            // (a row read back holds its long values itself)
+            const QSet<int> opaque = again ? QSet<int>() : change.opaque;
 
             switch (change.kind)
             {
                 case toResultModelEdit::Delete:
-                    deleted += commitDelete(conn, asRead);
+                    deleted += commitDelete(conn, asRead, opaque);
                     readBack.remove(number);
                     break;
                 case toResultModelEdit::Add:
@@ -1432,7 +1416,7 @@ bool toResultTableData::postChanges()
                     // the new row is read back by the key the database gave it
                     QList<toQValue> key;
                     added += commitAdd(conn, change, key);
-                    const std::shared_ptr<toQueryAbstr::Row> now = key.isEmpty() ? nullptr : readByKey(conn, byKey(conn, key, false));
+                    const std::shared_ptr<toQueryAbstr::Row> now = key.isEmpty() ? nullptr : readByKey(conn, byKey(conn, key));
                     if (now)
                         readBack[number] = now;
                     else if (!Model->getPriKeys().isEmpty())
@@ -1447,8 +1431,9 @@ bool toResultTableData::postChanges()
                     for (; behind < Changes.size() && Changes[behind].kind == toResultModelEdit::Update
                             && Changes[behind].row[0].getRowDesc().key == number; ++behind)
                         cells << Changes[behind];
-                    commitUpdate(conn, asRead, cells);
-                    if (!updatedRows.contains(number))
+                    if (commitUpdate(conn, asRead, opaque, cells) == 0)
+                        untouched << number;
+                    else if (!updatedRows.contains(number))
                     {
                         updatedRows << number;
                         ++updated;
@@ -1465,7 +1450,7 @@ bool toResultTableData::postChanges()
                                 value = &cell.newValue;
                         key << toQValue(*value);
                     }
-                    const std::shared_ptr<toQueryAbstr::Row> now = readByKey(conn, byKey(conn, key, false));
+                    const std::shared_ptr<toQueryAbstr::Row> now = readByKey(conn, byKey(conn, key));
                     if (now)
                         readBack[number] = now;
                     else
@@ -1576,6 +1561,10 @@ bool toResultTableData::postChanges()
     if (!lost.isEmpty())
         posted += QLatin1String(". ") + tr("%n row(s) posted here are not found again by their key and show what was typed: Refresh shows the table as it is",
                                            nullptr, lost.size());
+    untouched.subtract(updatedRows);
+    if (!untouched.isEmpty())
+        posted += QLatin1String(". ") + tr("The database changed nothing in %n row(s): they held what was typed, or a trigger or a rule of the table kept them",
+                                           nullptr, untouched.size());
     Utils::toStatusMessage(PostRemarks.isEmpty() ? posted : posted + QLatin1String(". ") + toRemarksLine(PostRemarks), false, false);
 
     return !error;
@@ -1673,10 +1662,7 @@ void toResultTableData::noteShown()
     Shown::Kind kind = Shown::Keyed;
     if (key.isEmpty())
     {
-        bool keyed = false;
-        for (const QString &part : Model->getPriKeys())
-            keyed = keyed || part != QLatin1String("ORA_ROWSCN");
-        kind = Model->rowAdded(row) ? Shown::New : keyed ? Shown::NullKey : Shown::NoKey;
+        kind = Model->rowAdded(row) ? Shown::New : !Model->getPriKeys().isEmpty() ? Shown::NullKey : Shown::NoKey;
     }
     Last = Shown { true, Owner, Table, key, Model->rowCount(), kind, row };
 }
@@ -2010,80 +1996,75 @@ unsigned toResultTableData::postBounded(const QString &sql, QList<toQValue> *ans
     return rows;
 }
 
-// Oracle, with "Check Changes": the mark of a row's last change (ORA_ROWSCN)
-// is one for a block, and it does not hold still while the block has changes
-// of this session that are not committed. A row that is not found by it may
-// be one nobody touched. So the row is read by its address, locked, and
-// compared column by column with what the grid read; a lock somebody holds
-// is met here and told. Returns the condition by the address when the row is
-// as it was read, and nothing where the rows carry no mark. Thrown: the row
-// is gone, or it differs. Long values (LOBs) and bytes are not compared.
-QString toResultTableData::asReadByAddress(toConnectionSubLoan &conn, const toQueryAbstr::Row &row)
+// Before a row is changed or deleted it is read by its key and locked, and
+// the rows under the key are counted: the write that follows meets that one
+// row, and nobody changes it in between. With "Check Changes" the row is
+// compared column by column with what the grid read; long values (LOBs) and
+// bytes are not compared. A lock somebody holds is met here and told.
+// Returns the condition by the key. Thrown: the row is gone, the key has
+// more than one row, or the row differs.
+QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, const QSet<int> &opaque, bool toDelete)
 {
-    static const QString CONJUNCTION = QString(" AND %1 = %2");
-    const int mark = Model->getPriKeys().indexOf(QStringLiteral("ORA_ROWSCN"));
-    if (mark < 0)
-        return QString();
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
-    QString byAddress;
-    for (int i = 1; i < Model->getPriKeys().size() + 1; i++)
-        if (i - 1 != mark)
-            byAddress += CONJUNCTION.arg(connTraits.quote(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString()),
-                                         typedLiteral(conn, i, row[i], toSqlLiteral::Find));
+    const QString condition = byKey(conn, row);
     // what was read, by column: whether it was NULL, and as it shows
     struct Read { QString name; bool null; QString shown; };
     QList<Read> read;
     QStringList columns;
-    for (int i = 1 + Model->getPriKeys().size(); i < row.size() && i < Model->headers().size(); ++i)
-    {
-        const toQValue &was = row.at(i);
-        if (was.isComplexType() || was.isBinary() || Model->headers().value(i).datatype.toUpper().contains("LOB"))
-            continue;
-        const QString name = Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
-        read << Read { name, was.isNull(), was.displayData() };
-        columns << connTraits.quote(name);
-    }
-    if (columns.isEmpty())
-        return QString();
+    if (changeMark->isChecked())
+        for (int i = 1 + Model->getPriKeys().size(); i < row.size() && i < Model->headers().size(); ++i)
+        {
+            const toQValue &was = row.at(i);
+            if (opaque.contains(i) || was.isComplexType() || was.isBinary() || Model->headers().value(i).datatype.toUpper().contains("LOB"))
+                continue;
+            const QString name = Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
+            read << Read { name, was.isNull(), was.displayData() };
+            columns << connTraits.quote(name);
+        }
+    // (PostgreSQL has a lock of its own for a change that leaves the key as it is: the one an UPDATE takes)
+    const QString lock = !toDelete && conn.ParentConnection.providerIs("QPSQL") ? QStringLiteral("FOR NO KEY UPDATE") : QStringLiteral("FOR UPDATE");
     // The step may be given up while it still runs: what it finds is its
     // own, not this call's.
-    const QString look = QStringLiteral("SELECT %1 FROM %2.%3 WHERE 1=1 %4 FOR UPDATE")
-                         .arg(columns.join(QStringLiteral(", ")), connTraits.quote(Owner), connTraits.quote(Table), byAddress);
-    struct Found { bool there = false; QStringList differ; };
+    const QString look = QStringLiteral("SELECT %1 FROM %2.%3 WHERE 1=1 %4 %5")
+                         .arg(columns.isEmpty() ? QStringLiteral("1") : columns.join(QStringLiteral(", ")),
+                              connTraits.quote(Owner), connTraits.quote(Table), condition, lock);
+    struct Found { unsigned rows = 0; QStringList differ; };
     const auto found = std::make_shared<Found>();
     postStep([found, look, read](toConnectionSubLoan &loan) -> unsigned
     {
         toQuery query(loan, look, toQueryParams());
-        if (!query.eof())
+        while (!query.eof())
         {
-            found->there = true;
+            ++found->rows;
+            if (read.isEmpty())
+                query.readValue();
             for (const Read &was : read)
             {
                 const toQValue now = query.readValue();
-                if (now.isNull() != was.null || now.displayData() != was.shown)
+                if (found->rows == 1 && (now.isNull() != was.null || now.displayData() != was.shown))
                     found->differ << was.name;
             }
         }
         return 0u;
     });
-    if (!found->there)
-        throw tr("The row is no longer in the table: somebody deleted it. Nothing was posted. Refresh to see the table as it is.");
+    if (found->rows == 0)
+        throw tr("The row is no longer in the table: somebody deleted it or gave it another key. Nothing was posted. Refresh to see the table as it is.");
+    if (found->rows > 1)
+        throw tr("The row is not told apart by its key: %1 rows have it. Nothing was posted.").arg(found->rows);
     if (!found->differ.isEmpty())
         throw tr("The row is not as it was read: somebody changed it since (%1). Nothing was posted, the change is still there. "
                  "Refresh, and edit it again.").arg(found->differ.join(QStringLiteral(", ")));
-    return byAddress;
+    return condition;
 }
 
-QString toResultTableData::byKey(toConnectionSubLoan &conn, const QList<toQValue> &key, bool withMark)
+QString toResultTableData::byKey(toConnectionSubLoan &conn, const QList<toQValue> &key)
 {
     static const QString CONJUNCTION = QString(" AND %1 = %2");
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     QString condition;
     for (int i = 1; i < Model->getPriKeys().size() + 1 && i < key.size(); i++)
-        // (Oracle's mark of the last change says when a row changed, not which row it is)
-        if (withMark || Model->getPriKeys().at(i - 1) != QLatin1String("ORA_ROWSCN"))
-            condition += CONJUNCTION.arg(connTraits.quote(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString()),
-                                         typedLiteral(conn, i, key.at(i), toSqlLiteral::Find));
+        condition += CONJUNCTION.arg(connTraits.quote(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString()),
+                                     typedLiteral(conn, i, key.at(i), toSqlLiteral::Find));
     return condition;
 }
 
@@ -2115,7 +2096,8 @@ std::shared_ptr<toQueryAbstr::Row> toResultTableData::readByKey(toConnectionSubL
     return row;
 }
 
-unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead, const QList<toResultModelEdit::ChangeSet> &cells)
+unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead, const QSet<int> &opaque,
+                                         const QList<toResultModelEdit::ChangeSet> &cells)
 {
     static const QString UPDATE = QString("UPDATE %1.%2 SET %3 WHERE 1=1 %4");
     static const QString ASSIGNMENT = QString("%1 = %2");
@@ -2131,8 +2113,6 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
 
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     QStringList sqlValuePlaceHolders;
-    // (a long value or bytes cannot be compared with what was read)
-    bool compared = true;
     for (const toResultModelEdit::ChangeSet &cell : cells)
     {
         // set new value in update statement
@@ -2144,39 +2124,16 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
             // there bare, which only a number survived.
             sqlValuePlaceHolders << ASSIGNMENT.arg(connTraits.quote(cell.columnName),
                                                    typedLiteral(conn, cell.column, toQValue(cell.newValue.editData()), toSqlLiteral::Store));
-        if (cell.column < cell.row.size() && (cell.row.at(cell.column).isComplexType() || cell.row.at(cell.column).isBinary()))
-            compared = false;
     }
-    const QString sqlCondPlaceHolders = byKey(conn, asRead, true);
+    // the one row under the key, locked and as it was read
+    const QString sqlCondPlaceHolders = lockedAsRead(conn, asRead, opaque, false);
 
     // every place filled in one step: filled one after the other, a "%4" in
     // the new value took the key's condition into the text
     QString sql = UPDATE.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders.join(QStringLiteral(", ")), sqlCondPlaceHolders);
     Logging->appendPlainText(sql);
-    {
-        const unsigned rows = postBounded(sql);
-        // one row is meant: more is a key that is none, and none is a row
-        // somebody else changed or deleted since it was read. Thrown, so
-        // that the post goes back to its savepoint.
-        if (rows > 1)
-            throw tr("The row is not told apart by its key: %1 rows would change. Nothing was posted.").arg(rows);
-        if (rows == 0)
-        {
-            if (compared)
-            {
-                const QString byAddress = asReadByAddress(conn, asRead);
-                if (!byAddress.isEmpty())
-                {
-                    const QString again = UPDATE.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders.join(QStringLiteral(", ")), byAddress);
-                    Logging->appendPlainText(again);
-                    if (postBounded(again) == 1)
-                        return 1;
-                }
-            }
-            throw tr("The row was not found as it was read: somebody changed or deleted it. Refresh, and edit it again.");
-        }
-        return rows;
-    }
+    // (none: the database had nothing to change in the row, or a trigger or a rule of the table kept it)
+    return postBounded(sql);
 }
 
 unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change, QList<toQValue> &key)
@@ -2442,10 +2399,9 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     return rows;
 }
 
-unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead)
+unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead, const QSet<int> &opaque)
 {
     static const QString DELETESTAT = QString::fromLatin1("DELETE FROM %1.%2 WHERE 1=1 %3");
-    static const QString CONJUNCTION = QString::fromLatin1(" AND %1 = %2");
     // thrown: post() goes back to its savepoint and keeps the change; a 0
     // here let it clear the change and say it was posted
     if (!hasRowKey(asRead))
@@ -2456,40 +2412,11 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, const toQuer
     keyIsExact();
 
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
-    QString sqlValuePlaceHolders;
-    for (int i = 1; i < Model->getPriKeys().size() + 1; i++)
-    {
-        sqlValuePlaceHolders += CONJUNCTION
-                                .arg(connTraits.quote(Model->headerData(
-                                            i,
-                                            Qt::Horizontal,
-                                            Qt::DisplayRole).toString()),
-                                     typedLiteral(conn, i, asRead[i], toSqlLiteral::Find));
-    }
-
-    QString sql = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders);
+    // the one row under the key, locked and as it was read
+    QString sql = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), lockedAsRead(conn, asRead, opaque, true));
     Logging->appendPlainText(sql);
-
-    {
-        const unsigned rows = postBounded(sql);
-        // one row is meant: more is a key that is none, and none is a row
-        // somebody else changed or deleted since it was read. Thrown, so
-        // that the post goes back to its savepoint.
-        if (rows > 1)
-            throw tr("The row is not told apart by its key: %1 rows would change. Nothing was posted.").arg(rows);
-        if (rows == 0)
-        {
-            // (Oracle: a row nobody touched, in a block somebody changed)
-            const QString byAddress = asReadByAddress(conn, asRead);
-            if (!byAddress.isEmpty())
-            {
-                const QString again = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), byAddress);
-                Logging->appendPlainText(again);
-                if (postBounded(again) == 1)
-                    return 1;
-            }
-            throw tr("The row was not found as it was read: somebody changed or deleted it. Refresh, and edit it again.");
-        }
-        return rows;
-    }
+    // Thrown, so that the post goes back to its savepoint.
+    if (postBounded(sql) != 1)
+        throw tr("The database deleted no row: a trigger or a rule of the table kept it. Nothing was posted.");
+    return 1;
 }

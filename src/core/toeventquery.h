@@ -170,7 +170,7 @@ class toEventQuery : public QObject
          * added. Used for the cluster statements of an Oracle database,
          * which are read again from the V$ views when a GV$ view fails
          * (tools/tooraclecluster.h), and for the Data tab's query of a table
-         * that has no ORA_ROWSCN (result/toresulttabledata.cpp).
+         * that gives no ROWID (result/toresulttabledata.cpp).
          */
         static void setErrorFilter(std::function<bool(toEventQuery &, const QString &)> filter);
 

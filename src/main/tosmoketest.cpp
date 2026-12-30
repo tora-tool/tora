@@ -2789,13 +2789,11 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
          "row 2 is: " + otherSession(name + "2"));
     look("edit test");
 
-    // 7. Oracle: the mark of a row's last change (ORA_ROWSCN). "Check
-    // Changes" off reads without it; a table the database gives no such
-    // mark for (ORA-00904, on every table of some databases) is read again
-    // without it instead of an error and no rows, and its rows can be edited
+    // 7. Oracle: a row is found by its ROWID alone, whatever "Check Changes"
+    // says, and the switch reads nothing again
     if (m_oracle)
     {
-        m_doing = "edit without ORA_ROWSCN";
+        m_doing = "edit, Check Changes switched";
         const auto keys = [&]() { return grid->editModel() ? int(grid->editModel()->getPriKeys().size()) : -1; };
         const auto warned = [&]()
         {
@@ -2812,6 +2810,7 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
         };
         QCheckBox *mark = data->findChild<QCheckBox*>("dataChangeMark");
         const int with = keys();
+        const QPointer<toResultModelEdit> reading = grid->editModel();
         if (mark)
             mark->setChecked(false);
         wait(500);
@@ -2823,47 +2822,13 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
         wait(500);
         loaded();
         const int switchedOn = keys();
-        step("edit: \"Check Changes\" off reads the rows by ROWID alone, on with the mark of their last change",
-             mark && !mark->isHidden() && with == 2 && switchedOff == 1 && rowsOff == 3 && switchedOn == 2,
-             QString("key columns: %1 at first, %2 switched off (%3 rows), %4 switched on").arg(with).arg(switchedOff).arg(rowsOff).arg(switchedOn));
+        step("edit: \"Check Changes\" is there; on or off the rows are found by ROWID alone, and switching it reads nothing again",
+             mark && !mark->isHidden() && with == 1 && switchedOff == 1 && rowsOff == 3 && switchedOn == 1 && reading && reading == grid->editModel(),
+             QString("key columns: %1 at first, %2 switched off (%3 rows), %4 switched on; the same reading: %5")
+             .arg(with).arg(switchedOff).arg(rowsOff).arg(switchedOn).arg(reading && reading == grid->editModel()));
 
-        warned();
-        qputenv("TORA_TEST_NO_ROWSCN_TABLE", table.toUtf8());
-        data->refreshWarn();
-        waitQuiet(15);
-        waitUntil([&] { return keys() == 1 && grid->editModel()->rowCount() == 3; }, 20);
-        const QString window = warned();
-        const int refused = keys();
-        const int rowsRefused = grid->editModel()->rowCount();
-        toMainWindow *main = toMainWindow::lookup();
-        const QString said = main && main->statusBar() ? main->statusBar()->currentMessage() : QString();
-        bool edited = false;
-        if (refused == 1 && rowsRefused == 3 && rowOf("2") >= 0)
-        {
-            type("2", "two by rowid");
-            data->save();
-            waitUntil([&] { return !grid->editModel()->changed(); }, 15);
-            data->commitPosted();
-            waitUntil([&] { return !data->hasUncommitted(); }, 15);
-            waitQuiet(15);
-            loaded();
-            edited = otherSession(name + "2") == "two by rowid";
-            type("2", "two");
-            data->save();
-            waitUntil([&] { return !grid->editModel()->changed(); }, 15);
-            data->commitPosted();
-            waitUntil([&] { return !data->hasUncommitted(); }, 15);
-            waitQuiet(15);
-            loaded();
-        }
-        qunsetenv("TORA_TEST_NO_ROWSCN_TABLE");
-        step("edit: a table the database gives no ORA_ROWSCN for is read without it, says so, and can be edited",
-             refused == 1 && rowsRefused == 3 && window.isEmpty() && said.contains("ORA_ROWSCN") && edited && otherSession(name + "2") == "two",
-             QString("key columns %1, %2 rows; warning window: %3; status: %4; edit committed by ROWID: %5; row 2 is now: %6")
-             .arg(refused).arg(rowsRefused).arg(window.isEmpty() ? "none" : window, said.left(90), edited ? "yes" : "no", otherSession(name + "2")));
-
-        // A second connection running the same statement gets its own
-        // fallback: what was handled is kept per connection
+        // A second connection of the same login reads the table in a Schema
+        // Browser of its own
         toConnection *other = nullptr;
         QString why;
         try
@@ -2881,7 +2846,6 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
             other = nullptr;
         }
         int otherKeys = -1, otherRows = -1;
-        bool otherOwn = false;
         if (other)
         {
             toConnectionRegistrySing::Instance().changeConnection(*other);
@@ -2891,7 +2855,6 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
                     second = qobject_cast<toBrowser*>(tool->createWindow());
             toResultTableData *data2 = nullptr;
             toResultTableViewEdit *grid2 = nullptr;
-            qputenv("TORA_TEST_NO_ROWSCN_TABLE", table.toUtf8());
             // a new browser starts on its first page: its Data tab is brought to the front
             const auto dataInFront = [&]
             {
@@ -2914,10 +2877,7 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
                 waitUntil([&] { return grid2->editModel() && grid2->editModel()->getPriKeys().size() == 1 && grid2->editModel()->rowCount() == 3; }, 20);
                 otherKeys = grid2->editModel() ? int(grid2->editModel()->getPriKeys().size()) : -1;
                 otherRows = grid2->editModel() ? grid2->editModel()->rowCount() : -1;
-                otherOwn = other->property("toRowKeysRefused").toMap().value(m_connection->user().toUpper() + "." + table).toInt() == 1
-                           || !other->property("toRowKeysRefused").toMap().isEmpty();
             }
-            qunsetenv("TORA_TEST_NO_ROWSCN_TABLE");
             warned();
             // Commit and Rollback are for the connection in front: work that
             // waits on the first connection does not light them for this one
@@ -3040,9 +3000,9 @@ void toSmokeTest::editTest(toBrowser *browser, const QString &table)
                 {
                 }
         }
-        step("edit: a second connection reading the same table without ORA_ROWSCN gets its own fallback",
-             other && otherKeys == 1 && otherRows == 3 && otherOwn,
-             other ? QString("key columns %1, %2 rows, kept on that connection: %3").arg(otherKeys).arg(otherRows).arg(otherOwn ? "yes" : "no") : why);
+        step("edit: a second connection of the same login reads the same table in its own Schema Browser",
+             other && otherKeys == 1 && otherRows == 3,
+             other ? QString("key columns %1, %2 rows").arg(otherKeys).arg(otherRows) : why);
     }
 
     // A copy of a row is a row of its own: changed after its Post, without a

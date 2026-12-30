@@ -70,7 +70,11 @@ class toResultModelEdit : public toResultModel
                                           * after adjusting for
                                           * numbercolumn */
             toQValue           newValue;     /* data after the change */
-            toQueryAbstr::Row       row;          /* data before the change */
+            toQueryAbstr::Row       row;          /* the row as it was read, before
+                                          * any change that still waits */
+            QSet<int>          opaque;       /* the columns that held a long
+                                          * value then: it is with the grid's
+                                          * row, and never compared */
             QSet<int>          given;        /* a new row: the columns somebody
                                           * gave a value, NULL included */
             bool               duplicated = false; /* a new row copied from another */
@@ -243,7 +247,8 @@ class toResultModelEdit : public toResultModel
          */
         void recordChange(const QModelIndex &,
                           const toQValue &,
-                          const toQueryAbstr::Row &);
+                          const toQueryAbstr::Row &,
+                          const QSet<int> &opaque);
 
         /**
          * Append a new row to Changes
@@ -253,7 +258,10 @@ class toResultModelEdit : public toResultModel
         /**
          * Record a deletion in Changes
          */
-        void recordDelete(const toQueryAbstr::Row &);
+        void recordDelete(const toQueryAbstr::Row &, const QSet<int> &opaque);
+
+        /** The columns of a row that hold a long value (a LOB, a collection) */
+        static QSet<int> opaqueOf(const toQueryAbstr::Row &row);
 
     signals:
         /**

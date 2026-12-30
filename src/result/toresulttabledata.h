@@ -216,15 +216,19 @@ class toResultTableData
 
         bool hasRowKey(const toQueryAbstr::Row &row) const;
         void keyIsExact() const;
-        QString asReadByAddress(toConnectionSubLoan &conn, const toQueryAbstr::Row &row);
+        // The row is read by its key and locked for the write that follows.
+        // Thrown: no row or more than one has the key, or the row differs.
+        // @param opaque columns that held a long value when the row was read: not compared
+        QString lockedAsRead(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, const QSet<int> &opaque, bool toDelete);
         void keyDoubts(QStringList &doubted, QStringList &rounded) const;
         // the condition that finds a row by the hidden copy of its key
-        QString byKey(toConnectionSubLoan &conn, const QList<toQValue> &key, bool withMark);
+        QString byKey(toConnectionSubLoan &conn, const QList<toQValue> &key);
         // One row of the table, read by its key in the Post's session as the
         // grid reads its rows. Nothing: no row, or more than one, has that key.
         std::shared_ptr<toQueryAbstr::Row> readByKey(toConnectionSubLoan &conn, const QString &byKey);
 
-        unsigned commitUpdate(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead, const QList<toResultModelEdit::ChangeSet> &cells);
+        unsigned commitUpdate(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead, const QSet<int> &opaque,
+                              const QList<toResultModelEdit::ChangeSet> &cells);
 
         /** Runs a statement of a Post; one that waits longer than PostWaitSeconds is canceled and thrown */
         unsigned postStep(std::function<unsigned(toConnectionSubLoan &)> work);
@@ -235,7 +239,7 @@ class toResultTableData
         static const int PostWaitSeconds = 5;
         /** @param key the hidden key of the new row as the database gave it (from place 1); empty where it is not known */
         unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change, QList<toQValue> &key);
-        unsigned commitDelete(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead);
+        unsigned commitDelete(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead, const QSet<int> &opaque);
 
         toResultModelEdit* Model;
 
