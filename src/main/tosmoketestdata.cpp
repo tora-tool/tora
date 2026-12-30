@@ -1845,9 +1845,36 @@ namespace
                 QApplication::processEvents();
             }
         }
-        void click(QWidget *on, QPoint at) const
+        static int &clock()
         {
             static int stamp = 0;
+            return stamp;
+        }
+        // two presses on one place, as near in time as a double click's
+        void doubleClick(QWidget *on, QPoint at) const
+        {
+            int &stamp = clock();
+            awake();
+            QApplication::processEvents();
+            QWindow *native = window()->windowHandle();
+            if (!native)
+                return;
+            const QPoint local = on->mapTo(window(), at);
+            const QPoint global = on->mapToGlobal(at);
+            stamp += 1000;
+            for (int press = 0; press < 2; ++press)
+            {
+                qt_handleMouseEvent(native, local, global, Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, Qt::NoModifier, stamp);
+                QApplication::processEvents();
+                stamp += 50;
+                qt_handleMouseEvent(native, local, global, Qt::NoButton, Qt::LeftButton, QEvent::MouseButtonRelease, Qt::NoModifier, stamp);
+                QApplication::processEvents();
+                stamp += 70;
+            }
+        }
+        void click(QWidget *on, QPoint at) const
+        {
+            int &stamp = clock();
             awake();
             for (QWidget *up = on->parentWidget(); up; up = up->parentWidget())
                 if (QScrollArea *area = qobject_cast<QScrollArea*>(up))
@@ -6071,15 +6098,16 @@ void toSmokeTest::postedElsewhereTest(toBrowser *browser)
     wait(500);
 }
 
-// Add pressed and nothing typed: the empty row goes when it is left, by
-// whatever way, and nothing is stored. (That Post stores one is the business
-// of newRowDefaultsTest.)
+// Add pressed and nothing typed: the empty row stays where it is, whatever
+// way it is left, and is never sent. Refresh, Delete and another table take
+// it out.
 void toSmokeTest::untouchedRowTest(toBrowser *browser)
 {
     const QString a = m_pg ? "tora_untouched_a" : "TORA_UNTOUCHED_A", b = m_pg ? "tora_untouched_b" : "TORA_UNTOUCHED_B";
     m_doing = "a new row nobody typed into";
-    const QString name = "Data tab: a new row nobody typed into is taken out again when it is left, with Commit, Read Only, Add once more, another table and "
-                         "on closing: nothing is posted, nothing is asked, and what was typed into another row is stored alone";
+    const QString name = "Data tab: a new row nobody typed into stays where it is when it is left, with Commit, Post, Read Only, Add once more and on closing: "
+                         "nothing is posted and nothing is asked; Refresh, Delete and another table take it out, and what was typed into another row is "
+                         "stored alone";
     for (const QString &table : { a, b })
     {
         otherSession("drop table " + table);
@@ -6131,9 +6159,12 @@ void toSmokeTest::untouchedRowTest(toBrowser *browser)
         return waitUntil([&] { return grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready && rows() >= 2; }, 15);
     };
     // Add with the button; then the way out, and what is left of the row
-    const auto way = [&](const QString &how, const std::function<void()> &leave, int expected = 2)
+    const auto way = [&](const QString &how, const std::function<void()> &leave, int expected = 3)
     {
-        ready();
+        // (the rows as the table has them: an empty row of the way before goes with the reading)
+        data->refreshWarn();
+        waitQuiet(15);
+        waitUntil([&] { return grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready && rows() == 2; }, 15);
         grid->setFocus();
         grid->setCurrentIndex(grid->editModel()->index(0, form.column("note")));
         add->trigger();
@@ -6144,20 +6175,19 @@ void toSmokeTest::untouchedRowTest(toBrowser *browser)
         waitQuiet(15);
         const int left = rows();
         const bool waits = data->hasUncommitted();
-        const int changes = grid->editModel() ? int(grid->editModel()->changes().size()) : -1;
+        const bool toPost = grid->editModel() && grid->editModel()->changed();
         if (waits)
             data->rollbackPosted();
-        else if (changes > 0)
-            data->cancelEdit();
         wait(200);
         waitQuiet(15);
         const QString holds = stored();
-        const QString seen = QString("%1: added %2, %3 rows after, %4 change(s), posted %5, the table holds [%6]").arg(how).arg(added).arg(left).arg(changes).arg(waits).arg(holds);
-        (added && left == expected && changes == expected - 2 && !waits && holds == "one two" ? did : wrong) << seen;
+        const QString seen = QString("%1: added %2, %3 rows after, something to post %4, posted %5, the table holds [%6]").arg(how).arg(added).arg(left).arg(toPost).arg(waits).arg(holds);
+        (added && left == expected && !toPost && !waits && holds == "one two" ? did : wrong) << seen;
     };
     way("another row", [&] { grid->setCurrentIndex(grid->editModel()->index(0, form.column("note"))); });
     way("the last row", [&] { grid->setCurrentIndex(grid->editModel()->index(rows() - 1, form.column("note"))); });
     way("Commit", [&] { commit->trigger(); });
+    way("Post", [&] { data->save(); });
     way("Read Only", [&] { readOnly->setChecked(true); wait(200); });
     readOnly->setChecked(false);
     wait(200);
@@ -6167,9 +6197,15 @@ void toSmokeTest::untouchedRowTest(toBrowser *browser)
         if (!data->mayClose())
             wrong << "closing: the tab does not close";
     });
-    way("another table", [&] { browserPick(browser, b); });
-    browserPick(browser, a);
-    way("Add once more", [&] { add->trigger(); }, 3);
+    way("Add once more", [&] { add->trigger(); }, 4);
+    way("Refresh", [&] { data->refreshWarn(); waitQuiet(15); waitUntil([&] { return rows() == 2; }, 10); }, 2);
+    way("Delete", [&]
+    {
+        grid->selectionModel()->select(grid->currentIndex(), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        if (QAction *del = form.act("Delete current record from table"))
+            del->trigger();
+    }, 2);
+    way("another table", [&] { browserPick(browser, b); }, 2);
     browserPick(browser, a);
     ready();
     // a value typed into the row beside it, then Add and Commit: the value alone is stored
@@ -6191,13 +6227,15 @@ void toSmokeTest::untouchedRowTest(toBrowser *browser)
     wait(300);
 }
 
-// The empty row goes when a click leaves it: the row that is clicked is the
-// one that is marked then, and the one that Delete deletes
+// The empty row stays when a click leaves it, so nothing moves under the
+// pointer: the row that is clicked is the one that is marked then and the one
+// that Delete deletes, and a double click opens the cell it was aimed at
 void toSmokeTest::untouchedClickTest(toBrowser *browser)
 {
     const QString table = m_pg ? "tora_untouched_click" : "TORA_UNTOUCHED_CLICK";
     m_doing = "a click that leaves a new row nobody typed into";
-    const QString name = "Data tab: a click that leaves a new row nobody typed into marks the row that was clicked, and Delete deletes that one";
+    const QString name = "Data tab: a click that leaves a new row nobody typed into marks the row that was clicked, and Delete deletes that one; a double "
+                         "click that leaves a new row, typed into or not, opens the cell it was aimed at, and what is typed is stored in that row";
     otherSession("drop table " + table);
     otherSession("create table " + table + (m_oracle ? " (ID number primary key, NOTE varchar2(20))" : " (ID int primary key, NOTE varchar(20))"));
     const auto gone = qScopeGuard([&] { otherSession("drop table " + table); });
@@ -6288,7 +6326,8 @@ void toSmokeTest::untouchedClickTest(toBrowser *browser)
                                                   : "select group_concat(ID order by ID separator ' ') from " + table);
         const QString expected = QString("1 2 3 4 5 6 7 8").remove(" " + to);
         const QString seen = QString("%1: added %2, marked [%3], %4 rows left in the grid, the table holds [%5]").arg(how).arg(added).arg(marked.join(',')).arg(left).arg(holds);
-        (added && marked == QStringList { to } && left == 7 && holds == expected ? did : wrong) << seen;
+        // (seven rows of the table and the empty one, which stays)
+        (added && marked == QStringList { to } && left == 8 && holds == expected ? did : wrong) << seen;
         otherChange("delete from " + table);
         for (int i = 1; i <= 8; ++i)
             otherChange(QString("insert into %1 values (%2, 'row %2')").arg(table).arg(i));
@@ -6300,6 +6339,48 @@ void toSmokeTest::untouchedClickTest(toBrowser *browser)
     way("a cell above", "5", "3", cell, false);
     way("a cell below, Delete before anything else is handled", "2", "5", cell, true);
     way("a cell below, the button held a moment and the mouse moved a little", "2", "5", held, false);
+    // a double click: both presses are for one row, and the keys after them too
+    const auto twice = [&](const QString &how, bool typedInto)
+    {
+        waitUntil([&] { return grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready && grid->editModel()->rowCount() == 8; }, 15);
+        cell("2");
+        wait(200);
+        add->trigger();
+        wait(200);
+        const int fresh = grid->currentIndex().row();
+        bool added = grid->editModel()->rowCount() == 9 && grid->editModel()->rowAdded(fresh);
+        if (added && typedInto)
+            added = grid->editModel()->setData(grid->editModel()->index(fresh, form.column("id")), "9", Qt::EditRole)
+                    && grid->editModel()->setData(grid->editModel()->index(fresh, form.column("note")), "nn", Qt::EditRole);
+        const QModelIndex aimed = grid->editModel()->index(form.rowOf("id", "5"), form.column("note"));
+        grid->scrollTo(aimed);
+        form.doubleClick(grid->viewport(), grid->visualRect(aimed).center());
+        wait(300);
+        waitQuiet(15);
+        for (const QChar c : QString("dbl"))
+            form.key(Qt::Key_A + (c.toUpper().unicode() - 'A'), QString(c));
+        form.key(Qt::Key_Return, "\r");
+        wait(200);
+        data->save();
+        wait(300);
+        waitQuiet(15);
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        const QString holds = otherSession(m_oracle ? "select listagg(ID || ':' || NOTE, ' ') within group (order by ID) from " + table + " where NOTE not like 'row %'"
+                                           : m_pg ? "select string_agg(id::text || ':' || note, ' ' order by id) from " + table + " where note not like 'row %'"
+                                                  : "select group_concat(concat(ID, ':', NOTE) order by ID separator ' ') from " + table + " where NOTE not like 'row %'");
+        const QString expected = typedInto ? "5:dbl 9:nn" : "5:dbl";
+        (added && holds == expected ? did : wrong) << QString("%1: added %2, the rows changed in the table are [%3] (wanted [%4])").arg(how).arg(added).arg(holds, expected);
+        otherChange("delete from " + table);
+        for (int i = 1; i <= 8; ++i)
+            otherChange(QString("insert into %1 values (%2, 'row %2')").arg(table).arg(i));
+        data->refresh();
+        waitQuiet(15);
+    };
+    twice("a double click below an empty new row", false);
+    twice("a double click below a new row that was typed into", true);
     step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     if (data->hasUncommitted())
         data->rollbackPosted();
@@ -6555,7 +6636,7 @@ void toSmokeTest::newRowDefaultsTest(toBrowser *browser)
                                    "coalesce(twice::text, 'NULL'), ' ' order by id) from " + table
                                  : "select group_concat(concat(coalesce(NOTE, 'NULL'), '/', coalesce(STATE, 'NULL'), '/', coalesce(QTY, 'NULL'), '/', "
                                    "coalesce(TWICE, 'NULL')) order by ID separator ' ') from " + table;
-    const QString wanted = "one/NEW/3/6 aaa/NEW/3/6 NULL/NEW/3/6";
+    const QString wanted = "one/NEW/3/6 aaa/NEW/3/6";
     QStringList heard;
     const auto said = [&](const QString &when)
     {
@@ -6594,16 +6675,16 @@ void toSmokeTest::newRowDefaultsTest(toBrowser *browser)
             wait(800);
             waitQuiet(15);
             said("the typed row left");
-            // a row nobody typed into, posted with the button
+            // a row nobody typed into is not sent, by the button either
             add->trigger();
             wait(800);
             waitQuiet(15);
-            if (!post->isEnabled())
-                wrong << "with an empty new row in the grid Post is off";
-            post->trigger();
+            if (post->isEnabled())
+                wrong << "with nothing but an empty new row in the grid Post is lit";
+            data->save();
             wait(800);
             waitQuiet(15);
-            said("the empty row posted");
+            said("Post with the empty row");
             if (data->hasUncommitted())
                 data->commitPosted();
             waitUntil([&] { return !data->hasUncommitted(); }, 15);
@@ -6612,7 +6693,7 @@ void toSmokeTest::newRowDefaultsTest(toBrowser *browser)
     }
     const QString after = otherSession(holds);
     step("Data tab: a new row sends only what was typed: the key the database numbers, a default that may not be NULL, a number's default and a "
-         "computed column are the database's, in a row with one value typed and in a row with none",
+         "computed column are the database's; a row with nothing typed is not sent",
          wrong.isEmpty() && after == wanted, "[" + after + "]" + (wrong.isEmpty() ? QString() : " | " + wrong.join(" | "))
          + (wrong.isEmpty() && after == wanted ? QString() : " | " + heard.join("; ")));
     if (data && data->hasUncommitted())

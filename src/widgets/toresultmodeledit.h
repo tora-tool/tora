@@ -186,9 +186,11 @@ class toResultModelEdit : public toResultModel
         bool rowAdded(int row) const;
         /** True if the row (of this model) is a new one nobody gave a value */
         bool rowUntouched(int row) const;
-        /** The new rows nobody gave a value are taken out again.
-         * @return true when there was one */
-        bool dropUntouched();
+        /** A change that is a new row nobody gave a value: it is never sent */
+        static bool untouched(const ChangeSet &change);
+        /** A Post is in: what it sent is no change any more. A new row nobody
+         * gave a value stays, as new as it was. */
+        void dropPosted();
         /** The row that carries this number of the model's own (a row's
          * place changes, its number does not); -1 when there is none. */
         int rowOfNumber(int number) const;

@@ -168,6 +168,11 @@ bool toResultModelEdit::deleteRow(QModelIndex index)
     return true;
 }
 
+bool toResultModelEdit::untouched(const ChangeSet &change)
+{
+    return change.kind == Add && !change.duplicated && change.given.isEmpty();
+}
+
 bool toResultModelEdit::rowUntouched(int row) const
 {
     if (!rowAdded(row))
@@ -175,28 +180,32 @@ bool toResultModelEdit::rowUntouched(int row) const
     const int number = Rows.at(row).at(0).getRowDesc().key;
     return std::any_of(Changes.constBegin(), Changes.constEnd(), [number](const ChangeSet &change)
     {
-        return change.kind == Add && !change.duplicated && change.given.isEmpty() && change.row.at(0).getRowDesc().key == number;
+        return untouched(change) && change.row.at(0).getRowDesc().key == number;
     });
 }
 
-bool toResultModelEdit::dropUntouched()
+void toResultModelEdit::dropPosted()
 {
-    QList<int> untouched;
-    for (const ChangeSet &change : std::as_const(Changes))
-        if (change.kind == Add && !change.duplicated && change.given.isEmpty())
-            untouched << change.row.at(0).getRowDesc().key;
-    bool dropped = false;
-    for (const int number : std::as_const(untouched))
-        dropped = deleteRow(index(rowOfNumber(number), 0)) || dropped;
-    return dropped;
+    Changes.removeIf([](const ChangeSet &change) { return !untouched(change); });
+    emit changed(changed());
 }
 
 void toResultModelEdit::clearStatus()
 {
+    // (a new row whose change still waits stays new)
+    QSet<int> waiting;
+    for (const ChangeSet &change : std::as_const(Changes))
+        if (change.kind == Add)
+            waiting << change.row.at(0).getRowDesc().key;
     // Go through all records and set their status to be existed
     for (int row = 0; row < Rows.size();)
     {
         toRowDesc rowDesc = Rows[row].at(0).getRowDesc();
+        if (waiting.contains(rowDesc.key))
+        {
+            ++row;
+            continue;
+        }
         if (rowDesc.status == REMOVED)
         {
             beginRemoveRows(QModelIndex(), row, row);
@@ -262,7 +271,8 @@ int toResultModelEdit::rowOfKey(const QList<toQValue> &key) const
 
 bool toResultModelEdit::changed(void)
 {
-    return !Changes.isEmpty();
+    // (a new row nobody typed into is nothing to post, commit or ask about)
+    return std::any_of(Changes.constBegin(), Changes.constEnd(), [](const ChangeSet &change) { return !untouched(change); });
 }
 
 bool toResultModelEdit::setData(const QModelIndex &index,
@@ -373,6 +383,7 @@ void toResultModelEdit::recordChange(const QModelIndex &index,
         {
             Changes[changeIndex].row[index.column()] = newValue;
             Changes[changeIndex].given.insert(index.column());
+            emit changed(changed());
             return;
         }
     }

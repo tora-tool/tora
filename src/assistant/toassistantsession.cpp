@@ -3645,7 +3645,8 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
     // drops all of it: with changes of the user's waiting neither is ours to do
     if (!model->changes().isEmpty())
         return refuse("the Data tab holds changes that are not posted yet (the user's, or yours from a call with post: false): "
-                      "the user posts or cancels them in the grid first. Nothing was changed.");
+                      "the user posts or cancels them in the grid first; a new row nobody typed into goes with Refresh or with Delete on it. "
+                      "Nothing was changed.");
 
     const QJsonObject values = input.value("values").toObject();
     if (values.isEmpty())

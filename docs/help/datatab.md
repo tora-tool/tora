@@ -18,8 +18,10 @@ the table, then **Commit** or **Roll back**.
   shows the new row. A new row sends only the cells that were given a
   value: a column left alone gets its default, its number or its
   expression from the database. A new row that was given no value at all
-  is taken out again when you leave it, commit or close; the button
-  **Post** stores it as it is.
+  stays where it is, marked as new, and is not sent to the database, by
+  **Post** or **Commit** either: nothing under it moves. Type into it when
+  you want the row. **Refresh**, Delete on it or another table takes it
+  out.
 - **Delete current record from table** deletes the marked rows. The
   **Delete** key deletes them too, after asking.
 - With no row marked, Delete and Duplicate do nothing and the status line

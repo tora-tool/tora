@@ -796,41 +796,10 @@ void toResultTableData::rowLeft(const QModelIndex &current, const QModelIndex &p
     if (Posting || !Model || Model->removing() || !previous.isValid() || current.row() == previous.row() || !Model->changed()
         || !Model->rowChanged(previous.row()))
         return;
-    const QPersistentModelIndex left(previous);
-    if (!Model->rowUntouched(left.row()))
-    {
-        postLeft(left);
+    // a new row nobody typed into stays where it is, and is not sent
+    if (Model->rowUntouched(previous.row()))
         return;
-    }
-    // A row nobody typed into is taken out, and the rows under it move up.
-    // While a mouse button is down the grid marks by the place of the mouse:
-    // the row goes when the click or the drag that left it is over.
-    LeftUntouched = left;
-    if (QGuiApplication::mouseButtons() == Qt::NoButton)
-        QMetaObject::invokeMethod(this, &toResultTableData::untouchedLeft, Qt::QueuedConnection);
-    else
-        qApp->installEventFilter(this);
-}
-
-bool toResultTableData::eventFilter(QObject *watched, QEvent *event)
-{
-    // (asked while the button is down only: the filter goes with its release)
-    if (QGuiApplication::mouseButtons() == Qt::NoButton)
-    {
-        qApp->removeEventFilter(this);
-        // after the grid has seen the release
-        QMetaObject::invokeMethod(this, &toResultTableData::untouchedLeft, Qt::QueuedConnection);
-    }
-    return QWidget::eventFilter(watched, event);
-}
-
-void toResultTableData::untouchedLeft()
-{
-    const QPersistentModelIndex left = LeftUntouched;
-    LeftUntouched = QPersistentModelIndex();
-    // (the cursor may be back in it)
-    if (left.isValid() && left.model() == Model && Edit->currentIndex().row() != left.row())
-        postLeft(left);
+    postLeft(QPersistentModelIndex(previous));
 }
 
 void toResultTableData::postLeft(const QPersistentModelIndex &left)
@@ -846,16 +815,11 @@ void toResultTableData::postLeft(const QPersistentModelIndex &left)
 }
 
 // What is in edit is about to be posted on the way to something else (the
-// row left, a Commit, another table). A new row nobody gave a value is not
-// posted by that: only the button Post stores it.
+// row left, a Commit, another table). A new row nobody gave a value is no
+// part of it.
 bool toResultTableData::somethingToPost()
 {
-    if (!Model)
-        return false;
-    // (a Post that runs goes through the changes)
-    if (!PostRuns && Model->dropUntouched())
-        Utils::toStatusMessage(tr("The new row was given no value and is taken out again (Post stores one as it is)"), false, false);
-    return Model->changed();
+    return Model && Model->changed();
 }
 
 // A new, empty row. What is in edit is posted first, as leaving its row
@@ -1369,7 +1333,7 @@ bool toResultTableData::postChanges()
 
     QList<struct toResultModelEdit::ChangeSet>& Changes = Model->changes();
 
-    if (Changes.empty())
+    if (!Model->changed())
     {
         Utils::toStatusMessage(tr("No changes made"), false, false);
         return false;
@@ -1443,6 +1407,12 @@ bool toResultTableData::postChanges()
         try
         {
             struct toResultModelEdit::ChangeSet change = Changes[changeIndex];
+            // a new row nobody typed into is not sent
+            if (toResultModelEdit::untouched(change))
+            {
+                changeIndex = behind;
+                continue;
+            }
             const int number = change.row[0].getRowDesc().key;
             if (change.kind != toResultModelEdit::Add && lost.contains(number))
                 throw tr("This row was posted and is not found again by its key: nothing was posted, the change is still there. "
@@ -1563,7 +1533,7 @@ bool toResultTableData::postChanges()
         QList<QPair<int, QList<toQValue>>> were;
         for (auto row = readBack.constBegin(); row != readBack.constEnd(); ++row)
             were << qMakePair(row.key(), Model->rowKey(Model->rowOfNumber(row.key())));
-        Changes.clear();
+        Model->dropPosted();
         Model->clearStatus();
         // the grid holds and shows what the table holds, each row where it stands
         for (auto row = readBack.constBegin(); row != readBack.constEnd(); ++row)
@@ -2360,15 +2330,6 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
             sqlValuePlaceHolders += typedLiteral(conn, i, val, toSqlLiteral::Store);
             continue;
         }
-    }
-
-    // A row nobody gave anything: a list of no columns is no statement on
-    // Oracle and PostgreSQL. DEFAULT is taken for any column, also one the
-    // database computes or numbers.
-    if (sqlColumns.isEmpty() && 1 + Model->PriKeys.size() < change.row.size())
-    {
-        sqlColumns = connTraits.quote(Model->headerData(1 + Model->PriKeys.size(), Qt::Horizontal, Qt::DisplayRole).toString());
-        sqlValuePlaceHolders = QLatin1String("DEFAULT");
     }
 
     QString sql = INSERT.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlColumns, sqlValuePlaceHolders);
