@@ -4069,10 +4069,13 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
 {
     const QString table = m_pg ? "tora_after_post" : "TORA_AFTER_POST";
     const QString byTrigger = m_pg ? "tora_after_trig" : "TORA_AFTER_TRIG";
+    const QString counted = "TORA_AFTER_AUTO";
+    const QString taken = m_pg ? "tora_after_taken" : "TORA_AFTER_TAKEN";
     m_doing = "after a post " + table;
     const QString name = "Data tab: after a row is added and posted a click with Shift marks the rows seen between the cursor and the click; what is typed right "
                          "after a Post is kept, also one the server remarked on; a row whose key a trigger gives is read back where the database returns the key, "
-                         "and otherwise says that it was not, and takes no change until Refresh";
+                         "and otherwise says that it was not, and takes no change until Refresh; a row whose typed key a trigger turns into another is not "
+                         "taken for the row that has the typed key";
     const auto runAll = [&](const QStringList &statements)
     {
         try
@@ -4098,9 +4101,11 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
     };
     const auto tidy = [&]()
     {
-        runAll({ dropOf(table), dropOf(byTrigger) });
+        runAll({ dropOf(table), dropOf(byTrigger), dropOf(taken) });
         if (m_pg)
-            runAll({ "drop function if exists tora_after_trig_key()" });
+            runAll({ "drop function if exists tora_after_trig_key()", "drop function if exists tora_after_taken_key()" });
+        if (m_mysql)
+            runAll({ dropOf(counted) });
     };
     tidy();
     const bool maria = m_mysql && otherSession("select version()").contains("mariadb", Qt::CaseInsensitive);
@@ -4108,7 +4113,10 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
     make << "create table " + table + (m_oracle ? " (ID number primary key, NOTE varchar2(20), AMOUNT number(5,2))" : " (id int primary key, note varchar(20), amount decimal(5,2))");
     for (int i = 1; i <= 8; ++i)
         make << QString("insert into %1 (id, note, amount) values (%2, 'r%2', %2)").arg(table).arg(i);
-    make << "create table " + byTrigger + (m_oracle ? " (ID number primary key, N number, NOTE varchar2(20))" : " (id int primary key, n int, note varchar(20))")
+    // (MySQL and MariaDB: the key is one the server counts, unless the trigger gives it)
+    make << "create table " + byTrigger + (m_oracle ? " (ID number primary key, N number, NOTE varchar2(20))"
+                                           : m_mysql ? " (id int auto_increment primary key, n int, note varchar(20))"
+                                                     : " (id int primary key, n int, note varchar(20))")
          << "insert into " + byTrigger + " values (1, 0, 'a')";
     if (m_oracle)
         make << "create or replace trigger " + byTrigger + "_BI before insert on " + byTrigger + " for each row begin :new.ID := :new.N + 100; end;";
@@ -4116,7 +4124,22 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
         make << "create function tora_after_trig_key() returns trigger language plpgsql as $$ begin new.id := new.n + 100; return new; end $$"
              << "create trigger " + byTrigger + "_bi before insert on " + byTrigger + " for each row execute function tora_after_trig_key()";
     else
-        make << "create trigger " + byTrigger + "_BI before insert on " + byTrigger + " for each row set new.id = new.n + 100";
+        make << "create trigger " + byTrigger + "_BI before insert on " + byTrigger + " for each row set new.id = if(new.n is null, new.id, new.n + 100)"
+             // a row with the number 0, which a 0 typed into a counted key does not become
+             << "create table " + counted + " (id int auto_increment primary key, note varchar(20))"
+             << "insert into " + counted + " values (1, 'a'), (-1, 'zero')" << "update " + counted + " set id = 0 where id = -1";
+    // a table whose trigger gives a row the key 50 when it is given the key 5, which another row has
+    make << "create table " + taken + (m_oracle ? " (ID number primary key, NOTE varchar2(20))" : " (id int primary key, note varchar(20))")
+         << "insert into " + taken + " values (1, 'one')" << "insert into " + taken + " values (5, 'five')";
+    if (m_oracle)
+        make << "create or replace trigger " + taken + "_BU before update on " + taken
+                + " for each row begin if :new.ID = 5 and :old.ID <> 5 then :new.ID := 50; end if; end;";
+    else if (m_pg)
+        make << "create function tora_after_taken_key() returns trigger language plpgsql as "
+                "$$ begin if new.id = 5 and old.id <> 5 then new.id := 50; end if; return new; end $$"
+             << "create trigger " + taken + "_bu before update on " + taken + " for each row execute function tora_after_taken_key()";
+    else
+        make << "create trigger " + taken + "_BU before update on " + taken + " for each row set new.id = if(new.id = 5 and old.id <> 5, 50, new.id)";
     const QString problem = runAll(make);
     const auto said = [&]()
     {
@@ -4254,6 +4277,20 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
     {
         RecordForm form(data, grid);
         const bool returned = !m_mysql || maria;
+        // (MySQL: a row whose number the server counts first, in the same session: that number is not the next row's)
+        QString numbered = "2";
+        if (m_mysql)
+        {
+            grid->setCurrentIndex(grid->editModel()->index(0, form.column("note")));
+            grid->addRecord();
+            wait(300);
+            const int first = grid->currentIndex().row();
+            grid->editModel()->setData(grid->editModel()->index(first, form.column("note")), "gen", Qt::EditRole);
+            const QString said = post();
+            numbered = grid->editModel()->index(first, form.column("id")).data(Qt::EditRole).toString();
+            if (!said.contains("1 added") || said.contains("not found again") || numbered != "2")
+                wrong << QString("a key the server counts: the row shows the key [%1], said [%2]").arg(numbered, said.left(140));
+        }
         grid->setCurrentIndex(grid->editModel()->index(0, form.column("note")));
         grid->addRecord();
         wait(300);
@@ -4272,14 +4309,87 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
         waitUntil([&] { return !data->hasUncommitted(); }, 15);
         waitQuiet(15);
         const QString stored = all(byTrigger, pair);
+        const QString gen = m_mysql ? QString(" 2=gen") : QString();
+        // (not read back, the row shows no key: above all not the one the server counted for the row before it)
         const bool right = returned
-                           ? !line.contains("not found again") && key == "105" && lineAgain.contains("1 updated") && !waits && stored == "1=a 105=again"
-                           : line.contains("not found again") && key != "105" && !lineAgain.contains("updated") && lineAgain.contains("Refresh") && waits && stored == "1=a 105=trig";
+                           ? !line.contains("not found again") && key == "105" && lineAgain.contains("1 updated") && !waits && stored == "1=a" + gen + " 105=again"
+                           : line.contains("not found again") && key.isEmpty() && !lineAgain.contains("updated") && lineAgain.contains("Refresh") && waits
+                             && stored == "1=a" + gen + " 105=trig";
         if (!typed || !again || !line.contains("1 added") || !right)
             wrong << QString("a key given by a trigger (typed %1, %2; the database returns the key: %3): said [%4], the row's key shows [%5]; changed again [%6], "
                              "still in edit %7; the table holds [%8]").arg(typed).arg(again).arg(returned).arg(line.left(170), key, lineAgain.left(170)).arg(waits).arg(stored);
         else
             did << (returned ? "a trigger's key is read back" : "a trigger's key the database does not return: the row says so and waits for Refresh");
+    }
+    // 4. MySQL and MariaDB: a 0 typed into a key the server counts is the next number, and the row with the number 0 is another one
+    if (m_mysql)
+    {
+        data = nullptr;
+        grid = nullptr;
+        if (!openData(browser, counted, data, grid))
+            wrong << "the Data tab of the table with a counted key did not open";
+        else
+        {
+            RecordForm form(data, grid);
+            grid->setCurrentIndex(grid->editModel()->index(0, form.column("note")));
+            grid->addRecord();
+            wait(300);
+            const int draft = grid->currentIndex().row();
+            const bool typed = grid->editModel()->setData(grid->editModel()->index(draft, form.column("id")), "0", Qt::EditRole)
+                               && grid->editModel()->setData(grid->editModel()->index(draft, form.column("note")), "typed", Qt::EditRole);
+            const QString line = post();
+            const QString shows = grid->editModel()->index(draft, form.column("id")).data(Qt::EditRole).toString() + "="
+                                  + grid->editModel()->index(draft, form.column("note")).data(Qt::EditRole).toString();
+            const bool again = grid->editModel()->setData(grid->editModel()->index(draft, form.column("note")), "again", Qt::EditRole);
+            const QString lineAgain = post();
+            if (data->hasUncommitted())
+                data->commitPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+            const QString stored = all(counted, pair);
+            if (!typed || !again || !line.contains("1 added") || shows != "2=typed" || !lineAgain.contains("1 updated") || stored != "0=zero 1=a 2=again")
+                wrong << QString("a 0 typed into a counted key (typed %1, %2): the new row shows [%3], said [%4] then [%5]; the table holds [%6]")
+                         .arg(typed).arg(again).arg(shows, line.left(120), lineAgain.left(120), stored);
+            else
+                did << "a 0 typed into a counted key is the next number's row";
+        }
+    }
+
+    // 5. a key typed that another row has, and a trigger gives the row another one: by its address (Oracle) the
+    // row is found again; by its key it is not looked for, and the row that has the typed key is left alone
+    data = nullptr;
+    grid = nullptr;
+    if (!openData(browser, taken, data, grid))
+        wrong << "the Data tab of the table whose trigger changes a key did not open";
+    else
+    {
+        RecordForm form(data, grid);
+        const int mine = form.rowOf("note", "one");
+        const bool typed = mine >= 0 && grid->editModel()->setData(grid->editModel()->index(mine, form.column("id")), "5", Qt::EditRole);
+        const QString line = post();
+        const QString shows = mine < 0 ? QString() : grid->editModel()->index(mine, form.column("id")).data(Qt::EditRole).toString() + "="
+                                                     + grid->editModel()->index(mine, form.column("note")).data(Qt::EditRole).toString();
+        const bool again = mine >= 0 && grid->editModel()->setData(grid->editModel()->index(mine, form.column("note")), "changed", Qt::EditRole);
+        const QString lineAgain = post();
+        const bool waits = grid->editModel()->changed();
+        if (waits)
+        {
+            data->cancelEdit();
+            waitQuiet(15);
+        }
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        const QString stored = all(taken, pair);
+        const bool right = m_oracle ? shows == "50=one" && lineAgain.contains("1 updated") && !waits && stored == "5=five 50=changed"
+                                    : line.contains("not found again") && !lineAgain.contains("updated") && lineAgain.contains("Refresh") && waits
+                                      && stored == "5=five 50=one";
+        if (!typed || !again || !right)
+            wrong << QString("a typed key that a trigger changed (typed %1, %2): the row shows [%3], said [%4] then [%5]; the table holds [%6]")
+                     .arg(typed).arg(again).arg(shows, line.left(130), lineAgain.left(130), stored);
+        else
+            did << "a row whose typed key a trigger changed is not taken for the row that has the typed key";
     }
     step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     if (data && data->hasUncommitted())

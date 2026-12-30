@@ -221,6 +221,7 @@ class toResultTableData
         // @param opaque columns that held a long value when the row was read: not compared
         QString lockedAsRead(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, const QSet<int> &opaque, bool toDelete);
         void keyDoubts(QStringList &doubted, QStringList &rounded) const;
+        bool keyHeld(toConnectionSubLoan &conn, const QList<toQValue> &key);
         // the condition that finds a row by the hidden copy of its key
         QString byKey(toConnectionSubLoan &conn, const QList<toQValue> &key);
         // One row of the table, read by its key in the Post's session as the

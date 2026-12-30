@@ -1431,6 +1431,24 @@ bool toResultTableData::postChanges()
                     for (; behind < Changes.size() && Changes[behind].kind == toResultModelEdit::Update
                             && Changes[behind].row[0].getRowDesc().key == number; ++behind)
                         cells << Changes[behind];
+                    // the key the row has after it: a cell of it may be changed
+                    QList<toQValue> key;
+                    key << toQValue();
+                    bool moved = false;
+                    for (int at = 1; at <= Model->getPriKeys().size(); ++at)
+                    {
+                        const QString name = Model->headerData(at, Qt::Horizontal, Qt::DisplayRole).toString();
+                        const toQValue *value = &asRead.at(at);
+                        for (const toResultModelEdit::ChangeSet &cell : std::as_const(cells))
+                            if (cell.columnName == name)
+                            {
+                                value = &cell.newValue;
+                                moved = true;
+                            }
+                        key << toQValue(*value);
+                    }
+                    // (a row that has the new key already is not this one afterwards: a trigger gave this one another)
+                    const bool held = moved && keyHeld(conn, key);
                     if (commitUpdate(conn, asRead, opaque, cells) == 0)
                         untouched << number;
                     else if (!updatedRows.contains(number))
@@ -1438,19 +1456,7 @@ bool toResultTableData::postChanges()
                         updatedRows << number;
                         ++updated;
                     }
-                    // the key the row has now: a cell of it may have been changed
-                    QList<toQValue> key;
-                    key << toQValue();
-                    for (int at = 1; at <= Model->getPriKeys().size(); ++at)
-                    {
-                        const QString name = Model->headerData(at, Qt::Horizontal, Qt::DisplayRole).toString();
-                        const toQValue *value = &asRead.at(at);
-                        for (const toResultModelEdit::ChangeSet &cell : std::as_const(cells))
-                            if (cell.columnName == name)
-                                value = &cell.newValue;
-                        key << toQValue(*value);
-                    }
-                    const std::shared_ptr<toQueryAbstr::Row> now = readByKey(conn, byKey(conn, key));
+                    const std::shared_ptr<toQueryAbstr::Row> now = held ? nullptr : readByKey(conn, byKey(conn, key));
                     if (now)
                         readBack[number] = now;
                     else
@@ -2361,42 +2367,61 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         }
         return rows;
     }
+    // MySQL returns nothing of the row. The key as it was typed is the new
+    // row's only when no row had it before: a trigger may give the row
+    // another one. The number the server counts is asked of the server, and
+    // set to none first: it would else still be an earlier statement's.
+    const bool keyed = mysql && !keys.isEmpty();
+    QList<toQValue> given;
+    given << toQValue();
+    QSet<int> typed;
+    bool held = false;
+    if (keyed)
+    {
+        for (int i = 0; i < keys.size(); ++i)
+        {
+            const auto found = sent.constFind(Model->headerData(i + 1, Qt::Horizontal, Qt::DisplayRole).toString());
+            given << (found != sent.constEnd() ? toQValue(found.value()) : toQValue());
+            if (found != sent.constEnd() && !found.value().isNull())
+                typed << i + 1;
+        }
+        if (typed.size() == keys.size())
+            held = keyHeld(conn, given);
+        QList<toQValue> answered;
+        postBounded(QStringLiteral("SELECT LAST_INSERT_ID(0)"), &answered);
+    }
     rows = postBounded(sql);
     if (rows == 0)
         none();
-    if (!mysql || keys.isEmpty())
+    if (!keyed)
         return rows;
-    // the key as it was given; one part of it may be the number the database counts
-    QList<toQValue> given;
-    given << toQValue();
-    int counted = -1;
-    for (int i = 0; i < keys.size(); ++i)
-    {
-        const auto found = sent.constFind(Model->headerData(i + 1, Qt::Horizontal, Qt::DisplayRole).toString());
-        if (found != sent.constEnd())
-            given << toQValue(found.value());
-        else if (counted < 0)
-        {
-            counted = i + 1;
-            given << toQValue();
-        }
-        else
-            return rows;
-    }
-    if (counted > 0)
-    {
-        // asked of the dictionary, not guessed: LAST_INSERT_ID() also holds the number of an earlier statement
-        const QString column = Model->headerData(counted, Qt::Horizontal, Qt::DisplayRole).toString();
-        QList<toQValue> answer;
-        postBounded(QString("SELECT CASE WHEN extra LIKE '%auto_increment%' THEN LAST_INSERT_ID() END FROM information_schema.columns "
-                            "WHERE table_schema = %1 AND table_name = %2 AND column_name = %3")
-                    .arg(textLiteral(conn, Owner), textLiteral(conn, Table), textLiteral(conn, column)), &answer);
-        if (answer.size() != 1 || answer.at(0).isNull() || answer.at(0).editData() == QLatin1String("0"))
-            return rows;
-        given[counted] = toQValue(answer.at(0).editData());
-    }
-    key = given;
+    QList<toQValue> counted;
+    postBounded(QString("SELECT column_name, LAST_INSERT_ID() FROM information_schema.columns "
+                        "WHERE table_schema = %1 AND table_name = %2 AND extra LIKE '%auto_increment%'")
+                .arg(textLiteral(conn, Owner), textLiteral(conn, Table)), &counted);
+    if (counted.size() == 2 && !counted.at(1).isNull() && counted.at(1).editData() != QLatin1String("0"))
+        for (int i = 0; i < keys.size(); ++i)
+            if (keys.at(i).compare(counted.at(0).editData(), Qt::CaseInsensitive) == 0)
+            {
+                // a number counted for this row is no other row's
+                given[i + 1] = toQValue(counted.at(1).editData());
+                typed << i + 1;
+                held = false;
+            }
+    if (typed.size() == keys.size() && !held)
+        key = given;
     return rows;
+}
+
+// Whether a row has this key now. Asked before a statement that gives a row
+// the key: a row found under it afterwards is the statement's only when
+// there was none.
+bool toResultTableData::keyHeld(toConnectionSubLoan &conn, const QList<toQValue> &key)
+{
+    toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
+    QList<toQValue> answer;
+    postBounded(QStringLiteral("SELECT COUNT(*) FROM %1.%2 WHERE 1=1 %3").arg(connTraits.quote(Owner), connTraits.quote(Table), byKey(conn, key)), &answer);
+    return answer.size() != 1 || answer.at(0).editData() != QLatin1String("0");
 }
 
 unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead, const QSet<int> &opaque)
