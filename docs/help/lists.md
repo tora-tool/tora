@@ -93,6 +93,8 @@ The **SQL** format writes `INSERT` statements with every value as a
 literal the database reads back. From the Data tab they name the table,
 with its schema; from any other grid they say `INSERT INTO tablename`,
 because a query's result has no one table: replace `tablename` yourself.
+For Oracle a long statement is written on several lines, none longer than
+SQL*Plus takes.
 
 ### Excel workbooks {#xlsx}
 <!-- index: Excel; xlsx; workbook -->

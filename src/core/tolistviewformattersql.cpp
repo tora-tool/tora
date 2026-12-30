@@ -105,10 +105,7 @@ bool toListViewFormatterSQL::write(toExportSettings &settings, const QAbstractIt
         dialect = toSqlLiteral::MySql;
     else if (conn.providerIs("QPSQL"))
         dialect = toSqlLiteral::PostgreSql;
-    toSqlLiteral::Formats formats;
-    formats.date = traits.sessionFormat(toConnectionTraits::DateFormat);
-    formats.timestamp = traits.sessionFormat(toConnectionTraits::TimestampFormat);
-    formats.timestampTz = traits.sessionFormat(toConnectionTraits::TimestampTzFormat);
+    const toSqlLiteral::Formats formats = toSqlInsert::formats(traits);
 
     if (toConfigurationNewSingle::Instance().option(Editor::KeywordUpperBool).toBool())
         sql = "INSERT INTO %1%2 VALUES (%3);";
@@ -148,13 +145,9 @@ bool toListViewFormatterSQL::write(toExportSettings &settings, const QAbstractIt
         columnNames = columnNames.left(columnNames.length() - 2) + ")";
     }
 
-    // SQL*Plus and Toad ask for a value at every "&" in a text, and
-    // SQL*Plus ends a statement at a blank line, inside a text too
-    if (dialect == toSqlLiteral::Oracle)
+    for (const QString &line : toSqlInsert::before(dialect))
     {
-        output = "SET DEFINE OFF;";
-        endLine(output);
-        output += "SET SQLBLANKLINES ON;";
+        output += line;
         endLine(output);
     }
     if (!flush(sink, output))
@@ -180,79 +173,16 @@ bool toListViewFormatterSQL::write(toExportSettings &settings, const QAbstractIt
             // the value itself, not the text the grid shows for it
             const QVariant currVal(model->data(mi, Qt::UserRole));
 
-            if (currVal.canConvert<toQValue::complexType*>() && currVal.value<toQValue::complexType*>())
-            {
-                // a LOB: read whole
-                toQValue::complexType *lob = currVal.value<toQValue::complexType*>();
-                if (lob->isBinary())
-                {
-                    // no more is read than a literal can hold
-                    const qsizetype most = dialect == toSqlLiteral::Oracle ? 2000 : -1;
-                    QByteArray bytes;
-                    bool whole = true;
-                    try
-                    {
-                        while (most < 0 || bytes.size() <= most)
-                        {
-                            const QByteArray piece = lob->read(bytes.size());
-                            if (piece.isEmpty())
-                                break;
-                            bytes += piece;
-                        }
-                    }
-                    catch (...)
-                    {
-                        whole = false;
-                    }
-                    if (!whole && settings.notWritten.isEmpty())
-                        settings.notWritten = QString::fromLatin1("row %1, column %2: a LOB that could not be read")
-                                              .arg(row + 1).arg(model->headerData(i, Qt::Horizontal).toString());
-                    else if (whole && most >= 0 && bytes.size() > most && settings.notWritten.isEmpty())
-                        settings.notWritten = QString::fromLatin1("row %1, column %2: a LOB of more than %3 bytes, more than a literal can hold")
-                                              .arg(row + 1).arg(model->headerData(i, Qt::Horizontal).toString()).arg(most);
-                    if (!whole)
-                        values += QString::fromLatin1("NULL /* a LOB that could not be read, not exported */");
-                    else if (most >= 0 && bytes.size() > most)
-                        values += QString::fromLatin1("NULL /* a LOB of more than %1 bytes: more than a literal can hold, not exported */").arg(most);
-                    else
-                        values += toSqlLiteral::binary(dialect, bytes);
-                }
-                else if (!lob->readable())
-                    values += toSqlLiteral::longText(dialect, lob->userData());
-                else
-                {
-                    // its text and whether all of it came are two answers:
-                    // a value may itself hold the words of a failure
-                    QByteArray bytes;
-                    QString why;
-                    if (lob->readWhole(bytes, why))
-                        values += toSqlLiteral::longText(dialect, QString::fromUtf8(bytes));
-                    else
-                    {
-                        if (settings.notWritten.isEmpty())
-                            settings.notWritten = QString::fromLatin1("row %1, column %2: a LOB that could not be read%3")
-                                                  .arg(row + 1).arg(model->headerData(i, Qt::Horizontal).toString(),
-                                                       why.simplified().isEmpty() ? QString() : QString::fromLatin1(" (%1)").arg(why.simplified()));
-                        values += QString::fromLatin1("NULL /* a LOB that could not be read, not exported */");
-                    }
-                }
-            }
-            else
-            {
-                const QString literal = toSqlLiteral::value(dialect, i < hdr.size() ? hdr.at(i).datatype : QString(), currVal, formats);
-                // Oracle: a RAW literal holds at most 2,000 bytes
-                if (literal.startsWith(QLatin1String("NULL /*")) && settings.notWritten.isEmpty())
-                    settings.notWritten = QString::fromLatin1("row %1, column %2: %3")
-                                          .arg(row + 1).arg(model->headerData(i, Qt::Horizontal).toString(),
-                                               literal.mid(8).chopped(3).trimmed());
-                values += literal;
-            }
+            QString why;
+            values += toSqlInsert::value(dialect, i < hdr.size() ? hdr.at(i).datatype : QString(), currVal, formats, why);
+            if (!why.isEmpty() && settings.notWritten.isEmpty())
+                settings.notWritten = QString::fromLatin1("row %1, column %2: %3").arg(row + 1).arg(model->headerData(i, Qt::Horizontal).toString(), why);
 
             values += ", ";
         }
         values = values.left(values.length() - 2);
         // in one step: a "%1" inside a value is not a place to fill
-        QString line(sql.arg(objectName, columnNames, values));
+        QString line(toSqlLiteral::inLines(dialect, sql.arg(objectName, columnNames, values)));
         endLine(line);
         output += line;
         if (!flush(sink, output))
@@ -260,4 +190,79 @@ bool toListViewFormatterSQL::write(toExportSettings &settings, const QAbstractIt
     }
 
     return true;
+}
+
+toSqlLiteral::Formats toSqlInsert::formats(const toConnectionTraits &traits)
+{
+    toSqlLiteral::Formats formats;
+    formats.date = traits.sessionFormat(toConnectionTraits::DateFormat);
+    formats.timestamp = traits.sessionFormat(toConnectionTraits::TimestampFormat);
+    formats.timestampTz = traits.sessionFormat(toConnectionTraits::TimestampTzFormat);
+    return formats;
+}
+
+QStringList toSqlInsert::before(toSqlLiteral::Dialect dialect)
+{
+    if (dialect != toSqlLiteral::Oracle)
+        return QStringList();
+    return { QStringLiteral("SET DEFINE OFF;"), QStringLiteral("SET SQLBLANKLINES ON;") };
+}
+
+QString toSqlInsert::value(toSqlLiteral::Dialect dialect, const QString &datatype, const QVariant &value,
+                           const toSqlLiteral::Formats &formats, QString &why)
+{
+    why.clear();
+    if (value.canConvert<toQValue::complexType*>() && value.value<toQValue::complexType*>())
+    {
+        // a LOB: read whole
+        toQValue::complexType *lob = value.value<toQValue::complexType*>();
+        if (lob->isBinary())
+        {
+            // no more is read than a literal can hold
+            const qsizetype most = dialect == toSqlLiteral::Oracle ? 2000 : -1;
+            QByteArray bytes;
+            bool whole = true;
+            try
+            {
+                while (most < 0 || bytes.size() <= most)
+                {
+                    const QByteArray piece = lob->read(bytes.size());
+                    if (piece.isEmpty())
+                        break;
+                    bytes += piece;
+                }
+            }
+            catch (...)
+            {
+                whole = false;
+            }
+            if (!whole)
+            {
+                why = QString::fromLatin1("a LOB that could not be read");
+                return QString::fromLatin1("NULL /* a LOB that could not be read, not exported */");
+            }
+            if (most >= 0 && bytes.size() > most)
+            {
+                why = QString::fromLatin1("a LOB of more than %1 bytes, more than a literal can hold").arg(most);
+                return QString::fromLatin1("NULL /* a LOB of more than %1 bytes: more than a literal can hold, not exported */").arg(most);
+            }
+            return toSqlLiteral::binary(dialect, bytes);
+        }
+        if (!lob->readable())
+            return toSqlLiteral::longText(dialect, lob->userData());
+        // its text and whether all of it came are two answers:
+        // a value may itself hold the words of a failure
+        QByteArray bytes;
+        QString failure;
+        if (lob->readWhole(bytes, failure))
+            return toSqlLiteral::longText(dialect, QString::fromUtf8(bytes));
+        why = QString::fromLatin1("a LOB that could not be read%1")
+              .arg(failure.simplified().isEmpty() ? QString() : QString::fromLatin1(" (%1)").arg(failure.simplified()));
+        return QString::fromLatin1("NULL /* a LOB that could not be read, not exported */");
+    }
+    const QString literal = toSqlLiteral::value(dialect, datatype, value, formats);
+    // Oracle: a RAW literal holds at most 2,000 bytes
+    if (literal.startsWith(QLatin1String("NULL /*")))
+        why = literal.mid(8).chopped(3).trimmed();
+    return literal;
 }

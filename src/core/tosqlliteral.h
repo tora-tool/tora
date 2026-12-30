@@ -41,6 +41,15 @@ namespace toSqlLiteral
     // written as a literal there: NULL with a comment that says so),
     // X'..' (MySQL), '\x..' (PostgreSQL)
     TORA_EXPORT QString binary(Dialect dialect, const QByteArray &bytes);
+    // A statement made of these literals as a script file holds it. Oracle:
+    // SQL*Plus refuses a line that is too long, so the statement is broken
+    // after a "," and before a "||" outside texts, names and comments, and a
+    // text too long for a line goes on as '..' || '..' on the next one. No
+    // line ends in a way SQL*Plus reads as its own (";", "-") or is one ("/",
+    // "."). The other dialects: as it is.
+    TORA_EXPORT QString inLines(Dialect dialect, const QString &statement);
+    // the most bytes of a line inLines() writes, where a text can be divided
+    enum { OracleLineBytes = 2400 };
     // What an operand of a statement is for: a value to store, or one to
     // find a row by
     enum Use { Store, Find };

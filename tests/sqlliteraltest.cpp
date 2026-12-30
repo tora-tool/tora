@@ -138,6 +138,60 @@ int main()
     same("MySQL decimal", value(MySql, "DECIMAL(10)", QString("1.50"), none), "1.50");
     same("MySQL double", value(MySql, "DOUBLE", 1.5, none), "1.5");
 
+    // a statement in lines, for a script SQL*Plus reads
+    {
+        // what is wrong with the lines: too long, or an end or a line SQL*Plus takes for its own
+        const auto lines = [](const QString &written) {
+            QStringList wrong;
+            const QStringList all = written.split('\n');
+            for (int i = 0; i < all.size(); ++i)
+            {
+                const QString &line = all.at(i);
+                if (line.toUtf8().size() > OracleLineBytes)
+                    wrong << QString("line %1 has %2 bytes").arg(i + 1).arg(line.toUtf8().size());
+                if (QString::fromUtf8(line.toUtf8()) != line)
+                    wrong << QString("line %1 has half a character").arg(i + 1);
+                if (i + 1 < all.size() && !line.endsWith(',') && !line.endsWith('\'') && !line.endsWith(')'))
+                    wrong << QString("line %1 ends with [%2]").arg(i + 1).arg(line.right(3));
+                if (i && all.at(i - 1).endsWith('\'') && !line.startsWith("||"))
+                    wrong << QString("line %1 begins with [%2]").arg(i + 1).arg(line.left(3));
+            }
+            return wrong.isEmpty() ? QString("%1 lines").arg(all.size()) : wrong.join("; ");
+        };
+        // the statement the lines are, with the texts joined again
+        const auto joined = [](QString written) {
+            written.replace("'\n|| '", "");
+            written.replace(",\n", ",");
+            written.replace("\n||", " ||");
+            return written;
+        };
+        const QString small = "INSERT INTO \"A\".\"T\" (\"ID\",\"NAME\") VALUES (1,'it''s, here || there');";
+        same("a statement that fits is left as it is", inLines(Oracle, small), small);
+        const QString longLine = "INSERT INTO t VALUES (" + QStringList(QList<QString>(900, "'a, b || c'")).join(",") + ");";
+        same("other dialects have no lines to keep", inLines(MySql, longLine), longLine);
+        const QString byValue = inLines(Oracle, longLine);
+        same("many values: lines that fit", lines(byValue), "5 lines");
+        same("many values: the same statement", joined(byValue), longLine);
+        same("many values: no text is divided", QString::number(byValue.count("'\n")), "0");
+        // a text longer than a line, of nothing but quotes, commas and bars
+        const QString quotes = "INSERT INTO t VALUES (" + text(Oracle, QString(1300, '\'') + QString(", || ").repeated(300)) + ",2);";
+        const QString divided = inLines(Oracle, quotes);
+        same("a long text: lines that fit", lines(divided), "2 lines");
+        same("a long text: the same statement", joined(divided), quotes);
+        // a CLOB by pieces, three bytes to a character, and one of characters in two halves
+        const QString clob = "INSERT INTO t VALUES (" + longText(Oracle, QString(2500, QChar(0x20AC))) + ");";
+        same("pieces of a CLOB: lines that fit", lines(inLines(Oracle, clob)), "4 lines");
+        same("pieces of a CLOB: the same statement", joined(inLines(Oracle, clob)), clob);
+        const QString pairs = "INSERT INTO t VALUES (" + text(Oracle, QString::fromUcs4(U"\U0001F600").repeated(700)) + ");";
+        same("characters in two halves: lines that fit", lines(inLines(Oracle, pairs)), "2 lines");
+        same("characters in two halves: the same statement", joined(inLines(Oracle, pairs)), pairs);
+        // a comma or bars in a name or a comment end no line
+        const QString named = "INSERT INTO t (\"A,B\",\"C||D\") VALUES (NULL /* a, b || c */," + QStringList(QList<QString>(600, "12345")).join(",") + ");";
+        const QString byName = inLines(Oracle, named);
+        same("names and comments: the same statement", joined(byName), named);
+        same("names and comments are whole", QString::number(byName.contains("\"A,B\",\"C||D\") VALUES (NULL /* a, b || c */,")), "1");
+    }
+
     if (failed)
         printf("%d failed\n", failed);
     return failed ? 1 : 0;

@@ -31,7 +31,7 @@ Then press **Perform defined extraction**.
 | **Include storage**, **parallel**, **partition specification** | The physical settings of tables and indexes. |
 | **Include indexes**, **grants**, **constraints** | What belongs to the tables. |
 | **Generate prompts**, **Generate header** | `PROMPT` lines and a header (Extract only). |
-| **Include content of tables** | `INSERT` statements for the rows, committed every **Commit distance** rows (0: once per table; Extract only). |
+| **Include content of tables** | `INSERT` statements for the rows, committed every **Commit distance** rows (0: once per table; Extract only). The values are written as the **SQL** format of Copy As and Export writes them, a LOB with its content, and a column that is `INVISIBLE` is included. A BLOB of more than 2,000 bytes cannot be written as a value: it is `NULL` with a comment, and a line after the table's rows says how many there were. |
 | **Generated schema** | Writes the objects with the same schema, none, or another name. |
 
 Whether TOra uses Oracle's `DBMS_METADATA` to write the DDL is set in

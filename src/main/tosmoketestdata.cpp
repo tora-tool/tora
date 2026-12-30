@@ -2072,6 +2072,131 @@ void toSmokeTest::backslashModeTest(toBrowser *browser)
     step(tab, wrong.isEmpty(), wrong.isEmpty() ? QString("[%1], then [%2]; sessions afterward: %3").arg(changed, deleted, still) : wrong.join(" | "));
 }
 
+// Oracle: the rows of a table in an extracted script. Every value is written
+// by its type, as "SQL" in Copy As writes it: a LOB with its content, a text
+// with line ends in a form SQL*Plus does not cut into statements, a column
+// that is INVISIBLE too. Judged by what the table holds after the script ran.
+void toSmokeTest::extractRowsTest()
+{
+    if (!m_oracle)
+        return;
+    m_doing = "the rows of an extracted script";
+    const QString whole = "Schema extract, Oracle: the rows come back whole from the script: a CLOB, an NCLOB, a BLOB, dates, an INVISIBLE column, "
+                          "and a text with a statement on a line of its own";
+    const QString plus = "Schema extract, Oracle: run by SQL*Plus the script stores the same rows and carries out nothing that is only text in a row";
+    const QString notes = "TORA_X_NOTES", victim = "TORA_X_VICTIM";
+    const auto dropOf = [&](const QString &name) { return "begin execute immediate 'drop table " + name + " purge'; exception when others then null; end;"; };
+    otherSession(dropOf(notes));
+    otherSession(dropOf(victim));
+    const auto gone = qScopeGuard([&] { otherSession(dropOf(notes)); otherSession(dropOf(victim)); });
+    const QString made = otherSession("create table " + notes + " (ID number primary key, NOTE varchar2(400), BIG clob, NBIG nclob, BYTES blob, "
+                                      "DAY date, STAMP timestamp, HID number invisible)")
+                         + otherSession("create table " + victim + " (ID number primary key)");
+    otherChange("insert into " + victim + " values (1)");
+    // a note that reads like a script, a CLOB of 105,000 characters, three bytes
+    otherSession("declare big clob; begin "
+                 "dbms_lob.createtemporary(big, true); "
+                 "for i in 1 .. 105 loop dbms_lob.writeappend(big, 1000, rpad('row ' || i || ' & more;', 1000, 'x')); end loop; "
+                 "insert into " + notes + " (ID, NOTE, BIG, NBIG, BYTES, DAY, STAMP, HID) values (1, "
+                 "'What I ran yesterday;' || chr(10) || 'delete from " + victim + " where id = 1;' || chr(10) || 'it worked & was done', "
+                 "big, to_nclob('an nclob, ' || unistr('\\00FC')), hextoraw('00FF10'), date '2024-02-29', timestamp '2024-02-29 13:05:09.25', 7); "
+                 // more bytes than a literal holds: said, not left out in silence
+                 "insert into " + notes + " (ID, NOTE, BYTES, HID) values (2, 'plain', utl_raw.copies(hextoraw('AB'), 3000), 8); "
+                 "commit; end;");
+    const QString print = "select listagg(id || ':' || standard_hash(note, 'MD5') || ':' || dbms_lob.getlength(big) || ':' || "
+                          "standard_hash(dbms_lob.substr(big, 2000, 103001), 'MD5') || ':' || to_char(nbig) || ':' || rawtohex(dbms_lob.substr(bytes, 8, 1)) || ':' || "
+                          "to_char(day, 'YYYY-MM-DD') || ':' || to_char(stamp, 'YYYY-MM-DD HH24:MI:SS.FF2') || ':' || hid, ' | ') within group (order by id) from " + notes;
+    const QString before = otherSession(print);
+    QString script, why;
+    try
+    {
+        toExtract extract(*m_connection, nullptr);
+        extract.setHeading(false);
+        extract.setPrompt(false);
+        extract.setCode(false);
+        extract.setContents(true, 0);
+        QList<QPair<QString, toCache::ObjectRef> > objects;
+        const QString owner = m_connection->user().toUpper();
+        objects.append(QPair<QString, toCache::ObjectRef>("TABLE CONTENTS", toCache::ObjectRef(owner, notes, owner)));
+        script = extract.create(objects);
+    }
+    catch (const QString &thrown)
+    {
+        why = thrown;
+    }
+    // the second row's bytes do not fit a literal: NULL in the script, and the script says so
+    const QString expected = QString(before).replace(":ABABABABABABABAB:", "::");
+    const auto runAll = [&](const QStringList &statements)
+    {
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            for (const QString &sql : statements)
+            {
+                toQuery query(session, sql, toQueryParams());
+                query.eof();
+            }
+            session->commit();
+        }
+        catch (const QString &said)
+        {
+            return said;
+        }
+        return QString();
+    };
+    QStringList statements;
+    statements << "delete from " + notes;
+    for (const toScriptSplit::Statement &statement : toScriptSplit::split(script, toScriptSplit::Oracle))
+        if (!statement.sqlplus)
+            statements << statement.sql;
+    const QString problem = runAll(statements);
+    const QString after = otherSession(print);
+    // SQL*Plus ends a statement at a ";" that ends a line: no INSERT has one before its own end
+    int cut = 0;
+    for (const QString &line : script.split('\n'))
+        cut += line.trimmed().endsWith(';') && !line.trimmed().endsWith(");") && !line.startsWith("SET ") && !line.startsWith("COMMIT");
+    const bool said = script.contains("could not be written") && script.contains("NULL /*");
+    // where what the table holds now parts from what it held
+    const auto parts = [](const QString &got, const QString &wanted)
+    {
+        int at = 0;
+        while (at < got.size() && at < wanted.size() && got.at(at) == wanted.at(at))
+            ++at;
+        return got == wanted ? QString("the same") : QString("at %1: [%2] for [%3]").arg(at).arg(got.mid(qMax(0, at - 20), 70), wanted.mid(qMax(0, at - 20), 70));
+    };
+    step(whole, why.isEmpty() && !made.contains("error") && problem.isEmpty() && before.contains(":105000:") && after == expected && cut == 0 && said
+         && script.contains("SET DEFINE OFF") && otherSession("select count(*) from " + victim) == "1",
+         QString("extract: %1; made: %2; run: %3; lines that end a statement inside a text: %4; says what it left out: %5; the table afterward: %6")
+             .arg(why.left(150), made.left(60), problem.simplified().left(200)).arg(cut).arg(said).arg(parts(after, expected)));
+
+    // the same script through SQL*Plus, where one is installed
+    const QString program = qEnvironmentVariable("ORACLE_HOME").isEmpty() ? QString() : qEnvironmentVariable("ORACLE_HOME") + "/bin/sqlplus";
+    if (program.isEmpty() || !QFile::exists(program))
+    {
+        step(plus + ": skipped", true, "no SQL*Plus here");
+        return;
+    }
+    runAll({ "delete from " + notes });
+    QProcess run;
+    run.setProcessChannelMode(QProcess::MergedChannels);
+    run.start(program, { "-s", "-L" });
+    QString heard;
+    if (run.waitForStarted(10000))
+    {
+        // the login on its input, never on the command line
+        const QString where = m_connection->database().contains('/') ? m_connection->database() : m_connection->host() + "/" + m_connection->database();
+        run.write((m_connection->user() + "/\"" + m_connection->password() + "\"@" + where + "\n").toUtf8());
+        run.write(script.toUtf8());
+        run.write("\nexit\n");
+        run.closeWriteChannel();
+        run.waitForFinished(120000);
+        heard = QString::fromUtf8(run.readAll()).simplified();
+    }
+    const QString byPlus = otherSession(print), left = otherSession("select count(*) from " + victim);
+    step(plus, byPlus == expected && left == "1" && !heard.contains("ORA-") && !heard.contains("SP2-"),
+         QString("the other table has %1 row; SQL*Plus said: %2; the table afterward: %3").arg(left, heard.left(200), parts(byPlus, expected)));
+}
+
 void toSmokeTest::recordFormAlone(bool chosenOnly)
 {
     toBrowser *browser = nullptr;

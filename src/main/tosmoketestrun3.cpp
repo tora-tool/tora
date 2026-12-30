@@ -50,6 +50,8 @@ void toSmokeTest::runPart3()
     }
     if (alive && browser && !editTable.isEmpty())
         exportSqlTest(browser);
+    if (alive)
+        extractRowsTest();
     // TORA_SMOKE_ONLY=exportsql: the steps up to here, which end with Export as SQL's
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("exportsql"))
     {

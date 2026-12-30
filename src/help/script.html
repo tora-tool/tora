@@ -28,7 +28,7 @@ code, pre { font-family: monospace; }
 <tr><td><b>Include storage</b>, <b>parallel</b>, <b>partition specification</b></td><td>The physical settings of tables and indexes.</td></tr>
 <tr><td><b>Include indexes</b>, <b>grants</b>, <b>constraints</b></td><td>What belongs to the tables.</td></tr>
 <tr><td><b>Generate prompts</b>, <b>Generate header</b></td><td><code>PROMPT</code> lines and a header (Extract only).</td></tr>
-<tr><td><b>Include content of tables</b></td><td><code>INSERT</code> statements for the rows, committed every <b>Commit distance</b> rows (0: once per table; Extract only).</td></tr>
+<tr><td><b>Include content of tables</b></td><td><code>INSERT</code> statements for the rows, committed every <b>Commit distance</b> rows (0: once per table; Extract only). The values are written as the <b>SQL</b> format of Copy As and Export writes them, a LOB with its content, and a column that is <code>INVISIBLE</code> is included. A BLOB of more than 2,000 bytes cannot be written as a value: it is <code>NULL</code> with a comment, and a line after the table&#x27;s rows says how many there were.</td></tr>
 <tr><td><b>Generated schema</b></td><td>Writes the objects with the same schema, none, or another name.</td></tr>
 </table>
 <p>Whether TOra uses Oracle&#x27;s <code>DBMS_METADATA</code> to write the DDL is set in Preferences, on the Oracle provider&#x27;s page (<b>Use DBMS_METADATA</b>).</p>

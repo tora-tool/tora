@@ -36,13 +36,37 @@
 #define TOLISTVIEWFORMATTERSQL_H
 
 #include "core/tolistviewformatter.h"
+#include "core/tora_export.h"
+#include "core/tosqlliteral.h"
 
 #include <QtCore/QString>
+#include <QtCore/QStringList>
+#include <QtCore/QVariant>
 
 #include <map>
 #include <list>
 
 typedef std::map<QString, int> SQLTypeMap;
+
+class toConnectionTraits;
+
+// The one writer of the values in INSERT statements that TOra makes of rows
+// it read: "SQL" in Copy As and Export, and the rows of an extracted script.
+namespace toSqlInsert
+{
+    // A value as the statement names it, by the type of its column: a LOB
+    // read whole, bytes as bytes, a date by the session's format. What
+    // cannot be written is NULL with a comment that says why, and `why` has
+    // the reason then; else it is empty.
+    TORA_EXPORT QString value(toSqlLiteral::Dialect dialect, const QString &datatype, const QVariant &value,
+                              const toSqlLiteral::Formats &formats, QString &why);
+    // The formats a session of the connection shows dates in, which read them back
+    TORA_EXPORT toSqlLiteral::Formats formats(const toConnectionTraits &traits);
+    // What a script of INSERTs begins with: SQL*Plus and Toad ask for a value
+    // at every "&" in a text, and SQL*Plus ends a statement at a blank line,
+    // inside a text too
+    TORA_EXPORT QStringList before(toSqlLiteral::Dialect dialect);
+}
 
 class toListViewFormatterSQL : public toListViewFormatter
 {

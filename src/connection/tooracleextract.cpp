@@ -35,6 +35,7 @@
 #include "connection/tooracleextract.h"
 #include "core/toconnectiontraits.h"
 #include "core/toconfiguration.h"
+#include "core/tolistviewformattersql.h"
 #include "core/toquery.h"
 #include "core/tosql.h"
 #include "core/utils.h"
@@ -3467,80 +3468,63 @@ void toOracleExtract::createTableContents(const QString &owner, const QString &n
             stream << QString("PROMPT CONTENTS OF %1.%2\n\n").arg(quote(owner)).arg(quote(name));
 
         toConnectionSubLoan conn(ext.connection());
-        toQuery query(conn, QString("SELECT * FROM %1.%2").arg(quote(owner)).arg(quote(name)), toQueryParams());
+        // The columns a row is made of: an INVISIBLE one too, which SELECT *
+        // leaves out; not one the database computes, which takes no value
+        QStringList columns;
+        {
+            toQuery named(conn, QString("SELECT column_name FROM sys.all_tab_cols WHERE owner = :o<char[128]> AND table_name = :t<char[128]> "
+                                        "AND user_generated = 'YES' AND virtual_column = 'NO' ORDER BY column_id NULLS LAST, internal_column_id"),
+                          toQueryParams() << owner << name);
+            while (!named.eof())
+                columns << ext.connection().getTraits().quote((QString)named.readValue());
+        }
+        toQuery query(conn, QString("SELECT %1 FROM %2.%3").arg(columns.isEmpty() ? QString("*") : columns.join(","), quote(owner), quote(name)),
+                      toQueryParams());
 
         toQColumnDescriptionList desc = query.describe();
         int cols = query.columns();
-        bool first = true;
-        QString dateformat(toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfDateFormat).toString());
+        const toSqlLiteral::Formats formats = toSqlInsert::formats(ext.connection().getTraits());
 
         QString beg = QString("INSERT INTO %1.%2 (").arg(quote(owner)).arg(quote(name));
-        bool *dates = new bool[desc.size()];
-        try
+        QStringList types, names;
+        for (toQColumnDescriptionList::iterator i = desc.begin(); i != desc.end(); i++)
         {
-            int num = 0;
-            for (toQColumnDescriptionList::iterator i = desc.begin(); i != desc.end(); i++)
-            {
-                if (first)
-                    first = false;
-                else
-                    beg += ",";
-                beg += (*i).Name;
-                dates[num] = (*i).Datatype.contains("DATE");
-                num++;
-            }
-            beg += ") VALUES (";
-
-            QRegularExpression find("'");
-
-            int row = 0;
-            int maxRow = ext.getCommitDistance();
-
-            while (!query.eof())
-            {
-                QString line = beg;
-                first = true;
-                for (int i = 0; i < cols; i++)
-                {
-                    if (first)
-                        first = false;
-                    else
-                        line += ",";
-                    QString val = (QString)query.readValue();
-                    if (dates[i])
-                    {
-                        if (val.isNull())
-                            line += "NULL";
-                        else
-                            line += QString("TO_DATE('%1','%2')").arg(val).arg(dateformat);
-                    }
-                    else
-                    {
-                        if (val.isNull())
-                            line += "NULL";
-                        else
-                        {
-                            val.replace(find, "''");
-                            line += "'";
-                            line += val;
-                            line += "'";
-                        }
-                    };
-                }
-                line += ");\n";
-                stream << line;
-
-                row++;
-                if (maxRow > 0 && row % maxRow == 0)
-                    stream << "COMMIT;\n";
-            }
+            names << ext.connection().getTraits().quote((*i).Name);
+            types << (*i).Datatype;
         }
-        catch (...)
+        beg += names.join(",") + ") VALUES (";
+
+        for (const QString &line : toSqlInsert::before(toSqlLiteral::Oracle))
+            stream << line << "\n";
+
+        int row = 0;
+        int maxRow = ext.getCommitDistance();
+        // what could not be written as a text is NULL with a comment at its place; counted, and said below
+        int lost = 0;
+        QString firstLost;
+
+        while (!query.eof())
         {
-            delete[] dates;
-            throw;
+            QStringList values;
+            for (int i = 0; i < cols; i++)
+            {
+                // by the type of the column, as "SQL" in Copy As writes it: a LOB
+                // read whole, a line end as CHR(10) (SQL*Plus ends a statement at
+                // a ";" that ends a line, inside a text too)
+                QString why;
+                values << toSqlInsert::value(toSqlLiteral::Oracle, types.value(i), query.readValue().toQVariant(), formats, why);
+                if (!why.isEmpty() && !lost++)
+                    firstLost = QString("row %1, column %2: %3").arg(row + 1).arg(names.value(i), why);
+            }
+            stream << toSqlLiteral::inLines(toSqlLiteral::Oracle, beg + values.join(",") + ");") << "\n";
+
+            row++;
+            if (maxRow > 0 && row % maxRow == 0)
+                stream << "COMMIT;\n";
         }
-        delete[] dates;
+        if (lost)
+            stream << QString("-- %1.%2: %3 of its values could not be written and are NULL above, each with a comment that says why. The first: %4\n")
+                   .arg(quote(owner), quote(name)).arg(lost).arg(firstLost);
         stream << "COMMIT;\n\n";
     }
 }

@@ -175,6 +175,127 @@ QString toSqlLiteral::longText(Dialect dialect, const QString &value, int textMo
     return pieces.isEmpty() ? QString::fromLatin1("EMPTY_CLOB()") : pieces.join(QLatin1String(" || "));
 }
 
+QString toSqlLiteral::inLines(Dialect dialect, const QString &statement)
+{
+    if (dialect != Oracle || statement.toUtf8().size() <= OracleLineBytes)
+        return statement;
+    // the pieces a line may end between: each ends after a "," or before a "||"
+    enum Where { Code, Text, Name, Comment };
+    QStringList pieces;
+    {
+        Where in = Code;
+        int from = 0;
+        for (int i = 0; i < statement.size(); ++i)
+        {
+            const QChar c = statement.at(i), next = i + 1 < statement.size() ? statement.at(i + 1) : QChar();
+            switch (in)
+            {
+                case Text:
+                    if (c == QLatin1Char('\'') && next == QLatin1Char('\''))
+                        ++i;
+                    else if (c == QLatin1Char('\''))
+                        in = Code;
+                    break;
+                case Name:
+                    if (c == QLatin1Char('"'))
+                        in = Code;
+                    break;
+                case Comment:
+                    if (c == QLatin1Char('*') && next == QLatin1Char('/'))
+                    {
+                        ++i;
+                        in = Code;
+                    }
+                    break;
+                case Code:
+                    if (c == QLatin1Char('\''))
+                        in = Text;
+                    else if (c == QLatin1Char('"'))
+                        in = Name;
+                    else if (c == QLatin1Char('/') && next == QLatin1Char('*'))
+                    {
+                        ++i;
+                        in = Comment;
+                    }
+                    else if (c == QLatin1Char(','))
+                    {
+                        pieces << statement.mid(from, i + 1 - from);
+                        from = i + 1;
+                    }
+                    else if (c == QLatin1Char('|') && next == QLatin1Char('|'))
+                    {
+                        if (i > from)
+                            pieces << statement.mid(from, i - from);
+                        from = i;
+                        ++i;
+                    }
+                    break;
+            }
+        }
+        pieces << statement.mid(from);
+    }
+    QString out;
+    qsizetype line = 0;         // the bytes of the line being written
+    const auto newLine = [&]() {
+        while (out.endsWith(QLatin1Char(' ')))
+            out.chop(1);
+        out += QLatin1Char('\n');
+        line = 0;
+    };
+    for (QString piece : pieces)
+    {
+        qsizetype bytes = piece.toUtf8().size();
+        if (line && line + bytes > OracleLineBytes)
+        {
+            newLine();
+            while (piece.startsWith(QLatin1Char(' ')))
+                piece.remove(0, 1);
+            bytes = piece.toUtf8().size();
+        }
+        if (bytes <= OracleLineBytes)
+        {
+            out += piece;
+            line += bytes;
+            continue;
+        }
+        // longer than a line by itself: its texts are divided
+        Where in = Code;
+        for (int i = 0; i < piece.size(); ++i)
+        {
+            // what stays together: a character of two halves, the two quotes that are one in a text
+            int length = 1;
+            if (piece.at(i).isHighSurrogate() && i + 1 < piece.size())
+                length = 2;
+            const bool quote = piece.at(i) == QLatin1Char('\'');
+            if (in == Text && quote && i + 1 < piece.size() && piece.at(i + 1) == QLatin1Char('\''))
+                length = 2;
+            const QString unit = piece.mid(i, length);
+            const qsizetype size = unit.toUtf8().size();
+            const bool closes = in == Text && quote && length == 1;
+            // room is kept for the quote that closes the line's part of the text
+            if (in == Text && !closes && line + size + 1 > OracleLineBytes)
+            {
+                out += QLatin1Char('\'');
+                newLine();
+                out += QLatin1String("|| '");
+                line = 4;
+            }
+            out += unit;
+            line += size;
+            i += length - 1;
+            if (in == Code && quote)
+                in = Text;
+            else if (closes)
+                in = Code;
+            else if (in == Code && piece.at(i) == QLatin1Char('"'))
+                in = Name;
+            else if (in == Name && piece.at(i) == QLatin1Char('"'))
+                in = Code;
+        }
+    }
+    return out;
+}
+
 QString toSqlLiteral::binary(Dialect dialect, const QByteArray &bytes)
 {
     const QString hex = QString::fromLatin1(bytes.toHex().toUpper());
