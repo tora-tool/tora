@@ -3469,11 +3469,15 @@ void toOracleExtract::createTableContents(const QString &owner, const QString &n
 
         toConnectionSubLoan conn(ext.connection());
         // The columns a row is made of: an INVISIBLE one too, which SELECT *
-        // leaves out; not one the database computes, which takes no value
+        // leaves out; not one the database computes, which takes no value.
+        // (Oracle calls an XMLTYPE column virtual as well, its content lying
+        // in a hidden column beside it; a computed column is never of a type
+        // that has an owner.)
         QStringList columns;
         {
             toQuery named(conn, QString("SELECT column_name FROM sys.all_tab_cols WHERE owner = :o<char[128]> AND table_name = :t<char[128]> "
-                                        "AND user_generated = 'YES' AND virtual_column = 'NO' ORDER BY column_id NULLS LAST, internal_column_id"),
+                                        "AND user_generated = 'YES' AND (virtual_column = 'NO' OR data_type_owner IS NOT NULL) "
+                                        "ORDER BY column_id NULLS LAST, internal_column_id"),
                           toQueryParams() << owner << name);
             while (!named.eof())
                 columns << ext.connection().getTraits().quote((QString)named.readValue());
