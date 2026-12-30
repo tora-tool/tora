@@ -43,6 +43,7 @@
 #include "core/toqvalue.h"
 #include "core/toresultstore.h"
 
+#include <atomic>
 #include <functional>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
@@ -118,6 +119,9 @@ class toEventQuery : public QObject
                 // under Mutex: the worker has ended its statement on the
                 // session, by a stop or by itself, and answers no more
                 bool Over = false;
+                // the reader is to stop: looked at between two values, where
+                // a stop queued behind the reading is not heard
+                std::atomic<bool> Told { false };
         };
 
         /**

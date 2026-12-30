@@ -595,6 +595,10 @@ void toEventQueryWorker::slotRead()
     try
     {
         //TLOG(7, toDecorator, __HERE__) << "toEventQueryWorker slot read" << std::endl;
+        // told to stop: the stop itself is next in the queue, and nothing more is asked of the session here
+        const auto told = [this]() { return CancelCondition->Told.load(); };
+        if (told())
+            return;
         if (Query.eof() || ColumnCount == 0 || Stopped)
         {
             if (!Stopped)
@@ -609,10 +613,15 @@ void toEventQueryWorker::slotRead()
         if (toTestBarrier::armed("read.batch"))
             maxRead = 1;
         ValuesList values;
-        for (unsigned row = 0; row < maxRead; row++)
+        for (unsigned row = 0; row < maxRead && !told(); row++)
         {
-            for (unsigned i = 0; i < ColumnCount && !Query.eof(); i++)
+            // (a row is given whole or not at all)
+            const qsizetype whole = values.size();
+            unsigned i = 0;
+            for (; i < ColumnCount && !told() && !Query.eof(); i++)
                 values.append(Query.readValue());
+            if (i < ColumnCount && told())
+                values.resize(whole);
         }
 
         if (values.size() > 0)
@@ -621,6 +630,8 @@ void toEventQueryWorker::slotRead()
             emit data(values);    // must not access after this line
         }
 
+        if (told())
+            return;
         if (Query.eof())
         {
             Stopped = true;

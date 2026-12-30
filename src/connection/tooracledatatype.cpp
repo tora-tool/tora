@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include "connection/tooraclequery.h"
+#include "core/toconnection.h"
 #include "core/toconnectionlife.h"
 
 #define MAXTOMAXLONG 30000
@@ -50,6 +51,9 @@
     catch (const ::trotl::OciException &exc)                                \
     {                                                                       \
         text += couldNotBeRead(exc);                                        \
+        /* ORA-01013: kept for whoever reads the rows, see shown() */       \
+        if (exc.get_code() == 1013)                                         \
+            _canceled = QString::fromUtf8(exc.get_mesg());                  \
     }                                                                       \
 
 static QString couldNotBeRead(const ::trotl::OciException &exc)
@@ -218,6 +222,24 @@ QByteArray toOracleClob::readNext(quint64 &position) const
     position += characters;
     buffer.truncate(qsizetype(bytes));
     return buffer;
+}
+
+void toOracleClob::shown() const
+{
+    displayData();
+    if (_canceled.isNull())
+        tooltipData();
+    if (!_canceled.isNull())
+        throw toConnection::exception(_canceled);
+}
+
+void toOracleBlob::shown() const
+{
+    displayData();
+    if (_canceled.isNull())
+        tooltipData();
+    if (!_canceled.isNull())
+        throw toConnection::exception(_canceled);
 }
 
 QString const& toOracleBlob::displayData() const throw()

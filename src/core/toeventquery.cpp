@@ -330,6 +330,7 @@ void toEventQuery::stop(void)
     if (WorkDone)
         return;
     Stopped = true;
+    CancelCondition->Told = true;
     fetchEnds(Fetch::Stopped, QString());
 
     // a statement that failed is over: its worker has closed and its thread

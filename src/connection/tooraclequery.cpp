@@ -499,6 +499,7 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                     trotl::ConvertorForRead c(_last_buff_row);
                     trotl::DispatcherForRead::Go(BP, i->data, c);
                     // read here, by the thread that reads the rows: a cell that is painted asks nothing of the database
+                    toTestBarrier::at("oracle.lobshown");
                     i->shown();
                     QVariant v;
                     v.setValue((toQValue::complexType*)i.get());

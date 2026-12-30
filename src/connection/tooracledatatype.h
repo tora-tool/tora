@@ -68,12 +68,10 @@ class toOracleClob: public toQValue::complexType
         }
 
         /** What the cell and its tip show is read from the database now, by
-         * the thread that calls this: the one that reads the rows. */
-        void shown() const
-        {
-            displayData();
-            tooltipData();
-        }
+         * the thread that calls this: the one that reads the rows. A read
+         * that the server canceled is thrown from here: it ends the reading
+         * of the rows, and is no cell's text. */
+        void shown() const;
 
         QString const& displayData() const throw() override;
         QString editData() const throw() override;
@@ -138,6 +136,8 @@ class toOracleClob: public toQValue::complexType
         mutable oraub8 _length; // NOTE: OCILobGetLength makes one roundtrip to the server
         mutable QString _displayData;
         mutable QString _toolTipData;
+        // what the server said when it canceled a read of this value
+        mutable QString _canceled;
         toOracleClob(toOracleClob const&);
         toOracleClob operator=(toOracleClob const&);
         //TODO copying prohibited
@@ -166,11 +166,7 @@ class toOracleBlob: public toQValue::complexType
         }
 
         /** As toOracleClob::shown() */
-        void shown() const
-        {
-            displayData();
-            tooltipData();
-        }
+        void shown() const;
 
         QString const& displayData() const throw() override;
 
@@ -237,6 +233,8 @@ class toOracleBlob: public toQValue::complexType
         mutable oraub8 _length; // NOTE: OCILobGetLength makes one roundtrip to the server
         mutable QString _displayData;
         mutable QString _toolTipData;
+        // what the server said when it canceled a read of this value
+        mutable QString _canceled;
         toOracleBlob(toOracleBlob const&);
         toOracleBlob operator=(toOracleBlob const&);
         //TODO copying prohibited

@@ -6443,4 +6443,84 @@ void toSmokeTest::xmlTogetherTest()
         wait(300);
     }
     otherSession(dropBeside);
+
+    // ---- Stop while the reader is at a LOB cell: the break ends the reading there
+    const QString stopped = "TORA_LOB_STOP";
+    const QString stopStep = "Oracle, SQL Editor: Stop while the rows of a table with a CLOB are read, the break arriving at a LOB cell: the "
+                             "reading ends there, no further LOB is read, the window is back in under five seconds and the next statement runs";
+    const QString dropStopped = "begin execute immediate 'drop table " + stopped + " purge'; exception when others then null; end;";
+    otherSession(dropStopped);
+    const QString madeStopped = otherSession("create table " + stopped + " (ID number primary key, C clob)");
+    otherSession("begin for i in 1 .. 60 loop insert into " + stopped + " values (i, rpad('text ' || i || ' ', 3000, 'z')); end loop; commit; end;");
+    sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    waitQuiet(15);
+    bool held = false, pressed = false, readsOn = false;
+    qint64 took = -1;
+    QString count, cells;
+    if (sheet)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        // the reader waits in front of the first LOB cell
+        toTestBarrier::arm("oracle.lobshown");
+        sheet->editor()->setText("select ID, C from " + stopped + " order by ID");
+        sheet->editor()->setCursorPosition(0, 2);
+        sheet->editor()->setFocus();
+        QCoreApplication::processEvents();
+        trigger(sheet, "Execute current statement");
+        held = waitUntil([] { return toTestBarrier::reached("oracle.lobshown"); }, 30);
+        // Stop waits a second for the reader and then sends the break; after that the reader is let go, into a read
+        // that the break cancels. A reader that came to another LOB cell after it would wait there again.
+        QThread *release = QThread::create([]
+        {
+            QThread::msleep(1600);
+            toTestBarrier::open("oracle.lobshown");
+            toTestBarrier::arm("oracle.lobshown");
+        });
+        release->start();
+        QElapsedTimer timer;
+        timer.start();
+        pressed = held && trigger(sheet, "Stop execution");
+        took = timer.elapsed();
+        release->wait();
+        delete release;
+        wait(300);
+        readsOn = toTestBarrier::reached("oracle.lobshown");
+        toTestBarrier::open("oracle.lobshown");
+        waitRan(sheet, 30);
+        waitQuiet(15);
+        for (const QStringList &row : toAssistantGui::readGrid(sheet, 100).rows)
+            cells += row.join(" ").left(60) + " ";
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    message->Message->clear();
+                    message->hide();
+                }
+        // the session takes the next statement: no cancel is left over for it
+        sheet->editor()->setText("select count(*) from " + stopped);
+        sheet->editor()->setCursorPosition(0, 2);
+        trigger(sheet, "Execute current statement");
+        waitForRows(sheet, 30, nullptr);
+        waitRan(sheet, 30);
+        const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 5);
+        count = grid.rows.isEmpty() || grid.rows.first().isEmpty() ? QString("no row") : grid.rows.first().last().trimmed();
+    }
+    toTestBarrier::open("oracle.lobshown");
+    step(stopStep, sheet && !madeStopped.startsWith("error") && held && pressed && !readsOn && took >= 0 && took < 5000
+                   && !cells.contains("ORA-01013") && count == "60",
+         !sheet ? QString("no SQL Editor")
+                : QString("reader held at the first LOB cell: %1; Stop pressed: %2 and back after %3 ms; the reader came to another LOB cell "
+                          "after the break: %4; the grid shows [%5]; the next statement counts [%6]")
+                      .arg(held).arg(pressed).arg(took).arg(readsOn).arg(cells.left(120), count));
+    if (sheet)
+    {
+        sheet->editor()->setModified(false);
+        toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+        wait(300);
+    }
+    otherSession(dropStopped);
 }
