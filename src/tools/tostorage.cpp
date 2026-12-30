@@ -322,7 +322,8 @@ std::list<QString> toStorageDatafile::sql(void)
         str.append(filename);
         str.append(QString::fromLatin1("' SIZE "));
         str.append(InitialSize->sizeString());
-        str.append(QString::fromLatin1(" REUSE AUTOEXTEND "));
+        // (no REUSE: a file that is there already is not written over, the database refuses)
+        str.append(QString::fromLatin1(" AUTOEXTEND "));
         if (AutoExtend->isChecked())
         {
             str.append(QString::fromLatin1("ON NEXT "));

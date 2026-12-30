@@ -404,77 +404,8 @@ void toSmokeTest::runPart6()
         }
     }
 
-    // The Storage Manager's dialogs: a new tablespace as its dialog writes it,
-    // then the size of its file changed in the datafile dialog (issues #27
-    // and #73). Only for a login that may make and drop a tablespace; the
-    // tablespace is the test's own and goes again.
-    if (alive && m_oracle && otherSession("select count(*) from session_privs where privilege in ('CREATE TABLESPACE', 'DROP TABLESPACE', 'ALTER DATABASE')") == "3")
-    {
-        toToolWidget *storage = nullptr;
-        for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
-            if (QString(w->metaObject()->className()) == "toStorage")
-                storage = w;
-        // beside a file the database has
-        const QString folder = otherSession("select substr(file_name, 1, instr(file_name, '/', -1)) from sys.dba_data_files where tablespace_name = 'SYSTEM' and rownum = 1");
-        if (!storage || !folder.startsWith('/'))
-            step("Storage Manager: a tablespace is made by the dialog, and its file's size changed", true,
-                 !storage ? QString("not tested: the tool did not open") : QString("not tested: no folder of the database's files was read (%1)").arg(folder.left(100)));
-        else
-        {
-            const auto run = [&](const QString &sql) -> QString
-            {
-                try
-                {
-                    toConnectionSubLoan other(*m_connection);
-                    other.execute(sql);
-                    return QString();
-                }
-                catch (const QString &thrown)
-                {
-                    return thrown.simplified().left(200);
-                }
-            };
-            const QString file = folder + "tora_smoke_ts01.dbf";
-            run("drop tablespace TORA_SMOKE_TS including contents and datafiles");
-            QStringList made, problems;
-            {
-                toStorageDialog dialog(QString(), storage);
-                dialog.Datafile->Name->setText("tora_smoke_ts");
-                dialog.Datafile->Filename->setText(file);
-                dialog.Datafile->InitialSize->setValue(10 * 1024);
-                for (const QString &sql : dialog.sql())
-                {
-                    made << sql;
-                    const QString problem = run(sql);
-                    if (!problem.isEmpty())
-                        problems << problem;
-                }
-            }
-            const QString sizeMade = otherSession("select bytes / 1048576 from sys.dba_data_files where tablespace_name = 'TORA_SMOKE_TS'");
-            QStringList resized;
-            if (sizeMade == "10")
-            {
-                toStorageDialog dialog(*m_connection, "TORA_SMOKE_TS", file, storage);
-                dialog.Datafile->InitialSize->setValue(20 * 1024);
-                for (const QString &sql : dialog.sql())
-                {
-                    resized << sql;
-                    const QString problem = run(sql);
-                    if (!problem.isEmpty())
-                        problems << problem;
-                }
-            }
-            const QString sizeAfter = otherSession("select bytes / 1048576 from sys.dba_data_files where tablespace_name = 'TORA_SMOKE_TS'");
-            const QString dropped = run("drop tablespace TORA_SMOKE_TS including contents and datafiles");
-            const QString left = otherSession("select count(*) from sys.dba_tablespaces where tablespace_name = 'TORA_SMOKE_TS'");
-            step("Storage Manager: a tablespace is made by the dialog, and its file's size changed",
-                 problems.isEmpty() && sizeMade == "10" && sizeAfter == "20" && dropped.isEmpty() && left == "0"
-                 && resized.join(" ").contains("RESIZE"),
-                 QString("made %1 MB by [%2]; then %3 MB by [%4]; %5; left behind: %6")
-                 .arg(sizeMade, made.join("; ").left(250), sizeAfter, resized.join("; ").left(250),
-                      problems.isEmpty() ? QString("no errors") : problems.join(" | "), left));
-        }
-    }
+    if (alive && m_oracle)
+        storageDialogTest();
 
     // Sessions on MySQL: the list from performance_schema, and the tabs of
     // a session: the one that listed them has its statement in its history
@@ -1436,4 +1367,79 @@ void toSmokeTest::runPart6()
         }
     }
 
+}
+
+// The Storage Manager's dialogs: a new tablespace as its dialog writes it,
+// then the size of its file changed in the datafile dialog (issues #27
+// and #73). Only for a login that may make and drop a tablespace; the
+// tablespaces are the test's own and go again.
+void toSmokeTest::storageDialogTest()
+{
+    if (!m_oracle || otherSession("select count(*) from session_privs where privilege in ('CREATE TABLESPACE', 'DROP TABLESPACE', 'ALTER DATABASE')") != "3")
+        return;
+    m_doing = "the Storage Manager's dialogs";
+    toToolWidget *storage = nullptr;
+    for (toToolWidget *w : toWorkSpaceSingle::Instance().toolWindowList())
+        if (QString(w->metaObject()->className()) == "toStorage")
+            storage = w;
+    // beside a file the database has
+    const QString folder = otherSession("select substr(file_name, 1, instr(file_name, '/', -1)) from sys.dba_data_files where tablespace_name = 'SYSTEM' and rownum = 1");
+    if (!storage || !folder.startsWith('/'))
+        step("Storage Manager: a tablespace is made by the dialog, and its file's size changed", true,
+             !storage ? QString("not tested: the tool did not open") : QString("not tested: no folder of the database's files was read (%1)").arg(folder.left(100)));
+    else
+    {
+        const auto run = [&](const QString &sql) -> QString
+        {
+            try
+            {
+                toConnectionSubLoan other(*m_connection);
+                other.execute(sql);
+                return QString();
+            }
+            catch (const QString &thrown)
+            {
+                return thrown.simplified().left(200);
+            }
+        };
+        const QString file = folder + "tora_smoke_ts01.dbf";
+        run("drop tablespace TORA_SMOKE_TS including contents and datafiles");
+        QStringList made, problems;
+        {
+            toStorageDialog dialog(QString(), storage);
+            dialog.Datafile->Name->setText("tora_smoke_ts");
+            dialog.Datafile->Filename->setText(file);
+            dialog.Datafile->InitialSize->setValue(10 * 1024);
+            for (const QString &sql : dialog.sql())
+            {
+                made << sql;
+                const QString problem = run(sql);
+                if (!problem.isEmpty())
+                    problems << problem;
+            }
+        }
+        const QString sizeMade = otherSession("select bytes / 1048576 from sys.dba_data_files where tablespace_name = 'TORA_SMOKE_TS'");
+        QStringList resized;
+        if (sizeMade == "10")
+        {
+            toStorageDialog dialog(*m_connection, "TORA_SMOKE_TS", file, storage);
+            dialog.Datafile->InitialSize->setValue(20 * 1024);
+            for (const QString &sql : dialog.sql())
+            {
+                resized << sql;
+                const QString problem = run(sql);
+                if (!problem.isEmpty())
+                    problems << problem;
+            }
+        }
+        const QString sizeAfter = otherSession("select bytes / 1048576 from sys.dba_data_files where tablespace_name = 'TORA_SMOKE_TS'");
+        const QString dropped = run("drop tablespace TORA_SMOKE_TS including contents and datafiles");
+        const QString left = otherSession("select count(*) from sys.dba_tablespaces where tablespace_name = 'TORA_SMOKE_TS'");
+        step("Storage Manager: a tablespace is made by the dialog without REUSE, and its file's size changed",
+             problems.isEmpty() && sizeMade == "10" && sizeAfter == "20" && dropped.isEmpty() && left == "0"
+             && resized.join(" ").contains("RESIZE") && !made.join(" ").contains("REUSE", Qt::CaseInsensitive),
+             QString("made %1 MB by [%2]; then %3 MB by [%4]; %5; left behind: %6")
+             .arg(sizeMade, made.join("; ").left(250), sizeAfter, resized.join("; ").left(250),
+                  problems.isEmpty() ? QString("no errors") : problems.join(" | "), left));
+    }
 }

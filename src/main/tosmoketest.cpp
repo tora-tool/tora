@@ -1652,6 +1652,18 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=storagefile: the Storage Manager's dialogs for a tablespace and its file, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("storagefile"))
+    {
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QString::fromLatin1(tool->menuItem()) == "Storage Manager" && tool->canHandle(*m_connection))
+                tool->createWindow();
+        storageDialogTest();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=remarks: what the server remarks on a statement that worked, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("remarks"))
     {

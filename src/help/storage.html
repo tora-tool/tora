@@ -25,7 +25,7 @@ code, pre { font-family: monospace; }
 <ul><li><b>Take tablespace online</b>; <b>Set tablespace default to logging</b> or <b>no logging</b>; <b>Allow read write access</b> or <b>Set tablespace to read only</b>; <b>Coalesce tablespace</b>.</li></ul>
 <p><b>Take tablespace offline</b> asks how (<b>Normal</b> or <b>Temporary</b>). <b>Move datafile</b> asks for the new file name and renames the file.</p>
 <p>The buttons are enabled according to the tablespace&#x27;s state.</p>
-<p><b>Create new tablespace</b>, <b>Modify tablespace</b>, <b>Add datafile to tablespace</b> and <b>Modify file</b> open a window with the details to fill in, with a button to see the SQL before you press <b>Ok</b>.</p>
+<p><b>Create new tablespace</b>, <b>Modify tablespace</b>, <b>Add datafile to tablespace</b> and <b>Modify file</b> open a window with the details to fill in, with a button to see the SQL before you press <b>Ok</b>. A new data file is made only where there is no file of that name: the database refuses the statement otherwise, and the file that is there stays as it is.</p>
 <p><b>Drop tablespace</b> offers to drop it even if it holds objects, to delete its data files too, and to drop foreign keys of other tables that point into it. Before it runs, TOra shows the statement and asks once more.</p>
 <p>The settings of the Storage Manager under Preferences are labeled wrongly in this version.</p>
 <hr>

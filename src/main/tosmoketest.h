@@ -96,6 +96,7 @@ class toSmokeTest : public QObject
         void leftColumnSchemaTest();
         void plsqlSheetSchemaTest();
         void securityQuotaTest();
+        void storageDialogTest();
         void keyChangedTest(class toBrowser *browser);
         void backslashModeTest(class toBrowser *browser);
         void extractRowsTest();

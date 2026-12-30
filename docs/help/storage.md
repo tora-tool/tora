@@ -51,7 +51,9 @@ The buttons are enabled according to the tablespace's state.
 
 **Create new tablespace**, **Modify tablespace**, **Add datafile to
 tablespace** and **Modify file** open a window with the details to fill in,
-with a button to see the SQL before you press **Ok**.
+with a button to see the SQL before you press **Ok**. A new data file is
+made only where there is no file of that name: the database refuses the
+statement otherwise, and the file that is there stays as it is.
 
 **Drop tablespace** offers to drop it even if it holds objects, to delete
 its data files too, and to drop foreign keys of other tables that point
