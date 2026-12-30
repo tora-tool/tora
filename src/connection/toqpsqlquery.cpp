@@ -320,7 +320,7 @@ void psqlQuery::keptExecute(const QString &sql)
     {
         const QString message = saidKept();
         Pg.reset();
-        throw toConnection::exception(message);
+        throw toConnection::exception(message).state(State);
     }
     if (!said.isEmpty())
     {
@@ -386,7 +386,7 @@ toQValue psqlQuery::readValue(void)
         const QString failed = Failed;
         Failed.clear();
         EOQ = true;
-        throw toConnection::exception(failed);
+        throw toConnection::exception(failed).state(State);
     }
     if (!Query && !Pg)
         throw toConnection::exception(QString::fromLatin1("Fetching from not executed query"));
@@ -557,6 +557,7 @@ toQColumnDescriptionList psqlQuery::describe(void)
 
 QString psqlQuery::said(const QSqlError &error)
 {
+    State = error.nativeErrorCode();
     if (error.nativeErrorCode() == QLatin1String("57014"))
         return QString::fromLatin1("Cancelled.");
     QString msg = toQPSqlConnectionSub::ErrorString(error).trimmed();
@@ -575,7 +576,7 @@ void psqlQuery::checkQuery(void) // Must *not* call while locked
         // as psql says it: ERROR:  relation "x" does not exist, with the
         // SQLSTATE. 57014: stopped by a cancel request - the Stop button,
         // or pg_cancel_backend() from elsewhere
-        throw toConnection::exception(said(Query->lastError()));
+        throw toConnection::exception(said(Query->lastError())).state(State);
     }
 
     if (Query->isSelect())
@@ -584,7 +585,7 @@ void psqlQuery::checkQuery(void) // Must *not* call while locked
         EOQ = !Query->next();
         CurrentColumn = 0;
         if (EOQ && Query->lastError().isValid())
-            throw toConnection::exception(said(Query->lastError()));
+            throw toConnection::exception(said(Query->lastError())).state(State);
     }
     else
     {

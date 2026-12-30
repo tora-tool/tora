@@ -376,6 +376,7 @@ class toConnection : public QObject
                 enum Transaction { NotSaid, RolledBack, Ended };
             private:
                 Transaction How = NotSaid;
+                QString State;
             public:
                 /** Create an empty exception */
                 inline exception() : QString(), Offset(-1), Line(-1), Column(-1) {}
@@ -407,6 +408,20 @@ class toConnection : public QObject
                 Transaction transaction() const
                 {
                     return How;
+                }
+
+                /** The SQLSTATE the server gave with the error, where the
+                 *  provider has it: asked in place of a search of the text,
+                 *  which holds the server's own words. Empty otherwise. */
+                const QString &sqlState() const
+                {
+                    return State;
+                }
+
+                exception &state(const QString &code)
+                {
+                    State = code;
+                    return *this;
                 }
 
                 /** The sentence that says it; empty for NotSaid. */

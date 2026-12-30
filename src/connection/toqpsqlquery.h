@@ -136,6 +136,8 @@ class psqlQuery : public queryImpl
         quint64 Statement = 0;  // toQPSqlConnectionSub::statement() of this one
         // the error that ended the rows, said when the next row is asked for
         QString Failed;
+        // the SQLSTATE of the error said() put into words last
+        QString State;
         QString said(const class QSqlError &error);
         void checkQuery(void);
         // bound: the query's own binds apply. A statement given as text

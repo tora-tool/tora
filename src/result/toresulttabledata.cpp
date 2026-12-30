@@ -2227,9 +2227,10 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
         {
             postBounded(sql + QStringLiteral(" RETURNING ") + names.join(QStringLiteral(", ")), &answer);
         }
-        catch (const QString &refused)
+        catch (const toConnection::exception &refused)
         {
-            if (!refused.contains(QLatin1String("0A000")))
+            // (the server's code for it, not its words: they may quote anything)
+            if (refused.sqlState() != QLatin1String("0A000"))
                 throw;
             postBounded(QStringLiteral("ROLLBACK TO SAVEPOINT tora_change"));
             const unsigned rows = postBounded(sql);
@@ -2523,9 +2524,9 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         {
             postBounded(sql + QStringLiteral(" RETURNING ") + names.join(QStringLiteral(", ")), &answer);
         }
-        catch (const QString &refused)
+        catch (const toConnection::exception &refused)
         {
-            if (!postgres || !refused.contains(QLatin1String("0A000")))
+            if (!postgres || refused.sqlState() != QLatin1String("0A000"))
                 throw;
             postBounded(QStringLiteral("ROLLBACK TO SAVEPOINT tora_add"));
             rows = postBounded(sql);

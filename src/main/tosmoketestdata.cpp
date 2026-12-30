@@ -2330,6 +2330,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         readBackTest(browser);
         addedStaysTest(browser);
         afterPostTest(browser);
+        refusedOnceTest(browser);
         errorAtEventTest();
         return;
     }
@@ -2342,6 +2343,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     readBackTest(browser);
     addedStaysTest(browser);
     afterPostTest(browser);
+    refusedOnceTest(browser);
     keyTypesTest(browser);
     typedValuesTest(browser);
     addAfterEditTest(browser);
@@ -3922,7 +3924,8 @@ void toSmokeTest::addedStaysTest(toBrowser *browser)
     if (m_pg)
         make << "create table " + ruled + " (id int primary key, note varchar(20))" << "create table " + ruledTo + " (id int primary key, note varchar(20))"
              << "insert into " + ruled + " values (1, 'there')"
-             << "create rule " + ruled + "_far as on insert to " + ruled + " where new.id > 100 do instead insert into " + ruledTo + " values (new.id, new.note)";
+             << "create rule " + ruled + "_far as on insert to " + ruled + " where new.id > 100 do instead insert into " + ruledTo + " values (new.id, new.note)"
+             << "create rule " + ruled + "_kept as on update to " + ruled + " where new.id > 100 do instead nothing";
     const QString problem = runAll(make);
     const QString name = "Data tab: after a row is added and posted nothing in the grid moves, the row shows what the table holds, and the keys go on from where the cursor is";
     const auto said = [&]()
@@ -4097,7 +4100,8 @@ void toSmokeTest::addedStaysTest(toBrowser *browser)
         }
     }
 
-    // 5. PostgreSQL, a table that takes no RETURNING: the row is added all the same, and the line says that it shows what was typed
+    // 5. PostgreSQL, a table that takes no RETURNING: the row is added all the same, and the line says that it shows what was typed;
+    //    a row there is changed all the same
     if (m_pg)
     {
         data = nullptr;
@@ -4121,6 +4125,17 @@ void toSmokeTest::addedStaysTest(toBrowser *browser)
             const QString stored = all(ruled, "id || '=' || note", "id");
             if (!typed || !line.contains("1 added") || !line.contains("show what was typed") || stored != "1=there 7=ruled")
                 wrong << QString("a table with a rule on INSERT (typed %1): said [%2], the table holds [%3]").arg(typed).arg(line.left(200), stored);
+            const RecordForm now(data, grid);
+            const int there = now.rowOf("note", "there");
+            const bool retyped = there >= 0 && grid->editModel()->setData(grid->editModel()->index(there, now.column("note")), "moved", Qt::EditRole);
+            const QString changeLine = post();
+            if (data->hasUncommitted())
+                data->commitPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+            const QString changed = all(ruled, "id || '=' || note", "id");
+            if (!retyped || !changeLine.contains("1 updated") || changed != "1=moved 7=ruled")
+                wrong << QString("a table with a rule on UPDATE (typed %1): said [%2], the table holds [%3]").arg(retyped).arg(changeLine.left(200), changed);
         }
     }
     step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
@@ -4136,6 +4151,103 @@ void toSmokeTest::addedStaysTest(toBrowser *browser)
 // that are seen, what is typed right after a Post the server remarked on is
 // kept, and a row whose key a trigger gives is read back by that key where the
 // database returns it.
+// PostgreSQL: a change or a new row that the table refuses is sent once. It
+// is sent again, without RETURNING, only where the table has a rule in the
+// statement's place, which the server says by its code for the error and not
+// by the words of the message.
+void toSmokeTest::refusedOnceTest(toBrowser *browser)
+{
+    if (!m_pg)
+        return;
+    m_doing = "a refused post is sent once";
+    const QString table = "tora_refused_once", counter = "tora_refused_once_n";
+    const QString name = "Data tab, PostgreSQL: a change and a new row that a trigger refuses with words naming 0A000 are sent once each, the "
+                         "trigger's words are shown and the table is as it was";
+    const auto tidy = [&]()
+    {
+        otherSession("drop table if exists " + table);
+        otherSession("drop function if exists tora_refused_once_f()");
+        otherSession("drop sequence if exists " + counter);
+    };
+    tidy();
+    const auto gone = qScopeGuard(tidy);
+    QStringList made;
+    made << otherSession("create sequence " + counter)
+         << otherSession("create table " + table + " (id int primary key, name varchar(40))")
+         << otherSession("insert into " + table + " values (1, 'one')")
+         // (a sequence's number stays when the statement is undone: it counts how often the row was sent)
+         << otherSession("create function tora_refused_once_f() returns trigger language plpgsql as $$ begin perform nextval('" + counter + "'); "
+                         "raise exception 'item 0A000 is not sold' using errcode = 'P0001'; end $$")
+         << otherSession("create trigger " + table + "_biu before insert or update on " + table
+                         + " for each row execute function tora_refused_once_f()");
+    const auto sent = [&]() { return otherSession("select case when is_called then last_value else 0 end from " + counter).toInt(); };
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (made.join(' ').contains("error") || !openData(browser, table, data, grid))
+    {
+        step(name, false, "the table could not be made or its Data page did not open: " + made.join(' ').left(200));
+        return;
+    }
+    const RecordForm form(data, grid);
+    QAction *add = form.act("Add a new record");
+    const auto post = [&]()
+    {
+        said();
+        data->save();
+        wait(800);
+        waitQuiet(15);
+        const QString heard = said();
+        data->cancelEdit();
+        wait(300);
+        waitQuiet(15);
+        return heard;
+    };
+    // a change
+    const bool changed = grid->editModel() && grid->editModel()->rowCount() == 1
+                         && grid->editModel()->setData(grid->editModel()->index(0, form.column("name")), "changed", Qt::EditRole);
+    const QString atChange = post();
+    const int afterChange = sent();
+    // a new row
+    bool typed = false;
+    if (add && grid->editModel())
+    {
+        grid->setFocus();
+        grid->setCurrentIndex(grid->editModel()->index(0, form.column("name")));
+        add->trigger();
+        wait(500);
+        waitQuiet(15);
+        const int row = grid->currentIndex().row();
+        typed = grid->editModel()->rowCount() == 2 && grid->editModel()->setData(grid->editModel()->index(row, form.column("id")), "2", Qt::EditRole)
+                && grid->editModel()->setData(grid->editModel()->index(row, form.column("name")), "new", Qt::EditRole);
+    }
+    const QString atAdd = post();
+    const int afterAdd = sent();
+    const QString holds = otherSession("select string_agg(id || ':' || name, ' ' order by id) from " + table);
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    step(name, changed && typed && atChange.contains("item 0A000 is not sold") && atAdd.contains("item 0A000 is not sold") && afterChange == 1
+                   && afterAdd == 2 && holds == "1:one",
+         QString("change typed %1 and sent %2 time(s), said [%3]; new row typed %4 and sent %5 time(s), said [%6]; the table holds [%7]")
+             .arg(changed).arg(afterChange).arg(atChange.left(110)).arg(typed).arg(afterAdd - afterChange).arg(atAdd.left(110), holds));
+}
+
 void toSmokeTest::afterPostTest(toBrowser *browser)
 {
     const QString table = m_pg ? "tora_after_post" : "TORA_AFTER_POST";
@@ -4576,6 +4688,7 @@ void toSmokeTest::readBackAlone()
     readBackTest(browser);
     addedStaysTest(browser);
     afterPostTest(browser);
+    refusedOnceTest(browser);
     toWorkSpaceSingle::Instance().closeToolWidget(browser);
     wait(300);
 }
