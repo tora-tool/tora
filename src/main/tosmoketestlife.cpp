@@ -828,8 +828,9 @@ void toSmokeTest::lobLifeTest()
     // dropped without having been looked at
     read(true, unread);
     const QString unreadLife = life(unread);
-    // The database ends the session while its values are held: a cell says
-    // so, and the values are dropped all the same.
+    // The database ends the session while its values are held: a cell goes
+    // on showing what was read with its row, the whole value says that it
+    // could not be read, and the values are dropped all the same.
     Round killed;
     read(true, killed);
     QString killedShown = "not tried";
@@ -848,14 +849,17 @@ void toSmokeTest::lobLifeTest()
         wait(500);
         toQValue::complexType *clob = killed.kept.at(0).toQVariant().value<toQValue::complexType*>();
         toQValue::complexType *blob = killed.kept.at(1).toQVariant().value<toQValue::complexType*>();
-        killedShown = clob && blob ? clob->displayData().left(40) + " / " + blob->editData().left(40).simplified() : QString("not LOB values");
+        killedShown = !clob || !blob ? QString("not LOB values")
+                      : clob->displayData().left(22) + " / " + (clob->editData().contains("could not be read") ? "the CLOB could not be read" : clob->editData().right(60).simplified())
+                        + " / " + (blob->editData().contains("could not be read") ? "the BLOB could not be read" : blob->editData().right(60).simplified());
         killed.kept.clear();
     }
     step("Oracle: LOB values of a grid are shown, edited and dropped after their session was given up, and its session at the database ends with them",
          problem.isEmpty() && controlShown == wanted && goneShown == wanted && control.ended == 0 && gone.ended == 1 && unread.ended == 1
-         && goneLife == "1 then 0" && unreadLife == "1 then 0" && killedShown.count("could not be read") == 2,
+         && goneLife == "1 then 0" && unreadLife == "1 then 0"
+         && killedShown == "{clob}text of the test / the CLOB could not be read / the BLOB could not be read",
          QString("%1session given up (%3 of TOra's ended): %4; at the database with the values, then without: %5; "
-                 "dropped unread (%6 ended): %7; ended by the database, the cells say: %8; session kept: %2")
+                 "dropped unread (%6 ended): %7; ended by the database, the cell shows and the whole values say: %8; session kept: %2")
              .arg(problem, controlShown).arg(gone.ended).arg(goneShown, goneLife).arg(unread.ended).arg(unreadLife, killedShown));
 
     // The conversion of such a value fails after its holder was made: the

@@ -67,6 +67,14 @@ class toOracleClob: public toQValue::complexType
             return true;
         }
 
+        /** What the cell and its tip show is read from the database now, by
+         * the thread that calls this: the one that reads the rows. */
+        void shown() const
+        {
+            displayData();
+            tooltipData();
+        }
+
         QString const& displayData() const throw() override;
         QString editData() const throw() override;
         QString userData() const throw() override;
@@ -157,6 +165,13 @@ class toOracleBlob: public toQValue::complexType
             return true;
         }
 
+        /** As toOracleClob::shown() */
+        void shown() const
+        {
+            displayData();
+            tooltipData();
+        }
+
         QString const& displayData() const throw() override;
 
         QString editData() const throw() override;
@@ -169,7 +184,7 @@ class toOracleBlob: public toQValue::complexType
                 return _toolTipData;
             try
             {
-                _toolTipData = QString("Datatype: Oracle BLOB\nSize: %1B\n").arg(data.length());
+                _toolTipData = QString("Datatype: Oracle BLOB\nSize: %1B\n").arg(getLength());
             }
             catch (const ::trotl::OciException &)
             {

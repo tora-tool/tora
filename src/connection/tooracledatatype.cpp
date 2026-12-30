@@ -87,7 +87,7 @@ QString const& toOracleClob::displayData() const throw()
             _displayData = QString("{cfile:%1/%2}").arg(data._dirname.c_str()).arg(data._filename.c_str());
 
         _displayData += QString::fromUtf8(buffer, bytes_read);
-        if (chars_read != data.length())
+        if (chars_read != getLength())
             _displayData += "...<truncated>";
     }
     ORA_SHOWN(_displayData)

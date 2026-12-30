@@ -498,6 +498,8 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                     toTestBarrier::failAt("oracle.convert");
                     trotl::ConvertorForRead c(_last_buff_row);
                     trotl::DispatcherForRead::Go(BP, i->data, c);
+                    // read here, by the thread that reads the rows: a cell that is painted asks nothing of the database
+                    i->shown();
                     QVariant v;
                     v.setValue((toQValue::complexType*)i.get());
                     value = toQValue::fromVariant(v);
@@ -532,6 +534,8 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                     toTestBarrier::failAt("oracle.convert");
                     trotl::ConvertorForRead c(_last_buff_row);
                     trotl::DispatcherForRead::Go(BP, i->data, c);
+                    // (as for a CLOB)
+                    i->shown();
                     QVariant v;
                     v.setValue((toQValue::complexType*)i.get());
                     value = toQValue::fromVariant(v);

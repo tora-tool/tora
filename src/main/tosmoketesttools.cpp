@@ -6330,8 +6330,12 @@ void toSmokeTest::xmlTogetherTest()
                 toConnectionSubLoan loan(*connection);
                 toQuery query(loan, "select DOC from " + table, toQueryParams());
                 while (!query.eof())
-                    if (((QString) query.readValue()).size() > 5000)
+                {
+                    // whole: from its first element to its last line and the end of the document
+                    const QString read = ((QString) query.readValue()).trimmed();
+                    if (read.size() >= 58000 && read.startsWith("<doc>") && read.contains("line 600 ") && read.endsWith("</doc>"))
                         ++whole;
+                }
             }
         }
         catch (const QString &error)
@@ -6376,4 +6380,67 @@ void toSmokeTest::xmlTogetherTest()
          QString("%1 of %2 documents whole, %3 logons beside them; the reading said [%4], the logons [%5]")
              .arg(whole.load()).arg(readers * rounds * 60).arg(logons).arg(readSaid.left(150), logonSaid.left(150)));
     otherSession(drop);
+
+    // ---- a grid with an XMLTYPE column beside LOB columns: the cells of the LOBs are shown while the rows are still read
+    const QString beside = "TORA_XML_BESIDE";
+    const QString besideStep = "Oracle, SQL Editor: a table with an XMLTYPE column beside a CLOB and a BLOB is read into the grid, five times: "
+                               "the program lives, and every row shows its document and the start of its LOBs";
+    const QString dropBeside = "begin execute immediate 'drop table " + beside + " purge'; exception when others then null; end;";
+    otherSession(dropBeside);
+    const QString madeBeside = otherSession("create table " + beside + " (ID number primary key, X xmltype, C clob, B blob, NAME varchar2(20))");
+    otherSession("declare doc clob; piece varchar2(200); begin dbms_lob.createtemporary(doc, true); dbms_lob.writeappend(doc, 5, '<doc>'); "
+                 "for i in 1 .. 200 loop select '<p>' || rpad('line ' || i || ' ', 90, 'x') || '</p>' into piece from dual; "
+                 "dbms_lob.writeappend(doc, length(piece), piece); end loop; dbms_lob.writeappend(doc, 6, '</doc>'); "
+                 "for i in 1 .. 60 loop insert into " + beside + " values (i, xmltype(doc), 'text ' || i || ' ' || doc, "
+                 "utl_raw.cast_to_raw(rpad('bytes ' || i || ' ', 2000, 'y')), 'row ' || i); end loop; commit; end;");
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    waitQuiet(15);
+    QStringList wrong;
+    int right = 0;
+    for (int turn = 0; sheet && turn < 5; ++turn)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        sheet->editor()->setText("select ID, X, C, B, NAME from " + beside + " order by ID");
+        sheet->editor()->setCursorPosition(0, 2);
+        sheet->editor()->setFocus();
+        QCoreApplication::processEvents();
+        trigger(sheet, "Execute current statement");
+        waitForRows(sheet, 30, nullptr);
+        // every row, also those behind the first that the grid reads by itself
+        for (const toAssistantGui::Found &found : toAssistantGui::actions(m_window, sheet))
+            if (found.described.text == "Read All")
+                found.action->trigger();
+        waitUntil([&] { return toAssistantGui::readGrid(sheet, 1).loaded >= 60; }, 60);
+        waitRan(sheet, 30);
+        const toAssistantContext::Grid grid = toAssistantGui::readGrid(sheet, 100);
+        int good = 0;
+        for (const QStringList &row : grid.rows)
+        {
+            if (row.size() < 5)
+                continue;
+            // the row's own number in each of its cells: the LOBs as their first characters and bytes
+            const QString id = row.at(row.size() - 5).trimmed();
+            const QString bytes = QString::fromLatin1(QByteArray("bytes " + id.toLatin1() + " ").toHex(' ')).toUpper();
+            if (row.at(row.size() - 4).trimmed().startsWith("<doc>") && row.at(row.size() - 3).startsWith("{clob}text " + id + " <doc>")
+                    && row.at(row.size() - 2).startsWith("{blob} " + bytes) && row.at(row.size() - 1) == "row " + id)
+                ++good;
+        }
+        if (grid.rows.size() == 60 && good == 60)
+            ++right;
+        else
+            wrong << QString("turn %1: %2 rows, %3 whole; first row [%4]").arg(turn + 1).arg(grid.rows.size()).arg(good)
+                         .arg(grid.rows.isEmpty() ? QString() : grid.rows.first().join(" | ").left(200));
+    }
+    step(besideStep, sheet && !madeBeside.startsWith("error") && right == 5 && wrong.isEmpty(),
+         !sheet ? QString("no SQL Editor") : QString("%1 of 5 turns right; %2").arg(right).arg(wrong.join(" || ").left(500)));
+    if (sheet)
+    {
+        sheet->editor()->setModified(false);
+        toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+        wait(300);
+    }
+    otherSession(dropBeside);
 }
