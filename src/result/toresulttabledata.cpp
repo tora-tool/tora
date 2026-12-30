@@ -2355,7 +2355,29 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         for (const QString &name : keys)
             names << connTraits.quote(name);
         QList<toQValue> answer;
-        postBounded(sql + QStringLiteral(" RETURNING ") + names.join(QStringLiteral(", ")), &answer);
+        // A table with a rule in place of its INSERT takes no RETURNING: it is
+        // sent the plain INSERT, and the row is not read back. PostgreSQL
+        // gives up the transaction's work at an error, so that is found out
+        // behind a savepoint.
+        if (postgres)
+            postBounded(QStringLiteral("SAVEPOINT tora_add"));
+        try
+        {
+            postBounded(sql + QStringLiteral(" RETURNING ") + names.join(QStringLiteral(", ")), &answer);
+        }
+        catch (const QString &refused)
+        {
+            if (!postgres || !refused.contains(QLatin1String("0A000")))
+                throw;
+            postBounded(QStringLiteral("ROLLBACK TO SAVEPOINT tora_add"));
+            rows = postBounded(sql);
+            postBounded(QStringLiteral("RELEASE SAVEPOINT tora_add"));
+            if (rows == 0)
+                none();
+            return rows;
+        }
+        if (postgres)
+            postBounded(QStringLiteral("RELEASE SAVEPOINT tora_add"));
         rows = answer.size() / keys.size();
         if (rows == 0)
             none();
