@@ -1230,6 +1230,8 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
     if (m_pg)
     {
         const QString stepName = "Data tab: a new row the table's trigger leaves out is not said to be posted, and the Post before it stays";
+        // (a run that was cut here leaves the function: the table's drop takes the trigger only)
+        runAll({ "drop function if exists tora_key_skip()" });
         problem = runAll({ "create function tora_key_skip() returns trigger language plpgsql as $$ begin if new.id = 99 then return null; end if; return new; end $$",
                            "create trigger tora_key_skip before insert on " + table + " for each row execute function tora_key_skip()" });
         if (problem.isEmpty() && fresh())
