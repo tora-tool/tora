@@ -1446,11 +1446,20 @@ bool toResultTableData::postChanges()
                     if (change.duplicated && change.source >= 0)
                     {
                         const int keys = Model->getPriKeys().size();
+                        // what the copy does not show as the source holds it: the cells
+                        // typed into it, and a long value, which the database copies unseen
+                        QSet<int> unseen = change.given;
                         if (const std::shared_ptr<toQueryAbstr::Row> from = readBack.value(change.source))
+                        {
                             source = from->mid(0, 1 + keys);
-                        else if (const QList<toQValue> held = lost.contains(change.source) ? QList<toQValue>()
-                                                              : Model->rowKey(Model->rowOfNumber(change.source)); !held.isEmpty())
-                            source = QList<toQValue>() << toQValue() << held;
+                            unseen.unite(toResultModelEdit::opaqueOf(*from));
+                        }
+                        else if (const int at = lost.contains(change.source) ? -1 : Model->rowOfNumber(change.source); at >= 0)
+                        {
+                            if (const QList<toQValue> held = Model->rowKey(at); !held.isEmpty())
+                                source = QList<toQValue>() << toQValue() << held;
+                            unseen.unite(toResultModelEdit::opaqueOf(std::as_const(Model->Rows).at(at)));
+                        }
                         if (source.size() != 1 + keys)
                             throw tr("The row this one was copied from is not in the grid with its key any more: nothing was posted, "
                                      "the row is still in edit. Refresh, and duplicate the row again.");
@@ -1468,9 +1477,14 @@ bool toResultTableData::postChanges()
                                      "other as TOra reads it (%2). Nothing was posted, the copy is still in edit. Take it out, and copy the "
                                      "row with an INSERT ... SELECT in the SQL Editor.")
                                   .arg(named.join(QStringLiteral(", ")), doubted.join(QStringLiteral("; ")));
+                        // With Check Changes the source is compared with what the copy
+                        // shows of it, as a row is before it is changed.
+                        toQueryAbstr::Row shown = source;
+                        for (int at = 1 + keys; at < change.row.size(); ++at)
+                            shown << change.row.at(at);
                         try
                         {
-                            lockedAsRead(conn, source, QSet<int>(), Touch::Copy);
+                            lockedAsRead(conn, shown, unseen, Touch::Copy);
                         }
                         catch (const QString &why)
                         {
@@ -2057,13 +2071,15 @@ unsigned toResultTableData::postStep(std::function<unsigned(toConnectionSubLoan 
     return job->rows;
 }
 
-unsigned toResultTableData::postBounded(const QString &sql, QList<toQValue> *answer)
+unsigned toResultTableData::postBounded(const QString &sql, QList<toQValue> *answer, const char *point)
 {
     auto remarked = std::make_shared<toQueryRemarks>();
     // (the step may be given up while it still runs: what it reads is its own)
     auto values = std::make_shared<QList<toQValue>>();
-    const unsigned rows = postStep([sql, remarked, values, wanted = answer != nullptr](toConnectionSubLoan &loan) -> unsigned
+    const unsigned rows = postStep([sql, remarked, values, point, wanted = answer != nullptr](toConnectionSubLoan &loan) -> unsigned
     {
+        if (point)
+            toTestBarrier::at(point);
         toQuery query(loan, sql, toQueryParams());
         if (wanted)
             while (!query.eof())
@@ -2088,6 +2104,8 @@ unsigned toResultTableData::postBounded(const QString &sql, QList<toQValue> *ans
 // row, and nobody changes it in between. With "Check Changes" the row is
 // compared column by column with what the grid read; long values (LOBs) and
 // bytes are not compared. A lock somebody holds is met here and told.
+// The row a copy is made from is looked at the same way, without a lock:
+// it is not written.
 // Returns the condition by the key. Thrown: the row is gone, the key has
 // more than one row, or the row differs.
 QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, const QSet<int> &opaque, Touch touch)
@@ -2140,6 +2158,9 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
         throw tr("The row is no longer in the table: somebody deleted it or gave it another key. Nothing was posted. Refresh to see the table as it is.");
     if (found->rows > 1)
         throw tr("The row is not told apart by its key: %1 rows have it. Nothing was posted.").arg(found->rows);
+    if (!found->differ.isEmpty() && touch == Touch::Copy)
+        throw tr("The row is not as the copy shows it: it was changed since it was duplicated (%1). Nothing was posted. "
+                 "Refresh, and duplicate the row again.").arg(found->differ.join(QStringLiteral(", ")));
     if (!found->differ.isEmpty())
         throw tr("The row is not as it was read: somebody changed it since (%1). Nothing was posted, the change is still there. "
                  "Refresh, and edit it again.").arg(found->differ.join(QStringLiteral(", ")));
@@ -2481,22 +2502,33 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         throw tr("The database took the new row and stored none: a trigger or a rule of the table left it out. Nothing was "
                  "posted, the row is still in edit. Add it with an INSERT in the SQL Editor to see what the table does with it.");
     };
+    // One Duplicate is one row. A second row that has the source's key by
+    // the time the database copies is thrown too: the post goes back to its
+    // savepoint and neither copy stays.
+    const auto one = [&](unsigned stored)
+    {
+        if (stored == 0)
+            none();
+        if (copied && stored > 1)
+            throw tr("The copy was not made: by the time the database copied the row, %1 rows had its key, and each would have "
+                     "been stored. Nothing was posted, the row is still in edit. Refresh to see the table as it is.").arg(stored);
+    };
+    const char *copying = copied ? "post.copy" : nullptr;
     if (oracle && keys.contains(QStringLiteral("ROWID")))
     {
         QList<toQValue> answer;
         try
         {
             postBounded(copied ? copyBlock : QStringLiteral("BEGIN %1 RETURNING ROWID INTO :tora_address<char[4000],out>; "
-                                                            ":tora_rows<int,out> := SQL%ROWCOUNT; END;").arg(sql), &answer);
+                                                            ":tora_rows<int,out> := SQL%ROWCOUNT; END;").arg(sql), &answer, copying);
         }
         catch (const QString &refused)
         {
             // a view whose rows a trigger stores returns no address: as before, and not read back
             if (refused.contains(QLatin1String("ORA-22816")))
             {
-                rows = postBounded(sql);
-                if (rows == 0)
-                    none();
+                rows = postBounded(sql, nullptr, copying);
+                one(rows);
                 return rows;
             }
             // (the block is TOra's: its line, the outermost of the stack and so the
@@ -2533,24 +2565,22 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
             postBounded(QStringLiteral("SAVEPOINT tora_add"));
         try
         {
-            postBounded(sql + QStringLiteral(" RETURNING ") + names.join(QStringLiteral(", ")), &answer);
+            postBounded(sql + QStringLiteral(" RETURNING ") + names.join(QStringLiteral(", ")), &answer, copying);
         }
         catch (const toConnection::exception &refused)
         {
             if (!postgres || refused.sqlState() != QLatin1String("0A000"))
                 throw;
             postBounded(QStringLiteral("ROLLBACK TO SAVEPOINT tora_add"));
-            rows = postBounded(sql);
+            rows = postBounded(sql, nullptr, copying);
             postBounded(QStringLiteral("RELEASE SAVEPOINT tora_add"));
-            if (rows == 0)
-                none();
+            one(rows);
             return rows;
         }
         if (postgres)
             postBounded(QStringLiteral("RELEASE SAVEPOINT tora_add"));
         rows = answer.size() / keys.size();
-        if (rows == 0)
-            none();
+        one(rows);
         if (rows == 1)
         {
             key << toQValue();
@@ -2589,9 +2619,8 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         QList<toQValue> answered;
         postBounded(QStringLiteral("SELECT LAST_INSERT_ID(0)"), &answered);
     }
-    rows = postBounded(sql);
-    if (rows == 0)
-        none();
+    rows = postBounded(sql, nullptr, copying);
+    one(rows);
     if (!keyed)
         return rows;
     QList<toQValue> counted;

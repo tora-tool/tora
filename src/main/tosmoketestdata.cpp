@@ -2307,6 +2307,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     duplicateStoredTest(browser);
     if (!m_oracle)
         duplicateSourceTest(browser);
+    duplicateAsShownTest(browser);
     duplicateKeyPartsTest(browser);
     deleteUnchosenTest(browser);
     dragOverCellsTest(browser);
@@ -5542,7 +5543,7 @@ void toSmokeTest::duplicateStoredTest(toBrowser *browser)
         return id + "=" + name + (m_oracle ? "/7/6000/" : m_pg ? "/6000/true/" : "/7/6000/1/") + note;
     };
     const QString name = "Data tab: Duplicate of a row the table holds is made by the database: a column the grid does not show, bytes longer than "
-                         "a literal and a number the grid shows shortened are in the copy; the source is read when the copy is posted, a cell typed "
+                         "a literal and a number the grid shows shortened are in the copy; without Check Changes the source is read when the copy is posted, a cell typed "
                          "into the copy is stored as typed, a source that is gone stores nothing, the copy of a new row nobody typed into is not sent, a copy still in edit is posted before it is "
                          "copied, and a typed cell whose column is gone makes no copy";
     browser->refresh();
@@ -5605,7 +5606,13 @@ void toSmokeTest::duplicateStoredTest(toBrowser *browser)
     if (!first.contains("1 added") || !first.contains("Duplicated the row with") || after != row("1", "one", "n") + " " + row("2", "one", "n"))
         wrong << QString("a copy: said [%1], the table holds [%2]").arg(first.left(150), after);
     // 2. a cell typed into the copy, and the source changed by somebody before the copy is posted
+    // (Check Changes off: with it no copy is made of such a row, which has a step of its own)
+    QCheckBox *mark = data->findChild<QCheckBox*>("dataChangeMark");
+    if (mark)
+        mark->setChecked(false);
     const QString second = copy("1", "3", "typed", "update " + table + " set NAME = 'uno' where ID = 1");
+    if (mark)
+        mark->setChecked(true);
     after = otherSession(holds);
     if (!second.contains("1 added") || after != row("1", "uno", "n") + " " + row("2", "one", "n") + " " + row("3", "uno", "typed"))
         wrong << QString("a copy with a cell typed, its source changed meanwhile: said [%1], the table holds [%2]").arg(second.left(150), after);
@@ -5723,6 +5730,165 @@ void toSmokeTest::duplicateStoredTest(toBrowser *browser)
         data->rollbackPosted();
     data->cancelEdit();
     waitQuiet(15);
+    otherSession("drop table " + table);
+}
+
+void toSmokeTest::duplicateAsShownTest(toBrowser *browser)
+{
+    // Between Duplicate and Post somebody else changes the row the copy is
+    // made from. With Check Changes the copy is the row as the copy shows
+    // it, or it is not made. Judged by what another session finds.
+    const QString table = m_pg ? "tora_dup_shown" : "TORA_DUP_SHOWN";
+    const QString child = m_pg ? "tora_dup_shown_c" : QString();
+    m_doing = "duplicate, the copy as it shows " + table;
+    const QString name = "Data tab, Check Changes: a copy is made of the row as the copy shows it or not at all: a source somebody changed, or whose "
+                         "key another row has now, makes no copy and the window names what differs; a source nobody touched is copied; switched "
+                         "off, the copy has what the source holds when it is posted; PostgreSQL: a second row under the source's key by the "
+                         "time the database copies stores no row";
+    if (!child.isEmpty())
+        otherSession("drop table " + child);
+    otherSession("drop table " + table);
+    const QString made = otherSession("create table " + table + (m_oracle ? " (ID number primary key, NAME varchar2(20), NOTE varchar2(20))"
+                                      : m_pg ? " (id serial primary key, name varchar(20), note varchar(20))"
+                                             : " (id int primary key, name varchar(20), note varchar(20))"));
+    const QString under = child.isEmpty() ? QString() : otherSession("create table " + child + " () inherits (" + table + ")");
+    const QString holds = m_oracle ? "select listagg(ID || '=' || NAME || '/' || NOTE, ' ') within group (order by ID, NAME) from " + table
+                          : m_pg ? "select string_agg(id || '=' || name || '/' || note, ' ' order by id, name) from " + table
+                                 : "select group_concat(concat(id, '=', name, '/', note) order by id, name separator ' ') from " + table;
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QStringList wrong;
+    if (made.startsWith("error") || under.startsWith("error"))
+        wrong << "the tables were not made: " + made.left(100) + " " + under.left(100);
+    // One case: the three rows, read by the grid; the row with this name is
+    // copied and the copy given this key, if any; then what somebody else
+    // commits, at once or when the copy's statement is reached; then Post
+    // and Commit. An empty "says": the copy is stored.
+    const auto copy = [&](const QString &what, bool check, const QString &from, const QString &key, const QStringList &meanwhile,
+                          const QString &atCopy, const QString &expected, const QString &says)
+    {
+        otherChange("delete from " + table);
+        for (const char *row : { "1, 'one', 'n'", "2, 'two', 'n'", "3, 'three', 'n'" })
+            otherChange("insert into " + table + " (id, name, note) values (" + row + ")");
+        browser->refresh();
+        waitQuiet(15);
+        if (!openData(browser, table, data, grid))
+        {
+            wrong << what + ": the Data tab did not open";
+            return;
+        }
+        RecordForm form(data, grid);
+        QCheckBox *mark = data->findChild<QCheckBox*>("dataChangeMark");
+        QAction *duplicate = form.act("Duplicate an existing record");
+        if (QAction *refresh = form.act("Refresh data"))
+            refresh->trigger();
+        wait(1200);
+        waitQuiet(15);
+        if (!mark || mark->isHidden() || !duplicate || form.rowOf("NAME", from) < 0)
+        {
+            wrong << what + ": no Check Changes, no Duplicate or the row is not in the grid";
+            return;
+        }
+        mark->setChecked(check);
+        const int source = form.rowOf("NAME", from);
+        grid->setCurrentIndex(grid->editModel()->index(source, form.column("NAME")));
+        grid->selectRow(source);
+        duplicate->trigger();
+        wait(300);
+        const int draft = grid->currentIndex().row();
+        if (draft == source || !grid->editModel()->rowAdded(draft))
+        {
+            wrong << what + ": no copy in the grid: " + said().left(120);
+            mark->setChecked(true);
+            return;
+        }
+        if (!key.isEmpty())
+            grid->editModel()->setData(grid->editModel()->index(draft, form.column("ID")), key, Qt::EditRole);
+        for (const QString &each : meanwhile)
+            otherChange(each);
+        said();
+        // (the statement that makes the copy waits in its thread until the other session has committed)
+        QTimer during;
+        bool reached = atCopy.isEmpty();
+        if (!atCopy.isEmpty())
+        {
+            toTestBarrier::arm("post.copy");
+            connect(&during, &QTimer::timeout, m_window, [&]
+            {
+                if (reached || !toTestBarrier::reached("post.copy"))
+                    return;
+                reached = true;
+                otherChange(atCopy);
+                toTestBarrier::open("post.copy");
+            });
+            during.start(20);
+        }
+        data->save();
+        wait(800);
+        waitQuiet(15);
+        during.stop();
+        if (!atCopy.isEmpty())
+            toTestBarrier::open("post.copy");
+        const QString line = said();
+        if (grid->editModel()->changed())
+        {
+            data->cancelEdit();
+            waitQuiet(15);
+        }
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        const QString after = otherSession(holds);
+        // (the columns are named as the database has them)
+        const bool told = says.isEmpty() ? line.contains("1 added")
+                          : !line.contains("added") && line.contains("was not made") && line.contains(says, Qt::CaseInsensitive);
+        if (!reached || !told || after != expected)
+            wrong << QString("%1: said [%2], the table holds [%3] (wanted [%4])%5")
+                     .arg(what, line.left(230), after, expected, reached ? QString() : QString(", the copy never came to its statement"));
+        said();
+        mark->setChecked(true);
+    };
+    if (wrong.isEmpty())
+    {
+        const QString two = " 2=two/n 3=three/n";
+        const QStringList uno { "update " + table + " set NAME = 'uno' where ID = 1" };
+        copy("a source nobody touched", true, "one", "9", {}, QString(), "1=one/n" + two + " 9=one/n", QString());
+        copy("a source somebody changed", true, "one", "9", uno, QString(), "1=uno/n" + two, "since it was duplicated (NAME)");
+        copy("a source somebody changed, Check Changes off", false, "one", "9", uno, QString(), "1=uno/n" + two + " 9=uno/n", QString());
+        // (Oracle finds the source by its address, which no other row has got)
+        copy("the source deleted and its key given to another row", true, "one", "9",
+             { "delete from " + table + " where ID = 1", "update " + table + " set ID = 1 where ID = 3" }, QString(), "1=three/n 2=two/n",
+             m_oracle ? QString("no longer in the table") : QString("since it was duplicated (NAME)"));
+        // the key is counted by the database, so it would store both rows
+        if (m_pg)
+            copy("a row of the child table under the source's key by the time of the copy", true, "one", QString(),
+                 { "select setval(pg_get_serial_sequence('" + table + "', 'id'), 100)" },
+                 "insert into " + child + " (id, name, note) values (1, 'below', 'c')", "1=below/c 1=one/n" + two, "rows had its key");
+    }
+    step(name, wrong.isEmpty(), wrong.join(" | "));
+    if (data && data->hasUncommitted())
+        data->rollbackPosted();
+    if (data)
+        data->cancelEdit();
+    waitQuiet(15);
+    if (!child.isEmpty())
+        otherSession("drop table " + child);
     otherSession("drop table " + table);
 }
 

@@ -242,7 +242,8 @@ class toResultTableData
         QString declaredType(toConnectionSubLoan &conn, const QString &column);
         QString typedLiteral(toConnectionSubLoan &conn, int column, toQValue const &value, toSqlLiteral::Use use);
         /** @param answer what the statement returns: the values of its rows, or of its out binds */
-        unsigned postBounded(const QString &sql, QList<toQValue> *answer = nullptr);
+        /** @param point a place the smoke test can hold the statement at, in its thread */
+        unsigned postBounded(const QString &sql, QList<toQValue> *answer = nullptr, const char *point = nullptr);
         static const int PostWaitSeconds = 5;
         /** @param key the hidden key of the new row as the database gave it (from place 1); empty where it is not known
          *  @param source a row copied from one the table holds: that row's key (from place 1), and the database copies it */

@@ -28,7 +28,12 @@ the table, then **Commit** or **Roll back**.
   typed into the copy in place of the row's values. Type a key of its
   own into the copy unless the database numbers it. If the row is gone
   by then, or the key does not tell it from every other row, nothing is
-  stored and the status line says why. In a table
+  stored and the status line says why. With **Check Changes** on, the
+  row is first compared with what the copy shows of it: a row that was
+  changed since you duplicated it is not copied, and the status line
+  names the columns that differ. **Refresh**, and duplicate it again.
+  With Check Changes off the copy has what the row holds when the copy
+  is posted. One Duplicate stores one row or none. In a table
   without a key, and for a row that was posted and is not found again
   by its key, the copy is what the grid shows.
 - **Delete current record from table** deletes the marked rows. The
@@ -151,5 +156,5 @@ button's drop-down lists the filters kept for the table, to apply one, and
 | **Σ** | Count, sum, average, smallest and largest value of the selected cells. |
 | **Read Only** | Shows the rows without letting you change them. What you typed before you tick it is posted first; if the database refuses that, the box stays unticked. |
 | **Auto Refresh** | On: reads the rows as soon as you choose a table. Off: only when you press Refresh, useful for large tables. |
-| **Check Changes** | Before a row is changed or deleted it is read by its key and locked. On, as it is from the start: the row is compared with what the grid shows, and a row that someone else changed since it was read is not changed or deleted; the window names the columns that differ. A row nobody touched is saved, also when a row beside it was changed. Long values (LOBs) and bytes are not compared. Off: the row is found by its key alone and written. On or off, a row that is gone, or a key that more than one row has, is refused. |
+| **Check Changes** | Before a row is changed or deleted it is read by its key and locked. On, as it is from the start: the row is compared with what the grid shows, and a row that someone else changed since it was read is not changed or deleted; the window names the columns that differ. A row nobody touched is saved, also when a row beside it was changed. Long values (LOBs) and bytes are not compared. The row a copy is made from is compared the same way, without a lock, with what the copy shows of it. Off: the row is found by its key alone and written. On or off, a row that is gone, or a key that more than one row has, is refused. |
 | **Sort by PK**, **Desc** | Sort the rows, unless the filter sorts them. On Oracle they are sorted by ROWID, roughly the order they were stored in. |
