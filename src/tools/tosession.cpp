@@ -335,7 +335,7 @@ static toSQL SQLConnectInfoPg(
     "1000",
     "QPSQL");
 
-// Oracle 12.2+ exposes CHILD_ADDRESS in V$OPEN_CURSOR (#41). Join the actual
+// V$OPEN_CURSOR has CHILD_ADDRESS (#41; 12.1.0.2 has it too). Join the actual
 // child once and keep cursors without plans or with evicted children. Their SQL
 // text is still available.
 static toSQL SQLOpenCursors(
@@ -354,7 +354,7 @@ static toSQL SQLOpenCursors(
         " where c.sid = :f1<char[101]>\n"
         "--rac and c.inst_id = :inst<char[10],in>\n",
         "Display open cursors of this session",
-        "1202");
+        "1201");
 
 static toSQL SQLSessionWait(
     TO_SESSION_WAIT,

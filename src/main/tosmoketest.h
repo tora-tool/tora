@@ -210,6 +210,7 @@ class toSmokeTest : public QObject
         void storeExportTest();
         void ownershipTest();
         void stopAtEndTest();
+        void sessionPagesTest();
         void lobLifeTest();
         void exitTest();
         bool debuggerJdwpTest(const QString &owner);

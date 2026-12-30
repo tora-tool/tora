@@ -11,6 +11,7 @@
 #include "main/tosmoketestparts.h"
 
 #include <QSplitter>
+#include "tools/toresultstats.h"
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QTreeView>
 
@@ -529,6 +530,9 @@ void toSmokeTest::runPart6()
                                                          seen.join(", ")));
         }
     }
+
+    if (alive && m_oracle)
+        sessionPagesTest();
 
     // Sessions on Oracle: what did nothing at all: the Filter box, the
     // Previous Statement tab, the list at the Refresh interval, and
@@ -1491,4 +1495,156 @@ void toSmokeTest::storageDialogTest()
              .arg(bigMade.isEmpty() ? QString("yes") : bigMade, shown, untouched.join("; "), nextOnly.join("; "), errors.join(" | "), hasAfter,
                   shownMost, hasMost, untouchedMost.join("; ")));
     }
+}
+
+// The Sessions window on Oracle: it opens, and for a session of the test's
+// own the Open Cursors page lists the session's cursors and the Statistics
+// page reads the session's I/O, with nothing refused by the server.
+void toSmokeTest::sessionPagesTest()
+{
+    if (!m_oracle)
+        return;
+    m_doing = "Sessions, the pages of a session";
+    const QString name = "Sessions on Oracle: the window opens, and for a session of the test's own the Open Cursors page lists its cursors and "
+                         "the Statistics page shows the session's I/O, with no statement refused";
+    QStringList said;
+    const QMetaObject::Connection hears = connect(m_window->statusBar(), &QStatusBar::messageChanged, this, [&said](const QString &text)
+    {
+        const QString line = text.simplified();
+        if (!line.isEmpty() && (said.isEmpty() || said.last() != line))
+            said << line;
+    });
+    toToolWidget *sessions = nullptr;
+    QString problem;
+    try
+    {
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (!sessions && tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "Sessions" && tool->canHandle(*m_connection))
+                sessions = tool->createWindow();
+    }
+    catch (const QString &thrown)
+    {
+        problem = thrown;
+    }
+    toResultSchema *show = sessions ? sessions->findChild<toResultSchema*>() : nullptr;
+    if (!sessions || !show)
+    {
+        disconnect(hears);
+        step(name, false, "the window did not open: " + (problem.simplified() + " " + said.join(" / ")).trimmed().left(240));
+        return;
+    }
+    QString mine;   // "sid,serial#" of the test's second session
+    int cursors = -1;
+    QStringList io;
+    {
+        toConnectionSubLoan second(*m_connection);
+        try
+        {
+            toQuery who(second, "select sid || ',' || serial# from v$session where sid = sys_context('userenv', 'sid')", toQueryParams());
+            if (!who.eof())
+                mine = (QString)who.readValue();
+            // (a statement of its own: the session's cursors are listed while it is open)
+            toQuery marker(second, "select 'tora smoke open cursor' from dual", toQueryParams());
+            marker.eof();
+        }
+        catch (const QString &refused)
+        {
+            problem = refused;
+        }
+        toWorkSpaceSingle::Instance().setCurrentTool(sessions);
+        // "All": the second session is idle, which "Only active users" leaves out
+        waitUntil([&] { return show->findText("All") >= 0; }, 20);
+        show->setCurrentIndex(show->findText("All"));
+        QMetaObject::invokeMethod(sessions, "slotRefresh");
+        QTableView *list = nullptr;
+        int sidColumn = -1, serialColumn = -1;
+        const auto rowOfMine = [&]
+        {
+            list = nullptr;
+            for (QTableView *view : sessions->findChildren<QTableView*>())
+            {
+                QAbstractItemModel *model = view->model();
+                sidColumn = serialColumn = -1;
+                for (int c = 0; model && c < model->columnCount(); ++c)
+                {
+                    const QString heading = model->headerData(c, Qt::Horizontal).toString();
+                    if (heading == "SID")
+                        sidColumn = c;
+                    if (heading == "Serial#")
+                        serialColumn = c;
+                }
+                if (sidColumn >= 0 && serialColumn >= 0)
+                {
+                    list = view;
+                    break;
+                }
+            }
+            for (int r = 0; list && r < list->model()->rowCount(); ++r)
+                if (list->model()->index(r, sidColumn).data().toString() + ',' + list->model()->index(r, serialColumn).data().toString() == mine)
+                    return r;
+            return -1;
+        };
+        for (int attempt = 0; attempt < 6 && !waitUntil([&] { return rowOfMine() >= 0; }, 6); ++attempt)
+            QMetaObject::invokeMethod(sessions, "slotRefresh");
+        const int row = rowOfMine();
+        QTabWidget *tabs = nullptr;
+        int cursorsTab = -1, statisticsTab = -1;
+        for (QTabWidget *each : sessions->findChildren<QTabWidget*>())
+            for (int i = 0; i < each->count(); ++i)
+            {
+                if (each->tabText(i).remove('&') == "Open Cursors")
+                {
+                    tabs = each;
+                    cursorsTab = i;
+                }
+                if (each->tabText(i).remove('&') == "Statistics")
+                    statisticsTab = i;
+            }
+        if (row >= 0 && tabs && cursorsTab >= 0 && statisticsTab >= 0)
+        {
+            list->selectionModel()->setCurrentIndex(list->model()->index(row, sidColumn), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+            tabs->setCurrentIndex(cursorsTab);
+            const auto listed = [&]
+            {
+                int most = 0;
+                for (QTableView *view : tabs->widget(cursorsTab)->findChildren<QTableView*>())
+                    most = qMax(most, view->model() ? view->model()->rowCount() : 0);
+                return most;
+            };
+            waitUntil([&] { return listed() > 0; }, 30);
+            waitQuiet(15);
+            cursors = listed();
+            tabs->setCurrentIndex(statisticsTab);
+            toResultStats *stats = tabs->widget(statisticsTab)->findChild<toResultStats*>();
+            const auto read = [&]
+            {
+                io.clear();
+                for (toTreeWidgetItem *item = stats ? stats->firstChild() : nullptr; item; item = item->nextSibling())
+                    if (item->text(0).endsWith("I/O)"))
+                        io << item->text(0);
+                return io.size();
+            };
+            // (the page reads the values with the names: asked again while they are not there)
+            // (a value of 0 has no row: block gets is never 0 for a session that has run a statement)
+            for (int attempt = 0; attempt < 5 && !waitUntil([&] { return read() >= 1; }, 8); ++attempt)
+                if (stats)
+                    stats->slotRefreshStats(false);
+            waitQuiet(15);
+            read();
+        }
+        else
+            problem += QString(" the session %1 in the list: %2; pages found: %3 %4").arg(mine).arg(row >= 0).arg(cursorsTab >= 0).arg(statisticsTab >= 0);
+    }
+    disconnect(hears);
+    QStringList refused;
+    for (const QString &line : std::as_const(said))
+        if (line.contains("ORA-") || line.contains("unknown SQL"))
+            refused << line.left(160);
+    io.sort();
+    step(name, problem.trimmed().isEmpty() && cursors > 0 && !io.isEmpty() && refused.isEmpty(),
+         QString("session %1: %2 cursors listed; I/O rows: %3; refused: %4 %5")
+         .arg(mine).arg(cursors).arg(io.isEmpty() ? QString("none") : io.join(", "), refused.isEmpty() ? QString("nothing") : refused.join(" / "),
+              problem.simplified().left(160)));
+    toWorkSpaceSingle::Instance().closeToolWidget(sessions);
+    wait(500);
 }
