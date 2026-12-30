@@ -10274,6 +10274,54 @@ void toSmokeTest::lostSessionTest(toBrowser *browser)
             wrong << "the Data tab has no Refresh";
         else
             check("Refresh", ended, b.toLower() + " one", [&] { press(refresh); }, [&] { press(refresh); });
+        // A change is typed and posted. The Post says it in the same words,
+        // with no question of TOra's own in them, and goes through on a
+        // later try, from a new session.
+        if (refresh && rows() > 0 && form.column("note") >= 0)
+        {
+            ended = lose();
+            const int caughtBefore = toApplication::caught();
+            const auto heard = [&]()
+            {
+                QString text = said();
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (toMessage *message = qobject_cast<toMessage*>(top))
+                        if (message->isVisible())
+                            text += " " + message->Message->text().simplified();
+                tidy();
+                return text;
+            };
+            QStringList lines;
+            bool posted = false;
+            for (int tries = 0; tries < 8 && !posted; ++tries)
+            {
+                if (!grid->editModel()->changed())
+                    grid->editModel()->setData(grid->editModel()->index(0, form.column("note")), "typed", Qt::EditRole);
+                data->save();
+                wait(800);
+                waitQuiet(15);
+                lines << heard();
+                posted = !grid->editModel()->changed() && data->hasUncommitted();
+            }
+            if (data->hasUncommitted())
+            {
+                data->rollbackPosted();
+                waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            }
+            if (grid->editModel() && grid->editModel()->changed())
+                data->cancelEdit();
+            waitQuiet(15);
+            const QString all = lines.join(" / ");
+            if (ended < 2 || !lines.value(0).contains("closed this session") || all.contains("SHOW VARIABLES") || !posted
+                    || toApplication::caught() != caughtBefore)
+                wrong << QString("a Post: %1 sessions ended; said [%2]; posted in the end: %3; errors that reached the event loop: %4")
+                         .arg(ended).arg(all.left(300)).arg(posted).arg(toApplication::caught() - caughtBefore);
+            else
+                did << QString("a Post: said, posted after %1 more").arg(lines.size() - 1);
+            press(refresh);
+            waitUntil([&] { return first() == b.toLower() + " one"; }, 10);
+            waitQuiet(15);
+        }
         // with the single record view open on the row
         if (form.single && rows() > 0)
         {

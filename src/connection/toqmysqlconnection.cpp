@@ -652,8 +652,12 @@ void toQMySqlConnectionSub::readCommittedNext()
     const auto refused = [&](const QString &sql)
     {
         ptr.unlock();
-        gone(query.lastError());
-        return ErrorString(query.lastError(), sql);
+        const QSqlError error = query.lastError();
+        // a session the server closed: in the words a statement of the
+        // user's gets, without the question of TOra's own that met it
+        if (gone(error))
+            return sessionGone() + QString::fromLatin1("\n\nERROR %1: %2").arg(error.nativeErrorCode(), ErrorString(error));
+        return ErrorString(error, sql);
     };
     // Neither statement reads a table: with autocommit off the transaction
     // is still to begin after them, and the level is the one it begins with.
