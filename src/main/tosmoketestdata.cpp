@@ -7379,6 +7379,14 @@ void toSmokeTest::changeCheckTest(toBrowser *browser)
     tried("a cell typed back, another one changed", {},
           [&](RecordForm &form) { set(form, "Bob", "NAME", "Rob"); set(form, "Rob", "CITY", "Lima"); set(form, "Rob", "NAME", "Bob"); },
           "1=Bob/Lima/" + qty("1") + " " + eve + " " + ann, QString());
+    // a number typed in another spelling is no change, and the row is still as it was read
+    tried("a number typed in another spelling, another cell changed", {},
+          [&](RecordForm &form) { set(form, "Bob", "ID", "01"); set(form, "Bob", "NAME", "Rob"); }, "1=Rob/Rome/" + qty("1") + " " + eve + " " + ann, QString());
+    tried("a number typed in another spelling, the row deleted", {},
+          [&](RecordForm &form) { set(form, "Ann", "ID", "003"); del(form, "Ann"); }, bob + " " + eve, QString());
+    tried("a number changed and typed back in another spelling, another cell changed", {},
+          [&](RecordForm &form) { set(form, "Eve", "ID", "9"); set(form, "Eve", "ID", "02"); set(form, "Eve", "CITY", "Kiel"); },
+          bob + " 2=Eve/Kiel/" + qty("2") + " " + ann, QString());
     // the row was given another key: it is not changed under the new one unseen
     tried("the row was given another key", { "update " + table + " set ID = 9 where ID = 1" },
           rename, eve + " " + ann + " 9=Bob/Rome/" + qty("1"), "Nothing was posted");
@@ -7514,7 +7522,7 @@ void toSmokeTest::changeCheckTest(toBrowser *browser)
     step("Data tab, Check Changes: a row somebody changed, deleted or gave another key is not changed or deleted and the window names what changed, "
          "also when the other session commits while the Post waits; a key handed on to another row or shared by two changes neither; a row nobody "
          "touched is changed and deleted, also when its neighbor was changed, two cells of it in one post, a cell typed back beside one that "
-         "was changed, and again after a Commit; a row with a "
+         "was changed, a number typed in another spelling beside one, and again after a Commit; a row with a "
          "collection is changed and deleted, also in a table with ROWDEPENDENCIES; switched off, the row is written by its key",
          wrong.isEmpty(), wrong.join(" | "));
     if (data && data->hasUncommitted())

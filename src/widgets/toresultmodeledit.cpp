@@ -319,6 +319,17 @@ bool toResultModelEdit::setData(const QModelIndex &index,
     if (index.column() < row.size() && row[index.column()].isBinary() && !newValue.isNull() && !newValue.isBinary())
         return false;
     toRowDesc rowDesc = Rows.at(index.row())[0].getRowDesc();
+    if (rowDesc.status != ADDED)
+    {
+        // An equal value in another spelling (020 for 20) is the value that
+        // was read: the row is compared by it before it is changed.
+        toQValue read = row[index.column()];
+        for (const ChangeSet &known : std::as_const(Changes))
+            if (known.kind == Update && known.column == index.column() && known.row.at(0).getRowDesc().key == rowDesc.key)
+                read = known.row.at(index.column());
+        if (newValue == read)
+            newValue = read;
+    }
     if (rowDesc.status == EXISTED && !(row[index.column()] == newValue))
     {
         // leave row that's added as in status added
