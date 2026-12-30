@@ -1313,7 +1313,10 @@ void toFlowShell::apply()
         refresh();
     }
     if (ColumnIn)
+    {
         restyleColumn();
+        refresh();
+    }
 }
 
 void toFlowShell::restyle()
@@ -1526,10 +1529,20 @@ void toFlowShell::frameAssistant(bool on)
 
 void toFlowShell::refresh()
 {
+    if (!In && !ColumnIn)
+        return;
+    const bool connected = P.connection->count() > 0;
+    // The left column lists the schema of the tab in front, in every look.
+    // A tool without a schema of its own (the box is off and holds a word for that): the tree keeps what it shows
+    if (Schema && (!connected || P.schema->isEnabled()))
+    {
+        toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
+        Schema->setSchema(connected ? P.schema->currentText() : QString(), connected && front ? &front->connection() : nullptr);
+    }
+    // what follows is Flow's own
     if (!In)
         return;
     const toLookTokens &t = toLook::tokens();
-    const bool connected = P.connection->count() > 0;
     // "user@database [version]": the name, and the rest quieter
     QString name = P.connection->currentText(), detail;
     if (const int at = name.indexOf(QLatin1String(" [")); at > 0)
@@ -1561,12 +1574,6 @@ void toFlowShell::refresh()
     const QString schema = P.schema->currentText();
     SchemaChip->set(schema.isEmpty() ? tr("none") : schema, QString(), "user", false);
     SchemaChip->setEnabled(connected && P.schema->count() > 0);
-    // a tool without a schema of its own (the box is off and holds a word for that): the tree keeps what it shows
-    if (Schema && (!connected || P.schema->isEnabled()))
-    {
-        toToolWidget *front = toWorkSpaceSingle::Instance().currentTool();
-        Schema->setSchema(connected ? schema : QString(), connected && front ? &front->connection() : nullptr);
-    }
     State->setText(QStringLiteral("<span style='color:%1'>&#9679;</span>&nbsp;&nbsp;%2")
                    .arg(connected ? t.live.name() : t.faint.name(), connected ? tr("Connected") : tr("Not connected")));
     StatusConnection->setVisible(connected);
