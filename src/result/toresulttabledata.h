@@ -234,9 +234,11 @@ class toResultTableData
         unsigned postStep(std::function<unsigned(toConnectionSubLoan &)> work);
         QString declaredType(toConnectionSubLoan &conn, const QString &column);
         QString typedLiteral(toConnectionSubLoan &conn, int column, toQValue const &value, toSqlLiteral::Use use);
-        unsigned postBounded(const QString &sql);
+        /** @param answer what the statement returns: the values of its rows, or of its out binds */
+        unsigned postBounded(const QString &sql, QList<toQValue> *answer = nullptr);
         static const int PostWaitSeconds = 5;
-        unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
+        /** @param key the hidden key of the new row as the database gave it (from place 1); empty where it is not known */
+        unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change, QList<toQValue> &key);
         unsigned commitDelete(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead);
 
         toResultModelEdit* Model;
@@ -301,18 +303,6 @@ class toResultTableData
         void showPosition();
         // in the grid, the cell shown in the view and no other
         void selectShown();
-
-        // Each model the grid is given is one reading of a table, counted here.
-        int Readings = 0;
-        // A new row wished for while a post has the rows read again: it
-        // belongs to the reading that follows the wish and ends with it.
-        struct Wish
-        {
-            bool set = false, bound = false;
-            int reading = 0;
-            int own = -1;   // the cursor's column, as its place among the table's own columns
-        };
-        Wish AddWished;
 
         // how cells are edited when the table is not read only
         QAbstractItemView::EditTriggers EditTriggers;

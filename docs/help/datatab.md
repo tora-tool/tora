@@ -55,11 +55,18 @@ While rows are posted but not committed, the status bar shows
 **Uncommitted changes**, and closing the table or the Schema Browser asks
 whether to **Commit**, **Rollback** or **Cancel** (keep it open).
 
+After a Post each row that was written is read back by its key, and the
+grid shows what the table holds: a value as the database stored it, and
+whatever a trigger, a default or a computed column set. Nothing in the
+grid moves for that, and the table is not read again. A row that is not
+found again by its key, because a trigger gave it another one for
+example, keeps what was typed and takes no further change until
+**Refresh**; the status line says so.
+
 MySQL and MariaDB can store a value changed and say so in a warning: a
 number rounded to the decimals of its column, or, in a session without
 strict mode, a text cut to the column's length. The line that says what
-was posted then gives the warnings as well, and the rows are read again,
-so the grid shows what the table holds and not what was typed.
+was posted then gives the warnings as well.
 
 While **Post** is waiting, you can work in another tool. After five
 seconds TOra asks the database to stop the statement. If the statement

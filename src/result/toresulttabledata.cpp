@@ -64,6 +64,7 @@
 #include <QEventLoop>
 #include <QPointer>
 #include <QScopeGuard>
+#include <QRegularExpression>
 #include <thread>
 #include <QtGui/QCloseEvent>
 #include <QtGui/QGuiApplication>
@@ -744,10 +745,6 @@ void toResultTableData::setModel(toResultModel *model)
     Record->show(Model, -1);
     showPosition();
     applyReadOnly();
-    // a row wished for belongs to the reading that follows the wish: another
-    // one in its place, of this table or the next, ends it
-    if (Model)
-        ++Readings;
     Seeking = false;
     if (Model)
     {
@@ -762,13 +759,6 @@ void toResultTableData::setModel(toResultModel *model)
             if (Seeking)
                 seek();
         });
-    }
-    if (AddWished.set && Model)
-    {
-        if (!AddWished.bound)
-            AddWished = Wish { true, true, Readings, AddWished.own };
-        else
-            AddWished = Wish();
     }
     if (!Model)
     {
@@ -877,13 +867,8 @@ void toResultTableData::newRecord()
     if (Posting || PostRuns || !Model)
         return;
     endEdit();
-    // the column the cursor is in: the new row is typed into where the last one was
-    const int column = Model->ownColumns().indexOf(Edit->currentIndex().column());
     if (somethingToPost())
     {
-        bool adds = false;
-        for (const toResultModelEdit::ChangeSet &change : std::as_const(Model->changes()))
-            adds = adds || change.kind == toResultModelEdit::Add;
         bool posted = false;
         {
             const Flagged posting(Posting);
@@ -892,20 +877,6 @@ void toResultTableData::newRecord()
         if (!posted)
             return;
         emit changesSaved();
-        if (adds)
-        {
-            // the rows are read again for the key of the row just posted, and
-            // a row added now would go with the old ones: it comes when they
-            // are here (updateForm)
-            AddWished = Wish { true, false, 0, column };
-            // (the reading is asked for by the post, at once; if none begins, the wish is over)
-            QTimer::singleShot(0, this, [this]()
-            {
-                if (AddWished.set && !AddWished.bound)
-                    AddWished = Wish();
-            });
-            return;
-        }
     }
     // (the single record view shows the new row: the grid's cursor goes there)
     Edit->addRecord();
@@ -1474,7 +1445,7 @@ bool toResultTableData::postChanges()
             struct toResultModelEdit::ChangeSet change = Changes[changeIndex];
             const int number = change.row[0].getRowDesc().key;
             if (change.kind != toResultModelEdit::Add && lost.contains(number))
-                throw tr("This row was changed and is not found again by its key: nothing was posted, the change is still there. "
+                throw tr("This row was posted and is not found again by its key: nothing was posted, the change is still there. "
                          "Refresh, then change it.");
             // (not copied: a long value has one holder)
             const std::shared_ptr<toQueryAbstr::Row> again = readBack.value(number);
@@ -1487,8 +1458,17 @@ bool toResultTableData::postChanges()
                     readBack.remove(number);
                     break;
                 case toResultModelEdit::Add:
-                    added += commitAdd(conn, change);
+                {
+                    // the new row is read back by the key the database gave it
+                    QList<toQValue> key;
+                    added += commitAdd(conn, change, key);
+                    const std::shared_ptr<toQueryAbstr::Row> now = key.isEmpty() ? nullptr : readByKey(conn, byKey(conn, key, false));
+                    if (now)
+                        readBack[number] = now;
+                    else if (!Model->getPriKeys().isEmpty())
+                        lost << number;
                     break;
+                }
                 case toResultModelEdit::Update:
                 {
                     // the cells of one row that were changed one after the other are one statement
@@ -1583,7 +1563,9 @@ bool toResultTableData::postChanges()
         QList<QPair<int, QList<toQValue>>> were;
         for (auto row = readBack.constBegin(); row != readBack.constEnd(); ++row)
             were << qMakePair(row.key(), Model->rowKey(Model->rowOfNumber(row.key())));
-        // the grid holds and shows what the table holds
+        Changes.clear();
+        Model->clearStatus();
+        // the grid holds and shows what the table holds, each row where it stands
         for (auto row = readBack.constBegin(); row != readBack.constEnd(); ++row)
             Model->rowReadBack(row.key(), **row);
         for (const int number : std::as_const(lost))
@@ -1603,9 +1585,7 @@ bool toResultTableData::postChanges()
             else
                 KeysPosted << Rekeyed { Owner, Table, now, was.second };
         }
-        Changes.clear();
-        Model->clearStatus();
-        // (its key may be another now; a new row has none until the rows are read again)
+        // (its key may be another now; a new row that was not read back has none)
         if (singleAct->isChecked())
         {
             const bool fresh = Last.row && Last.kind == Shown::New;
@@ -1624,13 +1604,9 @@ bool toResultTableData::postChanges()
     // what the server remarked, on the same line: it changed a value to store it
     QString posted = tr("Posted, not committed: %1 updated, %2 added, %3 deleted").arg(updated, 0, 10).arg(added, 0, 10).arg(deleted, 0, 10);
     if (!lost.isEmpty())
-        posted += QLatin1String(". ") + tr("%n row(s) changed here are not found again by their key: Refresh shows the table as it is", nullptr, lost.size());
+        posted += QLatin1String(". ") + tr("%n row(s) posted here are not found again by their key and show what was typed: Refresh shows the table as it is",
+                                           nullptr, lost.size());
     Utils::toStatusMessage(PostRemarks.isEmpty() ? posted : posted + QLatin1String(". ") + toRemarksLine(PostRemarks), false, false);
-
-    // added rows get their keys from the database (ROWID, ORA_ROWSCN), and
-    // after a warning the grid shows what is stored, not what was typed
-    if (added > 0 || !PostRemarks.isEmpty())
-        QTimer::singleShot(0, this, [this]() { reload(); });
 
     return !error;
 }
@@ -1845,22 +1821,6 @@ void toResultTableData::endEdit()
 
 void toResultTableData::updateForm()
 {
-    // the first rows are here, or the reading has failed
-    if (AddWished.set)
-    {
-        const bool here = AddWished.bound && Model && AddWished.reading == Readings && Model->state() == toResultModelEdit::Ready;
-        const int column = AddWished.own;
-        AddWished = Wish();
-        if (here)
-        {
-            Edit->addRecord();
-            // in the column the cursor was in before the rows were read again
-            const QList<int> own = Model->ownColumns();
-            const QModelIndex now = Edit->currentIndex();
-            if (column >= 0 && column < own.size() && now.isValid() && Model->rowAdded(now.row()) && !Edit->isColumnHidden(own.at(column)))
-                Edit->setCurrentIndex(Model->index(now.row(), own.at(column)));
-        }
-    }
     if (singleAct->isChecked())
         showRecord();
 }
@@ -2054,13 +2014,19 @@ unsigned toResultTableData::postStep(std::function<unsigned(toConnectionSubLoan 
     return job->rows;
 }
 
-unsigned toResultTableData::postBounded(const QString &sql)
+unsigned toResultTableData::postBounded(const QString &sql, QList<toQValue> *answer)
 {
     auto remarked = std::make_shared<toQueryRemarks>();
-    const unsigned rows = postStep([sql, remarked](toConnectionSubLoan &loan) -> unsigned
+    // (the step may be given up while it still runs: what it reads is its own)
+    auto values = std::make_shared<QList<toQValue>>();
+    const unsigned rows = postStep([sql, remarked, values, wanted = answer != nullptr](toConnectionSubLoan &loan) -> unsigned
     {
         toQuery query(loan, sql, toQueryParams());
-        query.eof();
+        if (wanted)
+            while (!query.eof())
+                values->append(query.readValue());
+        else
+            query.eof();
         const unsigned rows = query.rowsProcessed();
         *remarked = query.remarks();
         // The session is the Data tab's own: the warnings are read here,
@@ -2069,6 +2035,8 @@ unsigned toResultTableData::postBounded(const QString &sql)
         return rows;
     });
     PostRemarks.add(*remarked);
+    if (answer)
+        *answer = std::move(*values);
     return rows;
 }
 
@@ -2241,7 +2209,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
     }
 }
 
-unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change)
+unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change, QList<toQValue> &key)
 {
     static const QString INSERT = QString("INSERT INTO %1.%2 ( %3 ) VALUES( %4 ) ");
 
@@ -2256,6 +2224,8 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     const bool oracle = conn.ParentConnection.providerIs("Oracle");
 
     QString sqlColumns, sqlValuePlaceHolders;
+    // the columns the statement names, with the values it gives them
+    QHash<QString, toQValue> sent;
 
     // A copied row: what the source held is the row, its NULLs too. The
     // columns the database fills itself are the exception: a computed one
@@ -2321,6 +2291,8 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
                                            i,
                                            Qt::Horizontal,
                                            Qt::DisplayRole).toString());
+        if (!change.row[i].isNull() && !change.row[i].isBinary() && !change.row[i].isComplexType())
+            sent.insert(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString(), toQValue(change.row[i].editData()));
 
         toQValue const &val = change.row[i].editData();
         // thrown, not 0: post() keeps the row and goes back to its savepoint
@@ -2402,14 +2374,111 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     QString sql = INSERT.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlColumns, sqlValuePlaceHolders);
     Logging->appendPlainText(sql);
 
+    // The key of the new row, by which it is read back, is what the database
+    // returns for it: Oracle its address, PostgreSQL and MariaDB the columns
+    // of the key. Where the statement returns nothing (MySQL) the key is the
+    // one that was given, or the number the database counted for it.
+    const QList<QString> &keys = Model->getPriKeys();
+    unsigned rows = 0;
+    key.clear();
+    const auto none = [&]()
     {
-        const unsigned rows = postBounded(sql);
         // thrown, so that the post goes back to its savepoint and the row stays in edit
+        throw tr("The database took the new row and stored none: a trigger or a rule of the table left it out. Nothing was "
+                 "posted, the row is still in edit. Add it with an INSERT in the SQL Editor to see what the table does with it.");
+    };
+    if (oracle && keys.contains(QStringLiteral("ROWID")))
+    {
+        QList<toQValue> answer;
+        try
+        {
+            postBounded(QStringLiteral("BEGIN %1 RETURNING ROWID INTO :tora_address<char[4000],out>; "
+                                       ":tora_rows<int,out> := SQL%ROWCOUNT; END;").arg(sql), &answer);
+        }
+        catch (const QString &refused)
+        {
+            // a view whose rows a trigger stores returns no address: as before, and not read back
+            if (refused.contains(QLatin1String("ORA-22816")))
+            {
+                rows = postBounded(sql);
+                if (rows == 0)
+                    none();
+                return rows;
+            }
+            // (the block is TOra's: its line, the outermost of the stack and so the
+            // last, is no part of what the database said about the row)
+            static const QRegularExpression ownLine(QStringLiteral("\\s*ORA-06512: at line 1\\b(?!.*ORA-06512: at line 1\\b)"),
+                                                    QRegularExpression::DotMatchesEverythingOption);
+            QString said = refused;
+            said.remove(ownLine);
+            throw said;
+        }
+        rows = answer.size() == 2 ? answer.at(1).toInt() : 0;
         if (rows == 0)
-            throw tr("The database took the new row and stored none: a trigger or a rule of the table left it out. Nothing was "
-                     "posted, the row is still in edit. Add it with an INSERT in the SQL Editor to see what the table does with it.");
+            none();
+        key << toQValue();
+        for (const QString &name : keys)
+            key << (name == QLatin1String("ROWID") ? toQValue(answer.at(0).editData()) : toQValue());
         return rows;
     }
+    static const QRegularExpression mariaVersion(QStringLiteral("(\\d+)\\.(\\d+)(?:\\.\\d+)?-MariaDB"), QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch maria = mysql ? mariaVersion.match(conn.ParentConnection.version()) : QRegularExpressionMatch();
+    const bool returns = !keys.isEmpty()
+                         && (postgres || (maria.hasMatch() && (maria.captured(1).toInt() > 10 || (maria.captured(1).toInt() == 10 && maria.captured(2).toInt() >= 5))));
+    if (returns)
+    {
+        QStringList names;
+        for (const QString &name : keys)
+            names << connTraits.quote(name);
+        QList<toQValue> answer;
+        postBounded(sql + QStringLiteral(" RETURNING ") + names.join(QStringLiteral(", ")), &answer);
+        rows = answer.size() / keys.size();
+        if (rows == 0)
+            none();
+        if (rows == 1)
+        {
+            key << toQValue();
+            for (int i = 0; i < keys.size(); ++i)
+                key << toQValue(answer.at(i));
+        }
+        return rows;
+    }
+    rows = postBounded(sql);
+    if (rows == 0)
+        none();
+    if (!mysql || keys.isEmpty())
+        return rows;
+    // the key as it was given; one part of it may be the number the database counts
+    QList<toQValue> given;
+    given << toQValue();
+    int counted = -1;
+    for (int i = 0; i < keys.size(); ++i)
+    {
+        const auto found = sent.constFind(Model->headerData(i + 1, Qt::Horizontal, Qt::DisplayRole).toString());
+        if (found != sent.constEnd())
+            given << toQValue(found.value());
+        else if (counted < 0)
+        {
+            counted = i + 1;
+            given << toQValue();
+        }
+        else
+            return rows;
+    }
+    if (counted > 0)
+    {
+        // asked of the dictionary, not guessed: LAST_INSERT_ID() also holds the number of an earlier statement
+        const QString column = Model->headerData(counted, Qt::Horizontal, Qt::DisplayRole).toString();
+        QList<toQValue> answer;
+        postBounded(QString("SELECT CASE WHEN extra LIKE '%auto_increment%' THEN LAST_INSERT_ID() END FROM information_schema.columns "
+                            "WHERE table_schema = %1 AND table_name = %2 AND column_name = %3")
+                    .arg(textLiteral(conn, Owner), textLiteral(conn, Table), textLiteral(conn, column)), &answer);
+        if (answer.size() != 1 || answer.at(0).isNull() || answer.at(0).editData() == QLatin1String("0"))
+            return rows;
+        given[counted] = toQValue(answer.at(0).editData());
+    }
+    key = given;
+    return rows;
 }
 
 unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead)

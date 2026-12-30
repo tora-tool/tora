@@ -2275,6 +2275,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     keyTimeTest(browser);
     postWarningsTest(browser);
     readBackTest(browser);
+    addedStaysTest(browser);
     keyTypesTest(browser);
     typedValuesTest(browser);
     addAfterEditTest(browser);
@@ -2886,27 +2887,29 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
         ready();
         if (shownId() != "6" || shows() != "kept/old/8")
             wrong << QString("its key changed and committed: the view shows row %1 [%2]").arg(shownId(), shows());
-        // a new row posted: it is not the row at the place of the one shown before; what is typed then goes nowhere
+        // a new row posted: the view stays on it, with what the table gave it; what is typed then is a change of that row
         add->trigger();
         wait(500);
         form.typeLine("id", "9");
         form.typeLine("a", "newmann");
         data->save();
         ready();
-        const QString afterPost = shownId() + "/" + QString::number(view->lines()->rowCount()) + "/" + position->format().section(' ', 0, 0);
-        const bool said = view->note().contains("new one");
+        const QString afterPost = shownId() + "/" + QString::number(view->lines()->rowCount()) + "/" + shows();
+        const bool placed = position->format().section(' ', 0, 0) != "-";
         for (const QChar c : QString("oops"))
             form.key(Qt::Key_A + (c.toUpper().unicode() - 'A'), QString(c));
         form.key(Qt::Key_Return, "\r");
         wait(200);
         const qsizetype typed = waiting();
-        if (afterPost != "none/0/-" || !said || typed != 0)
-            wrong << QString("a new row posted: the view shows row/lines/position %1, says [%2]; typed then: %3 changes wait").arg(afterPost, view->note()).arg(typed);
-        // First shows a row again, and the note goes
+        if (afterPost != "9/4/newmann/NULL/NULL" || !placed || !view->note().isEmpty() || typed != 1)
+            wrong << QString("a new row posted: the view shows row/lines/values %1, at a place %2, says [%3]; typed then: %4 changes wait")
+                     .arg(afterPost).arg(placed).arg(view->note()).arg(typed);
+        // First leaves the row, which posts what was typed into it
         if (QAction *first = form.act("Go to first row"))
             first->trigger();
         wait(300);
-        if (shownId() == "none" || !view->note().isEmpty() || view->lines()->rowCount() != 4)
+        waitQuiet(15);
+        if (shownId() == "none" || shownId() == "9" || !view->note().isEmpty() || view->lines()->rowCount() != 4)
             wrong << QString("First after that: row %1, %2 lines, note [%3]").arg(shownId()).arg(view->lines()->rowCount()).arg(view->note());
         recordFormStore(data, grid);
         ready();
@@ -2919,7 +2922,7 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
         if (shownId() != "none" || !view->note().contains("not among") || view->lines()->rowCount() != 0)
             wrong << QString("the row deleted elsewhere: the view shows row %1, %2 lines, says [%3]").arg(shownId()).arg(view->lines()->rowCount()).arg(view->note());
         const QString stored = otherSession(held);
-        if (stored != "0/zero/z/0 1/abc/NULL/7 4/abf/y/10 6/kept/old/8 9/newmann/NULL/-1")
+        if (stored != "0/zero/z/0 1/abc/NULL/7 4/abf/y/10 6/kept/old/8 9/oops/NULL/-1")
             wrong << "the table holds [" + stored + "]";
         // a row far down a table of 400: found again, as far as the rows had been read
         form.single->setChecked(false);
@@ -2944,7 +2947,8 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
         ready();
     }
     step("Data tab, single record view: when the rows are read again the view is on the same row, found by its key, wherever it stands now; "
-         "a new row posted, or a row somebody deleted, leaves the view on no row, which it says, and nothing typed then is stored",
+         "a new row posted stays in the view with its key, and what is typed then is stored in it; a row somebody deleted leaves the view on no "
+         "row, which it says",
          wrong.isEmpty(), wrong.join("; "));
 
     // ---- the assistant at work while the user types into a row
@@ -3034,53 +3038,43 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
          "set_control and open_tab are refused and say why, a cursor moved by something else comes back, and what the user types on goes into the row it was typed into",
          wrong.isEmpty(), wrong.join("; "));
 
-    // ---- a new row wished for while a post has the rows read again, and another table chosen meanwhile
+    // ---- Add with a row typed into: that row is posted and the new one is there at once, in the reading the grid has
     wrong.clear();
     again();
-    QString late;
     {
         on("1");
         add->trigger();
         wait(500);
         form.typeLine("id", "7");
         form.typeLine("a", "wish");
-        toTestBarrier::arm("query.started");
+        const QPointer<toResultModelEdit> reading = grid->editModel();
         add->trigger();
-        const bool stopped = waitUntil([] { return toTestBarrier::reached("query.started"); }, 10);
-        const bool chosen = choose(other);
-        wait(300);
-        toTestBarrier::open("query.started");
-        ready();
-        // (the statement let go may be stopped as the one before it: then the other table is read once more)
-        const bool came = grid->editModel() && grid->editModel()->state() == toResultModelEdit::Ready;
-        bool early = false;
-        for (int r = 0; grid->editModel() && r < grid->editModel()->rowCount(); ++r)
-            early = early || grid->editModel()->rowAdded(r);
-        if (!came)
-        {
-            data->refreshWarn();
-            ready();
-        }
+        const int atOnce = reading && grid->editModel() == reading ? reading->rowCount() : -1;
+        wait(500);
+        waitQuiet(15);
         toResultModelEdit *model = grid->editModel();
-        const int rows = model ? model->rowCount() : -1;
-        bool added = early;
-        for (int r = 0; model && r < model->rowCount(); ++r)
-            added = added || model->rowAdded(r);
-        if (!stopped || !chosen || rows != 2 || added || waiting() != 0)
-            wrong << QString("the statement was held %1, the other table chosen %2; its rows came at once %6; it shows %3 rows, one of them new %4, %5 changes wait")
-                     .arg(stopped).arg(chosen).arg(rows).arg(added).arg(waiting()).arg(came);
-        late = came ? QString() : QString(" (the other table's rows did not come until Refresh)");
+        const bool same = reading && model == reading && model->state() == toResultModelEdit::Ready;
+        int fresh = 0;
+        for (int r = 0; same && r < model->rowCount(); ++r)
+            fresh += model->rowAdded(r) ? 1 : 0;
+        const int at = same ? grid->currentIndex().row() : -1, seven = same ? form.rowOf("id", "7") : -1;
+        const bool onNew = at >= 0 && model->rowUntouched(at), posted = seven >= 0 && !model->rowAdded(seven) && data->hasUncommitted();
+        if (!same || atOnce != 6 || model->rowCount() != 6 || fresh != 1 || !onNew || !posted)
+            wrong << QString("the same reading %1; rows when Add came back %2, then %3, new ones among them %4; the cursor is on the new row %5; "
+                             "the row typed before is posted %6").arg(same).arg(atOnce).arg(model ? model->rowCount() : -1).arg(fresh).arg(onNew).arg(posted);
         form.single->setChecked(false);
-        if (model && model->changed())
-            grid->revertChanges();
-        choose(table);
+        if (data->hasUncommitted())
+        {
+            data->rollbackPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        }
         ready();
-        const QString theirs = otherSession("select count(*) from " + other);
-        if (theirs != "2")
-            wrong << "the other table holds " + theirs + " rows";
+        const QString left = otherSession("select count(*) from " + table);
+        if (left != "4")
+            wrong << "after the rollback the table holds " + left + " rows";
     }
-    step("Data tab: a row wished for with Add while a post has the rows read again is not put into another table chosen meanwhile",
-         wrong.isEmpty(), wrong.join("; ") + late);
+    step("Data tab: Add with a row typed into posts that row and shows the new one at once, in the same reading of the table",
+         wrong.isEmpty(), wrong.join("; "));
 
     // ---- Read Only
     wrong.clear();
@@ -3809,6 +3803,229 @@ void toSmokeTest::readBackTest(toBrowser *browser)
     tidy();
 }
 
+// A Post that added a row reads that row back and nothing else: the row stays
+// where it was typed, with what the table holds, and the cursor goes on from
+// where it is.
+void toSmokeTest::addedStaysTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_add_stays" : "TORA_ADD_STAYS";
+    const QString typedKey = m_pg ? "tora_add_typed" : "TORA_ADD_TYPED";
+    const QString noKey = m_pg ? "tora_add_nokey" : "TORA_ADD_NOKEY";
+    m_doing = "added row stays " + table;
+    const auto runAll = [&](const QStringList &statements)
+    {
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            for (const QString &sql : statements)
+            {
+                toQuery query(session, sql, toQueryParams());
+                query.eof();
+            }
+            session->commit();
+        }
+        catch (const QString &said)
+        {
+            return said;
+        }
+        return QString();
+    };
+    const auto dropOf = [&](const QString &name)
+    {
+        return m_oracle ? "begin execute immediate 'drop table " + name + " purge'; exception when others then null; end;"
+                        : "drop table if exists " + name;
+    };
+    const auto tidy = [&]() { runAll({ dropOf(table), dropOf(typedKey), dropOf(noKey) }); };
+    tidy();
+    QStringList make;
+    make << "create table " + table + (m_oracle ? " (ID number generated by default as identity primary key, NOTE varchar2(60), AMOUNT number(5,2), STAMP number default 7)"
+                                       : m_pg ? " (id int generated by default as identity primary key, note varchar(60), amount decimal(5,2), stamp int default 7)"
+                                              : " (ID int auto_increment primary key, NOTE varchar(60), AMOUNT decimal(5,2), STAMP int default 7)");
+    for (int i = 1; i <= 8; ++i)
+        make << QString("insert into %1 (note, amount) values ('r%2', %2)").arg(table).arg(i);
+    make << "create table " + typedKey + " (code varchar(10) primary key, note varchar(20))" << "insert into " + typedKey + " values ('A', 'a')"
+         << "create table " + noKey + " (note varchar(20))" << "insert into " + noKey + " values ('there')";
+    const QString problem = runAll(make);
+    const QString name = "Data tab: after a row is added and posted nothing in the grid moves, the row shows what the table holds, and the keys go on from where the cursor is";
+    const auto said = [&]()
+    {
+        const QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    const auto all = [&](const QString &of, const QString &cells, const QString &by)
+    {
+        return otherSession(m_pg ? "select string_agg(" + cells + ", ' ' order by " + by + ") from " + of
+                          : m_oracle ? "select listagg(" + cells + ", ' ') within group (order by " + by + ") from " + of
+                          : "select group_concat(" + cells + " order by " + by + " separator ' ') from " + of);
+    };
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    browser->refresh();
+    waitQuiet(15);
+    if (!problem.isEmpty() || !openData(browser, table, data, grid))
+    {
+        step(name, false, problem.isEmpty() ? QString("the Data tab did not open") : "the tables could not be made: " + problem.simplified().left(200));
+        tidy();
+        return;
+    }
+    QStringList wrong, did;
+    const auto post = [&]()
+    {
+        said();
+        data->save();
+        waitQuiet(15);
+        wait(500);
+        return said();
+    };
+    {
+        RecordForm form(data, grid);
+        QAction *add = form.act("Add a new record");
+        const auto cell = [&](int row, const char *heading) { return grid->editModel()->index(row, form.column(heading)).data(Qt::EditRole).toString(); };
+        const auto type = [&](const QString &text)
+        {
+            for (const QChar c : text)
+                form.key(Qt::Key_A + (c.toUpper().unicode() - 'A'), QString(c));
+            form.key(Qt::Key_Return, "\r");
+            wait(200);
+        };
+        // the reading the grid has: no other one may take its place
+        const QPointer<toResultModelEdit> first = grid->editModel();
+        const int second = form.rowOf("note", "r2");
+        if (!add || second != 1 || grid->editModel()->rowCount() != 8)
+            wrong << QString("no Add a new record, or the rows are not as made (r2 in row %1 of %2)").arg(second).arg(grid->editModel()->rowCount());
+        else
+        {
+            // 1. a row added under r2 and typed into; Down leaves and posts it, Down again, and what is typed goes into r4
+            grid->setFocus();
+            grid->setCurrentIndex(grid->editModel()->index(second, form.column("note")));
+            add->trigger();
+            wait(500);
+            waitQuiet(15);
+            type("new");
+            said();
+            form.key(Qt::Key_Down);
+            wait(800);
+            waitQuiet(15);
+            const QString posted = said();
+            form.key(Qt::Key_Down);
+            wait(300);
+            const QModelIndex at = grid->currentIndex();
+            type("typed");
+            form.key(Qt::Key_Down);
+            wait(800);
+            waitQuiet(15);
+            const QString then = said();
+            const bool same = first == grid->editModel() && grid->editModel()->rowCount() == 9;
+            const QString shows = same ? QString("%1/%2/%3").arg(cell(2, "id"), cell(2, "note"), cell(2, "stamp")) : QString("another reading");
+            if (!posted.contains("1 added") || !then.contains("1 updated") || !same || at.row() != 4 || at.column() != form.column("note")
+                    || shows != "9/new/7" || cell(4, "note") != "typed" || cell(0, "note") != "r1")
+                wrong << QString("after the new row the cursor went to row %1, column %2 (of 4, %3); the new row shows [%4], row 4 [%5], row 0 [%6]; "
+                                 "the same reading: %7; said [%8] then [%9]")
+                         .arg(at.row()).arg(at.column()).arg(form.column("note")).arg(shows, same ? cell(4, "note") : QString(), same ? cell(0, "note") : QString())
+                         .arg(same).arg(posted.left(110), then.left(110));
+            else
+                did << "the new row stays in row 2 as [" + shows + "], the text typed after two Downs is in r4";
+
+            // 2. the new row has its key: it is changed again at once; a number the database rounds shows as stored
+            if (same)
+            {
+                const bool typed = grid->editModel()->setData(grid->editModel()->index(2, form.column("note")), "newer", Qt::EditRole)
+                                   && grid->editModel()->setData(grid->editModel()->index(5, form.column("amount")), "1.555", Qt::EditRole);
+                const QString line = post();
+                if (!typed || !line.contains("2 updated") || first != grid->editModel() || cell(5, "amount") != "1.56" || cell(2, "note") != "newer")
+                    wrong << QString("the new row changed again, and a number rounded (typed %1): the same reading %2, the grid has [%3] and [%4]: %5")
+                             .arg(typed).arg(first == grid->editModel()).arg(first == grid->editModel() ? cell(2, "note") : QString(),
+                                  first == grid->editModel() ? cell(5, "amount") : QString(), line.left(160));
+            }
+        }
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        const QString stored = all(table, m_oracle || m_pg ? "id || '=' || note" : "concat(id, '=', note)", "id");
+        if (stored != "1=r1 2=r2 3=r3 4=typed 5=r5 6=r6 7=r7 8=r8 9=newer")
+            wrong << "the table holds " + stored;
+        const QString rounded = otherSession("select amount from " + table + " where note = 'r5'");
+        if (!rounded.startsWith("1.56"))
+            wrong << "the amount of r5 is " + rounded;
+    }
+
+    // 3. a key that is typed: a row the database refuses stays in edit and stores nothing; put right, it is
+    // added, read back, and changed again at once. Its text is one a statement could take for its own.
+    data = nullptr;
+    grid = nullptr;
+    if (!openData(browser, typedKey, data, grid))
+        wrong << "the Data tab of the table with a typed key did not open";
+    else
+    {
+        RecordForm form(data, grid);
+        const QString text = ":y<int,out> 'q' &z";
+        grid->setCurrentIndex(grid->editModel()->index(0, form.column("code")));
+        grid->addRecord();
+        wait(300);
+        const int draft = grid->currentIndex().row();
+        bool typed = grid->editModel()->setData(grid->editModel()->index(draft, form.column("code")), "A", Qt::EditRole)
+                     && grid->editModel()->setData(grid->editModel()->index(draft, form.column("note")), text, Qt::EditRole);
+        const QString refusedLine = post();
+        const bool still = grid->editModel()->changed();
+        const QString meanwhile = all(typedKey, m_oracle || m_pg ? "code || '=' || note" : "concat(code, '=', note)", "code");
+        typed = typed && grid->editModel()->setData(grid->editModel()->index(draft, form.column("code")), "B", Qt::EditRole);
+        const QString line = post();
+        const QPointer<toResultModelEdit> reading = grid->editModel();
+        const bool again = grid->editModel()->setData(grid->editModel()->index(draft, form.column("note")), "changed", Qt::EditRole);
+        const QString lineAgain = post();
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        const QString stored = all(typedKey, m_oracle || m_pg ? "code || '=' || note" : "concat(code, '=', note)", "code");
+        const QString kept = otherSession("select count(*) from " + typedKey + " where code = 'B'");
+        if (!typed || !still || refusedLine.contains("1 added") || refusedLine.contains("ORA-06512") || meanwhile != "A=a" || !line.contains("1 added")
+                || line.contains("not found again") || !again || !lineAgain.contains("1 updated") || stored != "A=a B=changed" || kept != "1")
+            wrong << QString("a typed key (typed %1, %2): refused [%3], still in edit %4, the table then [%5]; put right [%6]; changed again [%7]; the table holds [%8]")
+                     .arg(typed).arg(again).arg(refusedLine.left(140)).arg(still).arg(meanwhile, line.left(140), lineAgain.left(120), stored);
+        else
+            did << "a refused row stays in edit, put right it is added and changed again";
+    }
+
+    // 4. a table without a key: the row is added and stays as typed, and nobody says that it was looked for
+    if (!m_oracle)
+    {
+        data = nullptr;
+        grid = nullptr;
+        if (!openData(browser, noKey, data, grid))
+            wrong << "the Data tab of the table without a key did not open";
+        else
+        {
+            RecordForm form(data, grid);
+            const QPointer<toResultModelEdit> reading = grid->editModel();
+            grid->setCurrentIndex(grid->editModel()->index(0, form.column("note")));
+            grid->addRecord();
+            wait(300);
+            const int draft = grid->currentIndex().row();
+            const bool typed = grid->editModel()->setData(grid->editModel()->index(draft, form.column("note")), "added", Qt::EditRole);
+            const QString line = post();
+            const bool same = reading == grid->editModel() && grid->editModel()->rowCount() == 2;
+            if (data->hasUncommitted())
+                data->commitPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+            const QString stored = all(noKey, "note", "note");
+            if (!typed || !line.contains("1 added") || line.contains("not found again") || !same || stored != "added there")
+                wrong << QString("a table without a key (typed %1): the same reading %2, said [%3], the table holds [%4]").arg(typed).arg(same).arg(line.left(140), stored);
+        }
+    }
+    step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    if (data && data->hasUncommitted())
+        data->rollbackPosted();
+    if (grid)
+        grid->revertChanges();
+    wait(300);
+    tidy();
+}
+
 // The step above alone, in a Schema Browser of its own
 void toSmokeTest::readBackAlone()
 {
@@ -3823,6 +4040,7 @@ void toSmokeTest::readBackAlone()
         return;
     }
     readBackTest(browser);
+    addedStaysTest(browser);
     toWorkSpaceSingle::Instance().closeToolWidget(browser);
     wait(300);
 }

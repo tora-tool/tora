@@ -2568,6 +2568,8 @@ void toSmokeTest::runPart2()
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         readBackTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
+        addedStaysTest(browser);
+    if (alive && browser && !editTable.isEmpty() && !m_oracle)
         keyTypesTest(browser);
     if (alive && browser && !editTable.isEmpty() && !m_oracle)
         addAfterEditTest(browser);
