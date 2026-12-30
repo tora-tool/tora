@@ -915,6 +915,19 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             ready();
         }
         // a row another session holds: said within seconds, the window not held for as long as that session waits
+        // (a MySQL or MariaDB server started to end the whole transaction with
+        // a wait is not told a wait: the statement is stopped from here)
+        bool waitEndsAll = false;
+        if (!m_pg && !m_oracle)
+        {
+            toConnectionSubLoan asks(*m_connection);
+            toQuery option(asks, QString("select @@global.innodb_rollback_on_timeout"), toQueryParams());
+            if (!option.eof())
+            {
+                const QString set = (QString)option.readValue();
+                waitEndsAll = set.toInt() != 0 || set.compare("ON", Qt::CaseInsensitive) == 0;
+            }
+        }
         QString heldRow = "not tried";
         {
             shows(table, 2);
@@ -973,10 +986,20 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                 ready();
                 const QJsonObject second = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "held" } } } });
                 holder->rollback();
-                besideHeld = QString("first: %1; the row beside it posted: %2; again: %3")
+                // The wait that ended cost the held row's change alone: what the
+                // tab posted beside it is committed, and is in the table.
+                // (a server may end the whole transaction with such a wait)
+                const bool waits = data->hasUncommitted();
+                if (grid->editModel())
+                    grid->revertChanges();
+                commit();
+                wait(600);
+                const bool stored = print(table, "id", "name").contains("beside");
+                besideHeld = QString("first: %1; the row beside it posted: %2; again: %3; the row beside it waits for Commit: %4, and is stored by it: %5")
                              .arg(first.value("error").toString().contains("Another session holds this row") ? QString("held") : first.value("error").toString().right(120))
                              .arg(other.value("posted").toBool())
-                             .arg(second.value("error").toString().contains("Another session holds this row") ? QString("held") : second.value("error").toString().right(160));
+                             .arg(second.value("error").toString().contains("Another session holds this row") ? QString("held") : second.value("error").toString().right(160))
+                             .arg(waits).arg(stored);
             }
             catch (const QString &said)
             {
@@ -984,10 +1007,11 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             }
             if (grid->editModel())
                 grid->revertChanges();
-            data->rollbackPosted();
+            if (data->hasUncommitted())
+                data->rollbackPosted();
             wait(600);
-            step("Data tab: a held row is still said to be held after the tab posted the row beside it",
-                 besideHeld == "first: held; the row beside it posted: 1; again: held", besideHeld);
+            step("Data tab: a held row is still said to be held after the tab posted the row beside it, and that row is kept and stored by Commit",
+                 besideHeld == "first: held; the row beside it posted: 1; again: held; the row beside it waits for Commit: 1, and is stored by it: 1", besideHeld);
             shows(table, 2);
             ready();
         }
@@ -1195,7 +1219,7 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         delete session.data();
         step("Data tab: a row that another session holds is not posted and is said so, without the window waiting for that session",
              heldRow.contains("Another session holds this row") && heldRow.contains("in under 15 s: 1; other sessions see held: 0")
-             && heldRow.contains("the database said so: 1")
+             && heldRow.contains(QString("the database said so: %1").arg(!waitEndsAll))
              && heldRow.contains("(alive)") && heldRow.contains("work left open in the tab: 0"), heldRow);
         step("Data tab: with the table locked by another session a change and a change of the key are given up in seconds, and the words allow for the table",
              lockedTable.startsWith("a change: row or table, in under 12 s: 1; a changed key: row or table, in under 12 s: 1; work left open in the tab: 0")

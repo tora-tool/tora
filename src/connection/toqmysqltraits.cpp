@@ -60,14 +60,20 @@ QString toQMySqlTraits::schemaSwitchSQL(const QString &schema) const
     return USE_DATABASE.arg(schema);
 }
 
-toConnectionTraits::LockWait toQMySqlTraits::lockWait(toConnection const &conn, int seconds) const
+toConnectionTraits::LockWait toQMySqlTraits::lockWait(toConnection const &, int seconds) const
 {
-    if (conn.mariaDb())
-        return LockWait { QString(), QStringLiteral("WAIT %1").arg(seconds), QString() };
-    // MySQL has no such words, and the setting is not one a statement can
-    // carry as a hint: the session's is set for the read and put back.
-    return LockWait { QStringLiteral("SET @tora_lock_wait = @@SESSION.innodb_lock_wait_timeout, "
-                                     "SESSION innodb_lock_wait_timeout = %1").arg(seconds),
+    // The session's setting is set for the read and put back: MySQL has no
+    // words for the wait, and the setting is not one a statement can carry
+    // as a hint. MariaDB has the words (WAIT n) and is told the same way
+    // all the same, for the one case that needs the server's answer first:
+    // started with innodb_rollback_on_timeout, either ends the whole
+    // transaction when a wait ends, and what was posted before would go
+    // with it. There the server is told twice the time, whatever the
+    // session had, so that it is the caller who ends the wait: stopping
+    // the statement costs the statement alone.
+    return LockWait { QStringLiteral("SET @tora_lock_wait = @@SESSION.innodb_lock_wait_timeout, SESSION innodb_lock_wait_timeout = "
+                                     "CAST(IF(@@GLOBAL.innodb_rollback_on_timeout, %2, %1) AS UNSIGNED)")
+                      .arg(seconds).arg(2 * seconds),
                       QString(),
                       QStringLiteral("SET SESSION innodb_lock_wait_timeout = @tora_lock_wait") };
 }
