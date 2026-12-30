@@ -1543,9 +1543,13 @@ void toSmokeTest::sessionPagesTest()
             toQuery who(second, "select sid || ',' || serial# from v$session where sid = sys_context('userenv', 'sid')", toQueryParams());
             if (!who.eof())
                 mine = (QString)who.readValue();
-            // (a statement of its own: the session's cursors are listed while it is open)
-            toQuery marker(second, "select 'tora smoke open cursor' from dual", toQueryParams());
-            marker.eof();
+            // (changes of its own: a session that has only read has no I/O value above 0, and such a value has no row)
+            for (const char *sql : { "create table TORA_SESSION_PAGES (N number)", "insert into TORA_SESSION_PAGES values (1)",
+                                     "update TORA_SESSION_PAGES set N = 2" })
+            {
+                toQuery change(second, QString::fromLatin1(sql), toQueryParams());
+                change.eof();
+            }
         }
         catch (const QString &refused)
         {
@@ -1625,7 +1629,6 @@ void toSmokeTest::sessionPagesTest()
                 return io.size();
             };
             // (the page reads the values with the names: asked again while they are not there)
-            // (a value of 0 has no row: block gets is never 0 for a session that has run a statement)
             for (int attempt = 0; attempt < 5 && !waitUntil([&] { return read() >= 1; }, 8); ++attempt)
                 if (stats)
                     stats->slotRefreshStats(false);
@@ -1634,6 +1637,16 @@ void toSmokeTest::sessionPagesTest()
         }
         else
             problem += QString(" the session %1 in the list: %2; pages found: %3 %4").arg(mine).arg(row >= 0).arg(cursorsTab >= 0).arg(statisticsTab >= 0);
+        try
+        {
+            second->rollback();
+            toQuery drop(second, "drop table TORA_SESSION_PAGES purge", toQueryParams());
+            drop.eof();
+        }
+        catch (const QString &refused)
+        {
+            problem += " " + refused;
+        }
     }
     disconnect(hears);
     QStringList refused;

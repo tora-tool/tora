@@ -60,7 +60,7 @@ static toSQL SQLStatistics("toResultStats:Statistics",
 static toSQL SQLSessionIO("toResultStats:SessionIO",
                           "SELECT Block_Gets \"block gets (session I/O)\",\n"
                           "       Block_Changes \"block changes (session I/O)\",\n"
-                          "       Consistent_Changes \"consistent changes (session I/O)\"\n"
+                          "       Consistent_Changes \"consistent changes (sess. I/O)\"\n"
                           "  FROM v$sess_io\n"
                           " WHERE SID = :f1<int>",
                           "Get session IO, must have same binds");
