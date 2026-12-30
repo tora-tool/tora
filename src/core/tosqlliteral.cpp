@@ -413,9 +413,12 @@ QString toSqlLiteral::value(Dialect dialect, const QString &type, const QVariant
         case LongText:
             return longText(dialect, written);
         default:
-            // over 4,000 bytes Oracle takes no literal
+            // over 4,000 bytes Oracle takes no literal. (Its XMLTYPE takes a
+            // text, but the CLOB the pieces make only by its own name.)
             if (dialect == Oracle && written.toUtf8().size() > 4000)
-                return longText(dialect, written);
+                return type.trimmed().endsWith(QLatin1String("XMLTYPE"), Qt::CaseInsensitive)
+                       ? QLatin1String("XMLTYPE(") + longText(dialect, written) + QLatin1Char(')')
+                       : longText(dialect, written);
             return text(dialect, written);
     }
 }
