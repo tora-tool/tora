@@ -144,6 +144,9 @@ QString toToolWidget::currentSchema(QWidget *cur)
 
 void toToolWidget::setConnection(toConnection &conn)
 {
+    // asked before anything is changed
+    if (&conn != &connection() && !leaveConnection())
+        return;
     bool connCap = false;
     QString name = connection().description();
     QString capt = windowTitle();

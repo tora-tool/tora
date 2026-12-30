@@ -179,6 +179,7 @@ class toWorksheet : public toToolWidget, public toContextMenuHandler
         }
 
         bool canHandle(const toConnection &) override;
+        bool leaveConnection() override;
 
 
         static toToolWidget* fileWorksheet(const QString &file);

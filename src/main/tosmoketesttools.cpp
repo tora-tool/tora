@@ -5936,6 +5936,141 @@ void toSmokeTest::assistantViewTriggerTest()
     m_answersOwn = false;
 }
 
+// A SQL Editor is asked before it is given another connection. Cancel at the
+// question about its open work changes nothing; after Rollback the tab is on
+// the other connection with nothing of the first.
+void toSmokeTest::leaveConnectionTest()
+{
+    m_doing = "a SQL Editor given another connection";
+    const QString name = "SQL Editor: given another connection while a statement runs, the tab stays; while a change waits, Cancel leaves the tab "
+                         "on its connection with its session and the change; Rollback takes it to the other one, where the last statement is not "
+                         "run again and the next one runs in a session of that connection";
+    const QString table = m_pg ? "tora_leave_conn" : "TORA_LEAVE_CONN";
+    otherSession("drop table " + table);
+    otherSession("create table " + table + " (id " + (m_oracle ? "number" : "int") + ")");
+    otherChange("insert into " + table + " values (1)");
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    waitQuiet(15);
+    toConnection *second = nullptr;
+    QString why;
+    try
+    {
+        // (the same login is opened once only: this one names its schema the other way)
+        toConnectionOptions same = m_connection->connectionOptions();
+        same.schema = same.schema.isEmpty() && sheet ? sheet->schema() : QString();
+        second = new toConnection(same);
+        toConnectionRegistrySing::Instance().addConnection(second);
+        second->setName("smoke other");
+    }
+    catch (const QString &error)
+    {
+        why = error;
+        second = nullptr;
+    }
+    if (!sheet || !second || &sheet->connection() != m_connection)
+        step(name, false, !sheet ? QString("no SQL Editor") : !second ? "no second connection: " + why : QString("the SQL Editor is not on the first connection"));
+    else
+    {
+        // the question, answered by its button
+        const auto answerWith = [this](const QString &button)
+        {
+            const auto tries = std::make_shared<int>(0);
+            const auto press = std::make_shared<std::function<void()>>();
+            *press = [this, button, tries, press]()
+            {
+                if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
+                    for (QAbstractButton *each : box->buttons())
+                        if (each->text().remove('&') == button)
+                        {
+                            each->click();
+                            return;
+                        }
+                if (++*tries < 40)
+                    QTimer::singleShot(250, this, *press);
+            };
+            QTimer::singleShot(250, this, *press);
+        };
+        const auto run = [&](const QString &sql)
+        {
+            sheet->editor()->setText(sql);
+            sheet->editor()->setCursorPosition(0, 2);
+            sheet->editor()->setFocus();
+            QCoreApplication::processEvents();
+            trigger(sheet, "Execute current statement");
+            waitRan(sheet, 30);
+        };
+        const auto quiet = [&]()
+        {
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (toMessage *message = qobject_cast<toMessage*>(top))
+                    if (message->isVisible())
+                    {
+                        message->Message->clear();
+                        message->hide();
+                    }
+        };
+        toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+        // while a statement runs the tab stays where it is
+        sheet->editor()->setText(m_oracle ? "begin dbms_session.sleep(3); end;" : m_pg ? "select pg_sleep(3)" : "select sleep(3)");
+        sheet->editor()->setCursorPosition(0, 2);
+        QMetaObject::invokeMethod(sheet, "slotExecute");
+        wait(800);
+        sheet->setConnection(*second);
+        const bool busy = &sheet->connection() == m_connection;
+        waitRan(sheet, 30);
+        waitQuiet(15);
+        if (sheet->hasTransaction())
+            rollBack(sheet);
+        run("update " + table + " set id = 2");
+        m_answersOwn = true;
+        const QString mine = sheet->work().session.join(","), title = sheet->windowTitle();
+        const bool waits = sheet->hasTransaction();
+        answerWith("Cancel");
+        sheet->setConnection(*second);
+        wait(500);
+        const bool stayed = &sheet->connection() == m_connection && sheet->windowTitle() == title && sheet->work().session.join(",") == mine
+                            && sheet->hasTransaction();
+        answerWith("Rollback");
+        sheet->setConnection(*second);
+        waitQuiet(15);
+        const bool moved = &sheet->connection() == second && sheet->work().session.isEmpty() && !sheet->hasTransaction();
+        QMetaObject::invokeMethod(sheet, "slotReexecute");
+        wait(1000);
+        waitQuiet(15);
+        quiet();
+        const bool notAgain = sheet->work().session.isEmpty() && !sheet->hasTransaction();
+        m_answersOwn = false;
+        run(m_oracle ? "select 1 from dual" : "select 1");
+        bool onSecond = false;
+        if (const QSharedPointer<toConnectionSubLoan> its = sheet->assistantLoan())
+            onSecond = &its->ParentConnection == second;
+        const QString after = sheet->work().session.join(","), holds = otherSession("select id from " + table);
+        step(name, busy && !mine.isEmpty() && waits && stayed && moved && notAgain && onSecond && !after.isEmpty() && after != mine && holds == "1",
+             QString("stayed while a statement ran: %9; session %1 with a change waiting: %2; after Cancel still there: %3; after Rollback on the "
+                     "other connection with no session: %4; the last statement not run again: %5; the next statement in session %6, of the other "
+                     "connection: %7; the table holds %8")
+                 .arg(mine).arg(waits).arg(stayed).arg(moved).arg(notAgain).arg(after).arg(onSecond).arg(holds).arg(busy));
+        if (sheet->hasTransaction())
+            rollBack(sheet);
+    }
+    if (sheet)
+    {
+        sheet->editor()->setModified(false);
+        toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+        wait(300);
+    }
+    if (second)
+    {
+        toConnectionRegistrySing::Instance().changeConnection(*m_connection);
+        toConnectionRegistrySing::Instance().removeConnection(second);
+        wait(500);
+    }
+    otherSession("drop table " + table);
+}
+
 // What ends a statement in a script comes off before the statement is sent,
 // and nothing else does: a query or a source that ends in a comment is sent
 // whole, by the assistant's tools and by the PL/SQL Editor.

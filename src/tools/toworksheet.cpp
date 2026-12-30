@@ -4221,6 +4221,25 @@ void toWorksheet::setConnection(toConnection &conn)
     toToolWidget::setConnection(conn);
 }
 
+// The tab's session on the connection it leaves ends as when the tab closes,
+// and nothing of that connection is run again on the next one.
+bool toWorksheet::leaveConnection()
+{
+    const toEventQuery::Fetch state = Result->fetchState();
+    if (working() || state == toEventQuery::Fetch::Reading || state == toEventQuery::Fetch::Paused)
+    {
+        Utils::toStatusMessage(tr("This tab is still running a statement or reading its rows: stop it or wait for it, "
+                                  "then choose the connection again."), false, false);
+        return false;
+    }
+    unlockConnection();
+    if (LockedConnection)
+        return false;
+    Result->slotStop();
+    m_lastAsked = m_lastQuery = toSyntaxAnalyzer::statement();
+    return true;
+}
+
 void toWorksheet::slotChangeConnection(void)
 {
     if (Trace)
@@ -4354,6 +4373,7 @@ void toWorksheet::unlockConnection()
     if (Trace)
         Trace->retireKeptSession();
     this->LockedConnection.clear();
+    m_sessionIds.clear();
     lockConnectionActClicked = false;
     showKept();
     bool oldVal = lockConnectionAct->blockSignals(true);

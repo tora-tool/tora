@@ -118,6 +118,14 @@ class toToolWidget : public QWidget
          */
         void setConnection(toConnection &conn);
 
+        /** The tool is about to be given another connection. It ends what it
+         * has on this one, asking the user where work would be lost.
+         * @return false when it stays: nothing is changed then. */
+        virtual bool leaveConnection()
+        {
+            return true;
+        }
+
         /** Entries this tool puts at the end of the View menu while it is in
          * front, such as the SQL Editor's results pane. Their checked state
          * is to be current when this returns.
