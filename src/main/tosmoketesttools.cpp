@@ -11,6 +11,9 @@
 #include "main/topreferences.h"
 #include "main/tosmoketestparts.h"
 #include "core/toshellpart.h"
+#include <QMutex>
+#include <QThread>
+#include <atomic>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QWindow>
@@ -6280,4 +6283,87 @@ void toSmokeTest::scriptEndTest()
     }
     toGlobalEventSingle::Instance().connectionTypeChanged();
     m_answersOwn = false;
+}
+
+// Oracle: the documents of an XMLTYPE column are read in one thread while
+// another logs on, as the Data tab's reading and the dictionary's session do.
+void toSmokeTest::xmlTogetherTest()
+{
+    if (!m_oracle)
+        return;
+    const QString table = "TORA_XML_TOGETHER";
+    m_doing = "XMLTYPE read by several sessions at once";
+    const QString name = "Oracle: XMLTYPE documents are read by three sessions at once while sessions are opened and closed beside them: "
+                         "the program lives and every document comes whole";
+    const QString drop = "begin execute immediate 'drop table " + table + " purge'; exception when others then null; end;";
+    otherSession(drop);
+    const QString made = otherSession("create table " + table + " (ID number primary key, DOC xmltype)");
+    otherSession("declare doc clob; piece varchar2(200); begin dbms_lob.createtemporary(doc, true); dbms_lob.writeappend(doc, 5, '<doc>'); "
+                 "for i in 1 .. 600 loop select '<p>' || rpad('line ' || i || ' ', 90, 'x') || '</p>' into piece from dual; "
+                 "dbms_lob.writeappend(doc, length(piece), piece); end loop; dbms_lob.writeappend(doc, 6, '</doc>'); "
+                 "for i in 1 .. 60 loop insert into " + table + " values (i, xmltype(doc)); end loop; commit; end;");
+    const int rounds = 20, readers = 3;
+    std::atomic<int> whole { 0 };
+    std::atomic<int> running { readers };
+    std::atomic<bool> done { false };
+    QString readSaid, logonSaid;
+    QMutex said;
+    toConnection *connection = m_connection;
+    QList<QThread*> threads;
+    for (int each = 0; each < readers; ++each)
+    threads << QThread::create([&, connection]
+    {
+        try
+        {
+            for (int round = 0; round < rounds; ++round)
+            {
+                toConnectionSubLoan loan(*connection);
+                toQuery query(loan, "select DOC from " + table, toQueryParams());
+                while (!query.eof())
+                    if (((QString) query.readValue()).size() > 5000)
+                        ++whole;
+            }
+        }
+        catch (const QString &error)
+        {
+            const QMutexLocker lock(&said);
+            readSaid = error;
+        }
+        catch (...)
+        {
+            const QMutexLocker lock(&said);
+            readSaid = "an exception";
+        }
+        if (--running == 0)
+            done = true;
+    });
+    for (QThread *thread : threads)
+        thread->start();
+    int logons = 0;
+    while (!done)
+    {
+        try
+        {
+            toConnectionSubLoan fresh(*m_connection, QString(), toConnectionSubLoan::Source::Fresh);
+            // (not kept: each round is a logon)
+            fresh->setAltered();
+            toQuery one(fresh, "select 1 from dual", toQueryParams());
+            one.eof();
+            ++logons;
+        }
+        catch (const QString &error)
+        {
+            logonSaid = error;
+            break;
+        }
+    }
+    for (QThread *thread : threads)
+    {
+        thread->wait();
+        delete thread;
+    }
+    step(name, !made.startsWith("error") && readSaid.isEmpty() && logonSaid.isEmpty() && whole == readers * rounds * 60 && logons > 0,
+         QString("%1 of %2 documents whole, %3 logons beside them; the reading said [%4], the logons [%5]")
+             .arg(whole.load()).arg(readers * rounds * 60).arg(logons).arg(readSaid.left(150), logonSaid.left(150)));
+    otherSession(drop);
 }

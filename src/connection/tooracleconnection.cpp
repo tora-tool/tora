@@ -206,8 +206,43 @@ void toOracleConnectionImpl::askLater(const QString &expired, unsigned mode)
     });
 }
 
+toOracleEnvironment::toOracleEnvironment()
+    : alloc(new ::trotl::OciEnvAlloc)
+    , env(nullptr)
+{
+    try
+    {
+        env = new ::trotl::OciEnv(*alloc);
+    }
+    catch (...)
+    {
+        delete alloc;
+        throw;
+    }
+}
+
+toOracleEnvironment::~toOracleEnvironment()
+{
+    // its error handle, then the environment with all that is left in it
+    try
+    {
+        delete env;
+    }
+    catch (...)
+    {
+    }
+    try
+    {
+        delete alloc;
+    }
+    catch (...)
+    {
+    }
+}
+
 toConnectionSub* toOracleConnectionImpl::createConnection(void)
 {
+    std::unique_ptr<toOracleEnvironment> environment;
     ::trotl::OciConnection *conn = NULL;
     ::trotl::OciLogin *login = NULL;
 
@@ -216,6 +251,7 @@ toConnectionSub* toOracleConnectionImpl::createConnection(void)
     const toOracleSid sid(parentConnection());
     try
     {
+        environment.reset(new toOracleEnvironment);
         int session_mode = OCI_DEFAULT;
         if (options.find("SYS_OPER") != options.end())
             session_mode = OCI_SYSOPER;
@@ -239,14 +275,14 @@ toConnectionSub* toOracleConnectionImpl::createConnection(void)
             try
             {
                 // TODO what does _login destructor? and where is it?
-                /*::trotl::OciLogin */ login = new ::trotl::OciLogin(_env,
+                /*::trotl::OciLogin */ login = new ::trotl::OciLogin(*environment->env,
                         ::trotl::LoginPara(
                             user.isEmpty() ? "" : user.toUtf8().constData(),
                             pass.isEmpty() ? "" : pass.toUtf8().constData(),
                             parentConnection().database().toUtf8().constData()
                         ),
                         (ub4) session_mode);
-                conn = new ::trotl::OciConnection(_env, *login);
+                conn = new ::trotl::OciConnection(*environment->env, *login);
 
                 TLOG(5, toDecorator, __HERE__) << "Oracle database version: "
                                                << ::std::hex << ::std::showbase << ::std::setw(10)
@@ -282,6 +318,14 @@ toConnectionSub* toOracleConnectionImpl::createConnection(void)
     catch (const ::trotl::OciException &exc)
     {
         delete conn;
+        // (a session that was begun ends before its environment goes)
+        try
+        {
+            delete login;
+        }
+        catch (...)
+        {
+        }
         ReThrowException(exc);
     }
 
@@ -352,7 +396,7 @@ toConnectionSub* toOracleConnectionImpl::createConnection(void)
         TLOG(5, toDecorator, __HERE__) << "Failed to set client info for session\n";
     }
 
-    return new toOracleConnectionSub(conn, login);
+    return new toOracleConnectionSub(conn, login, environment.release());
 }
 
 void toOracleConnectionImpl::closeConnection(toConnectionSub *)
@@ -376,10 +420,11 @@ toOraclePhysical::~toOraclePhysical()
     catch (...)
     {
     }
+    delete environment;
 }
 
-toOracleConnectionSub::toOracleConnectionSub(::trotl::OciConnection *conn, ::trotl::OciLogin *login)
-    : _physical(std::make_shared<toOraclePhysical>(conn, login))
+toOracleConnectionSub::toOracleConnectionSub(::trotl::OciConnection *conn, ::trotl::OciLogin *login, toOracleEnvironment *environment)
+    : _physical(std::make_shared<toOraclePhysical>(conn, login, environment))
     , _conn(conn)
     , _hasTransactionStat(new ::trotl::SqlStatement(*_conn, "select nvl2(dbms_transaction.local_transaction_id, 1, 0) from dual"))
     , _hasTransaction(NO_TRANSACTION)

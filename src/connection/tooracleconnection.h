@@ -54,6 +54,7 @@ class toOracleProvider;
 namespace trotl
 {
     struct OciEnv;
+    struct OciEnvAlloc;
     struct OciConnection;
     struct OciLogin;
     struct OciException;
@@ -97,15 +98,31 @@ class toOracleConnectionImpl: public toConnection::connectionImpl
 /** A session at the database: its connection and its login. The session
  * object shares it with the LOB and collection values read through it; it
  * is ended by the last of them to go. */
+/* The OCI environment of one session. The client keeps memory in an
+ * environment, and sessions that share one use it from their threads at the
+ * same time. A session is used by one thread at a time. */
+struct toOracleEnvironment
+{
+    toOracleEnvironment();
+    ~toOracleEnvironment();
+    toOracleEnvironment(const toOracleEnvironment &) = delete;
+    toOracleEnvironment &operator=(const toOracleEnvironment &) = delete;
+
+    ::trotl::OciEnvAlloc *alloc;
+    ::trotl::OciEnv *env;
+};
+
 struct toOraclePhysical
 {
-    toOraclePhysical(::trotl::OciConnection *c, ::trotl::OciLogin *l) : conn(c), login(l) {}
+    toOraclePhysical(::trotl::OciConnection *c, ::trotl::OciLogin *l, toOracleEnvironment *e) : conn(c), login(l), environment(e) {}
     ~toOraclePhysical();
     toOraclePhysical(const toOraclePhysical &) = delete;
     toOraclePhysical &operator=(const toOraclePhysical &) = delete;
 
     ::trotl::OciConnection *conn;
     ::trotl::OciLogin *login;
+    // (the last to go: all of the session is made in it)
+    toOracleEnvironment *environment;
 };
 
 class toOracleConnectionSub: public toConnectionSub
@@ -113,7 +130,7 @@ class toOracleConnectionSub: public toConnectionSub
         friend class oracleQuery;
         typedef toConnectionSub super;
     public:
-        toOracleConnectionSub(::trotl::OciConnection *, ::trotl::OciLogin *);
+        toOracleConnectionSub(::trotl::OciConnection *, ::trotl::OciLogin *, toOracleEnvironment *);
 
         virtual ~toOracleConnectionSub();
         void cancel() override;

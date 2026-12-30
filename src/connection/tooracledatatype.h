@@ -308,7 +308,7 @@ class toOracleCollection: public toQValue::complexType
 class toOracleCursor: public toQValue::complexType
 {
     public:
-        toOracleCursor() {};
+        toOracleCursor(std::shared_ptr<void> session) : Session(std::move(session)) {}
 
         /* virtual */
         bool isBinary() const
@@ -365,6 +365,8 @@ class toOracleCursor: public toQValue::complexType
             TLOG(1, toDecorator, __HERE__) << "toOracleCursor DELETED:" << this << std::endl;
         }
 
+        // (declared before the cursor: the session and its environment outlive it)
+        const std::shared_ptr<void> Session;
         mutable trotl::SqlCursor data;
     protected:
         toOracleCursor(toOracleCursor const&);

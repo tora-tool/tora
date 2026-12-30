@@ -541,7 +541,7 @@ void oracleQuery::trotlQuery::readValue(toQValue &value)
                 break;
             case SQLT_RSET:
                 {
-                    toOracleCursor *i = new toOracleCursor();
+                    toOracleCursor *i = new toOracleCursor(Session);
                     trotl::ConvertorForRead c(_last_buff_row);
                     trotl::DispatcherForRead::Go(BP, i->data, c);
                     QVariant v;

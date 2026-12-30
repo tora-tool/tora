@@ -181,6 +181,7 @@ class toSmokeTest : public QObject
         void assistantViewTriggerTest();
         void scriptEndTest();
         void leaveConnectionTest();
+        void xmlTogetherTest();
         void assistantStopTest();
         void assistantLossTest();
         void assistantTypingTest();

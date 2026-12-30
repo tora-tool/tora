@@ -256,16 +256,19 @@ struct TROTL_EXPORT OciEnvAlloc : public OciSimpleHandle<OCIEnv>
 		// Basic Multilingual Plane is six bytes there, which read as UTF-8 are no
 		// character, and written as UTF-8 are stored as replacement characters.
 		// The id is asked of the client by name; 873 is what Oracle documents for it.
-		ub2 cs = 873;
+		// (asked once: an environment is made for every session)
+		static const ub2 cs = []() -> ub2
 		{
+			ub2 named = 873;
 			OCIEnv *asked = NULL;
 			if (OCIEnvNlsCreate(&asked, OCI_DEFAULT, 0, 0, 0, 0, 0, 0, 0, 0) == OCI_SUCCESS && asked)
 			{
 				if (const ub2 id = OCINlsCharSetNameToId(asked, (const oratext *)"AL32UTF8"))
-					cs = id;
+					named = id;
 				OCIHandleFree(asked, OCI_HTYPE_ENV);
 			}
-		}
+			return named;
+		}();
 		const ub2 ncs = cs;
 		//sword res = OCICALL(OCIEnvCreate(&_handle, oci_mode, 0/*ctxp*/, 0, 0, 0, 0/*xtramem_sz*/, 0/*usrmempp*/));
 		sword res = OCICALL(OCIEnvNlsCreate(&_handle, oci_mode, 0/*ctxp*/, 0, 0, 0, 0/*xtramem_sz*/, 0/*usrmempp*/, cs, ncs));
