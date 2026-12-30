@@ -271,13 +271,18 @@ void toResultTableViewEdit::duplicateRecord(void)
     if (!editModel())
         return;
     Q_ASSERT_X(editModel(), qPrintable(__QHERE__), "duplicateRecord into NULL Model");
-    const QModelIndex from = selectionModel()->currentIndex();
-    if (!from.isValid() || !markedRows().contains(from.row()))
+    if (!rowToCopy())
     {
         Utils::toStatusMessage(tr("No row is marked."), false, false);
         return;
     }
-    moveToNew(editModel()->addRow(from, true));
+    moveToNew(editModel()->addRow(selectionModel()->currentIndex(), true));
+}
+
+bool toResultTableViewEdit::rowToCopy() const
+{
+    const QModelIndex from = selectionModel() ? selectionModel()->currentIndex() : QModelIndex();
+    return from.isValid() && markedRows().contains(from.row());
 }
 
 // The cursor goes into the new row, as Toad does: typing fills it. It stayed

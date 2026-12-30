@@ -120,6 +120,10 @@ class toResultTableViewEdit : public toResultTableView
         // Hide all "additional" PriKey columns (staring from 1st column)
         virtual void slotApplyColumnRules(void);
 
+    public:
+        /** Whether Duplicate has a row to copy: the row of the cursor, marked */
+        bool rowToCopy() const;
+
     public slots:
 
         /**

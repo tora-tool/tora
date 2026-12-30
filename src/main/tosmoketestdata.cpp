@@ -5627,7 +5627,8 @@ void toSmokeTest::deleteUnchosenTest(toBrowser *browser)
     toResultTableData *data = nullptr;
     toResultTableViewEdit *grid = nullptr;
     const QString name = "Data tab: Delete and Duplicate with no row marked change nothing, whatever cell the grid made its current one: after the "
-                         "rows were read, sorted another way or read again, and for the Delete key; a marked row is deleted or copied as before";
+                         "rows were read, sorted another way or read again, and for the Delete key; Duplicate then posts no change that waits; a "
+                         "marked row is deleted or copied as before";
     if (made.startsWith("error") || !openData(browser, table, data, grid))
     {
         step(name, false, "the table was not made or its Data tab did not open: " + made.left(120));
@@ -5778,6 +5779,14 @@ void toSmokeTest::deleteUnchosenTest(toBrowser *browser)
         waitUntil([&] { return data->hasUncommitted(); }, 10);
         if (!third || state() != thirdGone)
             wrong << QString("Delete with row 3 marked (%1): %2").arg(third).arg(state());
+        // a change that waits is not posted by a Duplicate that has no row to copy
+        fresh();
+        const int edited = form.rowOf("id", "2");
+        const bool waits = edited >= 0 && grid->editModel()->setData(grid->editModel()->index(edited, form.column("name")), "changed", Qt::EditRole);
+        grid->selectionModel()->clear();
+        press(duplicate);
+        if (!waits || state() != "1,2,3,4; 1 waiting; posted 0")
+            wrong << QString("Duplicate with a change waiting and no row marked (%1): %2").arg(waits).arg(state());
         // and a marked row is copied
         fresh();
         const bool second = mark("2");

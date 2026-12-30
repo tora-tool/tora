@@ -835,7 +835,13 @@ void toResultTableData::newRecord()
 // where the table holds it.
 void toResultTableData::duplicateRecord()
 {
-    if (!postBeforeNew())
+    if (Posting || PostRuns || !Model)
+        return;
+    endEdit();
+    if (singleAct->isChecked())
+        selectShown();
+    // (with no row to copy the grid says so, and nothing is posted for it)
+    if (Edit->rowToCopy() && !postBeforeNew())
         return;
     if (singleAct->isChecked())
         selectShown();
