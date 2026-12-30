@@ -432,13 +432,7 @@ toResultTableData::toResultTableData(QWidget *parent, const char *name, toWFlags
     duplicateAct = toolbar->addAction(
                        toIcons::icon("duplicaterecord"),
                        tr("Duplicate an existing record"));
-    connect(duplicateAct, &QAction::triggered, this, [this]()
-    {
-        endEdit();
-        if (singleAct->isChecked())
-            selectShown();
-    });
-    connect(duplicateAct, &QAction::triggered, Edit, &toResultTableViewEdit::duplicateRecord);
+    connect(duplicateAct, &QAction::triggered, this, &toResultTableData::duplicateRecord);
 
     // TOra writes the changes in a session of their own and commits them
     // there: there is no posting without a commit, so no Commit and
@@ -807,28 +801,45 @@ bool toResultTableData::somethingToPost()
     return Model && Model->changed();
 }
 
-// A new, empty row. What is in edit is posted first, as leaving its row
-// posts it: the cursor goes into the new row, and the post that follows
-// would take the new row with it, before anything is typed into it. A post
-// the database refuses adds no row.
-void toResultTableData::newRecord()
+// Before a row is added or copied, what is in edit is posted, as leaving
+// its row posts it: the cursor goes into the new row, and the post that
+// follows would take the new row with it, before anything is typed into it.
+// @return false when the database refuses: no row is added then.
+bool toResultTableData::postBeforeNew()
 {
     if (Posting || PostRuns || !Model)
-        return;
+        return false;
     endEdit();
-    if (somethingToPost())
+    if (!somethingToPost())
+        return true;
+    bool posted = false;
     {
-        bool posted = false;
-        {
-            const Flagged posting(Posting);
-            posted = commitChanges();
-        }
-        if (!posted)
-            return;
-        emit changesSaved();
+        const Flagged posting(Posting);
+        posted = commitChanges();
     }
+    if (posted)
+        emit changesSaved();
+    return posted;
+}
+
+// A new, empty row.
+void toResultTableData::newRecord()
+{
+    if (!postBeforeNew())
+        return;
     // (the single record view shows the new row: the grid's cursor goes there)
     Edit->addRecord();
+}
+
+// A copy of the row the cursor is in: of the row as the table holds it,
+// where the table holds it.
+void toResultTableData::duplicateRecord()
+{
+    if (!postBeforeNew())
+        return;
+    if (singleAct->isChecked())
+        selectShown();
+    Edit->duplicateRecord();
 }
 
 // The session is there from the first post to the commit or rollback: that

@@ -13,8 +13,8 @@ the table, then **Commit** or **Roll back**.
 - Hold the mouse button and move over cells to mark them, to copy them for
   example. That changes nothing.
 - **Add a new record** adds an empty row; **Duplicate an existing record**
-  adds a copy of the marked row. Add posts what was edited before
-  it first, as leaving the edited row does, and the single record view
+  adds a copy of the marked row. Both post what was edited before
+  them first, as leaving the edited row does, and the single record view
   shows the new row. A new row sends only the cells that were given a
   value: a column left alone gets its default, its number or its
   expression from the database. A new row that was given no value at all
@@ -28,8 +28,8 @@ the table, then **Commit** or **Roll back**.
   typed into the copy in place of the row's values. Type a key of its
   own into the copy unless the database numbers it. If the row is gone
   by then, nothing is stored and the status line says so. In a table
-  without a key, and for a new row that is not posted yet, the copy is
-  what the grid shows.
+  without a key, and for a row that was posted and is not found again
+  by its key, the copy is what the grid shows.
 - **Delete current record from table** deletes the marked rows. The
   **Delete** key deletes them too, after asking.
 - With no row marked, Delete and Duplicate do nothing and the status line

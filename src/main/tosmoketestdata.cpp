@@ -5182,7 +5182,8 @@ void toSmokeTest::duplicateStoredTest(toBrowser *browser)
     };
     const QString name = "Data tab: Duplicate of a row the table holds is made by the database: a column the grid does not show, bytes longer than "
                          "a literal and a number the grid shows shortened are in the copy; the source is read when the copy is posted, a cell typed "
-                         "into the copy is stored as typed, a source that is gone stores nothing, and the copy of a new row nobody typed into is not sent";
+                         "into the copy is stored as typed, a source that is gone stores nothing, the copy of a new row nobody typed into is not sent, and a copy still in edit is posted before it is "
+                         "copied";
     browser->refresh();
     waitQuiet(15);
     toResultTableData *data = nullptr;
@@ -5278,6 +5279,71 @@ void toSmokeTest::duplicateStoredTest(toBrowser *browser)
         if (waits || posted || line.contains("added") || after != row("1", "uno", "n") + " " + row("3", "uno", "typed"))
             wrong << QString("the copy of an empty new row: %1 rows in the grid, something to post %2, posted %3, said [%4], the table holds [%5]")
                      .arg(rows).arg(waits).arg(posted).arg(line.left(120), after);
+    }
+    // 5. a copy that is still in edit, copied with the button: it is posted first, and both are copies of a row the table holds
+    {
+        data->cancelEdit();
+        if (QAction *refresh = RecordForm(data, grid).act("Refresh data"))
+            refresh->trigger();
+        wait(800);
+        waitQuiet(15);
+        RecordForm form(data, grid);
+        QAction *duplicate = form.act("Duplicate an existing record");
+        waitUntil([&] { return grid->editModel() && form.rowOf("ID", "1") >= 0; }, 10);
+        grid->setCurrentIndex(grid->editModel()->index(form.rowOf("ID", "1"), form.column("ID")));
+        grid->selectRow(grid->currentIndex().row());
+        if (duplicate)
+            duplicate->trigger();
+        wait(300);
+        const int one = grid->currentIndex().row();
+        grid->editModel()->setData(grid->editModel()->index(one, form.column("ID")), "5", Qt::EditRole);
+        grid->selectRow(one);
+        said();
+        if (duplicate)
+            duplicate->trigger();
+        wait(800);
+        waitQuiet(15);
+        const QString between = said();
+        const int two = grid->currentIndex().row();
+        const bool firstIn = !grid->editModel()->rowAdded(one), secondNew = two != one && grid->editModel()->rowAdded(two);
+        grid->editModel()->setData(grid->editModel()->index(two, form.column("ID")), "6", Qt::EditRole);
+        grid->editModel()->setData(grid->editModel()->index(two, form.column("NOTE")), "second", Qt::EditRole);
+        data->save();
+        wait(800);
+        waitQuiet(15);
+        const QString line = said();
+        if (grid->editModel()->changed())
+        {
+            data->cancelEdit();
+            waitQuiet(15);
+        }
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        after = otherSession(holds);
+        if (!duplicate || !firstIn || !secondNew || !between.contains("1 added") || !line.contains("1 added")
+                || after != row("1", "uno", "n") + " " + row("3", "uno", "typed") + " " + row("5", "uno", "n") + " " + row("6", "uno", "second"))
+            wrong << QString("the copy of a copy still in edit: the first posted before it was copied %1 [%2], the second a new row of its own %3, "
+                             "said [%4], the table holds [%5]").arg(firstIn).arg(between.left(120)).arg(secondNew).arg(line.left(120), after);
+    }
+    // 6. the grid asked for the copy of a copy that is not posted: it has the first one's source, and is no row nobody typed into
+    {
+        if (QAction *refresh = RecordForm(data, grid).act("Refresh data"))
+            refresh->trigger();
+        wait(800);
+        waitQuiet(15);
+        RecordForm form(data, grid);
+        waitUntil([&] { return grid->editModel() && form.rowOf("ID", "1") >= 0; }, 10);
+        const int source = form.rowOf("ID", "1");
+        toResultModelEdit *model = grid->editModel();
+        const int one = model ? model->addRow(model->index(source, form.column("ID")), true) : -1;
+        const int two = one >= 0 ? model->addRow(model->index(one, form.column("ID")), true) : -1;
+        const bool known = two >= 0 && !model->rowUntouched(two);
+        data->cancelEdit();
+        waitQuiet(15);
+        if (!known)
+            wrong << QString("the copy of a copy, asked of the grid: rows %1 and %2, counted as a row nobody typed into").arg(one).arg(two);
     }
     step(name, wrong.isEmpty(), wrong.isEmpty() ? "the table holds " + after : wrong.join(" | "));
     if (data->hasUncommitted())

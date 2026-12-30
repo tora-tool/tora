@@ -136,6 +136,8 @@ class toResultTableData
         void rollbackPosted();
         /** Add an empty row, after what is in edit was posted */
         void newRecord();
+        /** Copy the row the cursor is in, after what is in edit was posted */
+        void duplicateRecord();
         // the last Commit here was refused, or its answer never came
         bool commitRefused() const { return CommitRefused; }
         /** Put back what is edited and not posted: the changes go, the rows are read again */
@@ -196,6 +198,7 @@ class toResultTableData
         void rowLeft(const QModelIndex &current, const QModelIndex &previous);
         void postLeft(const QPersistentModelIndex &left);
         bool somethingToPost();
+        bool postBeforeNew();
         bool Posting = false;
         // a statement of a Post runs and the window is kept alive meanwhile: nothing else of the tab starts
         bool PostRuns = false;

@@ -78,7 +78,8 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
     rowDesc.status = ADDED;
     // A row the table holds under a key is copied by the database when the
     // copy is posted: the grid's copy is what shows until then. A new row
-    // that is not posted yet is copied as it was typed.
+    // that is not posted yet is copied as it stands: with what was typed
+    // into it and, when it is a copy itself, with the row it was copied from.
     int stored = -1;
     QSet<int> typed;
 
@@ -95,7 +96,11 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
             duplicate = false;
             for (const ChangeSet &change : std::as_const(Changes))
                 if (change.kind == Add && change.row.at(0).getRowDesc().key == from.key)
+                {
                     typed = change.given;
+                    duplicate = change.duplicated;
+                    stored = change.source;
+                }
         }
         else if (!rowKey(ind.row()).isEmpty())
             stored = from.key;

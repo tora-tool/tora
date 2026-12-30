@@ -2581,6 +2581,7 @@ void toSmokeTest::runPart2()
         newRowDefaultsTest(browser);
     if (alive && browser && !editTable.isEmpty())
         duplicateXmlTest(browser);
+    if (alive && browser && !editTable.isEmpty())
         duplicateStoredTest(browser);
     if (alive && browser && !editTable.isEmpty())
         deleteUnchosenTest(browser);
