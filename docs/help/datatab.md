@@ -69,6 +69,15 @@ While rows are posted but not committed, the status bar shows
 **Uncommitted changes**, and closing the table or the Schema Browser asks
 whether to **Commit**, **Rollback** or **Cancel** (keep it open).
 
+While your posted rows wait, the tab goes on seeing what others commit:
+**Refresh** shows the table as it is now, with your posted rows in it,
+and a change is checked against the row as it is stored at that moment.
+On MySQL and MariaDB the tab's transaction reads at READ COMMITTED for
+this, whatever level the session has; your SQL Editors keep theirs. A
+server that writes its binary log in STATEMENT format refuses changes
+at that level, so there the level is left alone and the tab keeps the
+picture of its first read until you commit or roll back.
+
 After a Post each row that was written is read back by its key, and the
 grid shows what the table holds: a value as the database stored it, and
 whatever a trigger, a default or a computed column set. Nothing in the

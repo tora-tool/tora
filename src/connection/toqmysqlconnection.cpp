@@ -35,6 +35,7 @@
 #include "connection/toqmysqlconnection.h"
 #include "core/tomysqlstatement.h"
 #include "parsing/toscriptsplit.h"
+#include <QtCore/QCoreApplication>
 #include <QtCore/QSet>
 #include <QtCore/QRegularExpression>
 #include "connection/toqsqlconnection.h"
@@ -640,6 +641,43 @@ int toQMySqlConnectionSub::serverTransaction()
     {
         return -1;
     }
+}
+
+void toQMySqlConnectionSub::readCommittedNext()
+{
+    if (!Owner.here())
+        return Owner.call([this] { return readCommittedNext(); });
+    LockingPtr<QSqlDatabase> ptr(Connection, Lock);
+    QSqlQuery query(*ptr);
+    const auto refused = [&](const QString &sql)
+    {
+        ptr.unlock();
+        gone(query.lastError());
+        return ErrorString(query.lastError(), sql);
+    };
+    // Neither statement reads a table: with autocommit off the transaction
+    // is still to begin after them, and the level is the one it begins with.
+    const QString asks = QString::fromLatin1("SHOW VARIABLES WHERE Variable_name IN ('log_bin', 'binlog_format')");
+    if (!query.exec(asks))
+        throw refused(asks);
+    bool logs = false, statements = false;
+    while (query.next())
+    {
+        const QString name = query.value(0).toString(), value = query.value(1).toString();
+        if (name.compare(QLatin1String("log_bin"), Qt::CaseInsensitive) == 0)
+            logs = value.compare(QLatin1String("ON"), Qt::CaseInsensitive) == 0;
+        else
+            statements = value.compare(QLatin1String("STATEMENT"), Qt::CaseInsensitive) == 0;
+    }
+    static const bool smoke = QCoreApplication::arguments().contains(QStringLiteral("--smoke-test"));
+    if (smoke && qEnvironmentVariableIsSet("TORA_TEST_MYSQL_LOG_STATEMENTS"))
+        logs = statements = true;
+    // error 1665 on every write at this level
+    if (logs && statements)
+        return;
+    const QString sets = QString::fromLatin1("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
+    if (!query.exec(sets))
+        throw refused(sets);
 }
 
 void toQMySqlConnectionImpl::closeConnection(toConnectionSub *)

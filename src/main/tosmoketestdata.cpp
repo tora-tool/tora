@@ -2325,6 +2325,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
     changeCheckTest(browser);
+    postReadsCommittedTest(browser);
     // (Oracle: the steps below are written in the SQL of the other two)
     if (m_oracle)
     {
@@ -8388,6 +8389,207 @@ void toSmokeTest::changeCheckTest(toBrowser *browser)
          "touched is changed and deleted, also when its neighbor was changed, two cells of it in one post, a cell typed back beside one that "
          "was changed, a number typed in another spelling beside one, and again after a Commit; a row with a "
          "collection is changed and deleted, also in a table with ROWDEPENDENCIES; switched off, the row is written by its key",
+         wrong.isEmpty(), wrong.join(" | "));
+    if (data && data->hasUncommitted())
+        data->rollbackPosted();
+    if (grid)
+        grid->slotStop();
+    wait(500);
+    otherSession("drop table " + table);
+}
+
+void toSmokeTest::postReadsCommittedTest(toBrowser *browser)
+{
+    // A row is posted in the Data tab and waits for Commit. Meanwhile
+    // somebody else changes other rows and commits. What the tab then reads,
+    // checks and writes is the table as it is committed, and what it posted
+    // first stays: judged by what another session finds after the Commit.
+    const QString table = m_pg ? "tora_post_reads" : "TORA_POST_READS";
+    m_doing = "post reads committed " + table;
+    otherSession("drop table " + table);
+    otherSession("create table " + table + (m_oracle ? " (ID number primary key, NAME varchar2(20), CITY varchar2(20))"
+                                                     : " (id int primary key, name varchar(20), city varchar(20))"));
+    const QString holds = m_oracle ? "select listagg(ID || '=' || NAME || '/' || CITY, ' ') within group (order by ID) from " + table
+                          : m_pg ? "select string_agg(id || '=' || name || '/' || city, ' ' order by id) from " + table
+                                 : "select group_concat(concat(id, '=', name, '/', city) order by id separator ' ') from " + table;
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QStringList wrong;
+    const auto set = [&](RecordForm &form, const QString &name, const QString &heading, const QString &value)
+    {
+        const int row = form.rowOf("NAME", name);
+        grid->setCurrentIndex(grid->editModel()->index(row, form.column(heading)));
+        grid->editModel()->setData(grid->editModel()->index(row, form.column(heading)), value, Qt::EditRole);
+    };
+    // One case: the three rows; Bob is renamed and posted; then what
+    // somebody else commits and what the user does after it; then Commit.
+    const auto tried = [&](const QString &what, bool check, const std::function<void(RecordForm &)> &then, const QString &wanted, const QString &says)
+    {
+        otherChange("delete from " + table);
+        for (const char *row : { "1, 'Bob', 'Rome'", "2, 'Eve', 'Oslo'", "3, 'Ann', 'Bonn'" })
+            otherChange("insert into " + table + " values (" + row + ")");
+        browser->refresh();
+        waitQuiet(15);
+        if (!openData(browser, table, data, grid))
+        {
+            wrong << what + ": the Data tab did not open";
+            return;
+        }
+        RecordForm form(data, grid);
+        QCheckBox *mark = data->findChild<QCheckBox*>("dataChangeMark");
+        if (!mark || mark->isHidden())
+        {
+            wrong << what + ": no Check Changes to be seen";
+            return;
+        }
+        mark->setChecked(check);
+        if (QAction *refresh = form.act("Refresh data"))
+            refresh->trigger();
+        wait(1200);
+        waitQuiet(15);
+        if (form.rowOf("NAME", "Bob") < 0 || form.rowOf("NAME", "Ann") < 0)
+        {
+            wrong << what + ": the rows are not in the grid";
+            return;
+        }
+        said();
+        set(form, "Bob", "NAME", "Rob");
+        data->save();
+        wait(1500);
+        waitQuiet(15);
+        if (!data->hasUncommitted() || grid->editModel()->changed())
+            wrong << what + ": the first row was not posted, said: " + said().left(150);
+        else
+        {
+            said();
+            then(form);
+            data->save();
+            wait(1500);
+            waitQuiet(15);
+            const QString heard = said();
+            // (a change that was refused goes first: Commit would post it again and commit nothing)
+            if (data->hasUncommitted() && grid->editModel()->changed())
+            {
+                data->cancelEdit();
+                waitQuiet(15);
+            }
+            if (data->hasUncommitted())
+                data->commitPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+            const QString after = otherSession(holds);
+            if (after != wanted || (!says.isEmpty() && !heard.contains(says, Qt::CaseInsensitive)) || (says.isEmpty() && heard.contains("Nothing was posted")))
+                wrong << QString("%1: the table holds [%2] (wanted [%3]), said: %4").arg(what, after, wanted, heard.left(170));
+        }
+        data->cancelEdit();
+        if (data->hasUncommitted())
+            data->rollbackPosted();
+        wait(500);
+        said();
+        mark->setChecked(true);
+    };
+    const QString rob = "1=Rob/Rome", eve = "2=Eve/Oslo", ann = "3=Ann/Bonn";
+    const auto bergen = [&] { otherChange("update " + table + " set CITY = 'Bergen' where ID = 2"); };
+    tried("a row somebody changed since is changed, Check Changes off", false,
+          [&](RecordForm &form) { bergen(); set(form, "Eve", "NAME", "Eva"); }, rob + " 2=Eva/Bergen " + ann, QString());
+    tried("a row somebody changed since is changed", true,
+          [&](RecordForm &form) { bergen(); set(form, "Eve", "NAME", "Eva"); }, rob + " 2=Eve/Bergen " + ann, "somebody changed it since (CITY)");
+    tried("a row somebody changed since is deleted, Check Changes off", false, [&](RecordForm &form)
+    {
+        otherChange("update " + table + " set CITY = 'Kiel' where ID = 3");
+        grid->setCurrentIndex(grid->editModel()->index(form.rowOf("NAME", "Ann"), form.column("NAME")));
+        grid->deleteRecord();
+    }, rob + " " + eve, QString());
+    // Refresh while the posted row waits: the grid shows it, and beside it what is committed now
+    const auto refreshed = [&](RecordForm &form)
+    {
+        otherChange("update " + table + " set CITY = 'Kiel' where ID = 3");
+        otherChange("insert into " + table + " values (4, 'Dan', 'Lund')");
+        if (QAction *refresh = form.act("Refresh data"))
+            refresh->trigger();
+        wait(1200);
+        waitQuiet(15);
+        return QString("posted row shown: %1; the changed row as it is now: %2; the new row: %3")
+               .arg(form.rowOf("NAME", "Rob") >= 0).arg(form.rowOf("CITY", "Kiel") >= 0).arg(form.rowOf("NAME", "Dan") >= 0);
+    };
+    const QString all = rob + " " + eve + " 3=Ann/Kiel 4=Dan/Lund";
+    tried("Refresh while a posted row waits", true, [&](RecordForm &form)
+    {
+        const QString shows = refreshed(form);
+        if (shows != "posted row shown: 1; the changed row as it is now: 1; the new row: 1")
+            wrong << "Refresh while a posted row waits: " + shows;
+    }, all, QString());
+    if (!m_oracle && !m_pg)
+    {
+        // What was set was the tab's transaction, not its session: the
+        // sessions of the pool (the tab's is one of them again) read as the
+        // server opened them. Judged where that is REPEATABLE READ: a
+        // session that has read the table does not see a row committed since.
+        QStringList counts;
+        try
+        {
+            std::vector<std::unique_ptr<toConnectionSubLoan>> lent;
+            const auto ask = [&](toConnectionSubLoan &session, const QString &sql)
+            {
+                toQuery query(session, sql, toQueryParams());
+                const QString value = query.eof() ? QString("(none)") : (QString) query.readValue();
+                while (!query.eof())
+                    query.readValue();
+                return value;
+            };
+            bool repeatable = true;
+            for (int i = 0; i < 4; i++)
+            {
+                lent.emplace_back(new toConnectionSubLoan(*m_connection));
+                repeatable = repeatable && ask(*lent.back(), "select @@session.transaction_isolation").compare("REPEATABLE-READ", Qt::CaseInsensitive) == 0;
+            }
+            if (repeatable)
+            {
+                for (auto &session : lent)
+                    counts << ask(*session, "select count(*) from " + table);
+                otherChange("insert into " + table + " values (5, 'Kim', 'Graz')");
+                for (auto &session : lent)
+                    counts << ask(*session, "select count(*) from " + table);
+                if (counts != QStringList { "4", "4", "4", "4", "4", "4", "4", "4" })
+                    wrong << "after the Commit a session of the pool sees a row committed since its first read (counts " + counts.join(" ") + ")";
+                // The server writes its binary log as statements (said to the
+                // session by the test): there the level is left as it is, and a
+                // Post works as it did, on the picture of the tab's first read.
+                lent.clear();
+                qputenv("TORA_TEST_MYSQL_LOG_STATEMENTS", "1");
+                tried("the binary log is written as statements", true, [&](RecordForm &form)
+                {
+                    const QString shows = refreshed(form);
+                    if (shows != "posted row shown: 1; the changed row as it is now: 0; the new row: 0")
+                        wrong << "the binary log is written as statements, Refresh while a posted row waits: " + shows;
+                }, all, QString());
+                qunsetenv("TORA_TEST_MYSQL_LOG_STATEMENTS");
+            }
+        }
+        catch (const QString &refused)
+        {
+            qunsetenv("TORA_TEST_MYSQL_LOG_STATEMENTS");
+            wrong << "the sessions of the pool after the Commit: " + refused.simplified().left(150);
+        }
+    }
+    step("Data tab: while a posted row waits for Commit, the tab reads what somebody else has committed since: a row changed there is changed "
+         "and deleted here and the posted row stays, Check Changes names what was changed, and Refresh shows the rows as they are now; "
+         "MySQL and MariaDB: the sessions of the pool read as before, and with the binary log written as statements the level is left alone",
          wrong.isEmpty(), wrong.join(" | "));
     if (data && data->hasUncommitted())
         data->rollbackPosted();

@@ -2005,8 +2005,14 @@ unsigned toResultTableData::postStep(std::function<unsigned(toConnectionSubLoan 
                 if (!job->loan)
                 {
                     auto opened = QSharedPointer<toConnectionSubLoan>::create(parent);
-                    std::lock_guard lock(job->mutex);
-                    job->loan = std::move(opened);
+                    {
+                        std::lock_guard lock(job->mutex);
+                        job->loan = opened;
+                    }
+                    // The tab's transaction begins in this session: what it
+                    // reads back, checks and refreshes is what is committed
+                    // then, on every database.
+                    (*opened)->readCommittedNext();
                 }
                 bool proceed;
                 {

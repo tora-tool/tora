@@ -137,6 +137,9 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
          *  @@in_transaction, read after such a statement (see Unsure) */
         bool hasTransaction() override;
         int serverTransaction() override;
+        /** Left as it is where the server writes its binary log as
+         *  statements: there it refuses a write at this level. */
+        void readCommittedNext() override;
         /** The database the server last named as the session's, which
          *  comes with its answers: no statement is sent. */
         QString schemaNow(bool lentForSchema) override;

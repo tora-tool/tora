@@ -99,6 +99,13 @@ class TORA_EXPORT toConnectionSub
             return false;
         }
 
+        /** The transaction this session opens next sees at each statement
+         * what is committed then (READ COMMITTED), not the picture its first
+         * read took: for that one transaction, the session's own level
+         * stays. Called while no transaction is open. Nothing to do where
+         * sessions are opened reading so (Oracle, PostgreSQL). */
+        virtual void readCommittedNext() {}
+
         /** What the server itself says of this session's transaction, not a
          * reading of the statements sent: 1 one is open, 0 none is, -1 the
          * server does not say or could not be asked. After an error this
