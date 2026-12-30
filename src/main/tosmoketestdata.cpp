@@ -2387,6 +2387,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     if (!m_oracle)
         duplicateSourceTest(browser);
     duplicateAsShownTest(browser);
+    keyMeetsTwoRowsTest(browser);
     duplicateKeyPartsTest(browser);
     deleteUnchosenTest(browser);
     dragOverCellsTest(browser);
@@ -5968,6 +5969,139 @@ void toSmokeTest::duplicateAsShownTest(toBrowser *browser)
     waitQuiet(15);
     if (!child.isEmpty())
         otherSession("drop table " + child);
+    otherSession("drop table " + table);
+}
+
+// PostgreSQL: a row of a child table gets the key of the row that is being
+// changed or deleted, after that row was locked and counted. The write by
+// the key would meet both rows, the one nobody saw among them.
+void toSmokeTest::keyMeetsTwoRowsTest(toBrowser *browser)
+{
+    if (!m_pg)
+        return;
+    const QString table = "tora_two_rows", child = "tora_two_rows_c";
+    m_doing = "a write by the key meets two rows " + table;
+    const QString name = "Data tab, PostgreSQL: a change or a delete whose key two rows have by the time the database writes is not made, "
+                         "the window says so, neither row is touched and what was posted before it is committed";
+    otherSession("drop table " + child);
+    otherSession("drop table " + table);
+    const QString made = otherSession("create table " + table + " (id int primary key, name varchar(20), note varchar(20))");
+    const QString under = otherSession("create table " + child + " () inherits (" + table + ")");
+    const QString holds = "select string_agg(id || '=' || name || '/' || note, ' ' order by id, name) from " + table;
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QStringList wrong;
+    if (made.startsWith("error") || under.startsWith("error"))
+        wrong << "the tables were not made: " + made.left(100) + " " + under.left(100);
+    // One case: row 3 is changed and posted first. Then row 1 is changed or
+    // deleted, and when its statement is reached somebody else commits a row
+    // of the child table under the key 1. Then Commit.
+    const auto meets = [&](const QString &what, bool remove, const char *point, const QString &says)
+    {
+        otherChange("delete from " + table);
+        for (const char *row : { "1, 'one', 'n'", "2, 'two', 'n'", "3, 'three', 'n'" })
+            otherChange("insert into " + table + " (id, name, note) values (" + row + ")");
+        browser->refresh();
+        waitQuiet(15);
+        if (!openData(browser, table, data, grid))
+        {
+            wrong << what + ": the Data tab did not open";
+            return;
+        }
+        RecordForm form(data, grid);
+        QAction *del = form.act("Delete current record");
+        if (QAction *refresh = form.act("Refresh data"))
+            refresh->trigger();
+        wait(1200);
+        waitQuiet(15);
+        if (!del || form.rowOf("NAME", "one") < 0 || form.rowOf("NAME", "three") < 0)
+        {
+            wrong << what + ": no Delete or the rows are not in the grid";
+            return;
+        }
+        grid->editModel()->setData(grid->editModel()->index(form.rowOf("NAME", "three"), form.column("NAME")), "tres", Qt::EditRole);
+        data->save();
+        wait(800);
+        waitQuiet(15);
+        const bool before = data->hasUncommitted() && !grid->editModel()->changed();
+        said();
+        const int row = form.rowOf("NAME", "one");
+        grid->setCurrentIndex(grid->editModel()->index(row, form.column("NAME")));
+        // (the statement waits in its thread until the other session has committed)
+        QTimer during;
+        bool reached = false;
+        toTestBarrier::arm(point);
+        connect(&during, &QTimer::timeout, m_window, [&]
+        {
+            if (reached || !toTestBarrier::reached(point))
+                return;
+            reached = true;
+            otherChange("insert into " + child + " (id, name, note) values (1, 'below', 'c')");
+            toTestBarrier::open(point);
+        });
+        during.start(20);
+        // (Delete posts at once)
+        if (remove)
+        {
+            grid->selectRow(row);
+            del->trigger();
+        }
+        else
+        {
+            grid->editModel()->setData(grid->editModel()->index(row, form.column("NAME")), "mine", Qt::EditRole);
+            data->save();
+        }
+        wait(800);
+        waitQuiet(15);
+        during.stop();
+        toTestBarrier::open(point);
+        const QString line = said();
+        // (a refused delete leaves its row in the grid, a refused change stays in edit)
+        const bool kept = remove ? form.rowOf("NAME", "one") >= 0 : grid->editModel()->changed();
+        if (grid->editModel()->changed())
+        {
+            data->cancelEdit();
+            waitQuiet(15);
+        }
+        const bool waits = data->hasUncommitted();
+        if (waits)
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        const QString after = otherSession(holds), expected = "1=below/c 1=one/n 2=two/n 3=tres/n";
+        if (!before || !reached || !line.contains(says) || line.contains("updated") || line.contains("deleted,") || !kept || !waits || after != expected)
+            wrong << QString("%1: the first post waited %2, the statement was reached %3, said [%4], the change kept %5, the first post still waits %6, "
+                             "the table holds [%7] (wanted [%8])")
+                     .arg(what).arg(before).arg(reached).arg(line.left(200)).arg(kept).arg(waits).arg(after, expected);
+        said();
+    };
+    if (wrong.isEmpty())
+    {
+        meets("a change", false, "post.change", "2 rows had the row's key");
+        meets("a delete", true, "post.delete", "2 rows had its key");
+    }
+    step(name, wrong.isEmpty(), wrong.join(" | "));
+    if (data && data->hasUncommitted())
+        data->rollbackPosted();
+    if (data)
+        data->cancelEdit();
+    waitQuiet(15);
+    otherSession("drop table " + child);
     otherSession("drop table " + table);
 }
 

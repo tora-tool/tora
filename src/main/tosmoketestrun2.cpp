@@ -2591,6 +2591,8 @@ void toSmokeTest::runPart2()
     if (alive && browser && !editTable.isEmpty())
         duplicateAsShownTest(browser);
     if (alive && browser && !editTable.isEmpty())
+        keyMeetsTwoRowsTest(browser);
+    if (alive && browser && !editTable.isEmpty())
         duplicateKeyPartsTest(browser);
     if (alive && browser && !editTable.isEmpty())
         deleteUnchosenTest(browser);

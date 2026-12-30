@@ -2284,6 +2284,17 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
     QString sql = UPDATE.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders.join(QStringLiteral(", ")), sqlCondPlaceHolders);
     Logging->appendPlainText(sql);
     after.clear();
+    // One change is one row. The row was locked and counted, but a second
+    // one may have its key by the time the database writes (a row of a child
+    // table on PostgreSQL, a key somebody dropped): thrown, so that the post
+    // goes back to its savepoint and neither row is changed.
+    const auto one = [](unsigned changed)
+    {
+        if (changed > 1)
+            throw tr("The change was not made: by the time the database wrote it, %1 rows had the row's key, and each would have "
+                     "been changed. Nothing was posted, the change is still there. Refresh to see the table as it is.").arg(changed);
+        return changed;
+    };
     // PostgreSQL returns the key the row has after the change, which a
     // trigger may have made another than the one typed or kept. A table
     // with a rule in place of its UPDATE takes no RETURNING: it is sent the
@@ -2298,7 +2309,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
         postBounded(QStringLiteral("SAVEPOINT tora_change"));
         try
         {
-            postBounded(sql + QStringLiteral(" RETURNING ") + names.join(QStringLiteral(", ")), &answer);
+            postBounded(sql + QStringLiteral(" RETURNING ") + names.join(QStringLiteral(", ")), &answer, "post.change");
         }
         catch (const toConnection::exception &refused)
         {
@@ -2306,12 +2317,12 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
             if (refused.sqlState() != QLatin1String("0A000"))
                 throw;
             postBounded(QStringLiteral("ROLLBACK TO SAVEPOINT tora_change"));
-            const unsigned rows = postBounded(sql);
+            const unsigned rows = postBounded(sql, nullptr, "post.change");
             postBounded(QStringLiteral("RELEASE SAVEPOINT tora_change"));
-            return rows;
+            return one(rows);
         }
         postBounded(QStringLiteral("RELEASE SAVEPOINT tora_change"));
-        const unsigned rows = answer.size() / keys.size();
+        const unsigned rows = one(answer.size() / keys.size());
         if (rows == 1)
         {
             after << toQValue();
@@ -2321,7 +2332,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
         return rows;
     }
     // (none: the database had nothing to change in the row, or a trigger or a rule of the table kept it)
-    return postBounded(sql);
+    return one(postBounded(sql, nullptr, "post.change"));
 }
 
 unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change, QList<toQValue> &key,
@@ -2712,7 +2723,11 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, const toQuer
     QString sql = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), lockedAsRead(conn, asRead, opaque, Touch::Delete));
     Logging->appendPlainText(sql);
     // Thrown, so that the post goes back to its savepoint.
-    if (postBounded(sql) != 1)
+    const unsigned deleted = postBounded(sql, nullptr, "post.delete");
+    if (deleted > 1)
+        throw tr("The row was not deleted: by the time the database deleted it, %1 rows had its key, and each would have "
+                 "been deleted. Nothing was posted. Refresh to see the table as it is.").arg(deleted);
+    if (deleted != 1)
         throw tr("The database deleted no row: a trigger or a rule of the table kept it. Nothing was posted.");
     return 1;
 }
