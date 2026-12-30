@@ -80,6 +80,8 @@ class toSmokeTest : public QObject
         void keyTimeTest(class toBrowser *browser);
         void postWarningsTest(class toBrowser *browser);
         void postWarningsAlone();
+        void readBackTest(class toBrowser *browser);
+        void readBackAlone();
         void keyTypesTest(class toBrowser *browser);
         void typedValuesTest(class toBrowser *browser);
         void addAfterEditTest(class toBrowser *browser);

@@ -413,16 +413,25 @@ void toResultModelEdit::recordChange(const QModelIndex &index,
 }
 
 
-void toResultModelEdit::keyPosted(int rowKey, int keyColumn, const toQValue &value)
+void toResultModelEdit::rowReadBack(int number, toQueryAbstr::Row &values)
 {
-    if (keyColumn < 1 || keyColumn > PriKeys.size())
+    const int at = rowOfNumber(number);
+    if (at < 0 || values.size() != Rows.at(at).size())
         return;
-    for (toQueryAbstr::Row &row : Rows)
-        if (keyColumn < row.size() && row.at(0).getRowDesc().key == rowKey)
-        {
-            row[keyColumn] = value;
-            return;
-        }
+    toQueryAbstr::Row &row = Rows[at];
+    // (moved: a long value has one holder)
+    for (int column = 1; column < row.size(); ++column)
+        row[column] = std::move(values[column]);
+    emit dataChanged(index(at, 0), index(at, row.size() - 1));
+}
+
+void toResultModelEdit::keyUnknown(int number)
+{
+    const int at = rowOfNumber(number);
+    if (at < 0)
+        return;
+    for (int key = 1; key <= PriKeys.size() && key < Rows[at].size(); ++key)
+        Rows[at][key] = toQValue();
 }
 
 int toResultModelEdit::rowOfNumber(int number) const

@@ -2274,6 +2274,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     memoNullTest(browser);
     keyTimeTest(browser);
     postWarningsTest(browser);
+    readBackTest(browser);
     keyTypesTest(browser);
     typedValuesTest(browser);
     addAfterEditTest(browser);
@@ -3603,6 +3604,225 @@ void toSmokeTest::postWarningsAlone()
         return;
     }
     postWarningsTest(browser);
+    toWorkSpaceSingle::Instance().closeToolWidget(browser);
+    wait(300);
+}
+
+// A posted row is read back by its key: the grid holds and shows what the
+// table holds, where the row stood, and nothing else is read.
+void toSmokeTest::readBackTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_read_back" : "TORA_READ_BACK";
+    m_doing = "read back " + table;
+    const auto runAll = [&](const QStringList &statements)
+    {
+        try
+        {
+            toConnectionSubLoan session(*m_connection);
+            for (const QString &sql : statements)
+            {
+                toQuery query(session, sql, toQueryParams());
+                query.eof();
+            }
+            session->commit();
+        }
+        catch (const QString &said)
+        {
+            return said;
+        }
+        return QString();
+    };
+    const QString drop = m_oracle ? "begin execute immediate 'drop table " + table + " purge'; exception when others then null; end;"
+                                  : "drop table if exists " + table;
+    const auto tidy = [&]()
+    {
+        runAll({ drop });
+        if (m_pg)
+            runAll({ "drop function if exists tora_read_back_f()" });
+    };
+    tidy();
+    // a trigger sets two columns at every change, and gives the row another key when it is told to
+    QStringList make;
+    make << "create table " + table + " (id integer primary key, note varchar(20), amount " + (m_oracle ? "number(7,2)" : "decimal(7,2)")
+            + ", stamp integer default 0, shout varchar(20))"
+         << "insert into " + table + " (id, note, amount) values (1, 'one', 1)" << "insert into " + table + " (id, note, amount) values (2, 'two', 2)"
+         << "insert into " + table + " (id, note, amount) values (3, 'three', 3)";
+    if (m_oracle)
+        make << "begin execute immediate 'create or replace trigger TORA_READ_BACK_T before update on " + table + " for each row begin ' || chr(58) || "
+                "'new.stamp := ' || chr(58) || 'old.stamp + 1; ' || chr(58) || 'new.shout := upper(' || chr(58) || 'new.note); if ' || chr(58) || "
+                "'new.note = ''move'' then ' || chr(58) || 'new.id := ' || chr(58) || 'old.id + 100; end if; end;'; end;";
+    else if (m_pg)
+        make << "create function tora_read_back_f() returns trigger language plpgsql as $$ begin new.stamp := old.stamp + 1; new.shout := upper(new.note); "
+                "if new.note = 'move' then new.id := old.id + 100; end if; return new; end $$"
+             << "create trigger tora_read_back_t before update on " + table + " for each row execute function tora_read_back_f()";
+    else
+        make << "create trigger TORA_READ_BACK_T before update on " + table + " for each row begin set new.stamp = old.stamp + 1, new.shout = upper(new.note); "
+                "if new.note = 'move' then set new.id = old.id + 100; end if; end";
+    const QString problem = runAll(make);
+    const QString name = "Data tab: a posted row is read back by its key and shows what the table holds, where it stood";
+    const auto said = [&]()
+    {
+        const QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    browser->refresh();
+    waitQuiet(15);
+    if (!problem.isEmpty() || !openData(browser, table, data, grid))
+    {
+        step(name, false, problem.isEmpty() ? QString("the Data tab did not open") : "the table could not be made: " + problem.simplified().left(200));
+        tidy();
+        return;
+    }
+    RecordForm form(data, grid);
+    const auto set = [&](const QString &id, const QString &heading, const QString &text)
+    {
+        const int row = form.rowOf("id", id);
+        return row >= 0 && grid->editModel()->setData(grid->editModel()->index(row, form.column(heading)), text, Qt::EditRole);
+    };
+    // (a row's place is asked for as long as the rows are those of one reading)
+    const auto shown = [&](const QString &id, bool place = false)
+    {
+        const int row = form.rowOf("id", id);
+        if (row < 0)
+            return QString("no row %1").arg(id);
+        QStringList cells;
+        for (const char *heading : { "note", "stamp", "shout" })
+            cells << grid->editModel()->index(row, form.column(heading)).data(Qt::EditRole).toString();
+        return (place ? QString("%1@%2:").arg(id).arg(row) : id + ":") + cells.join("/");
+    };
+    const auto post = [&]()
+    {
+        said();
+        data->save();
+        waitUntil([&] { return !grid->editModel() || !grid->editModel()->changed(); }, 15);
+        waitQuiet(15);
+        wait(500);
+        return said();
+    };
+    const auto holds = [&]()
+    {
+        const QString cells = m_oracle || m_pg ? "id || '=' || note || '/' || stamp || '/' || shout" : "concat(id, '=', note, '/', stamp, '/', shout)";
+        return otherSession(m_pg ? "select string_agg(" + cells + ", ' ' order by id) from " + table
+                          : m_oracle ? "select listagg(" + cells + ", ' ') within group (order by id) from " + table
+                          : "select group_concat(" + cells + " order by id separator ' ') from " + table);
+    };
+    const auto statements = [&]()
+    {
+        QPlainTextEdit *log = data->findChild<QPlainTextEdit*>("Logging");
+        return log ? int(log->toPlainText().count("UPDATE ", Qt::CaseInsensitive)) : -1;
+    };
+    QStringList wrong, did;
+    // the reading the grid has: no other one may take its place
+    const QPointer<toResultModelEdit> first = grid->editModel();
+
+    // 1. what the trigger set is in the grid after the Post, in the same row
+    bool typed = set("2", "note", "second");
+    QString line = post();
+    if (!typed || !line.contains("1 updated") || shown("2", true) != "2@1:second/1/SECOND")
+        wrong << QString("after one cell (typed %1) the grid has [%2]: %3").arg(typed).arg(shown("2", true), line.left(120));
+    else
+        did << "one cell: " + shown("2", true);
+
+    // 2. two cells of one row are one statement: the trigger ran once
+    const int before = statements();
+    typed = set("1", "note", "first") && set("1", "amount", "1.5");
+    line = post();
+    if (!typed || !line.contains("1 updated") || shown("1", true) != "1@0:first/1/FIRST" || statements() - before != 1)
+        wrong << QString("after two cells of one row (typed %1) the grid has [%2], %3 statement(s): %4").arg(typed).arg(shown("1", true))
+                 .arg(statements() - before).arg(line.left(120));
+    else
+        did << "two cells, one statement: " + shown("1", true);
+
+    // 3. the same row again before the Commit, and after it: it is as it was read
+    typed = set("2", "note", "again");
+    line = post();
+    const QString uncommitted = shown("2", true);
+    if (first != grid->editModel() || grid->editModel()->rowCount() != 3)
+        wrong << QString("the rows were read anew by a Post, or their number changed (%1 rows)").arg(grid->editModel() ? grid->editModel()->rowCount() : -1);
+    // (the Commit reads the rows again)
+    data->commitPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
+    waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 3; }, 15);
+    said();
+    const QPointer<toResultModelEdit> second = grid->editModel();
+    const bool typedAfter = set("2", "note", "after");
+    const QString lineAfter = post();
+    if (!typed || !typedAfter || !line.contains("1 updated") || !lineAfter.contains("1 updated") || uncommitted != "2@1:again/2/AGAIN"
+            || shown("2") != "2:after/3/AFTER")
+        wrong << QString("the same row again (typed %1, %2): before the Commit [%3] %4; after it [%5] %6").arg(typed).arg(typedAfter)
+                 .arg(uncommitted, line.left(120), shown("2"), lineAfter.left(120));
+    else
+        did << "the same row twice more: " + shown("2");
+
+    // 4. a key that was changed, and the row changed again in the next Post
+    typed = set("3", "id", "30");
+    line = post();
+    const bool typedThen = set("30", "note", "thirty");
+    const QString lineThen = post();
+    if (!typed || !typedThen || !line.contains("1 updated") || !lineThen.contains("1 updated") || shown("30") != "30:thirty/2/THIRTY")
+        wrong << QString("a changed key (typed %1, %2): [%3] %4 | %5").arg(typed).arg(typedThen).arg(shown("30"), line.left(100), lineThen.left(100));
+
+    // 5. the trigger gives the row another key. Oracle finds it by its address;
+    // elsewhere it is not found again, says so, and takes no change until the rows are read
+    typed = set("1", "note", "move");
+    line = post();
+    QString refusedLine;
+    bool refused = false;
+    if (m_oracle)
+    {
+        if (!typed || !line.contains("1 updated") || shown("101") != "101:move/2/MOVE")
+            wrong << QString("a key the trigger changed (typed %1): [%2] %3").arg(typed).arg(shown("101"), line.left(120));
+    }
+    else
+    {
+        const int row = form.rowOf("note", "move");
+        const bool typedLost = row >= 0 && grid->editModel()->setData(grid->editModel()->index(row, form.column("amount")), "9", Qt::EditRole);
+        said();
+        data->save();
+        waitQuiet(15);
+        wait(500);
+        refusedLine = said();
+        refused = grid->editModel() && grid->editModel()->changed();
+        if (!typed || !typedLost || !line.contains("1 updated") || !line.contains("not found again") || !refused || !refusedLine.contains("not been read back"))
+            wrong << QString("a key the trigger changed (typed %1, %2; row %3): %4 | then, still in edit %5: %6").arg(typed).arg(typedLost).arg(row)
+                     .arg(line.left(160)).arg(refused).arg(refusedLine.left(120));
+        grid->revertChanges();
+    }
+    if (second != grid->editModel() || grid->editModel()->rowCount() != 3)
+        wrong << QString("the rows were read anew by a Post after the Commit, or their number changed (%1 rows)")
+                 .arg(grid->editModel() ? grid->editModel()->rowCount() : -1);
+    if (data->hasUncommitted())
+        data->commitPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
+    const QString stored = holds();
+    if (stored != "2=after/3/AFTER 30=thirty/2/THIRTY 101=move/2/MOVE")
+        wrong << "the table holds " + stored;
+    step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") + "; the table holds " + stored : wrong.join(" | "));
+    if (grid)
+        grid->revertChanges();
+    tidy();
+}
+
+// The step above alone, in a Schema Browser of its own
+void toSmokeTest::readBackAlone()
+{
+    toBrowser *browser = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QString::fromLatin1(tool->menuItem()).remove(QChar('&')) == "Schema Browser" && tool->canHandle(*m_connection))
+            browser = qobject_cast<toBrowser*>(tool->createWindow());
+    waitQuiet(15);
+    if (!browser)
+    {
+        step("Data tab, a row read back: a Schema Browser is there", false);
+        return;
+    }
+    readBackTest(browser);
     toWorkSpaceSingle::Instance().closeToolWidget(browser);
     wait(300);
 }

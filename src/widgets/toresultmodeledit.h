@@ -222,11 +222,16 @@ class toResultModelEdit : public toResultModel
 
         QList<struct ChangeSet>& changes();
 
-        /** A posted change gave the row another key: the hidden copy of the
-         * key, by which the row's next change or delete finds it, follows.
-         * @param rowKey the row's number in its description (column 0)
-         * @param keyColumn the hidden key column, from 1 */
-        void keyPosted(int rowKey, int keyColumn, const toQValue &value);
+        /** A posted row as the table holds it now, read back by its key: its
+         * cells and the hidden copy of its key take what was read. The row
+         * stays where it stands.
+         * @param number the row's number in its description (column 0)
+         * @param values the row as a reading gives it; place 0 is not used */
+        void rowReadBack(int number, toQueryAbstr::Row &values);
+
+        /** A posted row that was not found again by its key: it has none
+         * until the rows are read again, and takes no change until then. */
+        void keyUnknown(int number);
 
         void revertChanges();
 

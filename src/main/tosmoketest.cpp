@@ -1664,6 +1664,15 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
+    // TORA_SMOKE_ONLY=readback: a posted row read back by its key, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("readback"))
+    {
+        readBackAlone();
+        printf("%d of %d steps failed\n", m_failed, m_steps);
+        fflush(stdout);
+        leave(m_failed ? 1 : 0);
+        return;
+    }
     // TORA_SMOKE_ONLY=remarks: what the server remarks on a statement that worked, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("remarks"))
     {

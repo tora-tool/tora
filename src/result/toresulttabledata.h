@@ -35,6 +35,7 @@
 #ifndef TORESULTTABLEDATA_H
 #define TORESULTTABLEDATA_H
 
+#include <memory>
 #include <QtCore/QSharedPointer>
 #include <QAbstractItemView>
 #include <functional>
@@ -220,13 +221,14 @@ class toResultTableData
         bool hasRowKey(const toQueryAbstr::Row &row) const;
         void keyIsExact() const;
         QString asReadByAddress(toConnectionSubLoan &conn, const toQueryAbstr::Row &row);
-        // Cells this tab has written since the rows were read, by the row's
-        // number in the model: the grid holds them as typed, the table as
-        // stored, so they are not compared. WrittenNow: by the post that runs.
-        QHash<int, QSet<int>> Written, WrittenNow;
         void keyDoubts(QStringList &doubted, QStringList &rounded) const;
+        // the condition that finds a row by the hidden copy of its key
+        QString byKey(toConnectionSubLoan &conn, const QList<toQValue> &key, bool withMark);
+        // One row of the table, read by its key in the Post's session as the
+        // grid reads its rows. Nothing: no row, or more than one, has that key.
+        std::shared_ptr<toQueryAbstr::Row> readByKey(toConnectionSubLoan &conn, const QString &byKey);
 
-        unsigned commitUpdate(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
+        unsigned commitUpdate(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead, const QList<toResultModelEdit::ChangeSet> &cells);
 
         /** Runs a statement of a Post; one that waits longer than PostWaitSeconds is canceled and thrown */
         unsigned postStep(std::function<unsigned(toConnectionSubLoan &)> work);
@@ -235,7 +237,7 @@ class toResultTableData
         unsigned postBounded(const QString &sql);
         static const int PostWaitSeconds = 5;
         unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
-        unsigned commitDelete(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change);
+        unsigned commitDelete(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead);
 
         toResultModelEdit* Model;
 
