@@ -7007,6 +7007,8 @@ void toSmokeTest::leaveConnectionDataTest()
     m_doing = "a Schema Browser given another connection";
     const QString refusedStep = "Schema Browser: given another connection with a cell typed that the database refuses, the browser stays on its "
                                 "connection with the cell",
+                  rolledStep = "Data tab: Rollback in the question about rows posted and not committed puts the grid back to what the table "
+                               "holds, as the tab's own Rollback does",
                   typedStep = "Schema Browser: given another connection with a cell typed and not posted, the cell is posted where it was typed "
                               "and the question comes; Cancel leaves the browser on its connection with the row waiting; Rollback takes it to "
                               "the other one with no row and nothing waiting, and the table read there shows what is stored",
@@ -7104,6 +7106,24 @@ void toSmokeTest::leaveConnectionDataTest()
          QString("typed %1; still on its connection with the cell and nothing posted: %2, the cell holds %3 characters; after the edit was "
                  "given up something waits: %4; the table holds [%5]")
              .arg(tooLong).arg(kept).arg(inCell.size()).arg(data->hasPending()).arg(stored()));
+
+    // ---- Rollback in the question, and the tab stays
+    const bool changed = type("rolled");
+    data->save();
+    const bool unsaved = waitUntil([&] { return data->hasUncommitted(); }, 15);
+    waitQuiet(15);
+    const QString before = shown();
+    answerWith("Rollback");
+    const bool may = data->mayClose();
+    waitUntil([&] { return shown() == "one"; }, 10);
+    waitQuiet(15);
+    const QString askedThen = asked;
+    step(rolledStep, changed && unsaved && before == "rolled" && may && !askedThen.isEmpty() && !data->hasUncommitted() && !data->hasPending()
+                     && shown() == "one" && stored() == "one",
+         QString("typed %1 and posted %2, the grid showed [%3]; asked: [%4]; may close: %5; after Rollback something waits: %6, the grid "
+                 "shows [%7] and the table holds [%8]")
+             .arg(changed).arg(unsaved).arg(before, askedThen.left(80)).arg(may).arg(data->hasUncommitted() || data->hasPending())
+             .arg(shown(), stored()));
 
     // ---- a cell typed and not posted
     const bool typed = type("typed");

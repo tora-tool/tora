@@ -1062,12 +1062,17 @@ bool toResultTableData::mayClose()
             // a commit that failed has said so in this tab: it stays to be read
             return !hasUncommitted() && !CommitRefused;
         case 1:
-            try
+            // as the tab's own Rollback: the tab stays when something else
+            // refuses after this, and then shows what is in the table
+            rollbackPosted();
+            if (Session)
             {
-                (*Session)->rollback();
+                // the rollback failed and has said so: the session is given
+                // up, which ends its transaction
+                keysBack();
+                endSession();
+                reload();
             }
-            TOCATCH
-            endSession();
             return true;
         default:
             return false;
