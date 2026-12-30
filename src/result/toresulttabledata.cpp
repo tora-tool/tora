@@ -2371,12 +2371,16 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         if (!known)
             throw tr("The columns of %1.%2 could not be read from the dictionary: the row was not copied, nothing was posted.").arg(Owner, Table);
         QStringList into, from, fetched, given;
+        // the typed cells that are not among the table's columns now
+        QStringList gone = names;
         for (const QString &column : std::as_const(ordered))
         {
             int typed = -1;
             for (int at = 0; at < names.size() && typed < 0; ++at)
                 if (names.at(at).compare(column, mysql ? Qt::CaseInsensitive : Qt::CaseSensitive) == 0)
                     typed = at;
+            if (typed >= 0)
+                gone.removeAll(names.at(typed));
             if (typed < 0 && (computed.contains(column) || numbered.contains(column)))
                 continue;
             into << connTraits.quote(column);
@@ -2385,6 +2389,9 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
             if (typed < 0)
                 fetched << connTraits.quote(column);
         }
+        if (!gone.isEmpty())
+            throw tr("%1.%2 has no column %3 any more, and a value was typed into it: the row was not copied, nothing was posted. "
+                     "Refresh to see the table as it is.").arg(Owner, Table, gone.join(QStringLiteral(", ")));
         const QString where = byKey(conn, source);
         sql = QStringLiteral("INSERT INTO %1.%2 ( %3 ) SELECT %4 FROM %1.%2 WHERE 1=1 %5")
               .arg(connTraits.quote(Owner), connTraits.quote(Table), into.join(QStringLiteral(", ")), from.join(QStringLiteral(", ")), where);

@@ -5288,8 +5288,8 @@ void toSmokeTest::duplicateStoredTest(toBrowser *browser)
     };
     const QString name = "Data tab: Duplicate of a row the table holds is made by the database: a column the grid does not show, bytes longer than "
                          "a literal and a number the grid shows shortened are in the copy; the source is read when the copy is posted, a cell typed "
-                         "into the copy is stored as typed, a source that is gone stores nothing, the copy of a new row nobody typed into is not sent, and a copy still in edit is posted before it is "
-                         "copied";
+                         "into the copy is stored as typed, a source that is gone stores nothing, the copy of a new row nobody typed into is not sent, a copy still in edit is posted before it is "
+                         "copied, and a typed cell whose column is gone makes no copy";
     browser->refresh();
     waitQuiet(15);
     toResultTableData *data = nullptr;
@@ -5323,7 +5323,10 @@ void toSmokeTest::duplicateStoredTest(toBrowser *browser)
         grid->editModel()->setData(grid->editModel()->index(draft, form.column("ID")), as, Qt::EditRole);
         if (!note.isEmpty())
             grid->editModel()->setData(grid->editModel()->index(draft, form.column("NOTE")), note, Qt::EditRole);
-        if (!meanwhile.isEmpty())
+        // (a change of the table is no part of a block on Oracle)
+        if (meanwhile.startsWith("alter"))
+            otherSession(meanwhile);
+        else if (!meanwhile.isEmpty())
             otherChange(meanwhile);
         said();
         data->save();
@@ -5450,6 +5453,15 @@ void toSmokeTest::duplicateStoredTest(toBrowser *browser)
         waitQuiet(15);
         if (!known)
             wrong << QString("the copy of a copy, asked of the grid: rows %1 and %2, counted as a row nobody typed into").arg(one).arg(two);
+    }
+    // 7. the column a value was typed into is given another name before the copy is posted
+    {
+        const QString before = otherSession(holds);
+        const QString renamed = copy("1", "7", "mine", "alter table " + table + " rename column NOTE to REMARK");
+        const QString back = otherSession("alter table " + table + " rename column REMARK to NOTE");
+        after = otherSession(holds);
+        if (renamed.contains("added") || !renamed.contains("has no column") || back.startsWith("error") || after != before)
+            wrong << QString("a typed column renamed meanwhile: said [%1], the table holds [%2], renamed back [%3]").arg(renamed.left(200), after, back.left(80));
     }
     step(name, wrong.isEmpty(), wrong.isEmpty() ? "the table holds " + after : wrong.join(" | "));
     if (data->hasUncommitted())
