@@ -78,6 +78,9 @@ class toResultModelEdit : public toResultModel
             QSet<int>          given;        /* a new row: the columns somebody
                                           * gave a value, NULL included */
             bool               duplicated = false; /* a new row copied from another */
+            int                source = -1;  /* a copied row: the number of the
+                                          * row it was copied from, when the
+                                          * table holds that row under a key */
         };
 
         toResultModelEdit(toEventQuery *query,
@@ -253,7 +256,7 @@ class toResultModelEdit : public toResultModel
         /**
          * Append a new row to Changes
          */
-        void recordAdd(const toQueryAbstr::Row &, bool duplicated);
+        void recordAdd(const toQueryAbstr::Row &, bool duplicated, int source = -1, const QSet<int> &given = QSet<int>());
 
         /**
          * Record a deletion in Changes

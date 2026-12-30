@@ -76,6 +76,11 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
     toRowDesc rowDesc;
     rowDesc.key = CurrRowKey++;
     rowDesc.status = ADDED;
+    // A row the table holds under a key is copied by the database when the
+    // copy is posted: the grid's copy is what shows until then. A new row
+    // that is not posted yet is copied as it was typed.
+    int stored = -1;
+    QSet<int> typed;
 
     if (duplicate)
     {
@@ -84,6 +89,16 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
         // holds, as a text or as bytes. A copy that would not be the row is
         // not made.
         const toQueryAbstr::Row &source = std::as_const(Rows).at(ind.row());
+        const toRowDesc from = source.at(0).getRowDesc();
+        if (from.status == ADDED)
+        {
+            duplicate = false;
+            for (const ChangeSet &change : std::as_const(Changes))
+                if (change.kind == Add && change.row.at(0).getRowDesc().key == from.key)
+                    typed = change.given;
+        }
+        else if (!rowKey(ind.row()).isEmpty())
+            stored = from.key;
         row.append(toQValue(rowDesc));
         for (int i = 1; i < source.size(); ++i)
         {
@@ -101,6 +116,12 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
                 // bytes go into the new row as a literal, which holds 2,000 of them
                 if (!held || !held->readWhole(bytes, problem, held->isBinary() ? 2000 : -1))
                 {
+                    // (the database copies it: the grid shows it once the row is posted)
+                    if (stored >= 0)
+                    {
+                        row.append(toQValue());
+                        continue;
+                    }
                     Utils::toStatusMessage(tr("The row was not duplicated: its value in column %1 cannot be copied (%2).")
                                            .arg(headerData(i, Qt::Horizontal, Qt::DisplayRole).toString(),
                                                 held ? problem : tr("no value")));
@@ -125,7 +146,7 @@ int toResultModelEdit::addRow(QModelIndex ind, bool duplicate)
     Rows.insert(newRowPos, row);
     endInsertRows();
     unsorted();
-    recordAdd(row, duplicate);
+    recordAdd(row, duplicate, stored, typed);
     return newRowPos;
 } // addRow
 
@@ -489,13 +510,15 @@ bool toResultModelEdit::rowAdded(int row) const
     return Rows.at(row).at(0).getRowDesc().status == ADDED;
 }
 
-void toResultModelEdit::recordAdd(const toQueryAbstr::Row &row, bool duplicated)
+void toResultModelEdit::recordAdd(const toQueryAbstr::Row &row, bool duplicated, int source, const QSet<int> &given)
 {
     struct ChangeSet change;
 
     change.row      = row;
     change.kind     = Add;
     change.duplicated = duplicated;
+    change.source   = source;
+    change.given    = given;
 
     Changes.append(change);
     emit changed(changed());

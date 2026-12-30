@@ -238,8 +238,10 @@ class toResultTableData
         /** @param answer what the statement returns: the values of its rows, or of its out binds */
         unsigned postBounded(const QString &sql, QList<toQValue> *answer = nullptr);
         static const int PostWaitSeconds = 5;
-        /** @param key the hidden key of the new row as the database gave it (from place 1); empty where it is not known */
-        unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change, QList<toQValue> &key);
+        /** @param key the hidden key of the new row as the database gave it (from place 1); empty where it is not known
+         *  @param source a row copied from one the table holds: that row's key (from place 1), and the database copies it */
+        unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change, QList<toQValue> &key,
+                           const QList<toQValue> &source);
         unsigned commitDelete(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead, const QSet<int> &opaque);
 
         toResultModelEdit* Model;

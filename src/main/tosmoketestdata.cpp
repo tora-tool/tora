@@ -1363,15 +1363,29 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                 shows(lobs, 7);
                 said();
             }
-            const int before = grid->editModel()->rowCount();
-            grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "2"), column("ID")));
-            grid->duplicateRecord();
-            wait(500);
-            const QString refused = said();
-            step("Data tab: a row whose BLOB is larger than a new row can be given is not duplicated, and TOra says so",
-                 grid->editModel()->rowCount() == before && !grid->editModel()->changed() && refused.contains("not duplicated"),
-                 QString("rows %1 then %2, something waits: %3, said: %4").arg(before).arg(grid->editModel()->rowCount())
-                 .arg(grid->editModel()->changed()).arg(refused.left(160)));
+            // more bytes than a literal holds: the database copies them
+            {
+                const int before = grid->editModel()->rowCount();
+                grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "2"), column("ID")));
+                grid->duplicateRecord();
+                wait(500);
+                const int made = grid->currentIndex().row();
+                const bool keyed = grid->editModel()->rowCount() == before + 1
+                                   && grid->editModel()->setData(grid->editModel()->index(made, column("ID")), "12", Qt::EditRole);
+                const bool sent = keyed && post();
+                const QString heard = said();
+                commit();
+                const QString whole = otherSession("select count(*) from " + lobs + " a, " + lobs + " b where a.id = 2 and b.id = 12 "
+                                                   "and dbms_lob.compare(a.bin, b.bin) = 0 and dbms_lob.getlength(b.bin) > 2000");
+                step("Data tab: a row whose BLOB is larger than a literal can hold is duplicated with all of it",
+                     keyed && sent && whole == "1",
+                     QString("rows %1 then %2, typed %3, posted %4, copies with the source's bytes: %5, said: %6").arg(before)
+                     .arg(grid->editModel()->rowCount()).arg(keyed).arg(sent).arg(whole, heard.left(160)));
+                // (the steps below count the rows)
+                otherChange("delete from " + lobs + " where id = 12");
+                shows(lobs, 7);
+                said();
+            }
 
             // the memo editor's Save to file
             QTemporaryDir folder;
@@ -2279,6 +2293,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     addTwiceTest(browser);
     newRowDefaultsTest(browser);
     duplicateXmlTest(browser);
+    duplicateStoredTest(browser);
     deleteUnchosenTest(browser);
     dragOverCellsTest(browser);
     pageOfTableTest(browser);
@@ -5088,6 +5103,150 @@ void toSmokeTest::duplicateXmlTest(toBrowser *browser)
     step("Data tab, Oracle: the duplicate of a row with XMLTYPE columns holds their XML, a NULL stays NULL, and the computed column beside them "
          "is left to the database",
          found == "posted: 1, 1; 2 holds the XML of its source, one/4; 6 holds NULLs/five/12", found);
+    otherSession("drop table " + table);
+}
+
+// Duplicate of a row the table holds: the database copies it when the copy
+// is posted. What the grid does not show or shows shortened is in the copy,
+// the source is read then, and a cell typed into the copy is stored as typed.
+void toSmokeTest::duplicateStoredTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_dup_stored" : "TORA_DUP_STORED";
+    m_doing = "duplicate a stored row " + table;
+    otherSession("drop table " + table);
+    QString made, holds;
+    if (m_oracle)
+    {
+        made = otherSession("create table " + table + " (ID number primary key, NAME varchar2(20), HID number invisible, BYTES blob, NOTE varchar2(20))");
+        otherSession("declare b blob; begin insert into " + table + " (ID, NAME, HID, BYTES, NOTE) values (1, 'one', 7, empty_blob(), 'n') "
+                     "returning BYTES into b; for i in 1..3 loop dbms_lob.writeappend(b, 2000, utl_raw.copies(hextoraw('AB'), 2000)); end loop; "
+                     "commit; end;");
+        holds = "select listagg(ID || '=' || NAME || '/' || HID || '/' || dbms_lob.getlength(BYTES) || '/' || NOTE, ' ') within group (order by ID) from "
+                + table;
+    }
+    else if (m_pg)
+    {
+        made = otherSession("create table " + table + " (id int primary key, name varchar(20), bytes bytea, r real, note varchar(20))");
+        otherChange("insert into " + table + " values (1, 'one', decode(repeat('ab', 6000), 'hex'), 1.23456789, 'n')");
+        holds = "select string_agg(id || '=' || name || '/' || length(bytes) || '/' || (r = (select r from " + table + " where id = 1))::text "
+                "|| '/' || note, ' ' order by id) from " + table;
+    }
+    else
+    {
+        made = otherSession("create table " + table + " (id int primary key, name varchar(20), hid int invisible, bytes blob, r float, note varchar(20))");
+        otherChange("insert into " + table + " (id, name, hid, bytes, r, note) values (1, 'one', 7, unhex(repeat('AB', 6000)), 1.23456789, 'n')");
+        holds = "select group_concat(concat(id, '=', name, '/', hid, '/', length(bytes), '/', r = (select r from " + table + " x where x.id = 1), "
+                "'/', note) order by id separator ' ') from " + table;
+    }
+    // a row as the step expects it: its key, its name and its note; the rest is the source's
+    const auto row = [&](const QString &id, const QString &name, const QString &note)
+    {
+        return id + "=" + name + (m_oracle ? "/7/6000/" : m_pg ? "/6000/true/" : "/7/6000/1/") + note;
+    };
+    const QString name = "Data tab: Duplicate of a row the table holds is made by the database: a column the grid does not show, bytes longer than "
+                         "a literal and a number the grid shows shortened are in the copy; the source is read when the copy is posted, a cell typed "
+                         "into the copy is stored as typed, a source that is gone stores nothing, and the copy of a new row nobody typed into is not sent";
+    browser->refresh();
+    waitQuiet(15);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    if (made.startsWith("error") || !openData(browser, table, data, grid))
+    {
+        step(name, false, "the table was not made or its Data tab did not open: " + made.left(120));
+        otherSession("drop table " + table);
+        return;
+    }
+    const auto said = [&]()
+    {
+        const QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    QStringList wrong;
+    // the row with this key is copied; the copy gets its own key and what else is typed, and is posted
+    const auto copy = [&](const QString &id, const QString &as, const QString &note, const QString &meanwhile)
+    {
+        RecordForm form(data, grid);
+        if (!waitUntil([&] { return grid->editModel() && form.rowOf("ID", id) >= 0; }, 10))
+            return QString("the row %1 is not in the grid").arg(id);
+        grid->setCurrentIndex(grid->editModel()->index(form.rowOf("ID", id), form.column("ID")));
+        grid->duplicateRecord();
+        wait(300);
+        const int draft = grid->currentIndex().row();
+        if (form.rowOf("ID", id) == draft || !grid->editModel()->rowAdded(draft))
+            return QString("no copy of the row %1 was made: %2").arg(id, said().left(120));
+        grid->editModel()->setData(grid->editModel()->index(draft, form.column("ID")), as, Qt::EditRole);
+        if (!note.isEmpty())
+            grid->editModel()->setData(grid->editModel()->index(draft, form.column("NOTE")), note, Qt::EditRole);
+        if (!meanwhile.isEmpty())
+            otherChange(meanwhile);
+        said();
+        data->save();
+        wait(800);
+        waitQuiet(15);
+        const QString line = said();
+        if (grid->editModel()->changed())
+        {
+            data->cancelEdit();
+            waitQuiet(15);
+        }
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        return line;
+    };
+    // 1. the copy holds what the row holds
+    const QString first = copy("1", "2", QString(), QString());
+    QString after = otherSession(holds);
+    if (!first.contains("1 added") || !first.contains("Duplicated the row with") || after != row("1", "one", "n") + " " + row("2", "one", "n"))
+        wrong << QString("a copy: said [%1], the table holds [%2]").arg(first.left(150), after);
+    // 2. a cell typed into the copy, and the source changed by somebody before the copy is posted
+    const QString second = copy("1", "3", "typed", "update " + table + " set NAME = 'uno' where ID = 1");
+    after = otherSession(holds);
+    if (!second.contains("1 added") || after != row("1", "uno", "n") + " " + row("2", "one", "n") + " " + row("3", "uno", "typed"))
+        wrong << QString("a copy with a cell typed, its source changed meanwhile: said [%1], the table holds [%2]").arg(second.left(150), after);
+    // 3. the source is gone when the copy is posted
+    const QString third = copy("2", "4", QString(), "delete from " + table + " where ID = 2");
+    after = otherSession(holds);
+    if (third.contains("1 added") || !third.contains("no longer in the table") || after != row("1", "uno", "n") + " " + row("3", "uno", "typed"))
+        wrong << QString("a copy whose source was deleted meanwhile: said [%1], the table holds [%2]").arg(third.left(150), after);
+    // 4. a new row nobody typed into, copied: neither is sent
+    {
+        if (QAction *refresh = RecordForm(data, grid).act("Refresh data"))
+            refresh->trigger();
+        wait(800);
+        waitQuiet(15);
+        RecordForm form(data, grid);
+        waitUntil([&] { return grid->editModel() && form.rowOf("ID", "1") >= 0; }, 10);
+        grid->setCurrentIndex(grid->editModel()->index(form.rowOf("ID", "1"), form.column("NAME")));
+        grid->addRecord();
+        wait(300);
+        grid->selectRow(grid->currentIndex().row());
+        grid->duplicateRecord();
+        wait(300);
+        const int rows = grid->editModel()->rowCount();
+        const bool waits = grid->editModel()->changed();
+        said();
+        data->save();
+        wait(800);
+        waitQuiet(15);
+        const QString line = said();
+        const bool posted = data->hasUncommitted();
+        if (posted)
+            data->rollbackPosted();
+        waitQuiet(15);
+        after = otherSession(holds);
+        if (waits || posted || line.contains("added") || after != row("1", "uno", "n") + " " + row("3", "uno", "typed"))
+            wrong << QString("the copy of an empty new row: %1 rows in the grid, something to post %2, posted %3, said [%4], the table holds [%5]")
+                     .arg(rows).arg(waits).arg(posted).arg(line.left(120), after);
+    }
+    step(name, wrong.isEmpty(), wrong.isEmpty() ? "the table holds " + after : wrong.join(" | "));
+    if (data->hasUncommitted())
+        data->rollbackPosted();
+    data->cancelEdit();
+    waitQuiet(15);
     otherSession("drop table " + table);
 }
 

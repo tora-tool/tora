@@ -1383,6 +1383,8 @@ bool toResultTableData::postChanges()
     QSet<int> untouched;
     // new rows of a table without a key, which nothing reads back
     int asTyped = 0;
+    // the rows that copies were made from by the database, each by its key
+    QStringList copiedFrom;
     for (int changeIndex = 0; changeIndex < Changes.size();)
     {
         ProgressBar->setValue(changeIndex);
@@ -1417,7 +1419,25 @@ bool toResultTableData::postChanges()
                 {
                     // the new row is read back by the key the database gave it
                     QList<toQValue> key;
-                    added += commitAdd(conn, change, key);
+                    // a row copied from one the table holds: that row's key as it is now
+                    QList<toQValue> source;
+                    if (change.duplicated && change.source >= 0)
+                    {
+                        const int keys = Model->getPriKeys().size();
+                        if (const std::shared_ptr<toQueryAbstr::Row> from = readBack.value(change.source))
+                            source = from->mid(0, 1 + keys);
+                        else if (const QList<toQValue> held = lost.contains(change.source) ? QList<toQValue>()
+                                                              : Model->rowKey(Model->rowOfNumber(change.source)); !held.isEmpty())
+                            source = QList<toQValue>() << toQValue() << held;
+                        if (source.size() != 1 + keys)
+                            throw tr("The row this one was copied from is not in the grid with its key any more: nothing was posted, "
+                                     "the row is still in edit. Refresh, and duplicate the row again.");
+                        QStringList named;
+                        for (int at = 1; at <= keys; ++at)
+                            named << Model->headerData(at, Qt::Horizontal, Qt::DisplayRole).toString() + QLatin1Char(' ') + source.at(at).displayData();
+                        copiedFrom << named.join(QStringLiteral(", "));
+                    }
+                    added += commitAdd(conn, change, key, source);
                     const std::shared_ptr<toQueryAbstr::Row> now = key.isEmpty() ? nullptr : readByKey(conn, byKey(conn, key));
                     if (now)
                         readBack[number] = now;
@@ -1571,6 +1591,10 @@ bool toResultTableData::postChanges()
     if (!lost.isEmpty())
         posted += QLatin1String(". ") + tr("%n row(s) posted here are not found again by their key and show what was typed: Refresh shows the table as it is",
                                            nullptr, lost.size());
+    if (copiedFrom.size() == 1)
+        posted += QLatin1String(". ") + tr("Duplicated the row with %1 as the table holds it").arg(copiedFrom.first());
+    else if (!copiedFrom.isEmpty())
+        posted += QLatin1String(". ") + tr("Duplicated %n row(s) as the table holds them", nullptr, copiedFrom.size());
     if (asTyped)
         posted += QLatin1String(". ") + tr("%n new row(s) show what was typed, the table has no key to read them back by: Refresh shows the table as it is",
                                            nullptr, asTyped);
@@ -2149,7 +2173,8 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
     return postBounded(sql);
 }
 
-unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change, QList<toQValue> &key)
+unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change, QList<toQValue> &key,
+                                      const QList<toQValue> &source)
 {
     static const QString INSERT = QString("INSERT INTO %1.%2 ( %3 ) VALUES( %4 ) ");
 
@@ -2163,7 +2188,6 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     const bool postgres = conn.ParentConnection.providerIs("QPSQL");
     const bool oracle = conn.ParentConnection.providerIs("Oracle");
 
-    QString sqlColumns, sqlValuePlaceHolders;
     // the columns the statement names, with the values it gives them
     QHash<QString, toQValue> sent;
 
@@ -2171,6 +2195,8 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     // columns the database fills itself are the exception: a computed one
     // takes no value at all, and a NULL is no number for an identity.
     QSet<QString> computed, numbered;
+    // (all of them, in the table's order: an INVISIBLE one is among them)
+    QStringList ordered;
     bool known = false;
     if ((mysql || postgres || oracle) && change.duplicated)
         try
@@ -2181,31 +2207,34 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
             const QString sql = oracle
                 ? QString("SELECT column_name, CASE WHEN virtual_column = 'YES' AND data_type_owner IS NULL THEN 'computed' "
                           "WHEN identity_column = 'YES' THEN 'numbered' ELSE 'plain' END "
-                          "FROM sys.all_tab_cols WHERE owner = %1 AND table_name = %2")
+                          "FROM sys.all_tab_cols WHERE owner = %1 AND table_name = %2 AND user_generated = 'YES' "
+                          "ORDER BY internal_column_id")
                         .arg(textLiteral(conn, Owner), textLiteral(conn, Table))
-                : QString("SELECT column_name, %1 FROM information_schema.columns WHERE table_schema = %2 AND table_name = %3")
+                : QString("SELECT column_name, %1 FROM information_schema.columns WHERE table_schema = %2 AND table_name = %3 "
+                          "ORDER BY ordinal_position")
                         .arg(mysql ? "CASE WHEN COALESCE(generation_expression, '') <> '' THEN 'computed' "
                                      "WHEN extra LIKE '%auto_increment%' THEN 'numbered' ELSE '' END"
                                    : "CASE WHEN is_generated = 'ALWAYS' THEN 'computed' "
                                      "WHEN is_identity = 'YES' OR column_default LIKE 'nextval(%' THEN 'numbered' ELSE '' END",
                              textLiteral(conn, Owner), textLiteral(conn, Table));
-            auto columns = std::make_shared<QHash<QString, QString>>();
+            auto columns = std::make_shared<QList<QPair<QString, QString>>>();
             postStep([sql, columns](toConnectionSubLoan &loan)
             {
                 toQuery own(loan, sql, toQueryParams());
                 while (!own.eof())
                 {
                     const QString name = (QString)own.readValue();
-                    columns->insert(name, (QString)own.readValue());
+                    columns->append(qMakePair(name, (QString)own.readValue()));
                 }
                 return 0u;
             });
-            for (auto it = columns->cbegin(); it != columns->cend(); ++it)
+            for (const auto &column : std::as_const(*columns))
             {
-                if (it.value() == "computed")
-                    computed << it.key();
-                else if (it.value() == "numbered")
-                    numbered << it.key();
+                ordered << column.first;
+                if (column.second == "computed")
+                    computed << column.first;
+                else if (column.second == "numbered")
+                    numbered << column.first;
                 known = true;
             }
         }
@@ -2215,64 +2244,40 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
             known = false;     // as a row typed by hand: NULLs are left to the defaults
         }
 
-    for (int i = 1 + Model->PriKeys.size(), col = 0; i < change.row.size(); i++)
+    // A cell of the new row as the statement writes it
+    const auto written = [&](int i) -> QString
     {
-        if (!change.given.contains(i))
-        {
-            const QString name = Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
-            if (known && computed.contains(name))
-                continue;
-            if (change.row[i].isNull() && (!known || numbered.contains(name)))
-                continue;
-        }
-        if (col++ > 0)
-            sqlColumns += ", ";
-        sqlColumns += connTraits.quote(Model->headerData(
-                                           i,
-                                           Qt::Horizontal,
-                                           Qt::DisplayRole).toString());
-        if (!change.row[i].isNull() && !change.row[i].isBinary() && !change.row[i].isComplexType())
-            sent.insert(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString(), toQValue(change.row[i].editData()));
-
         toQValue const &val = change.row[i].editData();
         // thrown, not 0: post() keeps the row and goes back to its savepoint
         if (val.isComplexType()) // If it's a complex type then it's not NULL
             throw tr("This table contains complex/user defined columns and can not be edited: nothing was posted");
 
-        if (col > 1)
-            sqlValuePlaceHolders += (",");
-
         // a NULL somebody gave: as the literal, where '' would be an empty text
         if (change.row[i].isNull())
         {
-            sqlValuePlaceHolders += QLatin1String("NULL");
-            continue;
+            return QLatin1String("NULL");
         }
         // bytes (a row duplicated with its BLOB) as a hexadecimal literal,
         // X'00FF'. The cell itself: val above is its text.
         if (mysql && change.row[i].isBinary())
         {
-            sqlValuePlaceHolders += QString::fromLatin1("X'%1'").arg(QString::fromLatin1(change.row[i].toByteArray().toHex()));
-            continue;
+            return QString::fromLatin1("X'%1'").arg(QString::fromLatin1(change.row[i].toByteArray().toHex()));
         }
         // PostgreSQL: bytea in its hexadecimal form, '\x00ff'
         if (postgres && change.row[i].isBinary())
         {
-            sqlValuePlaceHolders += QString::fromLatin1("'\\x%1'").arg(QString::fromLatin1(change.row[i].toByteArray().toHex()));
-            continue;
+            return QString::fromLatin1("'\\x%1'").arg(QString::fromLatin1(change.row[i].toByteArray().toHex()));
         }
         // Oracle: the bytes of a duplicated row's BLOB or RAW, as hextoraw()
         if (!mysql && !postgres && change.row[i].isBinary() && !change.row[i].toByteArray().isEmpty())
         {
-            sqlValuePlaceHolders += rowLiteral(conn, change.row[i]);
-            continue;
+            return rowLiteral(conn, change.row[i]);
         }
         if (val.isBinary())
         {
             if (Headers[i].datatype.toUpper().contains("LOB"))
             {
-                sqlValuePlaceHolders += ("empty_blob()");
-                continue;
+                return ("empty_blob()");
             }
 
             throw tr("Unsupported datatype (%1): nothing was posted").arg(Headers[i].datatype);
@@ -2285,24 +2290,83 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
             // empty LOB of the column's own kind
             if (!mysql && !postgres && Headers[i].datatype.toUpper().contains("LOB") && val.editData().isEmpty())
             {
-                sqlValuePlaceHolders += change.row[i].isNull() ? QLatin1String("NULL")
+                return change.row[i].isNull() ? QLatin1String("NULL")
                                         : Headers[i].datatype.toUpper().contains("BLOB") ? QLatin1String("empty_blob()")
                                         : QLatin1String("empty_clob()");
-                continue;
             }
             // a text longer than Oracle takes as one literal, for its CLOB
             if (conn.ParentConnection.providerIs("Oracle") && Headers[i].datatype.toUpper().contains("LOB")
                     && val.editData().toUtf8().size() > 4000)
             {
-                sqlValuePlaceHolders += toSqlLiteral::longText(toSqlLiteral::Oracle, val.editData());
-                continue;
+                return toSqlLiteral::longText(toSqlLiteral::Oracle, val.editData());
             }
-            sqlValuePlaceHolders += typedLiteral(conn, i, val, toSqlLiteral::Store);
-            continue;
+            return typedLiteral(conn, i, val, toSqlLiteral::Store);
         }
+    };
+    // A row copied from one the table holds under a key is copied by the
+    // database: only what was typed into the copy is written as a value.
+    const bool copied = change.duplicated && !source.isEmpty();
+    QStringList names, values;
+    for (int i = 1 + Model->PriKeys.size(); i < change.row.size(); i++)
+    {
+        const QString name = Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
+        if (!change.given.contains(i))
+        {
+            if (copied)
+                continue;
+            if (known && computed.contains(name))
+                continue;
+            if (change.row[i].isNull() && (!known || numbered.contains(name)))
+                continue;
+        }
+        names << name;
+        if (!change.row[i].isNull() && !change.row[i].isBinary() && !change.row[i].isComplexType())
+            sent.insert(name, toQValue(change.row[i].editData()));
+        values << written(i);
     }
 
-    QString sql = INSERT.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlColumns, sqlValuePlaceHolders);
+    QStringList quoted;
+    for (const QString &name : std::as_const(names))
+        quoted << connTraits.quote(name);
+    QString sql = INSERT.arg(connTraits.quote(Owner), connTraits.quote(Table), quoted.join(QStringLiteral(", ")), values.join(QLatin1Char(',')));
+    // The copy: every column the table has, also one the grid does not show,
+    // from the row as it is stored now; not what the database computes or
+    // numbers itself, unless a number was typed. (Oracle's INSERT ... SELECT
+    // returns no address, so a block reads the row and inserts it.)
+    QString copyBlock;
+    if (copied)
+    {
+        if (!known)
+            throw tr("The columns of %1.%2 could not be read from the dictionary: the row was not copied, nothing was posted.").arg(Owner, Table);
+        QStringList into, from, fetched, given;
+        for (const QString &column : std::as_const(ordered))
+        {
+            int typed = -1;
+            for (int at = 0; at < names.size() && typed < 0; ++at)
+                if (names.at(at).compare(column, mysql ? Qt::CaseInsensitive : Qt::CaseSensitive) == 0)
+                    typed = at;
+            if (typed < 0 && (computed.contains(column) || numbered.contains(column)))
+                continue;
+            into << connTraits.quote(column);
+            from << (typed >= 0 ? values.at(typed) : connTraits.quote(column));
+            given << (typed >= 0 ? values.at(typed) : QStringLiteral("tora_r.") + connTraits.quote(column));
+            if (typed < 0)
+                fetched << connTraits.quote(column);
+        }
+        const QString where = byKey(conn, source);
+        sql = QStringLiteral("INSERT INTO %1.%2 ( %3 ) SELECT %4 FROM %1.%2 WHERE 1=1 %5")
+              .arg(connTraits.quote(Owner), connTraits.quote(Table), into.join(QStringLiteral(", ")), from.join(QStringLiteral(", ")), where);
+        if (oracle)
+            copyBlock = QStringLiteral("DECLARE CURSOR tora_c IS SELECT %3 FROM %1.%2 WHERE 1=1 %4; tora_r tora_c%ROWTYPE; "
+                                       "tora_a VARCHAR2(4000); tora_n PLS_INTEGER := 0; "
+                                       "BEGIN OPEN tora_c; FETCH tora_c INTO tora_r; "
+                                       "IF tora_c%FOUND THEN INSERT INTO %1.%2 ( %5 ) VALUES ( %6 ) RETURNING ROWID INTO tora_a; "
+                                       "tora_n := SQL%ROWCOUNT; END IF; CLOSE tora_c; "
+                                       ":tora_address<char[4000],out> := tora_a; :tora_rows<int,out> := tora_n; END;")
+                        .arg(connTraits.quote(Owner), connTraits.quote(Table),
+                             fetched.isEmpty() ? QStringLiteral("1 tora_one") : fetched.join(QStringLiteral(", ")), where,
+                             into.join(QStringLiteral(", ")), given.join(QStringLiteral(", ")));
+    }
     Logging->appendPlainText(sql);
 
     // The key of the new row, by which it is read back, is what the database
@@ -2315,6 +2379,9 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     const auto none = [&]()
     {
         // thrown, so that the post goes back to its savepoint and the row stays in edit
+        if (copied)
+            throw tr("The row this one was copied from is no longer in the table, or the table stored no copy of it: nothing was "
+                     "posted, the row is still in edit. Refresh to see the table as it is.");
         throw tr("The database took the new row and stored none: a trigger or a rule of the table left it out. Nothing was "
                  "posted, the row is still in edit. Add it with an INSERT in the SQL Editor to see what the table does with it.");
     };
@@ -2323,8 +2390,8 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
         QList<toQValue> answer;
         try
         {
-            postBounded(QStringLiteral("BEGIN %1 RETURNING ROWID INTO :tora_address<char[4000],out>; "
-                                       ":tora_rows<int,out> := SQL%ROWCOUNT; END;").arg(sql), &answer);
+            postBounded(copied ? copyBlock : QStringLiteral("BEGIN %1 RETURNING ROWID INTO :tora_address<char[4000],out>; "
+                                                            ":tora_rows<int,out> := SQL%ROWCOUNT; END;").arg(sql), &answer);
         }
         catch (const QString &refused)
         {

@@ -20,8 +20,16 @@ the table, then **Commit** or **Roll back**.
   expression from the database. A new row that was given no value at all
   stays where it is, marked as new, and is not sent to the database, by
   **Post** or **Commit** either: nothing under it moves. Type into it when
-  you want the row. **Refresh**, Delete on it or another table takes it
-  out.
+  you want the row. Delete on it takes it out, and so does whatever reads
+  the rows again: **Refresh**, a rollback, a filter or another table.
+- The copy that Duplicate adds shows what the grid has of the row. When
+  the copy is posted the database itself copies the row as it is stored
+  then: every column, also one the grid does not show, with what was
+  typed into the copy in place of the row's values. Type a key of its
+  own into the copy unless the database numbers it. If the row is gone
+  by then, nothing is stored and the status line says so. In a table
+  without a key, and for a new row that is not posted yet, the copy is
+  what the grid shows.
 - **Delete current record from table** deletes the marked rows. The
   **Delete** key deletes them too, after asking.
 - With no row marked, Delete and Duplicate do nothing and the status line
