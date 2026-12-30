@@ -3817,13 +3817,14 @@ void toSmokeTest::readBackTest(toBrowser *browser)
     if (!typed || !typedThen || !line.contains("1 updated") || !lineThen.contains("1 updated") || shown("30") != "30:thirty/2/THIRTY")
         wrong << QString("a changed key (typed %1, %2): [%3] %4 | %5").arg(typed).arg(typedThen).arg(shown("30"), line.left(100), lineThen.left(100));
 
-    // 5. the trigger gives the row another key. Oracle finds it by its address;
-    // elsewhere it is not found again, says so, and takes no change until the rows are read
+    // 5. the trigger gives the row another key. Oracle finds it by its address,
+    // PostgreSQL by the key it returns; elsewhere it is not found again, says so,
+    // and takes no change until the rows are read
     typed = set("1", "note", "move");
     line = post();
     QString refusedLine;
     bool refused = false;
-    if (m_oracle)
+    if (m_oracle || m_pg)
     {
         if (!typed || !line.contains("1 updated") || shown("101") != "101:move/2/MOVE")
             wrong << QString("a key the trigger changed (typed %1): [%2] %3").arg(typed).arg(shown("101"), line.left(120));
@@ -4132,11 +4133,13 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
     const QString counted = "TORA_AFTER_AUTO";
     const QString taken = m_pg ? "tora_after_taken" : "TORA_AFTER_TAKEN";
     const QString texted = m_pg ? "tora_after_text" : "TORA_AFTER_TEXT";
+    const QString versions = "tora_after_versions";
     m_doing = "after a post " + table;
     const QString name = "Data tab: after a row is added and posted a click with Shift marks the rows seen between the cursor and the click; what is typed right "
                          "after a Post is kept, also one the server remarked on; a row whose key a trigger gives is read back where the database returns the key, "
                          "and otherwise says that it was not, and takes no change until Refresh; a row whose typed key a trigger turns into another is not "
-                         "taken for the row that has the typed key; a text key changed in its case only is the row's key";
+                         "taken for the row that has the typed key; a text key changed in its case only is the row's key; a row that leaves its old "
+                         "version behind under the old key is found by the key the database returns";
     const auto runAll = [&](const QStringList &statements)
     {
         try
@@ -4164,7 +4167,8 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
     {
         runAll({ dropOf(table), dropOf(byTrigger), dropOf(taken), dropOf(texted) });
         if (m_pg)
-            runAll({ "drop function if exists tora_after_trig_key()", "drop function if exists tora_after_taken_key()" });
+            runAll({ dropOf(versions), "drop function if exists tora_after_trig_key()", "drop function if exists tora_after_taken_key()",
+                     "drop function if exists tora_after_versions_new()", "drop function if exists tora_after_versions_old()" });
         if (m_mysql)
             runAll({ dropOf(counted) });
     };
@@ -4204,6 +4208,15 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
     // a table with a text for its key
     make << "create table " + texted + (m_oracle ? " (ID varchar2(10) primary key, NOTE varchar2(20))" : " (id varchar(10) primary key, note varchar(20))")
          << "insert into " + texted + " values ('abc', 'one')" << "insert into " + texted + " values ('x', 'two')";
+    // a table that keeps the old version of a changed row under the old key, and gives the row the next version
+    if (m_pg)
+        make << "create table " + versions + " (id int, ver int, note varchar(20), primary key (id, ver))"
+             << "insert into " + versions + " values (1, 1, 'first')"
+             << "create function tora_after_versions_new() returns trigger language plpgsql as $$ begin new.ver := old.ver + 1; return new; end $$"
+             << "create function tora_after_versions_old() returns trigger language plpgsql as "
+                "$$ begin insert into " + versions + " values (old.id, old.ver, old.note); return null; end $$"
+             << "create trigger " + versions + "_bu before update on " + versions + " for each row execute function tora_after_versions_new()"
+             << "create trigger " + versions + "_au after update on " + versions + " for each row execute function tora_after_versions_old()";
     const QString problem = runAll(make);
     const auto said = [&]()
     {
@@ -4446,7 +4459,8 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
         waitUntil([&] { return !data->hasUncommitted(); }, 15);
         waitQuiet(15);
         const QString stored = all(taken, pair);
-        const bool right = m_oracle ? shows == "50=one" && lineAgain.contains("1 updated") && !waits && stored == "5=five 50=changed"
+        // (found again where the database says which row it is: by its address on Oracle, by the key PostgreSQL returns)
+        const bool right = m_oracle || m_pg ? shows == "50=one" && lineAgain.contains("1 updated") && !waits && stored == "5=five 50=changed"
                                     : line.contains("not found again") && !lineAgain.contains("updated") && lineAgain.contains("Refresh") && waits
                                       && stored == "5=five 50=one";
         if (!typed || !again || !right)
@@ -4487,6 +4501,45 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
                      .arg(typed).arg(again).arg(shows, line.left(130), lineAgain.left(130), stored);
         else
             did << "a text key changed in its case only is the row's key";
+    }
+    // 7. PostgreSQL: the changed row has another key afterwards, and the old key is its old version's: the row
+    // in the grid is the changed one, and Delete takes that one
+    data = nullptr;
+    grid = nullptr;
+    if (!m_pg)
+        ;
+    else if (!openData(browser, versions, data, grid))
+        wrong << "the Data tab of the table that keeps old versions did not open";
+    else
+    {
+        RecordForm form(data, grid);
+        const int mine = form.rowOf("note", "first");
+        const bool typed = mine >= 0 && grid->editModel()->setData(grid->editModel()->index(mine, form.column("note")), "second", Qt::EditRole);
+        const QString line = post();
+        const QString shows = mine < 0 ? QString() : grid->editModel()->index(mine, form.column("ver")).data(Qt::EditRole).toString() + "="
+                                                     + grid->editModel()->index(mine, form.column("note")).data(Qt::EditRole).toString();
+        if (mine >= 0)
+        {
+            grid->setCurrentIndex(grid->editModel()->index(mine, form.column("note")));
+            grid->selectRow(mine);
+            grid->deleteRecord();
+        }
+        const QString lineDeleted = post();
+        if (grid->editModel()->changed())
+        {
+            data->cancelEdit();
+            waitQuiet(15);
+        }
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        const QString stored = otherSession("select string_agg(ver || '=' || note, ' ' order by ver) from " + versions);
+        if (!typed || !line.contains("1 updated") || shows != "2=second" || !lineDeleted.contains("1 deleted") || stored != "1=first")
+            wrong << QString("a row that leaves its old version behind (typed %1): the row shows [%2], said [%3] then [%4]; the table holds [%5]")
+                     .arg(typed).arg(shows, line.left(130), lineDeleted.left(130), stored);
+        else
+            did << "a changed row is found by the key the database returns, not by the old one";
     }
     step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     if (data && data->hasUncommitted())

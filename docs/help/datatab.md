@@ -75,7 +75,9 @@ whatever a trigger, a default or a computed column set. Nothing in the
 grid moves for that, and the table is not read again. A row that is not
 found again by its key, because a trigger gave it another one for
 example, keeps what was typed and takes no further change until
-**Refresh**; the status line says so.
+**Refresh**; the status line says so. Oracle finds a row by its address
+and PostgreSQL returns the key a changed row has, so there such a row
+is found.
 
 MySQL and MariaDB can store a value changed and say so in a warning: a
 number rounded to the decimals of its column, or, in a session without

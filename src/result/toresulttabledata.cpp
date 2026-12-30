@@ -1503,14 +1503,17 @@ bool toResultTableData::postChanges()
                     }
                     // (a row that has the new key already is not this one afterwards: a trigger gave this one another)
                     const bool held = moved && keyHeld(conn, key, asRead.mid(0, key.size()));
-                    if (commitUpdate(conn, asRead, opaque, cells) == 0)
+                    // the key as the database returns it, where it does: nothing is guessed then
+                    QList<toQValue> after;
+                    if (commitUpdate(conn, asRead, opaque, cells, after) == 0)
                         untouched << number;
                     else if (!updatedRows.contains(number))
                     {
                         updatedRows << number;
                         ++updated;
                     }
-                    const std::shared_ptr<toQueryAbstr::Row> now = held ? nullptr : readByKey(conn, byKey(conn, key));
+                    const std::shared_ptr<toQueryAbstr::Row> now = !after.isEmpty() ? readByKey(conn, byKey(conn, after))
+                                                                   : held ? nullptr : readByKey(conn, byKey(conn, key));
                     if (now)
                         readBack[number] = now;
                     else
@@ -2166,7 +2169,7 @@ std::shared_ptr<toQueryAbstr::Row> toResultTableData::readByKey(toConnectionSubL
 }
 
 unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead, const QSet<int> &opaque,
-                                         const QList<toResultModelEdit::ChangeSet> &cells)
+                                         const QList<toResultModelEdit::ChangeSet> &cells, QList<toQValue> &after)
 {
     static const QString UPDATE = QString("UPDATE %1.%2 SET %3 WHERE 1=1 %4");
     static const QString ASSIGNMENT = QString("%1 = %2");
@@ -2201,6 +2204,42 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
     // the new value took the key's condition into the text
     QString sql = UPDATE.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders.join(QStringLiteral(", ")), sqlCondPlaceHolders);
     Logging->appendPlainText(sql);
+    after.clear();
+    // PostgreSQL returns the key the row has after the change, which a
+    // trigger may have made another than the one typed or kept. A table
+    // with a rule in place of its UPDATE takes no RETURNING: it is sent the
+    // plain statement, which is found out behind a savepoint.
+    if (conn.ParentConnection.providerIs("QPSQL"))
+    {
+        const QList<QString> &keys = Model->getPriKeys();
+        QStringList names;
+        for (const QString &name : keys)
+            names << connTraits.quote(name);
+        QList<toQValue> answer;
+        postBounded(QStringLiteral("SAVEPOINT tora_change"));
+        try
+        {
+            postBounded(sql + QStringLiteral(" RETURNING ") + names.join(QStringLiteral(", ")), &answer);
+        }
+        catch (const QString &refused)
+        {
+            if (!refused.contains(QLatin1String("0A000")))
+                throw;
+            postBounded(QStringLiteral("ROLLBACK TO SAVEPOINT tora_change"));
+            const unsigned rows = postBounded(sql);
+            postBounded(QStringLiteral("RELEASE SAVEPOINT tora_change"));
+            return rows;
+        }
+        postBounded(QStringLiteral("RELEASE SAVEPOINT tora_change"));
+        const unsigned rows = answer.size() / keys.size();
+        if (rows == 1)
+        {
+            after << toQValue();
+            for (int i = 0; i < keys.size(); ++i)
+                after << toQValue(answer.at(i));
+        }
+        return rows;
+    }
     // (none: the database had nothing to change in the row, or a trigger or a rule of the table kept it)
     return postBounded(sql);
 }

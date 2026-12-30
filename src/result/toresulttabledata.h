@@ -233,8 +233,9 @@ class toResultTableData
         // grid reads its rows. Nothing: no row, or more than one, has that key.
         std::shared_ptr<toQueryAbstr::Row> readByKey(toConnectionSubLoan &conn, const QString &byKey);
 
+        // (after: where the database returns it, the key the row has after the change)
         unsigned commitUpdate(toConnectionSubLoan &conn, const toQueryAbstr::Row &asRead, const QSet<int> &opaque,
-                              const QList<toResultModelEdit::ChangeSet> &cells);
+                              const QList<toResultModelEdit::ChangeSet> &cells, QList<toQValue> &after);
 
         /** Runs a statement of a Post; one that waits longer than PostWaitSeconds is canceled and thrown */
         unsigned postStep(std::function<unsigned(toConnectionSubLoan &)> work);
