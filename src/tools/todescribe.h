@@ -38,6 +38,8 @@
 #include "ui_todescribeui.h"
 #include "core/tocache.h"
 
+class toConnection;
+
 /*! \brief Enhanced "key F4 describe table" dialog.
 It tries to find object by its name. It uses describe
 widget based on name's type.
@@ -53,6 +55,13 @@ class toDescribe : public QDialog, public Ui::toDescribe
         is no need to call show() explicitly.
         */
         void changeParams(const toCache::ObjectRef &object);
+
+        /** Shows @a object in a window of its own above @a above. The window
+         *  belongs to @a connection from then on: its pages read and write
+         *  there, whatever connection the tab it was called from is given
+         *  later. It is asked before that connection closes and goes with
+         *  it. Null when there is nothing to show. */
+        static toDescribe *open(toConnection &connection, QWidget *above, const toCache::ObjectRef &object);
 
     protected:
         //! Save the prefs

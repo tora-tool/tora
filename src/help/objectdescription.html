@@ -15,10 +15,11 @@ code, pre { font-family: monospace; }
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="datatab.html">Editing data</a> &nbsp;|&nbsp; Next: <a href="plsqleditor.html">PL/SQL Editor</a></p>
 <h1>Object description</h1>
 <p>In the SQL Editor and the PL/SQL Editor, put the cursor on the name of a table, view or other object and press <b>F4</b> (<b>Describe under cursor</b>). TOra opens a <b>Describe</b> window with the same tabs the <a href="browser.html">Schema Browser</a> shows for that object: for a table its Columns, DDL, Indexes, Constraints, Data and the rest.</p>
+<p>The window belongs to the connection it was opened on, and its title names the object and that connection. It stays there when the editor&#x27;s tab is given another connection or is closed, and it goes when its connection closes.</p>
 <p>The window remembers its size. In the SQL Editor you can have descriptions shown in its <b>Columns</b> tab instead: turn off <b>Display column descriptions in own toplevel window</b> in the <a href="worksheet.html#preferences">SQL Editor&#x27;s preferences</a>.</p>
 <p>If TOra does not know the kind of object, it describes it as a table; an object it cannot show gives the message &quot;cannot be described&quot;.</p>
 <p>Hovering over the table name in the Columns tab shows what TOra knows of the table.</p>
-<p>The Describe window&#x27;s <b>Data</b> tab can edit rows as in the <a href="datatab.html">Schema Browser</a>; closing the window with rows posted but not committed asks whether to commit or roll them back.</p>
+<p>The Describe window&#x27;s <b>Data</b> tab can edit rows as in the <a href="datatab.html">Schema Browser</a>; closing the window with rows posted but not committed asks whether to commit or roll them back, and so does closing its connection.</p>
 <hr>
 <p class="nav"><a href="toc.html">Contents</a> &nbsp;|&nbsp; Previous: <a href="datatab.html">Editing data</a> &nbsp;|&nbsp; Next: <a href="plsqleditor.html">PL/SQL Editor</a></p>
 </body></html>

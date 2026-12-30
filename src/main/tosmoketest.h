@@ -183,6 +183,7 @@ class toSmokeTest : public QObject
         void scriptEndTest();
         void leaveConnectionTest();
         void leaveConnectionDataTest();
+        void describeOwnConnectionTest();
         class toConnection *otherConnection(const QString &schema, QString &why);
         void dropOtherConnection(class toConnection *other);
         void xmlTogetherTest();

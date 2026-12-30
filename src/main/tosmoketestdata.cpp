@@ -30,6 +30,7 @@
 #include "core/toquestion.h"
 #include "core/toglobalevent.h"
 #include "tools/toresultextent.h"
+#include "tools/todescribe.h"
 #include "tools/toextentview.h"
 #include "editor/tomodeleditor.h"
 #include <QtCore/QJsonArray>
@@ -7002,6 +7003,206 @@ void toSmokeTest::pageStaysTest(toBrowser *browser)
 // The Schema Browser is given another connection while its Data tab holds
 // work on the first: the tab is asked as when the browser closes, and
 // nothing of the first connection is shown or written on the next.
+// The Describe window (F4) belongs to the connection it was opened on: the
+// tab it came from may be given another one or be closed, the window reads
+// and writes where it was opened and goes when that connection closes.
+void toSmokeTest::describeOwnConnectionTest()
+{
+    m_doing = "a Describe window whose SQL Editor is given another connection";
+    const QString name = "Describe window (F4): opened from a SQL Editor that is then given another connection, it stays on the connection it "
+                         "was opened on and names it and the table in its title; a cell typed there is posted and committed; it stays when "
+                         "the editor's tab is closed; with a row posted and not committed it is asked before its connection closes, Cancel "
+                         "keeps both, Rollback lets them go";
+    const QString table = m_pg ? "tora_f4_own" : "TORA_F4_OWN";
+    otherSession("drop table " + table);
+    otherSession("create table " + table + " (id " + (m_oracle ? "number" : "int") + " primary key, name varchar(20))");
+    otherChange("insert into " + table + " (id, name) values (1, 'one')");
+    const auto gone = qScopeGuard([&] { otherSession("drop table " + table); });
+    toConfiguration &configuration = toConfigurationNewSingle::Instance();
+    const QVariant own = configuration.option(ToConfiguration::Worksheet::ToplevelDescribeBool);
+    configuration.setOption(ToConfiguration::Worksheet::ToplevelDescribeBool, true);
+    const auto asBefore = qScopeGuard([&] { configuration.setOption(ToConfiguration::Worksheet::ToplevelDescribeBool, own); });
+    const auto windows = []()
+    {
+        QList<toDescribe*> all;
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toDescribe *window = qobject_cast<toDescribe*>(top))
+                if (window->isVisible())
+                    all << window;
+        return all;
+    };
+    for (toDescribe *left : windows())
+        left->close();
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    waitQuiet(15);
+    const QString schema = sheet ? sheet->schema() : QString();
+    QString why;
+    toConnection *second = sheet ? otherConnection(schema, why) : nullptr;
+    QPointer<toWorksheet> tab(sheet);
+    const auto closed = qScopeGuard([&]
+    {
+        for (toDescribe *left : windows())
+        {
+            for (toResultTableData *each : left->findChildren<toResultTableData*>())
+                if (each->hasUncommitted())
+                    each->rollbackPosted();
+            wait(300);
+            left->close();
+        }
+        if (tab)
+        {
+            tab->editor()->setModified(false);
+            toWorkSpaceSingle::Instance().closeToolWidget(tab);
+            wait(300);
+        }
+        dropOtherConnection(second);
+    });
+    if (!sheet || !second || &sheet->connection() != m_connection)
+    {
+        step(name, false, !sheet ? QString("no SQL Editor") : !second ? "no second connection: " + why : QString("the SQL Editor is not on the first connection"));
+        return;
+    }
+    // (a table is changed where the connection's list of objects knows it as one: told as a Schema Browser's list tells it)
+    waitUntil([&] { return !second->getCache().cacheRefreshRunning(); }, 60);
+    if (!second->getCache().findEntry(toCache::ObjectRef(schema, table, schema)))
+        second->getCache().upsertEntry(new toCache::CacheEntry(schema, table, "TABLE", ""));
+    const bool known = second->getCache().findEntry(toCache::ObjectRef(schema, table, schema)) != nullptr;
+    // the editor goes to the second connection, and the window is opened there
+    toWorkSpaceSingle::Instance().setCurrentTool(sheet);
+    sheet->setConnection(*second);
+    wait(1000);
+    waitQuiet(15);
+    const bool there = &sheet->connection() == second;
+    const QString written = schema.isEmpty() ? table : schema + "." + table;
+    sheet->editor()->setText("select * from " + written);
+    sheet->editor()->setCursorPosition(0, 14 + written.size() - 2);
+    sheet->editor()->setFocus();
+    QCoreApplication::processEvents();
+    const bool described = trigger(sheet, "Describe under cursor");
+    QPointer<toDescribe> window;
+    waitUntil([&]
+    {
+        const QList<toDescribe*> all = windows();
+        window = all.isEmpty() ? nullptr : all.first();
+        return !window.isNull();
+    }, 15);
+    waitQuiet(15);
+    if (window)
+        for (QTabWidget *tabs : window->findChildren<QTabWidget*>())
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabText(i).remove('&') == "Data" && tabs->currentIndex() != i)
+                    tabs->setCurrentIndex(i);
+    toResultTableData *data = window ? window->findChild<toResultTableData*>() : nullptr;
+    toResultTableViewEdit *grid = data ? data->findChild<toResultTableViewEdit*>() : nullptr;
+    const bool read = grid && waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 1; }, 20);
+    waitQuiet(15);
+    if (!described || !window || !read)
+    {
+        step(name, false, QString("the second connection knows the table: %5; the editor is on it: %1; Describe was run: %2; a window opened: %3; "
+                                  "its Data page shows the row: %4").arg(there).arg(described).arg(!window.isNull()).arg(read).arg(known));
+        return;
+    }
+    // the editor goes back to the first connection: the window stays where it was opened
+    sheet->editor()->setModified(false);
+    sheet->setConnection(*m_connection);
+    wait(1000);
+    waitQuiet(15);
+    const bool back = &sheet->connection() == m_connection;
+    const bool stays = !window.isNull() && &toConnection::currentConnection(window) == second;
+    const QString title = window ? window->windowTitle() : QString();
+    const bool named = title.contains(table, Qt::CaseInsensitive) && title.contains(second->description());
+    bool typed = false, posted = false;
+    QString stored, saidAtPost;
+    if (window && stays)
+    {
+        const RecordForm form(data, grid);
+        typed = grid->editModel()->setData(grid->editModel()->index(0, form.column("name")), "typed", Qt::EditRole);
+        data->save();
+        posted = waitUntil([&] { return data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        saidAtPost = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    saidAtPost += " | " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        stored = otherSession("select name from " + table + " where id = 1");
+    }
+    // the editor's tab is closed: the window is not its child
+    toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+    wait(500);
+    waitQuiet(15);
+    const bool outlives = tab.isNull() && !window.isNull() && window->isVisible();
+    // its connection is to close while a row waits: asked, and Cancel keeps the connection and the window
+    bool waits = false, kept = false;
+    QString asked;
+    if (outlives)
+    {
+        const QScopedValueRollback<bool> answers(m_answersOwn, true);
+        const auto answerWith = [this, &asked](const QString &button)
+        {
+            const auto tries = std::make_shared<int>(0);
+            const auto press = std::make_shared<std::function<void()>>();
+            *press = [this, button, tries, press, &asked]()
+            {
+                if (QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open()))
+                    for (QAbstractButton *each : box->buttons())
+                        if (each->text().remove('&') == button)
+                        {
+                            asked = box->text().simplified();
+                            each->click();
+                            return;
+                        }
+                if (++*tries < 12)
+                    QTimer::singleShot(250, this, *press);
+            };
+            QTimer::singleShot(250, this, *press);
+        };
+        const RecordForm form(data, grid);
+        waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 1; }, 15);
+        if (grid->editModel() && grid->editModel()->rowCount() == 1
+                && grid->editModel()->setData(grid->editModel()->index(0, form.column("name")), "left", Qt::EditRole))
+        {
+            data->save();
+            waits = waitUntil([&] { return data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+        }
+        const QPointer<toConnection> alive(second);
+        answerWith("Cancel");
+        toConnectionRegistrySing::Instance().changeConnection(*m_connection);
+        toConnectionRegistrySing::Instance().removeConnection(second);
+        wait(3500);
+        kept = waits && !asked.isEmpty() && alive && !window.isNull() && window->isVisible() && data->hasUncommitted();
+        answerWith("Rollback");
+        dropOtherConnection(second);
+        second = nullptr;
+        wait(3500);
+    }
+    else
+    {
+        dropOtherConnection(second);
+        second = nullptr;
+        wait(500);
+    }
+    const bool went = window.isNull() && windows().isEmpty();
+    const QString atEnd = otherSession("select name from " + table + " where id = 1");
+    step(name, there && back && stays && named && typed && posted && stored == "typed" && outlives && kept && went && atEnd == "typed",
+         QString("the editor went to the second connection %1 and back %2; the window stayed on the second: %3; title [%4]; typed %5, posted "
+                 "%6 (said [%10]), the table holds [%7]; still there after its tab closed: %8; a second change waits: %11, asked [%12], after Cancel "
+                 "connection and window are there with it: %13; after Rollback the window is gone: %9 and the table holds [%14]")
+             .arg(there).arg(back).arg(stays).arg(title.left(80)).arg(typed).arg(posted).arg(stored).arg(outlives).arg(went)
+             .arg(saidAtPost.simplified().left(80)).arg(waits).arg(asked.left(60)).arg(kept).arg(atEnd));
+}
+
 void toSmokeTest::leaveConnectionDataTest()
 {
     m_doing = "a Schema Browser given another connection";

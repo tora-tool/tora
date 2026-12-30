@@ -3634,8 +3634,7 @@ void toWorksheet::slotDescribe(void)
 
     if (toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::ToplevelDescribeBool).toBool())
     {
-        toDescribe * d = new toDescribe(this);
-        d->changeParams(table); // this also calls QWidget::show()
+        toDescribe::open(connection(), this, table);
     }
     else
     {

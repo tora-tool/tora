@@ -728,6 +728,9 @@ void toSmokeTest::runPart2()
                 wait(500);
                 seen.clear();
                 QList<QAbstractItemView*> views = sheet->findChildren<QAbstractItemView*>();
+                for (QWidget *top : QApplication::topLevelWidgets())
+                    if (qobject_cast<toDescribe*>(top))
+                        views += top->findChildren<QAbstractItemView*>();
                 for (const QAbstractItemView *view : std::as_const(views))
                     if (view->model())
                         for (int row = 0; row < qMin(view->model()->rowCount(), 20); ++row)
@@ -748,11 +751,9 @@ void toSmokeTest::runPart2()
                         }
             }
             // the window goes again: the steps after this read the worksheet's own grids
-            for (toDescribe *window : sheet->findChildren<toDescribe*>())
-            {
-                window->close();
-                delete window;
-            }
+            for (QWidget *top : QApplication::topLevelWidgets())
+                if (toDescribe *window = qobject_cast<toDescribe*>(top))
+                    window->close();
             wait(300);
             run("drop public synonym TORA_F4_SYN");
             run("drop table TORA_F4_T purge");

@@ -785,8 +785,7 @@ void toPLSQL::describe()
     marked->tableAtCursor(table);
     if (table.first.isEmpty())
         table.first = Schema->selected();
-    toDescribe * d = new toDescribe(this);
-    d->changeParams(table);
+    toDescribe::open(connection(), this, table);
 }
 
 /* Purpose: should find and return object containing another part of package.

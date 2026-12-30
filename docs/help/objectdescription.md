@@ -6,6 +6,11 @@ TOra opens a **Describe** window with the same tabs the
 [Schema Browser](browser.html) shows for that object: for a table its
 Columns, DDL, Indexes, Constraints, Data and the rest.
 
+The window belongs to the connection it was opened on, and its title
+names the object and that connection. It stays there when the editor's tab
+is given another connection or is closed, and it goes when its connection
+closes.
+
 The window remembers its size. In the SQL Editor you can have descriptions
 shown in its **Columns** tab instead: turn off **Display column
 descriptions in own toplevel window** in the
@@ -21,4 +26,5 @@ the table.
 
 The Describe window's **Data** tab can edit rows as in the
 [Schema Browser](datatab.html); closing the window with rows posted but
-not committed asks whether to commit or roll them back.
+not committed asks whether to commit or roll them back, and so does
+closing its connection.

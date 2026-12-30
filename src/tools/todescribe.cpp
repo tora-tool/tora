@@ -45,6 +45,60 @@
 #include <QtCore/QList>
 
 #include "tools/tobrowserbasewidget.h"
+#include "widgets/toconnectionwidget.h"
+
+namespace
+{
+    // Stands between the main window and a Describe dialog: the dialog and
+    // what it shows ask their parents for the connection, and this one
+    // answers with the connection the dialog was opened on, whichever is in
+    // front. It goes when that connection closes.
+    class DescribeHost : public QWidget, public toConnectionWidget
+    {
+        public:
+            DescribeHost(toConnection &connection, QWidget *parent)
+                : QWidget(parent)
+                , toConnectionWidget(connection, this)
+            {
+                hide();
+                // not one of the connection's tools: it is not asked to close, it is taken away
+                connection.delWidget(this);
+                // its dialog is asked as the tools are: rows not committed are the user's to decide on
+                connection.askBeforeClose(this, [this]()
+                {
+                    for (QDialog *dialog : findChildren<QDialog*>(QString(), Qt::FindDirectChildrenOnly))
+                        if (dialog->isVisible() && !dialog->close())
+                            return false;
+                    return true;
+                });
+                connect(&connection, &toConnection::closing, this, [this]() { delete this; });
+            }
+    };
+}
+
+toDescribe *toDescribe::open(toConnection &connection, QWidget *above, const toCache::ObjectRef &object)
+{
+    DescribeHost *host = new DescribeHost(connection, above ? above->window() : nullptr);
+    toDescribe *shown = new toDescribe(host);
+    connect(shown, &QDialog::finished, host, &QObject::deleteLater);
+    try
+    {
+        shown->changeParams(object);
+    }
+    catch (const QString &why)
+    {
+        delete host;
+        Utils::toStatusMessage(why, false, false);
+        return nullptr;
+    }
+    if (!shown->isVisible())
+    {
+        // (an object that cannot be shown: said, and no window)
+        delete host;
+        return nullptr;
+    }
+    return shown;
+}
 
 toDescribe::toDescribe(QWidget * parent)
     : QDialog(parent)
@@ -160,5 +214,8 @@ void toDescribe::changeParams(const toCache::ObjectRef &obj)
 
     layout()->addWidget(widget);
     widget->changeParams(schema, object);
+    // which object, and where: the window stays beside tabs of other connections
+    setWindowTitle(tr("Describe %1 : %2").arg(schema.isEmpty() ? object : schema + QLatin1Char('.') + object,
+                                               toConnection::currentConnection(this).description()));
     show();
 }

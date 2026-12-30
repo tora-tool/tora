@@ -1761,6 +1761,7 @@ void toSmokeTest::run()
     {
         leaveConnectionTest();
         leaveConnectionDataTest();
+        describeOwnConnectionTest();
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);
         leave(m_failed ? 1 : 0);
@@ -1867,6 +1868,7 @@ void toSmokeTest::run()
     scriptEndTest();
     leaveConnectionTest();
     leaveConnectionDataTest();
+    describeOwnConnectionTest();
     xmlTogetherTest();
     assistantQueryTest();
     assistantOneStatementTest();

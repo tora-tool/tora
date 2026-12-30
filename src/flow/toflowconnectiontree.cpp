@@ -935,34 +935,6 @@ void toFlowConnectionTree::restyle()
     fill();
 }
 
-namespace
-{
-    // Stands between the main window and a Describe dialog opened from the
-    // tree: the dialog belongs to the connection of the row, whichever is in
-    // front, and goes when that connection closes
-    class DescribeHost : public QWidget, public toConnectionWidget
-    {
-        public:
-            DescribeHost(toConnection &connection, QWidget *parent)
-                : QWidget(parent)
-                , toConnectionWidget(connection, this)
-            {
-                hide();
-                // not one of the connection's tools: it is not asked to close, it is taken away
-                connection.delWidget(this);
-                // its dialog is asked as the tools are: rows not committed are the user's to decide on
-                connection.askBeforeClose(this, [this]()
-                {
-                    for (QDialog *dialog : findChildren<QDialog*>(QString(), Qt::FindDirectChildrenOnly))
-                        if (dialog->isVisible() && !dialog->close())
-                            return false;
-                    return true;
-                });
-                connect(&connection, &toConnection::closing, this, [this]() { delete this; });
-            }
-    };
-}
-
 void toFlowConnectionTree::browse(toConnection *connection, const QString &schema, const QString &kind, const QString &name)
 {
     if (!connection || !Browser)
@@ -1048,19 +1020,8 @@ void toFlowConnectionTree::fillMenu(QMenu &menu, QTreeWidgetItem *item)
             object.first = schema;
             object.second = name;
             object.context = object.first;
-            // the dialog and what it shows ask their parents for the connection
-            DescribeHost *host = new DescribeHost(*connection, this->window());
-            toDescribe *shown = new toDescribe(host);
-            connect(shown, &QDialog::finished, host, &QObject::deleteLater);
-            try
-            {
-                shown->changeParams(object);
-            }
-            catch (const QString &why)
-            {
-                delete host;
-                Utils::toStatusMessage(why, false, false);
-            }
+            // (the window belongs to the connection of the row, whichever is in front)
+            toDescribe::open(*connection, this, object);
         })->setObjectName("flowTreeDescribe");
         if (rows)
         {
