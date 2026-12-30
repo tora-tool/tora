@@ -2294,6 +2294,8 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     newRowDefaultsTest(browser);
     duplicateXmlTest(browser);
     duplicateStoredTest(browser);
+    if (!m_oracle)
+        duplicateSourceTest(browser);
     deleteUnchosenTest(browser);
     dragOverCellsTest(browser);
     pageOfTableTest(browser);
@@ -5146,6 +5148,110 @@ void toSmokeTest::duplicateXmlTest(toBrowser *browser)
 // Duplicate of a row the table holds: the database copies it when the copy
 // is posted. What the grid does not show or shows shortened is in the copy,
 // the source is read then, and a cell typed into the copy is stored as typed.
+// (Oracle finds a row by its address, which is exact and names one row)
+void toSmokeTest::duplicateSourceTest(toBrowser *browser)
+{
+    const QString table = m_pg ? "tora_dup_source" : "TORA_DUP_SOURCE";
+    const QString child = m_pg ? "tora_dup_source_c" : QString();
+    m_doing = "duplicate, the row copied " + table;
+    const QString name = "Data tab: the row a copy is made from is found the way a row to be changed is: a key TOra does not read exactly, or two "
+                         "rows under one key, make no copy, and the window says why";
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    const QString holds = m_pg ? "select coalesce(string_agg(note, ' ' order by note), 'none') from " + table
+                          : "select coalesce(group_concat(note order by note separator ' '), 'none') from " + table;
+    QStringList wrong, did;
+    // the row with this note is copied with the button, the copy is given this key, if any, and posted: what the window said
+    const auto copy = [&](const QString &what, const QString &note, const QString &key, const QString &expected, const QString &reason)
+    {
+        toResultTableData *data = nullptr;
+        toResultTableViewEdit *grid = nullptr;
+        browser->refresh();
+        waitQuiet(15);
+        if (!openData(browser, table, data, grid))
+        {
+            wrong << what + ": the Data tab did not open";
+            return;
+        }
+        RecordForm form(data, grid);
+        QAction *duplicate = form.act("Duplicate an existing record");
+        if (!duplicate || !waitUntil([&] { return grid->editModel() && form.rowOf("NOTE", note) >= 0; }, 10))
+        {
+            wrong << what + ": the row is not in the grid";
+            return;
+        }
+        const int source = form.rowOf("NOTE", note);
+        grid->setCurrentIndex(grid->editModel()->index(source, form.column("K")));
+        grid->selectRow(source);
+        duplicate->trigger();
+        wait(300);
+        const int draft = grid->currentIndex().row();
+        const bool made = draft != source && grid->editModel()->rowAdded(draft);
+        if (made && !key.isEmpty())
+            grid->editModel()->setData(grid->editModel()->index(draft, form.column("K")), key, Qt::EditRole);
+        said();
+        data->save();
+        wait(800);
+        waitQuiet(15);
+        const QString line = said();
+        const bool posted = data->hasUncommitted();
+        if (posted)
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        data->cancelEdit();
+        waitQuiet(15);
+        const QString after = otherSession(holds);
+        if (!made || posted || after != expected || !line.contains("was not made") || !line.contains(reason))
+            wrong << QString("%1: a copy in the grid %2, posted %3, said [%4], the table holds [%5]").arg(what).arg(made).arg(posted).arg(line.left(260), after);
+        else
+            did << what;
+    };
+    // 1. two rows that differ in a digit the grid is not given (PostgreSQL gives every digit)
+    if (!child.isEmpty())
+        otherSession("drop table " + child);
+    otherSession("drop table " + table);
+    QString made;
+    if (!m_pg)
+    {
+        made = otherSession("create table " + table + " (k float primary key, note varchar(20))");
+        otherChange("insert into " + table + " values (0.25, 'first')");
+        otherChange("insert into " + table + " values (0.25000003, 'second')");
+        if (made.startsWith("error") || otherSession(holds) != "first second")
+            wrong << "a key that is a FLOAT: the table was not made: " + made.left(120);
+        else
+            copy("a key that is a FLOAT", "second", "0.5", "first second", "does not tell that row from every other");
+        otherSession("drop table " + table);
+    }
+    // 2. a table with a child table, the same key in each; the key is counted, so the database would take both copies
+    if (m_pg)
+    {
+        made = otherSession("create table " + table + " (k serial primary key, note varchar(20))");
+        const QString under = otherSession("create table " + child + " () inherits (" + table + ")");
+        otherChange("insert into " + table + " (note) values ('above')");
+        otherChange("insert into " + child + " values (1, 'below')");
+        if (made.startsWith("error") || under.startsWith("error") || otherSession(holds) != "above below")
+            wrong << "a child table: the tables were not made: " + made.left(100) + " " + under.left(100);
+        else
+            copy("a child table with a row of the same key", "above", QString(), "above below", "2 rows have it");
+        otherSession("drop table " + child);
+        otherSession("drop table " + table);
+    }
+    step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+}
+
 void toSmokeTest::duplicateStoredTest(toBrowser *browser)
 {
     const QString table = m_pg ? "tora_dup_stored" : "TORA_DUP_STORED";

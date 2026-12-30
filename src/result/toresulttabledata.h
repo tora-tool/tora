@@ -222,7 +222,9 @@ class toResultTableData
         // The row is read by its key and locked for the write that follows.
         // Thrown: no row or more than one has the key, or the row differs.
         // @param opaque columns that held a long value when the row was read: not compared
-        QString lockedAsRead(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, const QSet<int> &opaque, bool toDelete);
+        // what is done to a row once it is found: a copy only reads it, and takes no lock
+        enum class Touch { Change, Delete, Copy };
+        QString lockedAsRead(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, const QSet<int> &opaque, Touch touch);
         void keyDoubts(QStringList &doubted, QStringList &rounded) const;
         bool keyHeld(toConnectionSubLoan &conn, const QList<toQValue> &key, const QList<toQValue> &self = QList<toQValue>());
         // the condition that finds a row by the hidden copy of its key

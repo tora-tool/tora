@@ -27,7 +27,8 @@ the table, then **Commit** or **Roll back**.
   then: every column, also one the grid does not show, with what was
   typed into the copy in place of the row's values. Type a key of its
   own into the copy unless the database numbers it. If the row is gone
-  by then, nothing is stored and the status line says so. In a table
+  by then, or the key does not tell it from every other row, nothing is
+  stored and the status line says why. In a table
   without a key, and for a row that was posted and is not found again
   by its key, the copy is what the grid shows.
 - **Delete current record from table** deletes the marked rows. The

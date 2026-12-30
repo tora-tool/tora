@@ -2583,6 +2583,8 @@ void toSmokeTest::runPart2()
         duplicateXmlTest(browser);
     if (alive && browser && !editTable.isEmpty())
         duplicateStoredTest(browser);
+    if (alive && browser && !editTable.isEmpty() && !m_oracle)
+        duplicateSourceTest(browser);
     if (alive && browser && !editTable.isEmpty())
         deleteUnchosenTest(browser);
     if (alive && browser && !editTable.isEmpty())

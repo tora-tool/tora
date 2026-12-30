@@ -1446,6 +1446,25 @@ bool toResultTableData::postChanges()
                         QStringList named;
                         for (int at = 1; at <= keys; ++at)
                             named << Model->headerData(at, Qt::Horizontal, Qt::DisplayRole).toString() + QLatin1Char(' ') + source.at(at).displayData();
+                        // The source is found the way a row to be changed is: by a key
+                        // that tells it from every other, and alone under it.
+                        QStringList doubted, rounded;
+                        keyDoubts(doubted, rounded);
+                        for (const QString &time : std::as_const(rounded))
+                            doubted << time + QStringLiteral(": ") + tr("a time with more digits of a second than TOra is given");
+                        if (!doubted.isEmpty())
+                            throw tr("The copy of the row with %1 was not made: the key of this table does not tell that row from every "
+                                     "other as TOra reads it (%2). Nothing was posted, the copy is still in edit. Take it out, and copy the "
+                                     "row with an INSERT ... SELECT in the SQL Editor.")
+                                  .arg(named.join(QStringLiteral(", ")), doubted.join(QStringLiteral("; ")));
+                        try
+                        {
+                            lockedAsRead(conn, source, QSet<int>(), Touch::Copy);
+                        }
+                        catch (const QString &why)
+                        {
+                            throw tr("The copy of the row with %1 was not made, and is still in edit. %2").arg(named.join(QStringLiteral(", ")), why);
+                        }
                         copiedFrom << named.join(QStringLiteral(", "));
                     }
                     added += commitAdd(conn, change, key, source);
@@ -2051,7 +2070,7 @@ unsigned toResultTableData::postBounded(const QString &sql, QList<toQValue> *ans
 // bytes are not compared. A lock somebody holds is met here and told.
 // Returns the condition by the key. Thrown: the row is gone, the key has
 // more than one row, or the row differs.
-QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, const QSet<int> &opaque, bool toDelete)
+QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, const QSet<int> &opaque, Touch touch)
 {
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     const QString condition = byKey(conn, row);
@@ -2070,7 +2089,9 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
             columns << connTraits.quote(name);
         }
     // (PostgreSQL has a lock of its own for a change that leaves the key as it is: the one an UPDATE takes)
-    const QString lock = !toDelete && conn.ParentConnection.providerIs("QPSQL") ? QStringLiteral("FOR NO KEY UPDATE") : QStringLiteral("FOR UPDATE");
+    const QString lock = touch == Touch::Copy ? QString()
+                         : touch == Touch::Change && conn.ParentConnection.providerIs("QPSQL") ? QStringLiteral("FOR NO KEY UPDATE")
+                         : QStringLiteral("FOR UPDATE");
     // The step may be given up while it still runs: what it finds is its
     // own, not this call's.
     const QString look = QStringLiteral("SELECT %1 FROM %2.%3 WHERE 1=1 %4 %5")
@@ -2174,7 +2195,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
                                                    typedLiteral(conn, cell.column, toQValue(cell.newValue.editData()), toSqlLiteral::Store));
     }
     // the one row under the key, locked and as it was read
-    const QString sqlCondPlaceHolders = lockedAsRead(conn, asRead, opaque, false);
+    const QString sqlCondPlaceHolders = lockedAsRead(conn, asRead, opaque, Touch::Change);
 
     // every place filled in one step: filled one after the other, a "%4" in
     // the new value took the key's condition into the text
@@ -2547,7 +2568,7 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, const toQuer
 
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     // the one row under the key, locked and as it was read
-    QString sql = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), lockedAsRead(conn, asRead, opaque, true));
+    QString sql = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), lockedAsRead(conn, asRead, opaque, Touch::Delete));
     Logging->appendPlainText(sql);
     // Thrown, so that the post goes back to its savepoint.
     if (postBounded(sql) != 1)
