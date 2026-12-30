@@ -35,12 +35,15 @@
 #include "tools/tofilesize.h"
 
 #include <QRadioButton>
-#include <QSpinBox>
+#include <QDoubleSpinBox>
 #include <QLayout>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 
 #include <stdio.h>
+
+// the largest whole number of KB a double holds exactly, and that in MB
+static const double MostKB = 9007199254740991.0, MostMB = 8796093022207.0;
 
 void toFilesize::setup()
 {
@@ -56,9 +59,10 @@ void toFilesize::setup()
     hcontainer->setLayout(layout);
     vlayout->addWidget(hcontainer);
 
-    Value = new QSpinBox(this);
+    Value = new QDoubleSpinBox(this);
+    Value->setDecimals(0);
     Value->setSingleStep(1024);
-    Value->setMaximum(2097151);
+    Value->setMaximum(MostMB);
     Value->setMinimum(1);
     Value->setValue(1024);
     layout->addWidget(Value);
@@ -76,7 +80,7 @@ void toFilesize::setup()
     KBSize->setChecked(false);
     layout->addWidget(KBSize);
     layout->setStretchFactor(KBSize, 1);
-    connect(Value, &QSpinBox::valueChanged, this, &toFilesize::changedSize);
+    connect(Value, &QDoubleSpinBox::valueChanged, this, &toFilesize::changedSize);
 }
 
 toFilesize::toFilesize(QWidget* parent, const char* name)
@@ -95,29 +99,22 @@ toFilesize::toFilesize(const QString &title, QWidget* parent, const char* name)
     setup();
 }
 
-int toFilesize::value(void)
+qint64 toFilesize::value(void)
 {
     if (MBSize->isChecked())
-        return Value->value() * 1024;
+        return qint64(Value->value()) * 1024;
     else
-        return Value->value();
+        return qint64(Value->value());
 }
 
 void toFilesize::changeType(bool)
 {
-    if (MBSize->isChecked())
-    {
-        Value->setMaximum(2097151);
-    }
-    else
-    {
-        Value->setMaximum(2147483647);
-    }
+    Value->setMaximum(MBSize->isChecked() ? MostMB : MostKB);
     // the same number is another size now
     emit valueChanged();
 }
 
-void toFilesize::setValue(int sizeInKB)
+void toFilesize::setValue(qint64 sizeInKB)
 {
     // (one change, not one of the unit and one of the number)
     const QSignalBlocker unit(MBSize);
@@ -125,24 +122,19 @@ void toFilesize::setValue(int sizeInKB)
     {
         MBSize->setChecked(true);
         KBSize->setChecked(false);
-        Value->setValue(sizeInKB / 1024);
-        Value->setMaximum(2097151);
+        Value->setMaximum(MostMB);
+        Value->setValue(double(sizeInKB / 1024));
     }
     else
     {
         MBSize->setChecked(false);
         KBSize->setChecked(true);
-        Value->setMaximum(2147483647);
-        Value->setValue(sizeInKB);
+        Value->setMaximum(MostKB);
+        Value->setValue(double(sizeInKB));
     }
 }
 
 QString toFilesize::sizeString(void)
 {
-    char buf[30];
-    if (MBSize->isChecked())
-        sprintf(buf, "%d K", Value->value() * 1024);
-    else
-        sprintf(buf, "%d K", Value->value());
-    return QString::fromLatin1(buf);
+    return QString::number(value()) + QLatin1String(" K");
 }

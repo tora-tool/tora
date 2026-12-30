@@ -364,27 +364,34 @@ std::list<QString> toStorageDatafile::sql(void)
             str += InitialSize->sizeString();
             Utils::toPush(ret, str);
         }
-        if (Tempfile)
-            str = QString::fromLatin1("TEMPFILE '");
-        else
-            str = QString::fromLatin1("DATAFILE '");
-        str += Filename->text().replace(QChar('\''), QLatin1String("''"));
-        str += QString::fromLatin1("' AUTOEXTEND ");
-        if (AutoExtend->isChecked())
+        // the growth of the file, where any of it was changed
+        const bool grows = AutoExtend->isChecked();
+        if (grows != AutoExtendOrig
+                || (grows && (NextSize->value() != NextSizeOrig || UnlimitedMax->isChecked() != UnlimitedMaxOrig
+                              || (!UnlimitedMax->isChecked() && MaximumSize->value() != MaximumSizeOrig))))
         {
-            str.append(QString::fromLatin1("ON NEXT "));
-            str.append(NextSize->sizeString());
-            str.append(QString::fromLatin1(" MAXSIZE "));
-            if (UnlimitedMax->isChecked())
-                str.append(QString::fromLatin1("UNLIMITED"));
+            if (Tempfile)
+                str = QString::fromLatin1("TEMPFILE '");
             else
+                str = QString::fromLatin1("DATAFILE '");
+            str += Filename->text().replace(QChar('\''), QLatin1String("''"));
+            str += QString::fromLatin1("' AUTOEXTEND ");
+            if (grows)
             {
-                str.append(MaximumSize->sizeString());
+                str.append(QString::fromLatin1("ON NEXT "));
+                str.append(NextSize->sizeString());
+                str.append(QString::fromLatin1(" MAXSIZE "));
+                if (UnlimitedMax->isChecked())
+                    str.append(QString::fromLatin1("UNLIMITED"));
+                else
+                {
+                    str.append(MaximumSize->sizeString());
+                }
             }
+            else
+                str.append(QString::fromLatin1("OFF"));
+            Utils::toPush(ret, str);
         }
-        else
-            str.append(QString::fromLatin1("OFF"));
-        Utils::toPush(ret, str);
     }
     return ret;
 }
@@ -434,6 +441,13 @@ void toStorageDialog::Setup(void)
 
     DialogTab->removeTab(DialogTab->indexOf(DefaultPage));
     toHelp::connectDialog(this);
+}
+
+// A size in KB as the dictionary's arithmetic gives it, whole: 64 bits, since
+// a file of 2 TB has more KB than an int holds
+static qint64 kilobytes(const toQValue &value)
+{
+    return qRound64(value.toDouble());
 }
 
 static toSQL SQLTablespaceInfo("toStorage:TablespaceInfo",
@@ -544,7 +558,7 @@ toStorageDialog::toStorageDialog(toConnection &conn, const QString &tablespace, 
         toQList result = toQuery::readQuery(conn, SQLTablespaceInfo, toQueryParams() << tablespace);
         if (result.size() != 10)
             throw tr("Invalid response from query");
-        Tablespace->MinimumExtent->setValue(Utils::toShift(result).toInt());
+        Tablespace->MinimumExtent->setValue(kilobytes(Utils::toShift(result)));
 
         TablespaceOrig = tablespace;
         Tablespace->Modify = true;
@@ -565,8 +579,8 @@ toStorageDialog::toStorageDialog(toConnection &conn, const QString &tablespace, 
         Tablespace->PermanentOrig = Tablespace->Permanent->isChecked();
         Tablespace->LoggingOrig = Tablespace->Logging->isChecked();
 
-        Default->InitialSize->setValue(Utils::toShift(result).toInt());
-        Default->NextSize->setValue(Utils::toShift(result).toInt());
+        Default->InitialSize->setValue(kilobytes(Utils::toShift(result)));
+        Default->NextSize->setValue(kilobytes(Utils::toShift(result)));
         Default->InitialExtent->setValue(Utils::toShift(result).toInt());
         int num = Utils::toShift(result).toInt();
         if (num == 0)
@@ -638,18 +652,16 @@ toStorageDialog::toStorageDialog(toConnection &conn, const QString &tablespace,
         Datafile->Modify = true;
         Datafile->FilenameOrig = filename;
         Datafile->Filename->setText(filename);
-        Datafile->InitialSize->setValue(Datafile->InitialSizeOrig = Utils::toShift(result).toInt());
+        Datafile->InitialSize->setValue(kilobytes(Utils::toShift(result)));
         if (!(Utils::toShift(result).displayData() == QString::fromLatin1("NO")))
         {
             Datafile->AutoExtend->setChecked(true);
-            Datafile->NextSize->setValue(Datafile->NextSizeOrig = Utils::toShift(result).toInt());
+            Datafile->NextSize->setValue(kilobytes(Utils::toShift(result)));
         }
         else
-        {
-            Datafile->NextSizeOrig = 0;
-        }
+            Utils::toShift(result);
 
-        int num = Utils::toShift(result).toInt();
+        const qint64 num = kilobytes(Utils::toShift(result));
         if (num == 0)
         {
             Datafile->UnlimitedMax->setChecked(true);
@@ -660,7 +672,11 @@ toStorageDialog::toStorageDialog(toConnection &conn, const QString &tablespace,
             Datafile->UnlimitedMax->setChecked(false);
             Datafile->MaximumSize->setValue(num);
         }
-        Datafile->MaximumSizeOrig = num;
+        Datafile->InitialSizeOrig = Datafile->InitialSize->value();
+        Datafile->NextSizeOrig = Datafile->NextSize->value();
+        Datafile->MaximumSizeOrig = Datafile->MaximumSize->value();
+        Datafile->AutoExtendOrig = Datafile->AutoExtend->isChecked();
+        Datafile->UnlimitedMaxOrig = Datafile->UnlimitedMax->isChecked();
     }
     catch (const QString &str)
     {

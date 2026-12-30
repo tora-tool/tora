@@ -38,7 +38,7 @@
 #include <QGroupBox>
 
 class QRadioButton;
-class QSpinBox;
+class QDoubleSpinBox;
 
 /**
  * A widget to get a size value for Oracle objects.
@@ -51,7 +51,7 @@ class toFilesize : public QGroupBox
          * @internal
          * Value of widget
          */
-        QSpinBox *Value;
+        QDoubleSpinBox *Value;   // whole numbers only; a double holds every size a file can have, an int stops at 2 TB of KB
         /**
          * @internal
          * MB unit indicator button
@@ -103,12 +103,12 @@ class toFilesize : public QGroupBox
          * Set the value of the widget in KB.
          * @param sizeInKB Size in KB.
          */
-        void setValue(int sizeInKB);
+        void setValue(qint64 sizeInKB);
         /**
          * Get value in KB.
          * @return Size selected in KB.
          */
-        int value(void);
+        qint64 value(void);
         /**
          * Get an oracle size specification string.
          * @return String describing size in valid Oracle format.

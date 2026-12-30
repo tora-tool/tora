@@ -1441,5 +1441,54 @@ void toSmokeTest::storageDialogTest()
              QString("made %1 MB by [%2]; then %3 MB by [%4]; %5; left behind: %6")
              .arg(sizeMade, made.join("; ").left(250), sizeAfter, resized.join("; ").left(250),
                   problems.isEmpty() ? QString("no errors") : problems.join(" | "), left));
+
+        // a file whose maximum is past 2 TB, more KB than an int holds: shown
+        // as it is, and OK sends nothing of what was not changed
+        const QString bigFile = folder + "tora_smoke_big01.dbf";
+        run("drop tablespace TORA_SMOKE_BIG including contents and datafiles");
+        const QString bigMade = run("create bigfile tablespace TORA_SMOKE_BIG datafile '" + bigFile + "' size 10M autoextend on next 1M maxsize 5T");
+        const auto has = [&]() {
+            return otherSession("select maxbytes / 1024 || ' ' || increment_by * (bytes / blocks) / 1024 from sys.dba_data_files "
+                                "where tablespace_name = 'TORA_SMOKE_BIG'");
+        };
+        QString shown, shownMost;
+        QStringList untouched, nextOnly, untouchedMost, errors;
+        if (bigMade.isEmpty())
+        {
+            {
+                toStorageDialog dialog(*m_connection, "TORA_SMOKE_BIG", bigFile, storage);
+                shown = QString::number(dialog.Datafile->MaximumSize->value());
+                for (const QString &sql : dialog.sql())
+                    untouched << sql;
+                dialog.Datafile->NextSize->setValue(2048);
+                for (const QString &sql : dialog.sql())
+                {
+                    nextOnly << sql;
+                    const QString problem = run(sql);
+                    if (!problem.isEmpty())
+                        errors << problem;
+                }
+            }
+        }
+        const QString hasAfter = has();
+        // the maximum such a file gets by itself is no whole number of MB
+        const QString most = run("alter database datafile '" + bigFile + "' autoextend on maxsize unlimited");
+        const QString hasMost = has();
+        if (bigMade.isEmpty())
+        {
+            toStorageDialog dialog(*m_connection, "TORA_SMOKE_BIG", bigFile, storage);
+            shownMost = QString::number(dialog.Datafile->MaximumSize->value()) + " " + QString::number(dialog.Datafile->NextSize->value());
+            for (const QString &sql : dialog.sql())
+                untouchedMost << sql;
+        }
+        const QString bigDropped = run("drop tablespace TORA_SMOKE_BIG including contents and datafiles");
+        step("Storage Manager: a file's maximum past 2 TB is shown as it is, and Ok sends only what was changed",
+             bigMade.isEmpty() && shown == "5368709120" && untouched.isEmpty() && nextOnly.size() == 1
+             && nextOnly.at(0).contains("NEXT 2048 K MAXSIZE 5368709120 K") && errors.isEmpty() && hasAfter == "5368709120 2048"
+             && most.isEmpty() && shownMost == hasMost && untouchedMost.isEmpty() && bigDropped.isEmpty(),
+             QString("made: %1; shown %2 KB; sent untouched [%3]; with another Next [%4] %5; the file then: %6; at its most: shown [%7], the file [%8], "
+                     "sent untouched [%9]")
+             .arg(bigMade.isEmpty() ? QString("yes") : bigMade, shown, untouched.join("; "), nextOnly.join("; "), errors.join(" | "), hasAfter,
+                  shownMost, hasMost, untouchedMost.join("; ")));
     }
 }

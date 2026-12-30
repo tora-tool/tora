@@ -128,9 +128,13 @@ class toStorageDatafile : public QWidget, public Ui::toStorageDatafileUI
         Q_OBJECT
 
         bool Modify;
-        int InitialSizeOrig;
-        int NextSizeOrig;
-        int MaximumSizeOrig;
+        // what the file had when the window was filled, as the fields show it:
+        // only what was changed since is sent
+        qint64 InitialSizeOrig;
+        qint64 NextSizeOrig;
+        qint64 MaximumSizeOrig;
+        bool AutoExtendOrig = false;
+        bool UnlimitedMaxOrig = false;
         QString FilenameOrig;
         bool Tempfile;
 

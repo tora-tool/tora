@@ -293,7 +293,7 @@ void toSecurityQuota::changeTablespace(void)
             // shown, not typed: the quota stays what it is until the user changes the field
             const QSignalBlocker shown(Size);
             Value->setChecked(true);
-            Size->setValue(int(qMin(limit, qint64(2097151) * 1024)));
+            Size->setValue(limit);
         }
     }
     SizeGroup->setEnabled(true);

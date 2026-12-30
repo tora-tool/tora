@@ -11,6 +11,8 @@
 #include "core/toquestion.h"
 #include "main/tosmoketestparts.h"
 
+#include <QDoubleSpinBox>
+
 void toSmokeTest::runPart7()
 {
     bool &alive = m_alive;
@@ -1275,7 +1277,7 @@ void toSmokeTest::securityQuotaTest()
     const QString user = "TORA_SMOKE_NO_SUCH_USER";
     if (page)
         page->changeUser(user);
-    QSpinBox *number = page ? page->Size->findChild<QSpinBox*>() : nullptr;
+    QDoubleSpinBox *number = page ? page->Size->findChild<QDoubleSpinBox*>() : nullptr;
     QRadioButton *inKb = nullptr;
     for (QRadioButton *each : page ? page->Size->findChildren<QRadioButton*>() : QList<QRadioButton*>())
         if (each->text() == "KB")
@@ -1303,7 +1305,17 @@ void toSmokeTest::securityQuotaTest()
     choose(two);
     choose(one);
     const QString again = one->text(1), againSql = sql();
-    const int shown = number->value();
+    const int shown = int(number->value());
+    // more KB than an int holds
+    number->setValue(5000000);
+    const QString large = one->text(1), largeSql = sql();
+    choose(two);
+    choose(one);
+    const QString largeShown = QString::number(qint64(number->value())), largeAgain = sql();
+    step("Security Manager, Quota: a quota past 2 TB is shown and written as it is",
+         large == "5120000000 KB" && largeSql == "QUOTA 5120000000 K" + on && largeShown == "5000000" && largeAgain == largeSql,
+         QString("5000000 MB typed: %1, [%2]; after a look at another: the field %3, [%4]").arg(large, largeSql, largeShown, largeAgain));
+    number->setValue(5000);
     inKb->click();
     const QString unit = one->text(1), unitSql = sql();
     page->None->click();
