@@ -1381,6 +1381,8 @@ bool toResultTableData::postChanges()
     QSet<int> lost;
     // rows whose UPDATE the database answered with no row changed
     QSet<int> untouched;
+    // new rows of a table without a key, which nothing reads back
+    int asTyped = 0;
     for (int changeIndex = 0; changeIndex < Changes.size();)
     {
         ProgressBar->setValue(changeIndex);
@@ -1421,6 +1423,8 @@ bool toResultTableData::postChanges()
                         readBack[number] = now;
                     else if (!Model->getPriKeys().isEmpty())
                         lost << number;
+                    else
+                        ++asTyped;
                     break;
                 }
                 case toResultModelEdit::Update:
@@ -1567,6 +1571,9 @@ bool toResultTableData::postChanges()
     if (!lost.isEmpty())
         posted += QLatin1String(". ") + tr("%n row(s) posted here are not found again by their key and show what was typed: Refresh shows the table as it is",
                                            nullptr, lost.size());
+    if (asTyped)
+        posted += QLatin1String(". ") + tr("%n new row(s) show what was typed, the table has no key to read them back by: Refresh shows the table as it is",
+                                           nullptr, asTyped);
     untouched.subtract(updatedRows);
     if (!untouched.isEmpty())
         posted += QLatin1String(". ") + tr("The database changed nothing in %n row(s): they held what was typed, or a trigger or a rule of the table kept them",

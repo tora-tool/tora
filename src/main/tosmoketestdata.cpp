@@ -4036,7 +4036,7 @@ void toSmokeTest::addedStaysTest(toBrowser *browser)
             did << "a refused row stays in edit, put right it is added and changed again";
     }
 
-    // 4. a table without a key: the row is added and stays as typed, and nobody says that it was looked for
+    // 4. a table without a key: the row is added and stays as typed, and the line says that it shows what was typed
     if (!m_oracle)
     {
         data = nullptr;
@@ -4059,8 +4059,9 @@ void toSmokeTest::addedStaysTest(toBrowser *browser)
             waitUntil([&] { return !data->hasUncommitted(); }, 15);
             waitQuiet(15);
             const QString stored = all(noKey, "note", "note");
-            if (!typed || !line.contains("1 added") || line.contains("not found again") || !same || stored != "added there")
-                wrong << QString("a table without a key (typed %1): the same reading %2, said [%3], the table holds [%4]").arg(typed).arg(same).arg(line.left(140), stored);
+            if (!typed || !line.contains("1 added") || line.contains("not found again") || !line.contains("show what was typed") || !same
+                    || stored != "added there")
+                wrong << QString("a table without a key (typed %1): the same reading %2, said [%3], the table holds [%4]").arg(typed).arg(same).arg(line.left(200), stored);
         }
     }
 
