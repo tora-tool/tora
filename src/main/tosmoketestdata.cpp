@@ -991,6 +991,71 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             shows(table, 2);
             ready();
         }
+        // Another session has the whole table locked. No server limits that
+        // wait where it is not a row's: the change, and a change of the key
+        // (whose first statement is a plain read), are given up in seconds
+        // all the same, and the words allow for the table.
+        QString lockedTable = "not tried";
+        {
+            shows(table, 2);
+            ready();
+            try
+            {
+                toConnectionSubLoan holder(*m_connection);
+                const auto hold = [&](const QString &sql)
+                {
+                    toQuery query(holder, sql, toQueryParams());
+                    query.eof();
+                };
+                const bool my = !m_pg && !m_oracle;
+                if (my)
+                    hold("set session lock_wait_timeout = 5");
+                // (each under a lock of its own: with the table locked the grid cannot read its rows again in between)
+                qint64 first = 0;
+                qint64 second = 0;
+                const auto locked = [&](const QJsonObject &values, qint64 &ms)
+                {
+                    hold(m_oracle ? "lock table " + table + " in exclusive mode" : m_pg ? "lock table " + table + " in access exclusive mode"
+                                  : "lock tables " + table + " write");
+                    QElapsedTimer took;
+                    took.start();
+                    const QJsonObject answer = call(QJsonObject { { "key", QJsonObject { { "ID", "1" } } }, { "values", values } });
+                    ms = took.elapsed();
+                    if (my)
+                        hold("unlock tables");
+                    else
+                        holder->rollback();
+                    wait(600);
+                    waitQuiet(15);
+                    ready();
+                    return answer;
+                };
+                const QJsonObject change = locked(QJsonObject { { "NAME", "locked" } }, first);
+                const QJsonObject rekey = locked(QJsonObject { { "ID", "77" } }, second);
+                if (my)
+                    hold("set session lock_wait_timeout = default");
+                const auto words = [](const QJsonObject &answer)
+                {
+                    const QString error = answer.value("error").toString();
+                    return error.contains("Another session holds this row or has its table locked") ? QString("row or table")
+                           : error.isEmpty() ? QString("no refusal") : error.right(140);
+                };
+                lockedTable = QString("a change: %1, in under 12 s: %2; a changed key: %3, in under 12 s: %4; work left open in the tab: %5")
+                              .arg(words(change)).arg(first < 12000).arg(words(rekey)).arg(second < 12000).arg(data->hasUncommitted());
+            }
+            catch (const QString &said)
+            {
+                lockedTable = "error: " + said.left(200);
+            }
+            if (grid->editModel())
+                grid->revertChanges();
+            if (data->hasUncommitted())
+                data->rollbackPosted();
+            wait(600);
+            lockedTable += "; other sessions see: " + print(table, "id", "name").left(40).replace("locked", "LOCKED").replace("77=", "SEVENTY-SEVEN=");
+            shows(table, 2);
+            ready();
+        }
         // A row that takes longer to read back than a write may wait for a
         // lock: the Post stands. Past the limit of a read it is refused, and
         // what was posted before it still waits for its Commit.
@@ -1006,6 +1071,21 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             QTimer looker;
             looker.setSingleShot(true);
             connect(&looker, &QTimer::timeout, &looker, [&] { line = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString(); });
+            // (the values for the comparison take longer to come than a lock is waited for)
+            QTimer compared;
+            compared.setSingleShot(true);
+            connect(&compared, &QTimer::timeout, &compared, [] { toTestBarrier::open("post.compare"); });
+            toTestBarrier::arm("post.compare");
+            compared.start(10000);
+            const QJsonObject wide = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "NAME", "slow compare" } } } });
+            compared.stop();
+            toTestBarrier::open("post.compare");
+            const bool widePosted = wide.value("posted").toBool() && data->hasUncommitted();
+            if (data->hasUncommitted())
+                data->rollbackPosted();
+            wait(600);
+            shows(table, 2);
+            ready();
             toTestBarrier::arm("post.readback");
             opener.start(6000);
             looker.start(3000);
@@ -1014,8 +1094,8 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             looker.stop();
             toTestBarrier::open("post.readback");
             ready();
-            slowRead = QString("read back for 6 s: posted %1, waits for Commit %2, the grid shows it %3, the line said [%4]; ")
-                       .arg(slow.value("posted").toBool()).arg(data->hasUncommitted()).arg(rowOf("NAME", "slow line") >= 0).arg(line);
+            slowRead = QString("compared for 10 s: posted %1; read back for 6 s: posted %2, waits for Commit %3, the grid shows it %4, the line said [%5]; ")
+                       .arg(widePosted).arg(slow.value("posted").toBool()).arg(data->hasUncommitted()).arg(rowOf("NAME", "slow line") >= 0).arg(line);
             qputenv("TORA_TEST_POST_READ_WAIT", "2");
             toTestBarrier::arm("post.readback");
             opener.start(3000);
@@ -1078,14 +1158,18 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             });
             QLineEdit other;
             QTimer input;
-            bool guarded = false;
+            // (the refusal's words reach the status line with the next events)
+            bool refused = false;
+            bool said = false;
             connect(&input, &QTimer::timeout, &other, [&]
             {
                 if (!data->isEnabled() && other.text().isEmpty())
                 {
-                    guarded = !data->mayClose() && !data->maybeSave();
+                    refused = !data->maybeSave() && !data->mayClose();
                     QCoreApplication::postEvent(&other, new QKeyEvent(QEvent::KeyPress, Qt::Key_X, Qt::NoModifier, "x"));
                 }
+                else if (refused && !said)
+                    said = m_window->statusBar()->currentMessage().contains("A Post is waiting for the database");
             });
             input.start(100);
             QElapsedTimer elapsed;
@@ -1093,6 +1177,7 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             const auto answer = call(QJsonObject { { "add", true }, { "values", QJsonObject { { "ID", "99" }, { "NAME", "abandoned" } } } });
             input.stop();
             const auto ms = elapsed.elapsed();
+            const bool guarded = refused && said;
             const bool detached = toTestBarrier::reached("post.cancel") && !toTestBarrier::reached("post.discarded")
                                   && !data->hasUncommitted() && data->isEnabled();
             toTestBarrier::open("post.cancel");
@@ -1112,11 +1197,15 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
              heldRow.contains("Another session holds this row") && heldRow.contains("in under 15 s: 1; other sessions see held: 0")
              && heldRow.contains("the database said so: 1")
              && heldRow.contains("(alive)") && heldRow.contains("work left open in the tab: 0"), heldRow);
+        step("Data tab: with the table locked by another session a change and a change of the key are given up in seconds, and the words allow for the table",
+             lockedTable.startsWith("a change: row or table, in under 12 s: 1; a changed key: row or table, in under 12 s: 1; work left open in the tab: 0")
+             && !lockedTable.contains("LOCKED") && !lockedTable.contains("SEVENTY-SEVEN"), lockedTable);
         step("Data tab, PostgreSQL: a trigger's refusal with the code of a lock that was not had is shown in the trigger's words",
              !m_pg || (ownWords.contains("the period is closed") && !ownWords.contains("Another session holds")),
              ownWords.contains("the period is closed") ? ownWords.mid(ownWords.indexOf("the period is closed") - 60, 200) : ownWords.left(200));
-        step("Data tab: a row that takes longer to read back than a write may wait is posted; past the limit of a read it is refused and the earlier post stays",
-             slowRead == "read back for 6 s: posted 1, waits for Commit 1, the grid shows it 1, the line said [Posting: reading the row back]; "
+        step("Data tab: a row whose values take longer to come than a lock is waited for, for the comparison or read back, is posted; past the limit of a read "
+             "it is refused and the earlier post stays",
+             slowRead == "compared for 10 s: posted 1; read back for 6 s: posted 1, waits for Commit 1, the grid shows it 1, the line said [Posting: reading the row back]; "
                          "past the limit: refused, the database did not answer; the first still waits 1; stored: the first 1, the other as it was 1", slowRead);
         step("Assistant, edit_grid_row on a Production connection: what the user types while the question stands is kept, and the yes changes nothing then",
              gate.startsWith("typed meanwhile: the Data tab changed while the user was asked") && gate.contains("kept: 1; other sessions see gated: 0")

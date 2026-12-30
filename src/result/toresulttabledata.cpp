@@ -1043,6 +1043,11 @@ void toResultTableData::rollbackPosted()
 
 bool toResultTableData::mayClose()
 {
+    if (PostRuns)
+    {
+        Utils::toStatusMessage(tr("A Post is waiting for the database: the table can be closed when it has answered."), false, false);
+        return false;
+    }
     if (!maybeSave())
         return false;
     if (!hasUncommitted())
@@ -1978,9 +1983,11 @@ namespace
 int toResultTableData::postWait(Step kind)
 {
     const char *test = kind == Step::Read ? "TORA_TEST_POST_READ_WAIT" : "TORA_TEST_POST_WAIT";
+    int seconds = kind == Step::Read ? PostReadSeconds : PostWaitSeconds;
     if (QCoreApplication::arguments().contains(QStringLiteral("--smoke-test")) && qEnvironmentVariableIsSet(test))
-        return qBound(1, qEnvironmentVariableIntValue(test), 60);
-    return kind == Step::Read ? PostReadSeconds : PostWaitSeconds;
+        seconds = qBound(1, qEnvironmentVariableIntValue(test), 60);
+    // (the server, told to wait as long as a write may, answers first)
+    return kind == Step::Look ? seconds + 2 : seconds;
 }
 
 unsigned toResultTableData::postStep(std::function<unsigned(toConnectionSubLoan &)> work, Step kind, const QString &doing)
@@ -2068,6 +2075,9 @@ unsigned toResultTableData::postStep(std::function<unsigned(toConnectionSubLoan 
     if (expired && kind == Step::Read)
         throw tr("The database did not answer within %1 s and the Post was canceled. Nothing was posted. "
                  "Check the connection before posting again.").arg(seconds);
+    if (expired && kind == Step::Look)
+        throw tr("Another session holds this row or has its table locked, or the database is slow. The change waited %1 s and "
+                 "was canceled. Check for other open transactions before posting again.").arg(seconds);
     if (expired)
         throw tr("Another session holds this row, or the database is slow. The change waited %1 s and was canceled. "
                  "Check for other open transactions before posting again.").arg(seconds);
@@ -2108,12 +2118,12 @@ unsigned toResultTableData::postBounded(const QString &sql, QList<toQValue> *ans
     return rows;
 }
 
-// Before a row is changed or deleted it is read by its key and locked, and
-// the rows under the key are counted: the write that follows meets that one
-// row, and nobody changes it in between. With "Check Changes" the row is
-// compared column by column with what the grid read; long values (LOBs) and
-// bytes are not compared. A lock somebody holds is met here: the server is
-// told how long to wait for it, and says when it gave up.
+// Before a row is changed or deleted it is locked by its key, and the rows
+// under the key are counted: the write that follows meets that one row, and
+// nobody changes it in between. A lock somebody holds is met here: the
+// server is told how long to wait for it, and says when it gave up. With
+// "Check Changes" the row is then read and compared column by column with
+// what the grid read; long values (LOBs) and bytes are not compared.
 // The row a copy is made from is looked at the same way, without a lock:
 // it is not written.
 // Returns the condition by the key. Thrown: the row is gone, the key has
@@ -2140,18 +2150,23 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
     const QString lock = touch == Touch::Copy ? QString()
                          : touch == Touch::Change && conn.ParentConnection.providerIs("QPSQL") ? QStringLiteral("FOR NO KEY UPDATE")
                          : QStringLiteral("FOR UPDATE");
-    // The step may be given up while it still runs: what it finds is its
-    // own, not this call's.
+    // Two statements. The first takes the locks and brings nothing back. It
+    // may wait for another session: the server is told how long where it
+    // limits that wait, and where it does not (a locked table) the statement
+    // is stopped soon after. The second brings the row for the comparison.
+    // It waits for nobody, the locks being had, and takes as long as its
+    // values take: it is not stopped for a slow line.
+    // (A step may be given up while it still runs: what it finds is its
+    // own, not this call's.)
     const toConnectionTraits::LockWait wait = lock.isEmpty() ? toConnectionTraits::LockWait()
                                               : connTraits.lockWait(conn.ParentConnection, postWait(Step::Write));
-    const QString look = QStringLiteral("SELECT %1 FROM %2.%3 WHERE 1=1 %4 %5 %6")
-                         .arg(columns.isEmpty() ? QStringLiteral("1") : columns.join(QStringLiteral(", ")),
-                              connTraits.quote(Owner), connTraits.quote(Table), condition, lock, wait.clause);
+    const QString from = QStringLiteral(" FROM %1.%2 WHERE 1=1 %3 %4").arg(connTraits.quote(Owner), connTraits.quote(Table), condition, lock);
+    const QString take = QStringLiteral("SELECT 1") + from + QLatin1Char(' ') + wait.clause;
     struct Found { unsigned rows = 0; QStringList differ; };
-    const auto found = std::make_shared<Found>();
+    auto found = std::make_shared<Found>();
     try
     {
-        postStep([found, look, read, wait](toConnectionSubLoan &loan) -> unsigned
+        postStep([found, take, wait](toConnectionSubLoan &loan) -> unsigned
         {
             const auto session = [&loan](const QString &sql)
             {
@@ -2169,30 +2184,49 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
                 try { session(wait.after); }
                 catch (...) {}
             });
-            toQuery query(loan, look, toQueryParams());
+            toQuery query(loan, take, toQueryParams());
             while (!query.eof())
             {
                 ++found->rows;
-                if (read.isEmpty())
-                    query.readValue();
-                for (const Read &was : read)
-                {
-                    const toQValue now = query.readValue();
-                    if (found->rows == 1 && (now.isNull() != was.null || now.displayData() != was.shown))
-                        found->differ << was.name;
-                }
+                query.readValue();
             }
             return 0u;
-        }, Step::Read);
+        }, Step::Look);
     }
     catch (const toConnection::exception &refused)
     {
-        // Only here: this read asks for the lock of this row and nothing
+        // Only here: this read asks for the locks of this row and nothing
         // else. The same code from a write may be a trigger's own refusal.
         if (!refused.lockWaitEnded())
             throw;
-        throw tr("Another session holds this row: the database gave up waiting for it. Nothing was posted, the change is still there. "
-                 "Check for other open transactions before posting again.");
+        // (the server's line tells the row from the table where it knows)
+        throw tr("Another session holds this row or has its table locked: the database gave up waiting for it (%1). Nothing was "
+                 "posted, the change is still there. Check for other open transactions before posting again.")
+              .arg(refused.section(QLatin1Char('\n'), 0, 0).simplified());
+    }
+    if (found->rows == 1 && !read.isEmpty())
+    {
+        // (with the lock's words again: that reads the row as it is stored
+        // now, whatever the transaction saw before)
+        const QString compare = QStringLiteral("SELECT ") + columns.join(QStringLiteral(", ")) + from;
+        const auto seen = std::make_shared<Found>();
+        postStep([seen, compare, read](toConnectionSubLoan &loan) -> unsigned
+        {
+            toTestBarrier::at("post.compare");
+            toQuery query(loan, compare, toQueryParams());
+            while (!query.eof())
+            {
+                ++seen->rows;
+                for (const Read &was : read)
+                {
+                    const toQValue now = query.readValue();
+                    if (seen->rows == 1 && (now.isNull() != was.null || now.displayData() != was.shown))
+                        seen->differ << was.name;
+                }
+            }
+            return 0u;
+        }, Step::Read, tr("Posting: reading the row to compare it"));
+        found = seen;
     }
     if (found->rows == 0)
         throw tr("The row is no longer in the table: somebody deleted it or gave it another key. Nothing was posted. Refresh to see the table as it is.");
@@ -2702,7 +2736,7 @@ bool toResultTableData::keyHeld(toConnectionSubLoan &conn, const QList<toQValue>
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     QList<toQValue> answer;
     postBounded(QStringLiteral("SELECT COUNT(*) FROM %1.%2 WHERE 1=1 %3%4").arg(connTraits.quote(Owner), connTraits.quote(Table), byKey(conn, key),
-                self.isEmpty() ? QString() : QStringLiteral(" AND NOT (1=1 %1)").arg(byKey(conn, self))), &answer, nullptr, Step::Read);
+                self.isEmpty() ? QString() : QStringLiteral(" AND NOT (1=1 %1)").arg(byKey(conn, self))), &answer, nullptr, Step::Look);
     return answer.size() != 1 || answer.at(0).editData() != QLatin1String("0");
 }
 

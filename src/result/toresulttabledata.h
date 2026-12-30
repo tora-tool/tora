@@ -238,10 +238,14 @@ class toResultTableData
                               const QList<toResultModelEdit::ChangeSet> &cells, QList<toQValue> &after);
 
         /** What a step of a Post does. A write that has waited PostWaitSeconds
-         *  is canceled: no database limits that wait by itself. A read takes
-         *  as long as its data and is given up only after PostReadSeconds; a
-         *  read that locks its row tells the server how long to wait for it. */
-        enum class Step { Write, Read };
+         *  is canceled: no database limits that wait by itself. A look takes
+         *  locks or counts, and brings no data (the row before it is written,
+         *  the key before it is given): the server is told how long to wait
+         *  where it has a limit for it, and the statement is canceled a little
+         *  after that, for the locks no server limits (a locked table). A read
+         *  brings a row and waits for no lock: it takes as long as its data
+         *  and is given up only after PostReadSeconds. */
+        enum class Step { Write, Look, Read };
         /** Runs a statement of a Post; one that passes the time of its kind is canceled and thrown
          *  @param doing the words of the status line while it runs, where they are not the usual ones */
         unsigned postStep(std::function<unsigned(toConnectionSubLoan &)> work, Step kind = Step::Write, const QString &doing = QString());
