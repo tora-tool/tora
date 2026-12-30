@@ -4128,11 +4128,12 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
     const QString byTrigger = m_pg ? "tora_after_trig" : "TORA_AFTER_TRIG";
     const QString counted = "TORA_AFTER_AUTO";
     const QString taken = m_pg ? "tora_after_taken" : "TORA_AFTER_TAKEN";
+    const QString texted = m_pg ? "tora_after_text" : "TORA_AFTER_TEXT";
     m_doing = "after a post " + table;
     const QString name = "Data tab: after a row is added and posted a click with Shift marks the rows seen between the cursor and the click; what is typed right "
                          "after a Post is kept, also one the server remarked on; a row whose key a trigger gives is read back where the database returns the key, "
                          "and otherwise says that it was not, and takes no change until Refresh; a row whose typed key a trigger turns into another is not "
-                         "taken for the row that has the typed key";
+                         "taken for the row that has the typed key; a text key changed in its case only is the row's key";
     const auto runAll = [&](const QStringList &statements)
     {
         try
@@ -4158,7 +4159,7 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
     };
     const auto tidy = [&]()
     {
-        runAll({ dropOf(table), dropOf(byTrigger), dropOf(taken) });
+        runAll({ dropOf(table), dropOf(byTrigger), dropOf(taken), dropOf(texted) });
         if (m_pg)
             runAll({ "drop function if exists tora_after_trig_key()", "drop function if exists tora_after_taken_key()" });
         if (m_mysql)
@@ -4197,6 +4198,9 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
              << "create trigger " + taken + "_bu before update on " + taken + " for each row execute function tora_after_taken_key()";
     else
         make << "create trigger " + taken + "_BU before update on " + taken + " for each row set new.id = if(new.id = 5 and old.id <> 5, 50, new.id)";
+    // a table with a text for its key
+    make << "create table " + texted + (m_oracle ? " (ID varchar2(10) primary key, NOTE varchar2(20))" : " (id varchar(10) primary key, note varchar(20))")
+         << "insert into " + texted + " values ('abc', 'one')" << "insert into " + texted + " values ('x', 'two')";
     const QString problem = runAll(make);
     const auto said = [&]()
     {
@@ -4447,6 +4451,39 @@ void toSmokeTest::afterPostTest(toBrowser *browser)
                      .arg(typed).arg(again).arg(shows, line.left(130), lineAgain.left(130), stored);
         else
             did << "a row whose typed key a trigger changed is not taken for the row that has the typed key";
+    }
+
+    // 6. a text key changed in its case only: where the database takes both spellings for one key, the row
+    // that has the new key before the change is the row itself
+    data = nullptr;
+    grid = nullptr;
+    if (!openData(browser, texted, data, grid))
+        wrong << "the Data tab of the table with a text for its key did not open";
+    else
+    {
+        RecordForm form(data, grid);
+        const int mine = form.rowOf("note", "one");
+        const bool typed = mine >= 0 && grid->editModel()->setData(grid->editModel()->index(mine, form.column("id")), "ABC", Qt::EditRole);
+        const QString line = post();
+        const QString shows = mine < 0 ? QString() : grid->editModel()->index(mine, form.column("id")).data(Qt::EditRole).toString() + "="
+                                                     + grid->editModel()->index(mine, form.column("note")).data(Qt::EditRole).toString();
+        const bool again = mine >= 0 && grid->editModel()->setData(grid->editModel()->index(mine, form.column("note")), "changed", Qt::EditRole);
+        const QString lineAgain = post();
+        if (grid->editModel()->changed())
+        {
+            data->cancelEdit();
+            waitQuiet(15);
+        }
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        const QString stored = all(texted, pair);
+        if (!typed || !again || line.contains("not found again") || shows != "ABC=one" || !lineAgain.contains("1 updated") || stored != "ABC=changed x=two")
+            wrong << QString("a text key changed in its case (typed %1, %2): the row shows [%3], said [%4] then [%5]; the table holds [%6]")
+                     .arg(typed).arg(again).arg(shows, line.left(130), lineAgain.left(130), stored);
+        else
+            did << "a text key changed in its case only is the row's key";
     }
     step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     if (data && data->hasUncommitted())

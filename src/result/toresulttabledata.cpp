@@ -1472,7 +1472,7 @@ bool toResultTableData::postChanges()
                         key << toQValue(*value);
                     }
                     // (a row that has the new key already is not this one afterwards: a trigger gave this one another)
-                    const bool held = moved && keyHeld(conn, key);
+                    const bool held = moved && keyHeld(conn, key, asRead.mid(0, key.size()));
                     if (commitUpdate(conn, asRead, opaque, cells) == 0)
                         untouched << number;
                     else if (!updatedRows.contains(number))
@@ -2511,12 +2511,14 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
 
 // Whether a row has this key now. Asked before a statement that gives a row
 // the key: a row found under it afterwards is the statement's only when
-// there was none.
-bool toResultTableData::keyHeld(toConnectionSubLoan &conn, const QList<toQValue> &key)
+// there was none. The row that is given it (self, its key so far) is not
+// counted: a text in another case may be the key it has.
+bool toResultTableData::keyHeld(toConnectionSubLoan &conn, const QList<toQValue> &key, const QList<toQValue> &self)
 {
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     QList<toQValue> answer;
-    postBounded(QStringLiteral("SELECT COUNT(*) FROM %1.%2 WHERE 1=1 %3").arg(connTraits.quote(Owner), connTraits.quote(Table), byKey(conn, key)), &answer);
+    postBounded(QStringLiteral("SELECT COUNT(*) FROM %1.%2 WHERE 1=1 %3%4").arg(connTraits.quote(Owner), connTraits.quote(Table), byKey(conn, key),
+                self.isEmpty() ? QString() : QStringLiteral(" AND NOT (1=1 %1)").arg(byKey(conn, self))), &answer);
     return answer.size() != 1 || answer.at(0).editData() != QLatin1String("0");
 }
 
