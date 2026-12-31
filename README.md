@@ -180,7 +180,7 @@ for Oracle, and they have had automated tests and test rounds, not long use.
 
 | | Oracle | MySQL | MariaDB | PostgreSQL |
 |---|---|---|---|---|
-| Versions | client 19c or later | 8.0.22 or later | 10.11 or later | 15 or later |
+| Versions | 12.1 or later; client 19c or later | 8.0.22 or later | 10.11 or later | 15 or later |
 | Tested with | 19c, 26ai | 8.4 | 10.11, 12.3 | 15, 16, 17, 18, 19 |
 | SQL Editor: run, Run Script, Stop, commit and rollback | yes | yes | yes | yes |
 | Explain plan | yes | yes | yes | yes |
@@ -203,9 +203,6 @@ privilege DEBUG CONNECT SESSION. JDWP, where the database connects back to
 TOra, is a choice in Preferences, PL/SQL Debugger; Test Debugging in the
 debugger's window says which works for a connection and what a DBA has to
 grant.
-
-Oracle 12.1 works, but it is not tested with each release: it was checked
-once, on 12.1.0.2 in December 2026.
 
 Known limits: MySQL and MariaDB show a DATETIME(6) to the millisecond;
 after a CALL on MySQL TOra cannot tell whether the procedure committed.
