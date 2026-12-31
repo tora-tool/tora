@@ -22,6 +22,15 @@ that tag with these files:
   `~rc.N`) and in [rpm/tora.spec](rpm/tora.spec).
 - `ctest` passes, and the smoke test (`tora --smoke-test`, see step 6)
   passes against Oracle, MySQL, MariaDB and PostgreSQL.
+- The source builds with the Qt and the compilers of the release files,
+  which are older than a development machine's. Both are done on the
+  commit that will be tagged, pushed to `tora4` or a `ci-*` branch:
+  - the Ubuntu 24.04 package is built (`utils/linux/packages.sh ...
+    ubuntu24.04`, step 5): it has the oldest Qt TOra asks for;
+  - one run of the workflow started by hand builds Windows and macOS
+    (`gh workflow run build.yml -R tora-tool/tora --ref <branch> -f
+    platforms=all`): a push to a branch builds Linux only.
+  The tag is made when both are through.
 - `CHANGELOG.md` says, under the version and date, what someone coming
   from the last published release will notice. It is written release to
   release, not fix by fix:
