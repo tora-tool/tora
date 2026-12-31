@@ -4862,6 +4862,20 @@ void toSmokeTest::assistantCopyTest()
             // (as the steps below found the first one)
             otherSession(text(5));
         }
+        // Undo asked for twice before the first is answered: one question, and the source goes back once
+        {
+            compile(31, QString());
+            QString first, second;
+            int answered = 0;
+            asked.clear();
+            press = "Yes";
+            session.undoLastCompile([&](const QString &result) { first = result; ++answered; });
+            session.undoLastCompile([&](const QString &result) { second = result; ++answered; });
+            waitUntil([&] { return answered == 2; }, 30);
+            if (asked.size() != 1 || !first.contains("is back") || !second.contains("was put back already") || source() != "5")
+                changed << QString("Undo asked for twice: asked %1, the database holds %2, said [%3] and [%4]")
+                           .arg(asked.size()).arg(source(), first.left(60), second.left(60));
+        }
         setType(toAssistantContext::Production);
         expect("Undo last compile after somebody else's compile or drop", changed.isEmpty(), changed.join(" | "));
     }

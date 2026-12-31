@@ -2675,6 +2675,12 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
                     "Undo last compile now puts %1 back.").arg(m_lastUnit.type + " " + m_lastUnit.owner + "." + m_lastUnit.name, what));
             return;
         }
+        // (an Undo asked for twice: the first one has used the record)
+        if (m_lastPrevious.isEmpty())
+        {
+            done(tr("%1 was put back already; there is nothing more to undo.").arg(what));
+            return;
+        }
         QString source = saved;
         const bool told = m_lastAfterKnown && now->known;
         const bool same = told && now->text == m_lastAfter;
