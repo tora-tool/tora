@@ -58,6 +58,7 @@
 #include "editor/toworksheettext.h"
 #include "core/tosyntaxanalyzer.h"
 #include "parsing/toscriptsplit.h"
+#include "parsing/tosqltokens.h"
 
 #include "parsing/tsqlparse.h"
 #include "parsing/tosqlformat.h"
@@ -727,102 +728,89 @@ void toSqlText::setFont (const QFont & font)
 
 void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table)
 {
-    /**
-     * Theoretically I could use here SQLLexer::Lexer API if it was implemented for current database.
-     * QScintilla API can not be used:
-     *   - SCI_WORDENDPOSITION, SCI_WORDENDPOSITION do ignore punctuation chars like ('.')
-     *   - Also toScintilla::wordAtPosition() can not be used as string tokenizer
-     *   - The closest implementation is Scintilla's MoveNextWordStart/MoveNextWordEnd but these methods are not accessible
-     *
-     *   This code loops over chars in the line buffer and queries the char-class and style for each char.
-     *   If the class changes a new word is emitted into "words" buffer. The word under cursor is pointed by "idx"
-     */
+    // The words are the tokens the lexer of the tab's database gives: it
+    // knows a comment, a text and a name between quote characters, also one
+    // begun on an earlier line. A comment is no word and parts nothing, so
+    // owner, dot and name may stand on either side of one, or on two lines.
+    // The word under the cursor is the first that ends at or behind it on
+    // the cursor's line; with the cursor in a comment or a text there is none.
     try
     {
-        //toConnection const& conn = toConnection::currentConnection(this);
         int curline, curcol;
         getCursorPosition (&curline, &curcol);
-        int pos = positionFromLineIndex(curline, curcol);
-        int line_end = SendScintilla(QsciScintilla::SCI_GETLINEENDPOSITION, curline);
-        int line_start = positionFromLineIndex(curline, 0);
+        const int pos = positionFromLineIndex(curline, curcol);
+        const int line_end = SendScintilla(QsciScintilla::SCI_GETLINEENDPOSITION, curline);
+        const int line_start = positionFromLineIndex(curline, 0);
+        // the editor counts in bytes, the tokens in UTF-16 units
+        const QString all = text();
+        const qsizetype from = text(0, line_start).size();
+        const qsizetype at = from + text(line_start, pos).size();
+        const qsizetype to = at + text(pos, line_end).size();
+        const auto bytes = [&](qsizetype unit)
         {
-            // Line buffer
-            char *buf = new char[line_end - line_start + 1];
-            // Buffer markers, r = word start, p = word end
-            int p = line_start, r = line_start;
-            QList<Word> words; // Pair word(QString), start position, end position
-            words << Word() << Word();
-            // pointer onto "current" word in the words list;
-            int idx = -1;
-            CharClassify::cc cls =	m_charClasifier.GetClass(getByteAt(line_start));
-            while (true)
+            const QString before = all.left(unit);
+            return int(isUtf8() ? before.toUtf8().size() : before.toLatin1().size());
+        };
+
+        QList<toSqlTokens::Token> words;
+        int idx = -1;
+        // the cursor stands right behind a comment or a text
+        bool behind = false;
+        toSqlTokens::Reader reader(all, toScriptSplit::Dialect(qBound(0, statementDialect(), 2)), tabTextModes());
+        for (toSqlTokens::Token token = reader.next(); token.kind != toSqlTokens::End; token = reader.next())
+        {
+            if (token.kind == toSqlTokens::Blank)
+                continue;
+            const bool named = token.kind == toSqlTokens::Code || token.kind == toSqlTokens::Name;
+            const bool open = token.kind == toSqlTokens::OpenText || token.kind == toSqlTokens::OpenComment
+                              || token.kind == toSqlTokens::OpenExecutable;
+            if (idx == -1 && !named && token.start < at && (at < token.end || open))
+                return;
+            // (it ends at the cursor: the word, if any, is the one that begins there)
+            const bool ends = idx == -1 && !named && token.start < at && token.end == at;
+            if (ends)
+                behind = true;
+            if (token.kind == toSqlTokens::Comment || token.kind == toSqlTokens::OpenComment)
+                continue;
+            if (idx == -1 && token.end >= at && !ends)
             {
-                // Query character class
-                CharClassify::cc new_cls =	m_charClasifier.GetClass(getByteAt(p));
-                if (new_cls != CharClassify::ccWord)
-                {
-                    int style = SendScintilla(QsciScintilla::SCI_GETSTYLEAT, p) & 0x1f;
-                    if ( style == QsciLexerSQL::DoubleQuotedString || style == QsciLexerSQL::SingleQuotedString)
-                        new_cls = CharClassify::ccWord; // override character class if it's quoted
-                }
-                // Check class change
-                if ( new_cls != cls)
-                {
-                    // new token starts
-                    SendScintilla(QsciScintilla::SCI_GETTEXTRANGE, r, p, buf);
-                    QString s = convertTextS2Q(buf);
-                    if (cls == CharClassify::ccPunctuation || cls == CharClassify::ccWord)
-                    {
-                        words << std::make_tuple(s, r, p);
-                        if (p >= pos && idx == -1)
-                            idx = words.size() -1;
-                    }
-                    r = p;
-                    cls = new_cls;
-                }
-                // Advance to next char
-                p = SendScintilla(QsciScintilla::SCI_POSITIONAFTER, p);
-                // Check line end
-                if (p >= line_end)
-                {
-                    // possibly emit the last word in the buffer
-                    if (cls == CharClassify::ccPunctuation || cls == CharClassify::ccWord)
-                    {
-                        SendScintilla(QsciScintilla::SCI_GETTEXTRANGE, r, p, buf);
-                        QString s = convertTextS2Q(buf);
-                        words << std::make_tuple(s, r, p);
-                        if (p >= pos && idx == -1)
-                            idx = words.size() -1;
-                    }
-                    break;
-                }
+                if (token.start >= to || (behind && token.start != at))
+                    return;
+                idx = words.size();
             }
-            delete []buf;
-            words << Word() << Word();
-            auto sa = words.at((std::max)(idx-2, 0));
-            auto sb = words.at((std::max)(idx-1, 0)); // prev word
-            auto sc = words.at((std::max)(idx, 0));  // "current" word
-            auto sd = words.at((std::min<qsizetype>)(idx+1, words.size() -1)); // next word
-            auto se = words.at((std::min<qsizetype>)(idx+2, words.size() -1));
-            if ( sc.text() == ".")
-            {
-            	schema = sb;
-            	table = sd;
-            }
-            else if ( sb.text() == "." && !sa.text().isEmpty())
-            {
-                schema  = sa;
-                table = sc;
-            }
-            else if ( sd.text() == "." && !se.text().isEmpty())
-            {
-                schema = sc;
-                table = se;
-            }
-            else
-            {
-            	table = sc;
-            }
+            words << token;
+            // two words before the one under the cursor, and two behind it
+            if (idx == -1 && words.size() > 2)
+                words.removeFirst();
+            if (idx != -1 && words.size() >= idx + 3)
+                break;
+        }
+        const auto word = [&](int i)
+        {
+            if (i < 0 || i >= words.size() || (words.at(i).kind != toSqlTokens::Code && words.at(i).kind != toSqlTokens::Name))
+                return Word();
+            const toSqlTokens::Token &one = words.at(i);
+            return Word(all.mid(one.start, one.end - one.start), bytes(one.start), bytes(one.end));
+        };
+        const Word sa = word(idx - 2), sb = word(idx - 1), sc = word(idx), sd = word(idx + 1), se = word(idx + 2);
+        if ( sc.text() == ".")
+        {
+            schema = sb;
+            table = sd;
+        }
+        else if ( sb.text() == "." && !sa.text().isEmpty() && !sc.text().isEmpty())
+        {
+            schema  = sa;
+            table = sc;
+        }
+        else if ( sd.text() == "." && !se.text().isEmpty() && !sc.text().isEmpty())
+        {
+            schema = sc;
+            table = se;
+        }
+        else
+        {
+            table = sc;
         }
     }
     catch (...)

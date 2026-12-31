@@ -8971,11 +8971,9 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
     // the second table's name as it is stored, and as it is written in SQL
     const QString twin = m_oracle ? "tora_exact_tb" : m_pg ? "\"tora_exact_tb\"" : "`tora_exact_tb`";
     const QString twinSql = m_oracle ? "\"tora_exact_tb\"" : m_pg ? "\"\"\"tora_exact_tb\"\"\"" : "```tora_exact_tb```";
-    // (MySQL, MariaDB: the editor takes the word between the backticks for the name under the cursor, which is another matter)
-    const bool typedToo = !m_mysql;
-    const QString name = QString("Tables %1 and %2 in one schema: the one chosen is the one shown and changed, in the Schema Browser's Data tab "
-                                 "and in a Describe window opened for the stored name%3")
-                         .arg(plain, twin, typedToo ? QString(", and in one opened with F4 on the name typed in an editor") : QString());
+    const QString name = QString("Tables %1 and %2 in one schema: the one chosen is the one shown and changed, in the Schema Browser's Data tab, "
+                                 "in a Describe window opened for the stored name, and in one opened with F4 on the name typed in an editor")
+                         .arg(plain, twin);
     const QString drop = m_oracle ? "drop table " : "drop table if exists ";
     otherSession(drop + plain);
     otherSession(drop + twinSql);
@@ -9134,7 +9132,7 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
             did << "Describe for the stored name";
     }
     // 3. F4 on the name as it is typed
-    if (wrong.isEmpty() && typedToo)
+    if (wrong.isEmpty())
     {
         toWorksheet *sheet = nullptr;
         for (toTool *tool : ToolsRegistrySing::Instance())
@@ -9167,6 +9165,117 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
     if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
         filter->clear();
     step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+
+    // 5. a name with blanks in it, between its quote characters, beside a table named as its first and its middle
+    // word: the whole name is the name under the cursor, with a highlighter and with none
+    {
+        m_doing = "a quoted name under the cursor";
+        const QString q = m_mysql ? "`" : "\"";
+        const QString word = m_oracle ? "TORA_F4_WORD" : "tora_f4_word", longer = word + " " + word + " item", longerSql = q + longer + q;
+        otherSession(drop + word);
+        otherSession(drop + longerSql);
+        const auto goneWords = qScopeGuard([&] { otherSession(drop + word); otherSession(drop + longerSql); });
+        otherSession("create table " + word + columns);
+        otherSession("create table " + longerSql + columns);
+        otherChange("insert into " + word + " values (1, 'short')");
+        otherChange("insert into " + longerSql + " values (1, 'long')");
+        for (const QString &table : { word, longer })
+            if (!m_connection->getCache().findEntry(toCache::ObjectRef(schema, table, schema)))
+                m_connection->getCache().upsertEntry(new toCache::CacheEntry(schema, table, "TABLE", ""));
+        toWorksheet *sheet = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+        waitQuiet(15);
+        QStringList shown;
+        bool right = sheet != nullptr;
+        const int before = sheet ? sheet->editor()->highlighter() : 0;
+        // (before the name: two dashes in a block comment, a quote character in one, a comment and a text begun
+        // on the line above with a quote character in them, and on MySQL two dashes that are no comment)
+        QStringList lines { "select note from " + longerSql, "select /* -- */ note from " + longerSql,
+                            "select /* " + q + " */ note from " + longerSql, "/* it's " + q + "\n*/ select note from " + longerSql,
+                            "select '" + q + "\n' c, note from " + longerSql };
+        if (m_mysql)
+            lines << "select 3--2, note from " + longerSql;
+        // each line with the cursor in the first word of the name and in the middle one
+        for (int turn = 0; turn < 4 * lines.size(); ++turn)
+        {
+            const bool colors = turn < 2 * lines.size(), middle = turn % 2;
+            if (!sheet)
+                break;
+            if (!colors)
+                sheet->editor()->setHighlighter(toSqlText::None);
+            for (toDescribe *left : windows())
+                left->close();
+            const QString text = lines.at((turn / 2) % lines.size());
+            sheet->editor()->setText(text);
+            const int column = text.section('\n', -1).size() - longerSql.size() + 4 + (middle ? word.size() + 1 : 0);
+            sheet->editor()->setCursorPosition(text.count('\n'), column);
+            sheet->editor()->setFocus();
+            QCoreApplication::processEvents();
+            wait(300);
+            const QString shows = trigger(sheet, "Describe under cursor") ? described() : QString("Describe was not run");
+            shown << QString("%1, %2 word, in [%3]: [%4]").arg(colors ? QString("with the highlighter") : QString("with no highlighter"),
+                                                               middle ? QString("middle") : QString("first"), QString(text).replace('\n', "\\n"), shows);
+            right = right && shows == "long";
+        }
+        // The function itself, for what needs no table: the owner before the dot is kept across a comment and a
+        // line break, and with the cursor in a comment or a text there is no name.
+        if (sheet)
+        {
+            struct Case { QString text; int line, column; QString expected; };
+            const QList<Case> cases
+            {
+                { "select * from other.example", 0, 23, "other|example" },
+                { "select * from other /* reason */ . example", 0, 38, "other|example" },
+                { "select * from other. /* reason */ example", 0, 37, "other|example" },
+                { "select * from other.\nexample", 1, 3, "other|example" },
+                { "select * from other -- why\n.example", 1, 4, "other|example" },
+                { "select * from other /* " + q + " */ . " + q + "an example" + q, 0, 39, "other|" + q + "an example" + q },
+                { "select 1 /* example */", 0, 15, "|" },
+                { "select 'example' x", 0, 11, "|" },
+                { "select 1 -- example", 0, 19, "|" },
+                { "/* one\nexample */ select 1", 1, 3, "|" },
+                { "select 1 /* c */example", 0, 16, "|example" },
+                { "select 1 /* c */ example", 0, 16, "|" },
+                { "select 'x'example", 0, 10, "|example" },
+                { "select 'x' example", 0, 10, "|" },
+            };
+            for (int turn = 0; turn < 2 * cases.size(); ++turn)
+            {
+                const Case &one = cases.at(turn % cases.size());
+                sheet->editor()->setHighlighter(turn < cases.size() ? toSqlText::HighlighterTypeEnum(before) : toSqlText::None);
+                sheet->editor()->setText(one.text);
+                sheet->editor()->setCursorPosition(one.line, one.column);
+                toCache::ObjectRef found;
+                sheet->editor()->tableAtCursor(found);
+                const QString got = found.first + "|" + found.second;
+                if (got != one.expected)
+                {
+                    right = false;
+                    shown << QString("%1, in [%2] at %3:%4: [%5], expected [%6]").arg(turn < cases.size() ? QString("with the highlighter")
+                                                                                       : QString("with no highlighter"),
+                                                                                       QString(one.text).replace('\n', "\\n"))
+                             .arg(one.line).arg(one.column).arg(got, one.expected);
+                }
+            }
+            shown << QString("%1 lines asked of the function itself").arg(2 * cases.size());
+        }
+        if (sheet)
+        {
+            sheet->editor()->setHighlighter(toSqlText::HighlighterTypeEnum(before));
+            sheet->editor()->setModified(false);
+            toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+            wait(300);
+        }
+        for (toDescribe *left : windows())
+            left->close();
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        step(QString("Describe (F4) with the cursor inside a name between quote characters that has blanks in it shows that table (%1), "
+                     "not the table named as the word under the cursor (%2); the owner before a dot is kept across a comment and a line break; "
+                     "a word in a comment or a text is no name").arg(longerSql, word),
+             right, sheet ? shown.join("; ") : QString("no SQL Editor"));
+    }
 
     // 4. a word typed without quotes is the name the database folds it to, beside a table of the word's own spelling
     if (m_mysql)
