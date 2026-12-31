@@ -357,9 +357,10 @@ both platforms.
 
 Team roles:
 
-- Authors, who commit without a review: [Mark Williams](https://github.com/mark97753)
-- Reviewers, who review every change proposed by others: [Mark Williams](https://github.com/mark97753)
+- Committers and reviewers: [Mark Williams](https://github.com/mark97753)
 - Approvers, who approve each signing request: [Mark Williams](https://github.com/mark97753)
+
+Changes proposed by anyone else are reviewed by a committer before they go in.
 
 Privacy: this program will not transfer any information to other networked
 systems unless specifically requested by the user or the person installing
