@@ -273,8 +273,8 @@ from an earlier version are removed at the next start.
 
 Use the [bug report form](https://github.com/tora-tool/tora/issues/new?template=bug_report.yml).
 Help > Report a Bug in TOra opens it in your browser with the versions of
-TOra, the operating system, Qt and the Oracle client filled in; TOra itself
-sends nothing. Ideas go in a
+TOra, the operating system, Qt and the Oracle client filled in; nothing is
+sent before you submit the form there. Ideas go in a
 [feature request](https://github.com/tora-tool/tora/issues/new?template=feature_request.yml).
 
 A security problem is reported privately, not as an issue: see
@@ -368,7 +368,12 @@ each commit, and the full suites run on four databases.
 
 Privacy: this program will not transfer any information to other networked
 systems unless specifically requested by the user or the person installing
-or operating it.
+or operating it, with one exception that is on from the start: the check
+for a newer version. Once a day, when it starts, TOra asks GitHub for the
+list of TOra's releases and tells you in the status bar when there is a
+newer one. The request carries TOra's version and nothing about you, your
+connections or your data; it downloads and installs nothing. **Preferences >
+Global Settings > Check for a newer version at start** switches it off.
 
 ### Licensing
 
