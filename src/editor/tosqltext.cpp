@@ -726,7 +726,7 @@ void toSqlText::setFont (const QFont & font)
     super::setFont(font);
 }
 
-void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table)
+void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table, QString *link)
 {
     // Two sources answer two questions. The lexer of the tab's database says
     // what is code, a comment, a text and a name between quote characters,
@@ -762,13 +762,14 @@ void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table)
         struct Piece
         {
             qsizetype start, end;
+            bool word;
         };
         QList<Piece> pieces;
         int idx = -1;
         // the cursor stands right behind a comment or a text
         bool behind = false;
         bool enough = false;
-        const auto add = [&](qsizetype start, qsizetype end, bool named)
+        const auto add = [&](qsizetype start, qsizetype end, bool named, bool word)
         {
             if (enough)
                 return;
@@ -781,11 +782,12 @@ void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table)
                 }
                 idx = pieces.size();
             }
-            pieces << (named ? Piece { start, end } : Piece { start, start });
-            // two before the one under the cursor, and two behind it
-            if (idx == -1 && pieces.size() > 2)
+            pieces << (named ? Piece { start, end, word } : Piece { start, start, false });
+            // four before the one under the cursor (a link's name and its
+            // owner) and four behind it (a name two further, and its link)
+            if (idx == -1 && pieces.size() > 4)
                 pieces.removeFirst();
-            enough = idx != -1 && pieces.size() >= idx + 3;
+            enough = idx != -1 && pieces.size() >= idx + 5;
         };
         const toScriptSplit::Dialect dialect = toScriptSplit::Dialect(qBound(0, statementDialect(), 2));
         // the whole text, then the inside of what holds code around the cursor
@@ -798,7 +800,7 @@ void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table)
             const auto close = [&]()
             {
                 if (runStart != -1)
-                    add(runStart, runEnd, true);
+                    add(runStart, runEnd, true, runWord);
                 runStart = -1;
             };
             const auto run = [&](qsizetype start, qsizetype end, bool word)
@@ -854,7 +856,7 @@ void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table)
                 if (token.start < at && token.end == at)
                     behind = true;
                 if (token.kind == toSqlTokens::Text || token.kind == toSqlTokens::OpenText)
-                    add(token.start, token.end, false);
+                    add(token.start, token.end, false, false);
             }
             if (!again)
                 close();
@@ -868,11 +870,24 @@ void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table)
             const Piece &one = pieces.at(i);
             return Word(all.mid(one.start, one.end - one.start), bytes(one.start), bytes(one.end));
         };
+        // Oracle: a name and the link behind it are one reference, whatever
+        // stands between them, and with the cursor in the link too
+        const bool links = link && dialect == toScriptSplit::Oracle;
+        if (links)
+        {
+            const QString here = word(idx).text(), before = word(idx - 1).text();
+            const int name = before == QLatin1String("@") ? idx - 2
+                             : here.startsWith(QLatin1Char('@')) || (before.size() > 1 && before.endsWith(QLatin1Char('@'))) ? idx - 1 : idx;
+            if (name >= 0 && pieces.at(name).word)
+                idx = name;
+        }
         const Word sa = word(idx - 2), sb = word(idx - 1), sc = word(idx), sd = word(idx + 1), se = word(idx + 2);
+        int tableAt = idx;
         if ( sc.text() == ".")
         {
             schema = sb;
             table = sd;
+            tableAt = idx + 1;
         }
         else if ( sb.text() == "." && !sa.text().isEmpty() && !sc.text().isEmpty())
         {
@@ -883,10 +898,21 @@ void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table)
         {
             schema = sc;
             table = se;
+            tableAt = idx + 2;
         }
         else
         {
             table = sc;
+        }
+        if (links && !table.text().isEmpty())
+        {
+            const QString next = word(tableAt + 1).text();
+            if (table.text().size() > 1 && table.text().endsWith(QLatin1Char('@')))
+                *link = next;
+            else if (next == QLatin1String("@"))
+                *link = next + word(tableAt + 2).text();
+            else if (next.startsWith(QLatin1Char('@')))
+                *link = next;
         }
     }
     catch (...)
@@ -898,9 +924,11 @@ void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table)
 void toSqlText::tableAtCursor(toCache::ObjectRef &objectRef)
 {
 	Word schema, table;
-	tableAtCursor(schema,table);
+	QString link;
+	tableAtCursor(schema, table, &link);
 	objectRef.first = schema.text();
-	objectRef.second = table.text();
+	// (with its link the name is none of this database)
+	objectRef.second = table.text() + link;
 }
 
 // The statements are those of the published list whatever colors the text:

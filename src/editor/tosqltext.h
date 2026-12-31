@@ -164,7 +164,9 @@ class toSqlText : public toScintilla
          */
         void tableAtCursor(toCache::ObjectRef &table);
 
-        void tableAtCursor(Word &schema, Word &table);
+        /** @param link Oracle: filled with the database link written behind
+         *  the name ("@link"), whatever stands between the two */
+        void tableAtCursor(Word &schema, Word &table, QString *link = nullptr);
 
         /** What finds the statement at the cursor and reads it: the same
          * whichever highlighter colors the text */

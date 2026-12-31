@@ -9546,6 +9546,20 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
                 in("select --+ index(example ix)\n 1 from other.t", "example", "|example"),
                 in("select /*+ index(example ix) */ 1 from other.t", "/*+", "|"),
             };
+            // Oracle: the link behind a name belongs to it, whatever stands between; elsewhere there is no such thing
+            for (const QString &between : { QString(" "), QString("/*rem*/"), QString("\n"), QString(" /* rem */ "), QString(" -- rem\n") })
+                cases << in("select * from T" + between + "@far_away", "T", m_oracle ? "|T@far_away" : "|T")
+                      << in("select * from other.T" + between + "@far_away", "T", m_oracle ? "other|T@far_away" : "other|T")
+                      << in("select * from other.T" + between + "@far_away", "other", m_oracle ? "other|T@far_away" : "other|T");
+            cases << in("select * from T @ far_away", "T", m_oracle ? "|T@far_away" : "|T")
+                  << in("select * from T@ far_away", "T@", m_oracle ? "|T@far_away" : "|T@")
+                  << in("select * from " + q + "T" + q + " /* rem */ @far_away", "T", m_oracle ? "|" + q + "T" + q + "@far_away" : "|" + q + "T" + q)
+                  << in("select * from T;\n@far_away", "T", "|T")
+                  // (with the cursor in the link, the same reference)
+                  << in("select * from other.T @ far_away", "far", m_oracle ? "other|T@far_away" : "|far_away")
+                  << in("select * from T @far_away", "far", m_oracle ? "|T@far_away" : "|@far_away")
+                  << in("select * from T@ far_away", "far", m_oracle ? "|T@far_away" : "|far_away")
+                  << in("select * from T;\n@far_away", "far", "|@far_away");
             if (m_mysql)
                 cases << in("/*!40101 select * from other.example */", "example", "other|example")
                       << in("select 1 /*!40101 , n from other.example", "example", "other|example")
@@ -9586,7 +9600,7 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
         toWorkSpaceSingle::Instance().setCurrentTool(browser);
         step(QString("Describe (F4) with the cursor inside a name between quote characters that has blanks in it shows that table (%1), "
                      "not the table named as the word under the cursor (%2); the owner before a dot is kept across a comment and a line break; "
-                     "a word in a comment or a text is no name; a name with a database link behind it is one word; a hint, a comment "
+                     "a word in a comment or a text is no name; a name with a database link behind it is one word, on Oracle also with a blank or a comment between the two; a hint, a comment "
                      "the server runs and a dollar-quoted body are read as code").arg(longerSql, word),
              right, sheet ? (wrong + shown).join("; ") : QString("no SQL Editor"));
     }
