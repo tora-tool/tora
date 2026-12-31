@@ -2587,6 +2587,12 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         keyChangedTest(browser);
         return;
     }
+    // TORA_SMOKE_ONLY=exactnames: column names that hold the quote character or are gone, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("exactnames"))
+    {
+        exactNamesTest(browser);
+        return;
+    }
     // TORA_SMOKE_ONLY=postfail: a Post that the database refuses, holds up or does not answer, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("postfail"))
     {
@@ -2645,6 +2651,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     recordNoKeyTest(browser);
     recordKeyBackTest(browser);
     changeCheckTest(browser);
+    exactNamesTest(browser);
     postReadsCommittedTest(browser);
     // (Oracle: the steps below are written in the SQL of the other two)
     if (m_oracle)
@@ -8732,6 +8739,216 @@ void toSmokeTest::newRowDefaultsTest(toBrowser *browser)
         data->rollbackPosted();
     wait(300);
     otherSession("drop table " + table);
+}
+
+// A column's name is written into a statement so that it means that column.
+// One whose name begins and ends with the quote character is not taken for
+// a name that is quoted already, which would be the column beside it. And a
+// column of the grid that the table has no more is the database's to
+// refuse, not read as something else of that name.
+void toSmokeTest::exactNamesTest(toBrowser *browser)
+{
+    m_doing = "exact names";
+    const QString table = m_pg ? "tora_exact_names" : "TORA_EXACT_NAMES";
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    // the table in the grid, read again, with Check Changes as wanted
+    const auto shown = [&](bool check)
+    {
+        browser->refresh();
+        waitQuiet(15);
+        if (!openData(browser, table, data, grid))
+            return false;
+        QCheckBox *mark = data->findChild<QCheckBox*>("dataChangeMark");
+        if (!mark)
+            return false;
+        mark->setChecked(check);
+        RecordForm form(data, grid);
+        if (QAction *refresh = form.act("Refresh data"))
+            refresh->trigger();
+        wait(1200);
+        waitQuiet(15);
+        said();
+        return grid->editModel() && grid->editModel()->rowCount() == 1;
+    };
+    const auto settled = [&]
+    {
+        if (data && grid && grid->editModel() && grid->editModel()->changed())
+        {
+            data->cancelEdit();
+            waitQuiet(15);
+        }
+        if (data && data->hasUncommitted())
+        {
+            data->rollbackPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        }
+        if (QCheckBox *mark = data ? data->findChild<QCheckBox*>("dataChangeMark") : nullptr)
+            mark->setChecked(true);
+        wait(500);
+        waitQuiet(15);
+    };
+    // 1. two columns, one named note and one named with the quote characters around it
+    if (!m_oracle)
+    {
+        const QString heading = m_pg ? "\"note\"" : "`note`";
+        const QString twin = m_pg ? "\"\"\"note\"\"\"" : "```note```";
+        QStringList wrong, did;
+        otherSession("drop table if exists " + table);
+        otherSession("create table " + table + " (id int primary key, note varchar(20), " + twin + " varchar(20))");
+        for (const bool check : { true, false })
+        {
+            const QString what = check ? QString("Check Changes on") : QString("Check Changes off");
+            otherChange("delete from " + table);
+            otherChange("insert into " + table + " values (1, 'same', 'same')");
+            if (!shown(check))
+            {
+                wrong << what + ": the Data tab did not show the row";
+                continue;
+            }
+            RecordForm form(data, grid);
+            const int plain = form.column("note"), quoted = form.column(heading);
+            if (plain < 0 || quoted < 0 || plain == quoted)
+            {
+                wrong << what + QString(": the grid has no two columns note and %1").arg(heading);
+                continue;
+            }
+            grid->setCurrentIndex(grid->editModel()->index(0, quoted));
+            grid->editModel()->setData(grid->editModel()->index(0, quoted), "edited", Qt::EditRole);
+            data->save();
+            wait(1500);
+            waitQuiet(15);
+            const QString heard = said();
+            const QString inGrid = grid->editModel()->index(0, plain).data(Qt::EditRole).toString() + "/"
+                                   + grid->editModel()->index(0, quoted).data(Qt::EditRole).toString();
+            if (data->hasUncommitted())
+                data->commitPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+            const QString stored = otherSession("select concat(note, '/', " + twin + ") from " + table);
+            if (stored != "same/edited" || inGrid != "same/edited")
+                wrong << QString("%1: the table holds [%2], the grid showed [%3] (both wanted same/edited); said: %4").arg(what, stored, inGrid, heard.left(120));
+            else
+                did << what;
+            settled();
+        }
+        step(QString("Data tab: of two columns named note and %1, the one typed into is the one written, compared and shown").arg(heading),
+             wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    }
+    // 2. a column named as its table, dropped by somebody since the grid read the table
+    {
+        QString result = "not tried";
+        otherSession(m_oracle ? "drop table " + table : "drop table if exists " + table);
+        otherSession("create table " + table + " (id int primary key, note varchar(20), " + table + " varchar(20))");
+        otherChange("insert into " + table + " values (1, 'same', 'Rome')");
+        if (shown(false))
+        {
+            RecordForm form(data, grid);
+            otherSession("alter table " + table + " drop column " + table);
+            const int note = form.column("note");
+            grid->setCurrentIndex(grid->editModel()->index(0, note));
+            grid->editModel()->setData(grid->editModel()->index(0, note), "edited", Qt::EditRole);
+            data->save();
+            wait(1500);
+            waitQuiet(15);
+            const QString heard = said();
+            result = QString("the Post was refused %1, the change is still there %2, nothing waits for Commit %3")
+                     .arg(!heard.contains("Posted", Qt::CaseSensitive) && !heard.isEmpty()).arg(grid->editModel()->changed()).arg(!data->hasUncommitted());
+            settled();
+            result += "; the table holds [" + otherSession("select note from " + table) + "]; said: " + heard.left(100);
+        }
+        step("Data tab: a column of the grid named as its table and dropped since is not read as the table's row: the Post is refused by the "
+             "database, nothing is posted and the change stays",
+             result.startsWith("the Post was refused 1, the change is still there 1, nothing waits for Commit 1; the table holds [same]"), result);
+    }
+    // 3. columns named by words the language has a meaning of its own for:
+    // one the database answers itself when it stands bare, one it refuses
+    {
+        const QString q = m_mysql ? "`" : "\"";
+        const QString answered = m_oracle ? "USER" : "current_path", refused = m_oracle ? "DATE" : "offset";
+        const QString a = q + answered + q, b = q + refused + q;
+        otherSession(m_oracle ? "drop table " + table : "drop table if exists " + table);
+        otherSession("create table " + table + (m_oracle ? " (ID number primary key, " + a + " varchar2(128), " + b + " varchar2(20))"
+                                                         : " (id int primary key, " + a + " varchar(128), " + b + " varchar(20))"));
+        otherChange("insert into " + table + " values (1, 'kept', 'day')");
+        const QString holds = m_oracle ? "select listagg(ID || '=' || " + a + " || '/' || " + b + ", ' ') within group (order by ID) from " + table
+                              : m_pg ? "select string_agg(id || '=' || coalesce(" + a + ", '') || '/' || coalesce(" + b + ", ''), ' ' order by id) from " + table
+                                     : "select group_concat(concat(id, '=', ifnull(" + a + ", ''), '/', ifnull(" + b + ", '')) order by id separator ' ') from " + table;
+        QStringList wrong, did;
+        const auto posted = [&]()
+        {
+            data->save();
+            wait(1500);
+            waitQuiet(15);
+            const QString heard = said();
+            if (data->hasUncommitted())
+                data->commitPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+            return heard;
+        };
+        // a new row with its key only, in the setting TOra comes with
+        if (!shown(true))
+            wrong << "a new row: the Data tab did not show the table";
+        else
+        {
+            RecordForm form(data, grid);
+            grid->setCurrentIndex(grid->editModel()->index(0, form.column("id")));
+            grid->addRecord();
+            wait(300);
+            const int draft = grid->currentIndex().row();
+            grid->editModel()->setData(grid->editModel()->index(draft, form.column("id")), "2", Qt::EditRole);
+            const QString heard = posted();
+            const QString one = grid->editModel()->index(draft, form.column(answered)).data(Qt::EditRole).toString(),
+                          two = grid->editModel()->index(draft, form.column(refused)).data(Qt::EditRole).toString();
+            const QString stored = otherSession(holds);
+            if (!heard.contains("1 added") || heard.contains("not found again") || one != two || stored != "1=kept/day 2=/")
+                wrong << QString("a new row: the table holds [%1] (wanted 1=kept/day 2=/), the grid shows [%2] and [%3] for the two empty columns; said: %4")
+                         .arg(stored, one, two, heard.left(140));
+            else
+                did << "a new row";
+            settled();
+        }
+        // a copy, which the database makes from the row
+        otherChange("delete from " + table + " where " + (m_oracle ? "ID" : "id") + " <> 1");
+        if (!shown(false))
+            wrong << "a copy: the Data tab did not show the table";
+        else
+        {
+            RecordForm form(data, grid);
+            grid->setCurrentIndex(grid->editModel()->index(0, form.column("id")));
+            grid->duplicateRecord();
+            wait(500);
+            const int copy = grid->currentIndex().row();
+            grid->editModel()->setData(grid->editModel()->index(copy, form.column("id")), "3", Qt::EditRole);
+            const QString heard = posted();
+            const QString stored = otherSession(holds);
+            if (stored != "1=kept/day 3=kept/day")
+                wrong << QString("a copy: the table holds [%1] (wanted 1=kept/day 3=kept/day); said: %2").arg(stored, heard.left(140));
+            else
+                did << "a copy with Check Changes off";
+            settled();
+        }
+        step(QString("Data tab: columns named %1 and %2, words the language has a meaning of its own for, are written and read as the columns: "
+                     "a new row and a copy hold what the table was given").arg(answered, refused),
+             wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    }
+    otherSession(m_oracle ? "drop table " + table : "drop table if exists " + table);
 }
 
 // "Check Changes": before a row is changed or deleted it is locked, counted

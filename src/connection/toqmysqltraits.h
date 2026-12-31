@@ -85,6 +85,8 @@ class toQMySqlTraits: public toConnectionTraits
         	return toSqlLiteral::text(toSqlLiteral::MySql, name);
         }
 
+        QString quoteExact(const QString &name) const override;
+
         QList<QString> primaryKeys(toConnection &, toCache::ObjectRef const&) const override;
 
         QMap<QString, QString> inexactKeys(toConnection &, toCache::ObjectRef const&) const override;

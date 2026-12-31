@@ -102,6 +102,13 @@ QString toOracleTraits::quote(QString const &name) const
         return name.toLower();
 }
 
+QString toOracleTraits::quoteExact(QString const &name) const
+{
+    if (name.isEmpty())
+        return name;
+    return QLatin1Char('"') + name + QLatin1Char('"');
+}
+
 QString toOracleTraits::unQuote(QString const &name) const
 {
     if (name.isEmpty())

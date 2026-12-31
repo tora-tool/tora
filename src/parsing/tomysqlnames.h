@@ -25,4 +25,10 @@ namespace toMySqlNames
      * backticks with a backtick in it doubled. A name already between
      * backticks stays as it is. */
     QString quote(const QString &name);
+
+    /** A name that is known to be the stored one (a column as the server
+     * names it in a result, a row of the catalog): always between
+     * backticks, so that no word of the language and no name that begins
+     * and ends with a backtick is read as something else. */
+    QString exact(const QString &name);
 }

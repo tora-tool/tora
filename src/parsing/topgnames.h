@@ -29,4 +29,10 @@ namespace toPgNames
      * the same name, else in double quotes with a double quote in it
      * doubled. A name already in double quotes stays as it is. */
     QString quote(const QString &name);
+
+    /** A name that is known to be the stored one (a column as the server
+     * names it in a result, a row of the catalog): always in double
+     * quotes, so that no word of the language and no name that begins
+     * and ends with a double quote is read as something else. */
+    QString exact(const QString &name);
 }

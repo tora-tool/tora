@@ -46,6 +46,11 @@ QString toQMySqlTraits::quote(const QString &name) const
     return toMySqlNames::quote(name);
 }
 
+QString toQMySqlTraits::quoteExact(const QString &name) const
+{
+    return toMySqlNames::exact(name);
+}
+
 QString toQMySqlTraits::unQuote(const QString &name) const
 {
     if (name.size() > 1 && name.at(0).toLatin1() == '`' && name.at(name.length() - 1).toLatin1() == '`')

@@ -55,6 +55,20 @@ class toConnectionTraits
         */
         virtual QString quote(const QString &name) const = 0;
 
+        /** A name that is known to be the stored one (a column as a result
+         * names it, a key column of the catalog), written so that a
+         * statement means that column and no other: always between the
+         * database's quote characters. quote() decides by the look of a
+         * name whether it needs them, which a word the language has a
+         * meaning for (USER, CURRENT_DATE) and a name that begins and ends
+         * with the quote character itself do not show.
+         * The default serves a provider that has no rule of its own.
+         */
+        virtual QString quoteExact(const QString &name) const
+        {
+            return quote(name);
+        }
+
         /** Perform the opposite of @ref quote.
         * @param name The name to be un-quoted.
         * @return String addressing table.

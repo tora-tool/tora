@@ -62,8 +62,10 @@ class toQPSqlTraits: public toQSqlTraits
          *  whatever standard_conforming_strings says */
         QString quoteVarchar(const QString &value) const override;
 
-        /** The columns of the table's primary key, quoted where a statement
-         *  needs it; none for a view or a table without one. What the Data
+        QString quoteExact(const QString &name) const override;
+
+        /** The columns of the table's primary key, as the catalog names
+         *  them; none for a view or a table without one. What the Data
          *  tab finds rows by. */
         QList<QString> primaryKeys(toConnection &, toCache::ObjectRef const&) const override;
 

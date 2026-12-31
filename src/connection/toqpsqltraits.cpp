@@ -70,6 +70,11 @@ QString toQPSqlTraits::quote(const QString &name) const
     return toPgNames::quote(name);
 }
 
+QString toQPSqlTraits::quoteExact(const QString &name) const
+{
+    return toPgNames::exact(name);
+}
+
 QString toQPSqlTraits::unQuote(const QString &name) const
 {
     if (name.size() > 1 && name.startsWith('"') && name.endsWith('"'))
@@ -98,7 +103,7 @@ QList<QString> toQPSqlTraits::primaryKeys(toConnection &conn, toCache::ObjectRef
                   " ORDER BY k.position",
                   toQueryParams() << obj.owner() << obj.name());
     while (!query.eof())
-        keys << quote((QString) query.readValue());
+        keys << (QString) query.readValue();
     return keys;
 }
 
@@ -131,7 +136,7 @@ QMap<QString, QString> toQPSqlTraits::inexactKeys(toConnection &conn, toCache::O
     while (!columns.eof())
     {
         // as primaryKeys() names it, in lower case
-        const QString name = quote((QString) columns.readValue()).toLower();
+        const QString name = ((QString) columns.readValue()).toLower();
         const QString type = (QString) columns.readValue();
         const QString kind = (QString) columns.readValue();
         const QString digits = (QString) columns.readValue();

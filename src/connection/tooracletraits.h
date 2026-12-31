@@ -44,6 +44,9 @@ class toOracleTraits: public toConnectionTraits
         */
         QString quote(const QString &name) const override;
 
+        /** The stored name in double quotes (it cannot hold one itself). */
+        QString quoteExact(const QString &name) const override;
+
         /** Perform the opposite of @ref quote.
         * @param name The name to be un-quoted.
         * @return String addressing table.

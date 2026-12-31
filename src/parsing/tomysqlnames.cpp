@@ -73,9 +73,14 @@ bool needsQuotes(const QString &name)
 
 QString quote(const QString &name)
 {
-    if (name.isEmpty() || (name.size() > 1 && name.startsWith('`') && name.endsWith('`')))
+    if ((name.size() > 1 && name.startsWith('`') && name.endsWith('`')) || !needsQuotes(name))
         return name;
-    if (!needsQuotes(name))
+    return exact(name);
+}
+
+QString exact(const QString &name)
+{
+    if (name.isEmpty())
         return name;
     return QChar('`') + QString(name).replace('`', QString::fromLatin1("``")) + QChar('`');
 }

@@ -637,7 +637,7 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
     for (const QString &c : std::as_const(priKeys))
     {
         // quoted where it has to be: a key column named "order" broke the statement
-        SQL += conn.getTraits().quote(c) + ",";
+        SQL += conn.getTraits().quoteExact(c) + ",";
     }
     SQL = SQL + " t.* FROM %1.%2 t ";
     SQL = SQL.arg(conn.getTraits().quote(Owner), conn.getTraits().quote(Table));
@@ -661,7 +661,7 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
         // The key columns are the first of the select list, under their own names.
         QStringList keys;
         for (const QString &c : std::as_const(priKeys))
-            keys << (sortDescending->isChecked() ? conn.getTraits().quote(c) + " DESC" : conn.getTraits().quote(c));
+            keys << (sortDescending->isChecked() ? conn.getTraits().quoteExact(c) + " DESC" : conn.getTraits().quoteExact(c));
         SQL += " ORDER BY " + keys.join(", ");
     }
 
@@ -2150,7 +2150,7 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
                 continue;
             const QString name = Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
             read << Read { name, was.isNull(), was.displayData() };
-            columns << connTraits.quote(name);
+            columns << connTraits.quoteExact(name);
         }
     // (PostgreSQL has a lock of its own for a change that leaves the key as it is: the one an UPDATE takes)
     const QString lock = touch == Touch::Copy ? QString()
@@ -2253,7 +2253,7 @@ QString toResultTableData::byKey(toConnectionSubLoan &conn, const QList<toQValue
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     QString condition;
     for (int i = 1; i < Model->getPriKeys().size() + 1 && i < key.size(); i++)
-        condition += CONJUNCTION.arg(connTraits.quote(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString()),
+        condition += CONJUNCTION.arg(connTraits.quoteExact(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString()),
                                      typedLiteral(conn, i, key.at(i), toSqlLiteral::Find));
     return condition;
 }
@@ -2264,14 +2264,17 @@ std::shared_ptr<toQueryAbstr::Row> toResultTableData::readByKey(toConnectionSubL
     // The copy of the key, then each column by the name of its heading: a
     // value is put under the heading it was read for, also when the table's
     // columns are in another order or under other names than when the grid
-    // read them. A column that is gone is the server's to refuse.
+    // read them. A column that is gone is the server's to refuse: each is
+    // asked for as a column of the table (a bare name that is no column
+    // may be read as something else, on PostgreSQL as the whole row of a
+    // table of that name).
     const int cells = Model->headers().size();
     QStringList names;
     for (const QString &key : Model->getPriKeys())
-        names << connTraits.quote(key);
+        names << QStringLiteral("t.") + connTraits.quoteExact(key);
     for (int i = 1 + Model->getPriKeys().size(); i < cells; ++i)
-        names << connTraits.quote(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString());
-    const QString sql = QStringLiteral("SELECT %1 FROM %2.%3 WHERE 1=1 %4")
+        names << QStringLiteral("t.") + connTraits.quoteExact(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString());
+    const QString sql = QStringLiteral("SELECT %1 FROM %2.%3 t WHERE 1=1 %4")
                         .arg(names.join(QStringLiteral(", ")), connTraits.quote(Owner), connTraits.quote(Table), byKey);
     // (the step may be given up while it still runs: what it reads is its own)
     const auto row = std::make_shared<toQueryAbstr::Row>();
@@ -2314,12 +2317,12 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
     {
         // set new value in update statement
         if (cell.newValue.isNull())
-            sqlValuePlaceHolders << ASSIGNMENT.arg(connTraits.quote(cell.columnName), QString("NULL"));
+            sqlValuePlaceHolders << ASSIGNMENT.arg(connTraits.quoteExact(cell.columnName), QString("NULL"));
         else
             // as a text in quotes, like the values of the key below and of a new
             // row: the database turns it into the type of the column. It stood
             // there bare, which only a number survived.
-            sqlValuePlaceHolders << ASSIGNMENT.arg(connTraits.quote(cell.columnName),
+            sqlValuePlaceHolders << ASSIGNMENT.arg(connTraits.quoteExact(cell.columnName),
                                                    typedLiteral(conn, cell.column, toQValue(cell.newValue.editData()), toSqlLiteral::Store));
     }
     // the one row under the key, locked and as it was read
@@ -2350,7 +2353,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
         const QList<QString> &keys = Model->getPriKeys();
         QStringList names;
         for (const QString &name : keys)
-            names << connTraits.quote(name);
+            names << connTraits.quoteExact(name);
         QList<toQValue> answer;
         postBounded(QStringLiteral("SAVEPOINT tora_change"));
         try
@@ -2535,7 +2538,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
 
     QStringList quoted;
     for (const QString &name : std::as_const(names))
-        quoted << connTraits.quote(name);
+        quoted << connTraits.quoteExact(name);
     QString sql = INSERT.arg(connTraits.quote(Owner), connTraits.quote(Table), quoted.join(QStringLiteral(", ")), values.join(QLatin1Char(',')));
     // The copy: every column the table has, also one the grid does not show,
     // from the row as it is stored now; not what the database computes or
@@ -2559,11 +2562,11 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
                 gone.removeAll(names.at(typed));
             if (typed < 0 && (computed.contains(column) || numbered.contains(column)))
                 continue;
-            into << connTraits.quote(column);
-            from << (typed >= 0 ? values.at(typed) : connTraits.quote(column));
-            given << (typed >= 0 ? values.at(typed) : QStringLiteral("tora_r.") + connTraits.quote(column));
+            into << connTraits.quoteExact(column);
+            from << (typed >= 0 ? values.at(typed) : connTraits.quoteExact(column));
+            given << (typed >= 0 ? values.at(typed) : QStringLiteral("tora_r.") + connTraits.quoteExact(column));
             if (typed < 0)
-                fetched << connTraits.quote(column);
+                fetched << connTraits.quoteExact(column);
         }
         if (!gone.isEmpty())
             throw tr("%1.%2 has no column %3 any more, and a value was typed into it: the row was not copied, nothing was posted. "
@@ -2653,7 +2656,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     {
         QStringList names;
         for (const QString &name : keys)
-            names << connTraits.quote(name);
+            names << connTraits.quoteExact(name);
         QList<toQValue> answer;
         // A table with a rule in place of its INSERT takes no RETURNING: it is
         // sent the plain INSERT, and the row is not read back. PostgreSQL
