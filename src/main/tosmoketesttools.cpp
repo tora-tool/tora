@@ -5338,6 +5338,69 @@ static bool processThere(qulonglong id)
 #endif
 }
 
+// What stands in the status bar all the time says what it is for: no bare
+// name of the code ("SciTe", "None") is left there.
+void toSmokeTest::statusBarTest()
+{
+    m_doing = "status bar words";
+    const auto standing = [this]
+    {
+        QStringList all;
+        for (QWidget *each : m_window->statusBar()->findChildren<QWidget*>())
+        {
+            if (!each->isVisible())
+                continue;
+            if (auto *button = qobject_cast<QAbstractButton*>(each))
+                all << button->text();
+            else if (auto *label = qobject_cast<QLabel*>(each); label && !label->text().contains('<'))
+                all << label->text();
+        }
+        all.removeAll(QString());
+        return all;
+    };
+    toHighlighterTypeButton &ways = toHighlighterTypeButtonSingle::Instance();
+    const auto way = [&ways] { return !ways.isVisible() ? QString("hidden") : ways.text() + (ways.isEnabled() ? "" : " (grey)"); };
+    QString with = "no editor", without, focus;
+    QStringList words;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+            if (auto *sheet = qobject_cast<toWorksheet*>(tool->createWindow()))
+            {
+                wait(300);
+                m_window->activateWindow();
+                if (m_window->windowHandle())
+                    m_window->windowHandle()->requestActivate();
+                sheet->editor()->setFocus();
+                wait(200);
+                // (a test run without the desktop's keyboard cannot give the editor the focus)
+                focus = QApplication::focusWidget() == sheet->editor() ? "had" : "not to be had";
+                with = way();
+                words = standing();
+                // the focus leaves the editor for no other one
+                sheet->editor()->clearFocus();
+                wait(200);
+                without = way();
+                words << standing();
+                sheet->editor()->setModified(false);
+                toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+                wait(300);
+                break;
+            }
+    QStringList bare;
+    for (const QString &word : std::as_const(words))
+        if (word == "None" || word == "Oracle" || word == "QsciSql" || word == "MySQL" || word == "PostgreSQL"
+#ifndef TORA_EXPERIMENTAL
+                || word == "SciTe"
+#endif
+           )
+            bare << word;
+    step("Status bar: the way the editor colors its text is named as that, stays (greyed) when the editor is left, and no bare name of the code stands there",
+         bare.isEmpty() && (focus != "had" || (with.startsWith("Highlighting: ") && !with.endsWith("(grey)")
+                                               && without.startsWith("Highlighting: ") && without.endsWith("(grey)"))),
+         QString("focus %1; with the editor: %2; with the focus gone from it: %3; bare names: %4; standing: %5")
+         .arg(focus, with, without, bare.isEmpty() ? "none" : bare.join(", "), words.join(" | ").left(300)));
+}
+
 // The Assistant panel's terminal with a program of the test's own, set as
 // the agent "of your own": what it writes is drawn, the panel says when it
 // ends by itself, and a program still running is ended when a new one is

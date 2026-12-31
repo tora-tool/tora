@@ -1082,8 +1082,8 @@ void toSqlText::focusInEvent(QFocusEvent *e)
 void toSqlText::focusOutEvent(QFocusEvent *e)
 {
     m_haveFocus = false;
+    // (greyed, it goes on showing this editor's way: "off" would say what is not so)
     toHighlighterTypeButtonSingle::Instance().setDisabled(true);
-    toHighlighterTypeButtonSingle::Instance().setValue(None);
     unScheduleParsing();
     super::focusOutEvent(e);
 }
@@ -1527,12 +1527,43 @@ toHighlighterTypeButton::toHighlighterTypeButton(QWidget *parent, const char *na
     : toToggleButton(ENUM_REF(toSqlText, HighlighterTypeEnum), parent, name)
 {
     setToolTip(tr("How the editor in front colors its text. Click for the next way."));
+    named();
 }
 
 toHighlighterTypeButton::toHighlighterTypeButton()
     : toToggleButton(ENUM_REF(toSqlText, HighlighterTypeEnum), NULL)
 {
     setToolTip(tr("How the editor in front colors its text. Click for the next way."));
+    named();
+}
+
+void toHighlighterTypeButton::named()
+{
+    // the keys are names of the code: the button says what they are for
+    const QMetaEnum ways = ENUM_REF(toSqlText, HighlighterTypeEnum);
+    QStringList labels;
+    for (int i = 0; i < ways.keyCount(); ++i)
+        switch (ways.value(i))
+        {
+            case toSqlText::None:
+                labels << tr("Highlighting: off");
+                break;
+            case toSqlText::QsciSql:
+                labels << tr("Highlighting: SQL");
+                break;
+            default:
+                labels << tr("Highlighting: %1").arg(QString::fromLatin1(ways.key(i)));
+        }
+    setLabels(labels);
+    // nothing to say before an editor has had the focus
+    hide();
+}
+
+void toHighlighterTypeButton::changeEvent(QEvent *e)
+{
+    if (e->type() == QEvent::EnabledChange && isEnabled())
+        show();
+    toToggleButton::changeEvent(e);
 }
 
 QColor toSqlText::lightCyan =  QColor(Qt::cyan).lighter(180);

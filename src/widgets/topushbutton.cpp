@@ -198,7 +198,7 @@ toToggleButton::toToggleButton(QMetaEnum const& e, QWidget *parent, const char* 
     setObjectName(name);
     setFocusPolicy(Qt::NoFocus);
     setFlat(true);
-    setText(m_enum.key(m_idx));
+    setText(shown(m_idx));
 
     connect(this, &toToggleButton::released, this, qOverload<>(&toToggleButton::toggle));
 }
@@ -226,6 +226,18 @@ void toToggleButton::enablePopUp()
     connect(listView, &QListView::clicked, this, qOverload<const QModelIndex &>(&toToggleButton::toggle));
 }
 
+void toToggleButton::setLabels(const QStringList &labels)
+{
+    m_labels = labels;
+    setText(shown(m_idx));
+}
+
+QString toToggleButton::shown(int idx) const
+{
+    const QString label = m_labels.value(idx);
+    return label.isEmpty() ? QString::fromLatin1(m_enum.key(idx)) : label;
+}
+
 void toToggleButton::setValue(int val)
 {
     for (int idx = 0; idx < m_enum.keyCount(); idx++)
@@ -233,7 +245,7 @@ void toToggleButton::setValue(int val)
         if (val == m_enum.value(idx))
         {
             m_idx = idx;
-            setText(m_enum.key(m_idx));
+            setText(shown(m_idx));
         }
     }
 }
@@ -245,7 +257,7 @@ void toToggleButton::setValue(QString const& val)
         if (val == m_enum.key(idx))
         {
             m_idx = idx;
-            setText(m_enum.key(m_idx));
+            setText(shown(m_idx));
         }
     }
 }
@@ -257,8 +269,8 @@ void toToggleButton::toggle()
         return;
 
     int idx = ++m_idx < m_enum.keyCount() ? m_idx : m_idx=0;
-    setText(m_enum.key(idx));
-    emit toggled(text());
+    setText(shown(idx));
+    emit toggled(QString::fromLatin1(m_enum.key(idx)));
     emit toggled(m_enum.value(idx));
 }
 

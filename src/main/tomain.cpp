@@ -753,7 +753,10 @@ void toMain::createStatusbar()
     connect(&toConnectionRegistrySing::Instance(), &QAbstractItemModel::rowsInserted, this, &toMain::connectionsAdded);
 
     toEditorTypeButtonSingle::Instance().setDisabled(true);
+#ifdef TORA_EXPERIMENTAL
+    // (without the experimental editors there is one kind, and nothing to choose)
     statusBar()->addPermanentWidget(&toEditorTypeButtonSingle::Instance());
+#endif
 
     toHighlighterTypeButtonSingle::Instance().setDisabled(true);
     statusBar()->addPermanentWidget(&toHighlighterTypeButtonSingle::Instance());

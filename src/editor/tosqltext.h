@@ -363,6 +363,10 @@ class toHighlighterTypeButton : public toToggleButton
     public:
         toHighlighterTypeButton(QWidget *parent, const char *name = 0);
         toHighlighterTypeButton();
+    protected:
+        void changeEvent(QEvent *e) override;
+    private:
+        void named();
 };
 
 // this one will be usually parented by QStatusBar

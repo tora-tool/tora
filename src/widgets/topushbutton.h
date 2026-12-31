@@ -129,6 +129,10 @@ class toToggleButton : public QPushButton
         void setValue(QString const&);
 
         void enablePopUp();
+
+        /** What the button shows for each value, in the order of the enum's
+         * keys; a value without one shows its key. */
+        void setLabels(const QStringList &labels);
     protected slots:
         virtual void toggle();
         virtual void toggle(const QModelIndex&);
@@ -140,8 +144,11 @@ class toToggleButton : public QPushButton
         bool gestureEvent(QGestureEvent *event);
         void focusOutEvent(QFocusEvent *e) override;
 
+        QString shown(int idx) const;
+
         QMetaEnum m_enum;
         int m_idx;
+        QStringList m_labels;
 
         /* TapAndHoldGesture list menu part */
         QListView *listView;

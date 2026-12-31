@@ -134,7 +134,8 @@ and panels.
 From left to right: the last message (the arrow button at the right lists
 the earlier ones), the memory TOra uses, an orange **Uncommitted changes**
 badge while a connection has changes not yet committed, the progress of a
-local index being built, the editor's position (**Row**, **Col**), and an
+local index being built, how the editor colors its text (**Highlighting**;
+a click changes it), the editor's position (**Row**, **Col**), and an
 indicator that turns while queries run in the background.
 
 ## The AI Assistant {#assistant}

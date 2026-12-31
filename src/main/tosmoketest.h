@@ -210,6 +210,7 @@ class toSmokeTest : public QObject
         void oldToolsTest(class toBrowser *browser);
         void lookPictures();
         void terminalTest();
+        void statusBarTest();
         void shot();
         void postgresBodyTest(class toBrowser *browser);
         void postgresEditorTest(class toWorksheet *sheet);
