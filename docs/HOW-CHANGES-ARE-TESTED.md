@@ -69,8 +69,12 @@ set. [RELEASING.md](../RELEASING.md) shows how to run it.
 - Between releases a fix is tested on Linux, in one look, with the part of
   the smoke test that concerns it. The other looks, Windows and macOS are
   covered by the runs before a release.
-- Oracle 19c is the oldest supported version. Day to day the tests run on
-  a current Oracle release, and the independent session runs on 19c.
+- Oracle 19c is the oldest version the tests run on. Day to day they run
+  on a current Oracle release, and the independent session runs on 19c.
+- Oracle 12.1 works, but it is not tested with each release. It was
+  checked once, in December 2026 on 12.1.0.2: the SQL Editor, the Schema
+  Browser, the Data tab, import, extraction and the PL/SQL debugger behaved
+  there as on 19c.
 - A test shows that the cases someone thought of work. What nobody thought
   of is found by the independent session, by testers of the alphas, and by
   users: please report it with the

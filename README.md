@@ -204,6 +204,9 @@ TOra, is a choice in Preferences, PL/SQL Debugger; Test Debugging in the
 debugger's window says which works for a connection and what a DBA has to
 grant.
 
+Oracle 12.1 works, but it is not tested with each release: it was checked
+once, on 12.1.0.2 in December 2026.
+
 Known limits: MySQL and MariaDB show a DATETIME(6) to the millisecond;
 after a CALL on MySQL TOra cannot tell whether the procedure committed.
 Import Table Data is under Database > Import, and on a table's page in
