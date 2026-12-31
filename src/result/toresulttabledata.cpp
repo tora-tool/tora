@@ -1367,13 +1367,19 @@ bool toResultTableData::postChanges()
     const bool began = Session.isNull();
     // the session this Post opened goes back: the tab then holds no
     // transaction and does not read as having uncommitted work
-    const auto giveBack = [this]
+    // (while that takes its time the line keeps the reason, which stands nowhere else)
+    const auto giveBack = [this](const QString &reason)
     {
         if (!Session)
             return;
         try
         {
-            postStep([](toConnectionSubLoan &loan) { loan->rollback(); return 0u; });
+            postStep([](toConnectionSubLoan &loan)
+            {
+                toTestBarrier::at("post.giveback");
+                loan->rollback();
+                return 0u;
+            }, Step::Write, reason.simplified());
         }
         catch (const PostAbandoned &) { throw; }
         catch (...)
@@ -1392,7 +1398,7 @@ bool toResultTableData::postChanges()
     {
         // no session to post in, or one that takes no savepoint: the edits stay
         if (began)
-            giveBack();
+            giveBack(str);
         Utils::toStatusMessage(str);
         ProgressBar->setVisible(false);
         showUncommitted();
@@ -1644,7 +1650,7 @@ bool toResultTableData::postChanges()
     }
     // nothing was posted before this
     if (error && began)
-        giveBack();
+        giveBack(refused);
     showUncommitted();
     if (error)
         return false;

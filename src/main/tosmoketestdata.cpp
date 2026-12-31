@@ -1080,6 +1080,47 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             shows(table, 2);
             ready();
         }
+        // A first Post that is refused gives its session back, which is a step
+        // of its own. When that step takes its time, the line that says it
+        // waits does not stay over the reason.
+        QString reasonStays = "not tried";
+        {
+            shows(table, 2);
+            ready();
+            QTimer giver;
+            // (held from when the step comes to it, long enough for the line that says it waits)
+            bool held = false;
+            int heldFor = 0;
+            connect(&giver, &QTimer::timeout, &giver, [&held, &heldFor]
+            {
+                if (!toTestBarrier::reached("post.giveback"))
+                    return;
+                held = true;
+                if ((heldFor += 100) >= 1500)
+                    toTestBarrier::open("post.giveback");
+            });
+            toTestBarrier::arm("post.giveback");
+            const bool none = !data->hasUncommitted();
+            giver.start(100);
+            const QJsonObject taken = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "ID", "1" } } } });
+            giver.stop();
+            toTestBarrier::open("post.giveback");
+            wait(400);
+            const QString line = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+            const QString refusal = taken.value("error").toString().simplified();
+            reasonStays = QString("nothing was posted before %1, giving the session back was held %2, the call was refused %3, the line shows %4")
+                          .arg(none).arg(held).arg(!refusal.isEmpty())
+                          .arg(line.contains("Posting: waiting") ? QString("that it waits") : line.isEmpty() ? QString("nothing")
+                               : refusal.contains(line.left(30)) ? QString("the reason") : QString("something else"));
+            reasonStays += " [" + line.left(80) + "] for [" + refusal.left(80) + "]";
+            if (grid->editModel())
+                grid->revertChanges();
+            shows(table, 2);
+            ready();
+        }
+        step("Data tab: after a refused first Post the reason stays in the status line when giving the session back takes its time",
+             reasonStays.startsWith("nothing was posted before 1, giving the session back was held 1, the call was refused 1, the line shows the reason"),
+             reasonStays);
         // A row that takes longer to read back than a write may wait for a
         // lock: the Post stands. Past the limit of a read it is refused, and
         // what was posted before it still waits for its Commit.
