@@ -148,7 +148,7 @@ class toResultModel : public QAbstractTableModel
             QString           datatype;    /* data type from queryDescribe */
             bool              nullAllowed = true; /* data can be null */
             bool              rounded = false;    /* given less exactly than the database holds it */
-            bool              unread = false;     /* not read: the cells show the name of the type */
+            bool              unread = false;     /* not read whole: what a cell shows does not tell two values apart */
             Qt::Alignment     align;       /* alignment */
         };
 

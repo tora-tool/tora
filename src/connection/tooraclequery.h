@@ -127,9 +127,18 @@ class oracleQuery : public queryImpl
             for (unsigned position = 1; it != col.end(); ++it, ++position)
             {
                 toCache::ColumnDescription desc;
-                // a column left out of the fetch, or fetched and given back unread
+                // A named type (an object, a collection, ANYDATA, a geometry): left out
+                // of the fetch, given back unread, or shown as far as its reader goes.
+                // Only an XMLTYPE is read as the text it is.
                 if (const trotl::BindPar *define = Query->_all_defines && position <= Query->get_column_count() ? Query->_all_defines[position].get() : nullptr)
-                    desc.Unread = dynamic_cast<const trotl::BindParSkipped*>(define) || dynamic_cast<const trotl::BindParObjectHeld*>(define);
+                {
+                    bool whole = dynamic_cast<const trotl::BindParXmlText*>(define);
+#ifdef ORACLE_HAS_XML
+                    whole = whole || dynamic_cast<const trotl::BindParXML*>(define);
+#endif
+                    desc.Unread = dynamic_cast<const trotl::BindParSkipped*>(define) || dynamic_cast<const trotl::BindParObjectHeld*>(define)
+                                  || ((*it)->_data_type == SQLT_NTY && !whole);
+                }
                 desc.Name = QString::fromUtf8( (*it)->_name.c_str() );
                 desc.Datatype = QString::fromUtf8( (*it)->typeName().c_str() );
 

@@ -2059,14 +2059,21 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
     }
     if (m_oracle)
     {
-        // ---- a value TOra does not read (an object, a VARRAY) goes by the database's mark as well
+        // ---- a value TOra does not read whole (an object, a VARRAY, ANYDATA, a geometry) goes by the database's mark as well
         const QString held = "TORA_KEY_HELD";
         runAll({ dropOf(held) });
         otherSession("create or replace type TORA_KEY_OT as object (n number)");
-        const QString made = runAll({ "create table " + held + " (id integer primary key, name varchar2(20), list sys.odcinumberlist, thing TORA_KEY_OT, "
-                                      "pad varchar2(3000))",
-                                      "insert into " + held + " select level, 'n' || level, sys.odcinumberlist(level), TORA_KEY_OT(level), rpad('x', 3000, 'x') "
-                                      "from dual connect by level <= 9" });
+        // (a database without the geometry type has the table without that column)
+        const QString columns = " (id integer primary key, name varchar2(20), list sys.odcinumberlist, thing TORA_KEY_OT, anything sys.anydata, "
+                                "pad varchar2(3000)";
+        const QString values = " select level, 'n' || level, sys.odcinumberlist(level), TORA_KEY_OT(level), sys.anydata.convertraw(hextoraw('AA')), "
+                               "rpad('x', 3000, 'x')";
+        const QString point = "mdsys.sdo_geometry(2001, null, mdsys.sdo_point_type(%1, 2, null), null, null)";
+        QString made = runAll({ "create table " + held + columns + ", shape mdsys.sdo_geometry)",
+                                "insert into " + held + values + ", " + point.arg("level") + " from dual connect by level <= 9" });
+        const bool shaped = made.isEmpty();
+        if (!shaped)
+            made = runAll({ dropOf(held), "create table " + held + columns + ")", "insert into " + held + values + " from dual connect by level <= 9" });
         QStringList wrong;
         const auto expect = [&](const char *what, const QString &id, bool posted, bool wanted)
         {
@@ -2093,6 +2100,15 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         else
         {
             said();
+            // each of the two is known as a column whose values are not read, and no other is:
+            // one of them alone would make the refusals below
+            const auto &heads = grid->editModel()->headers();
+            const QString unread = QString("LIST %1, THING %2, ANYTHING %3, SHAPE %4, NAME %5, PAD %6")
+                                   .arg(heads.value(column("LIST")).unread).arg(heads.value(column("THING")).unread)
+                                   .arg(heads.value(column("ANYTHING")).unread).arg(shaped ? heads.value(column("SHAPE")).unread : true)
+                                   .arg(heads.value(column("NAME")).unread).arg(heads.value(column("PAD")).unread);
+            if (unread != "LIST 1, THING 1, ANYTHING 1, SHAPE 1, NAME 0, PAD 0")
+                wrong << "columns described as not read whole: " + unread;
             // (rows 1 and 2 are stored together, row 9 far from them; a delete that is posted is rolled back)
             expect("nobody changed anything, the row deleted", "9", erase("9"), true);
             otherChange("update " + held + " set list = sys.odcinumberlist(7, 8) where id = 1");
@@ -2103,9 +2119,21 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             expect("somebody stored another object, the row deleted", "5", erase("5"), false);
             const bool sent = set(rowOf("ID", "5"), "NAME", "mine") && post();
             expect("somebody stored another object, another cell changed", "5", sent, true);
+            shows(held, 9);
+            said();
+            otherChange("update " + held + " set anything = sys.anydata.convertraw(hextoraw('BB')) where id = 7");
+            expect("somebody stored another ANYDATA, the row deleted", "7", erase("7"), false);
+            if (shaped)
+            {
+                shows(held, 9);
+                said();
+                otherChange("update " + held + " set shape = " + point.arg("50") + " where id = 3");
+                expect("somebody stored another geometry, the row deleted", "3", erase("3"), false);
+            }
         }
-        step("Data tab, Oracle: a row whose object or VARRAY value somebody else replaced since the rows were read is not deleted; "
-             "an untouched row is, and another cell of the row is written", wrong.isEmpty(), wrong.join(" | "));
+        step("Data tab, Oracle: a row whose object, VARRAY, ANYDATA or geometry somebody else replaced since the rows were read is not deleted; "
+             "an untouched row is, and another cell of the row is written", wrong.isEmpty(),
+             wrong.isEmpty() ? QString(shaped ? "with a geometry column" : "this database has no geometry type: run without that column") : wrong.join(" | "));
         if (data && data->hasUncommitted())
             data->rollbackPosted();
         if (grid)
@@ -10735,6 +10763,11 @@ void toSmokeTest::changeCheckTest(toBrowser *browser)
             waitUntil([&] { return !longData->hasUncommitted(); }, 15);
             const bool third = name("Bert", "Ben");
             const QString heardThird = said();
+            // (after the tab's own Commit a row with such a value is deleted only once the rows are read again)
+            longData->refreshWarn();
+            waitQuiet(15);
+            waitUntil([&] { return longGrid->editModel() && form.rowOf("NAME", "Eve") >= 0; }, 15);
+            said();
             longGrid->setCurrentIndex(longGrid->editModel()->index(form.rowOf("NAME", "Eve"), form.column("NAME")));
             longGrid->deleteRecord();
             wait(1200);

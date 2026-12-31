@@ -280,8 +280,9 @@ class TORA_EXPORT toCache : public QObject
              *  a time with more digits of a second than the driver keeps.
             */
             bool Rounded = false;
-            /** The values are not read: each cell shows the name of the
-             *  column's type in their place (an object type without a reader).
+            /** The values are not read whole: a cell shows the name of the
+             *  column's type, or what a reader makes of the value, and that
+             *  does not tell two values apart (an object, a collection).
             */
             bool Unread = false;
             /** Comment on column (Only filled out in column cache.
