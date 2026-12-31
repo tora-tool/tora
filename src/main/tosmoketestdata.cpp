@@ -2469,6 +2469,14 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         keyChangedTest(browser);
         return;
     }
+    // TORA_SMOKE_ONLY=postfail: a Post that the database refuses, holds up or does not answer, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("postfail"))
+    {
+        if (!m_oracle)
+            lostSessionTest(browser);
+        dataFailuresTest(browser);
+        return;
+    }
     // TORA_SMOKE_ONLY=slashmode: a session that reads a backslash as itself, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("slashmode"))
     {

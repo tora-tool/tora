@@ -468,12 +468,21 @@ void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
     }
     const QStringList w = words(all);
     QSqlQuery query(db);
+    // TOra's BEGIN is the first word to a session the server may have closed
+    const auto begin = [&]()
+    {
+        if (query.exec(QString::fromLatin1("BEGIN")))
+            return;
+        const QSqlError error = query.lastError();
+        if (gone(error))
+            throw sessionGone() + QString::fromLatin1("\n\n") + ErrorString(error).trimmed();
+        throw ErrorString(error, QString::fromLatin1("BEGIN"));
+    };
     // A savepoint opens a transaction on Oracle; PostgreSQL wants one open
     // (the Data tab sets one before each post)
     if (w.value(0) == "SAVEPOINT" && status() == Idle)
     {
-        if (!query.exec(QString::fromLatin1("BEGIN")))
-            throw ErrorString(query.lastError(), QString::fromLatin1("BEGIN"));
+        begin();
         Open = true;
         Aborted = Savepoint = false;
         return;
@@ -498,14 +507,7 @@ void toQPSqlConnectionSub::beforeStatement(QSqlDatabase &db, const QString &sql)
             // back. What looks like a read is asked about when its rows
             // are read (settle).
             Open = Aborted = Savepoint = UserBegan = Unsettled = false;
-            if (!query.exec(QString::fromLatin1("BEGIN")))
-            {
-                // the first word to a session the server has closed
-                const QSqlError error = query.lastError();
-                if (gone(error))
-                    throw sessionGone() + QString::fromLatin1("\n\n") + ErrorString(error).trimmed();
-                throw ErrorString(error, QString::fromLatin1("BEGIN"));
-            }
+            begin();
             Open = Began = true;
             Unsettled = queryShaped(w);
             break;
