@@ -441,11 +441,12 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
     }
     else
         step("Data tab: a refused value corrected in its cell is posted as corrected, and the Post before it stays", false, "the rows could not be put back");
-    // 4a. the refused row is left by a click on another row: cursor and mark
-    // are back in it, and the hand that moves before it lets go asks nothing
+    // 4a. the refused row is left by a click on another row, by a key or by
+    // a row's number: cursor and mark are back in it, and the hand that moves
+    // before it lets go asks nothing
     {
-        const QString stepName = "Data tab: a click on another row whose Post the database refuses leaves cursor and mark in the row that was edited, "
-                                 "and the rest of that click does nothing";
+        const QString stepName = "Data tab: a click, a key or a row's number that leaves a row whose Post the database refuses leaves cursor and mark "
+                                 "in the row that was edited, and the rest of a click does nothing";
         if (fresh())
         {
             const auto marks = [&]()
@@ -463,6 +464,14 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             {
                 QMouseEvent event(type, at, grid->viewport()->mapToGlobal(at), button, held, Qt::NoModifier);
                 QApplication::sendEvent(grid->viewport(), &event);
+            };
+            // Cancel, as the user presses it: the rows are shown as the table holds them again
+            const auto putBack = [&]()
+            {
+                data->cancelEdit();
+                waitQuiet(15);
+                waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 2 && rowOf("NAME", "one") >= 0 && rowOf("NAME", "two") >= 0; }, 10);
+                said();
             };
             const bool typed = set(rowOf("ID", "1"), "NAME", QString(200, QChar('x')));
             said();
@@ -482,19 +491,59 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             const bool back = edited >= 0 && grid->currentIndex().row() == edited && marks() == QString::number(edited) && grid->rowToCopy();
             const bool still = grid->editModel()->changed();
             // with nothing to post, the next click is an ordinary one
-            grid->revertChanges();
-            wait(300);
+            putBack();
             const int next = rowOf("ID", "2");
             const QPoint there = grid->visualRect(grid->editModel()->index(next, column("NAME"))).center();
             mouse(QEvent::MouseButtonPress, there, Qt::LeftButton, Qt::LeftButton);
             mouse(QEvent::MouseButtonRelease, there, Qt::LeftButton, Qt::NoButton);
             wait(300);
             const bool ordinary = next >= 0 && grid->currentIndex().row() == next && marks() == QString::number(next);
+            // the same row left by a key, and by a click on the other row's number
+            QStringList otherWays;
+            bool otherBack = true;
+            for (const QString &way : { QString("Down"), QString("Up"), QString("the row's number") })
+            {
+                putBack();
+                const int from = rowOf("ID", way == "Up" ? "2" : "1"), to = rowOf("ID", way == "Up" ? "1" : "2");
+                const bool typedSo = set(from, "NAME", QString(200, QChar('x')));
+                said();
+                QString heardSo;
+                bool aimed = true;
+                if (way == "the row's number")
+                {
+                    // the numbers are the grid's own header
+                    QHeaderView *numbers = grid->verticalHeader();
+                    const QPoint number(numbers->viewport()->width() / 2, numbers->sectionViewportPosition(to) + numbers->sectionSize(to) / 2);
+                    aimed = numbers->isVisible() && numbers->logicalIndexAt(number) == to;
+                    const auto pressed = [&](QEvent::Type type, Qt::MouseButtons held)
+                    {
+                        QMouseEvent event(type, number, numbers->viewport()->mapToGlobal(number), Qt::LeftButton, held, Qt::NoModifier);
+                        QApplication::sendEvent(numbers->viewport(), &event);
+                    };
+                    pressed(QEvent::MouseButtonPress, Qt::LeftButton);
+                    heardSo = said();
+                    pressed(QEvent::MouseButtonRelease, Qt::NoButton);
+                }
+                else
+                {
+                    QKeyEvent press(QEvent::KeyPress, way == "Up" ? Qt::Key_Up : Qt::Key_Down, Qt::NoModifier);
+                    QApplication::sendEvent(grid, &press);
+                }
+                heardSo += said();
+                wait(300);
+                const bool refusedSo = !(heardSo + said()).isEmpty();
+                const bool here = typedSo && aimed && refusedSo && grid->currentIndex().row() == from && marks() == QString::number(from) && grid->rowToCopy()
+                                  && grid->editModel()->changed();
+                otherBack = otherBack && here;
+                otherWays << QString("%1: cursor in row %2, marked [%3], edited row %4, refused: %5%6").arg(way).arg(grid->currentIndex().row())
+                             .arg(marks()).arg(from).arg(refusedSo).arg(aimed ? QString() : QString(", the press missed the number"));
+            }
+            putBack();
             const QString stored = print(table, "id", "name");
-            step(stepName, typed && !first.isEmpty() && backAtOnce && again.isEmpty() && back && still && ordinary && stored == "1=one,2=two",
-                 QString("after the press: %1; after the release: %2; said on the move: [%3]; row still in edit: %4; the next click is ordinary: %5; "
-                         "said on the press: [%6]; the table holds [%7]")
-                 .arg(pressed, after, again.left(60)).arg(still).arg(ordinary).arg(first.left(60), stored));
+            step(stepName, typed && !first.isEmpty() && backAtOnce && again.isEmpty() && back && still && ordinary && otherBack && stored == "1=one,2=two",
+                 QString("%4; after the press: %1; after the release: %2; said on the move: [%3]; row still in edit: %5; the next click is ordinary: %6; "
+                         "said on the press: [%7]; the table holds [%8]")
+                 .arg(pressed, after, again.left(40), otherWays.join("; ")).arg(still).arg(ordinary).arg(first.left(40), stored));
         }
         else
             step(stepName, false, "the rows could not be put back");

@@ -33,6 +33,7 @@
  * END_COMMON_COPYRIGHT_HEADER */
 
 #include <QtWidgets/QMessageBox>
+#include <QtWidgets/QHeaderView>
 #include "core/toquestion.h"
 #include "tools/toresulttableviewedit.h"
 #include "tools/toresultoneline.h"
@@ -116,6 +117,16 @@ void toResultTableViewEdit::queryIn(QSharedPointer<toConnectionSubLoan> &session
             &toResultTableViewEdit::revertChanges);
 
     verticalHeader()->setVisible(true);
+    // a press on a row's number, or the pointer drawn over the numbers: the
+    // view has moved the cursor and marked that row by now
+    const auto numberTaken = [this](int row)
+    {
+        if (SentBack && selectionModel() && currentIndex().isValid() && currentIndex().row() != row)
+            selectionModel()->select(currentIndex(), QItemSelectionModel::ClearAndSelect);
+        SentBack = false;
+    };
+    connect(verticalHeader(), &QHeaderView::sectionPressed, this, numberTaken);
+    connect(verticalHeader(), &QHeaderView::sectionEntered, this, numberTaken);
 }
 
 toResultModel* toResultTableViewEdit::allocModel(toEventQuery *query)
@@ -220,22 +231,34 @@ void toResultTableViewEdit::keyPressEvent(QKeyEvent * event)
         deleteAsked();
         return;
     }
-    toResultTableView::keyPressEvent(event);
+    markAfter([&] { toResultTableView::keyPressEvent(event); });
 }
 
-// The view moves the cursor to the cell that is pressed first and marks it
-// afterwards. Where the cursor did not stay in that row, the mark goes with
-// the cursor, and a drag or the release of this press does nothing more.
+void toResultTableViewEdit::sendBack(const QModelIndex &cell)
+{
+    SentBack = true;
+    if (selectionModel())
+        selectionModel()->setCurrentIndex(cell, QItemSelectionModel::ClearAndSelect);
+}
+
+// The view moves the cursor first and marks afterwards, for a key as for a
+// press: the mark it makes after the cursor was sent back is of the row
+// that was not entered.
+bool toResultTableViewEdit::markAfter(const std::function<void()> &handled)
+{
+    SentBack = false;
+    handled();
+    const bool was = SentBack;
+    SentBack = false;
+    if (was && selectionModel() && currentIndex().isValid())
+        selectionModel()->select(currentIndex(), QItemSelectionModel::ClearAndSelect);
+    return was;
+}
+
 void toResultTableViewEdit::mousePressEvent(QMouseEvent *event)
 {
-    const QModelIndex hit = indexAt(event->position().toPoint());
-    const int row = hit.isValid() && (hit.flags() & Qt::ItemIsEnabled) ? hit.row() : -1;
-    toResultTableView::mousePressEvent(event);
-    // (a press on a row's number marks before it moves the cursor)
-    const QModelIndex now = currentIndex();
-    PressSentBack = !NumberPress && row >= 0 && now.isValid() && now.row() != row && selectionModel();
-    if (PressSentBack)
-        selectionModel()->select(now, QItemSelectionModel::ClearAndSelect);
+    // (a press on a row's number is finished by the base class)
+    PressSentBack = markAfter([&] { toResultTableView::mousePressEvent(event); }) && !NumberPress;
 }
 
 void toResultTableViewEdit::mouseMoveEvent(QMouseEvent *event)
@@ -246,8 +269,8 @@ void toResultTableViewEdit::mouseMoveEvent(QMouseEvent *event)
         event->accept();
         return;
     }
-    PressSentBack = false;
-    toResultTableView::mouseMoveEvent(event);
+    // a drag out of the row: every further move would post the row again
+    PressSentBack = markAfter([&] { toResultTableView::mouseMoveEvent(event); }) && event->buttons() != Qt::NoButton;
 }
 
 void toResultTableViewEdit::mouseReleaseEvent(QMouseEvent *event)

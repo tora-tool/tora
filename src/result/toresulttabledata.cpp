@@ -790,7 +790,7 @@ void toResultTableData::postLeft(const QPersistentModelIndex &left)
     if (posted)
         emit changesSaved();
     else if (Model && left.isValid() && left.model() == Model)
-        Edit->setCurrentIndex(Model->index(left.row(), qMax(1, left.column())));
+        Edit->sendBack(Model->index(left.row(), qMax(1, left.column())));
 }
 
 // What is in edit is about to be posted on the way to something else (the

@@ -124,6 +124,12 @@ class toResultTableViewEdit : public toResultTableView
         /** Whether Duplicate has a row to copy: the row of the cursor, marked */
         bool rowToCopy() const;
 
+        /** The row that was left takes the cursor and the mark back (the
+         *  database refused it). What the view still does with the key or
+         *  the press that left the row comes after this call: the mark is
+         *  put right again when that returns. */
+        void sendBack(const QModelIndex &cell);
+
     public slots:
 
         /**
@@ -170,8 +176,8 @@ class toResultTableViewEdit : public toResultTableView
          */
         virtual void keyPressEvent(QKeyEvent * event);
 
-        /** A press that did not keep the cursor (the row it left was refused
-         *  and took it back) marks the cursor's cell and ends there. */
+        /** A press or a drag that the cursor was sent back from marks the
+         *  cursor's cell and ends there. */
         void mousePressEvent(QMouseEvent *event) override;
         void mouseMoveEvent(QMouseEvent *event) override;
         void mouseReleaseEvent(QMouseEvent *event) override;
@@ -190,7 +196,11 @@ class toResultTableViewEdit : public toResultTableView
 
         QString Owner, Table;
         QList<QString> PriKeys;
-        bool PressSentBack = false;
+        // the cursor was sent back while the view handled a key or the mouse; the rest of that press is not handled
+        bool SentBack = false, PressSentBack = false;
+        /** Calls the view's own handling; where the cursor was sent back
+         *  during it, the cursor's cell is marked alone. @return whether it was */
+        bool markAfter(const std::function<void()> &handled);
 };
 
 
