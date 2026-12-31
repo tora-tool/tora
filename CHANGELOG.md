@@ -381,6 +381,10 @@ Data tab:
   them and not by the independent one: the 15 seconds a statement that was
   asked to stop is given, and the correction for MySQL and MariaDB where a
   lock wait ends the transaction.
+- Oracle, Check Changes on: a LONG, XMLTYPE, JSON or VECTOR value that is
+  longer than the part TOra shows (the cell ends with a note that says so)
+  is compared by that part only. When somebody else changed such a value
+  only beyond it, the row can still be deleted or changed without a word.
 - Oracle, a table with CLOB, NCLOB, BLOB or object columns, Check Changes
   on: after the tab's own Commit, a change typed into such a cell, or a
   Delete of a row, is refused until the rows are read again (Refresh). The
