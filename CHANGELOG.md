@@ -55,14 +55,16 @@ TOra 4.0 is an alpha. Use it against test and development databases.
   parameters, answered from a local index of the schema's structure.
 - **Run Script** with a Script Output tab, SQL*Plus substitution variables
   (`&name`) and `DEFINE`.
-- **Data tab** with Post, Commit and Rollback, saved filters,
-  a check for rows changed by others.
+- **Data tab** with Post, Commit and Rollback, saved filters, a check for
+  rows changed by others.
 - **Saved passwords** in the system's keychain; connections can be
   exported and imported.
 - **XMLTYPE, JSON, VECTOR** and object-type columns on Oracle; JSON laid
   out in the cell editor.
 - **Session Manager** for Oracle cluster databases (not yet tested on a
   real cluster).
+- **SQL Trace** on Oracle: record a SQL Editor's session or read a trace
+  file, and see statements, calls, waits and row counts by plan step.
 - **Help > Check for Updates** and **Report a Bug**.
 
 ## The AI assistant (optional)
@@ -112,10 +114,32 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
 
 ## Not released yet
 
+Mostly corrections: the Data tab, Import Table Data and the assistant were
+gone through for anything that could store or change what you did not
+mean. One tool is new. Read **Known issues** at the end before you use this
+alpha on data that matters.
+
+### New
+
+- **SQL Trace** on Oracle: **Session > SQL Trace** in a SQL Editor records
+  the editor's session, finds the capture in the server's trace file, and
+  shows the statements with their calls, waits and row counts by plan step.
+  **Open local trace** reads a trace file of any size. Bind values are
+  recorded only after a question, each time.
 - Windows and macOS: Graphviz comes with TOra, so the Query Model, ER Schema
   and the diagrams draw with nothing to install. A Graphviz of your own is
   used when its folder is set in Preferences, Global Settings, GraphViz Path.
-- Debian and Ubuntu: installing the package brings Graphviz along.
+  Debian and Ubuntu: installing the package brings Graphviz along.
+- What the server remarks on is shown. MySQL and MariaDB: a statement, a
+  Post in the Data tab and a load of Import Table Data say how many warnings
+  the server gave, and an error that ended the transaction says so. Oracle:
+  an object created with compilation errors says so. The assistant's
+  answers carry the same remarks.
+- [How changes are tested](docs/HOW-CHANGES-ARE-TESTED.md), a page for
+  those who want to know what stands behind a fix.
+
+### Changed
+
 - A connection's type is asked, not assumed. A database you have not called
   Development, Test or Production is **Not set** and has production's rules:
   TOra shows you every change the assistant wants to make there. It was taken
@@ -133,49 +157,162 @@ Fixes marked *(long-standing)* correct behavior older than 4.0.
   statements. What a called procedure or a trigger does is not seen.
   Production asks before every change, as before. TOra also asks when it
   cannot read which schema the tab is in.
+- Data tab, every database: before a row is changed or deleted it is
+  locked, counted and compared with what the tab read. A change or a delete
+  that would not meet exactly one row is not made, and the line at the
+  bottom says why. The cells of a row go as one `UPDATE`, and the row is
+  read back by its key.
+- Data tab: a Post that waits for a row another session holds is given up
+  after a few seconds and says so; nothing of that row is stored. A
+  statement that was asked to stop has 15 seconds to do so; after that its
+  session is given up, and TOra says what that cost.
+- Data tab, Oracle: **Check Changes** compares the whole row, for a change
+  and for a delete. On a table with CLOB, BLOB or object columns it goes by
+  the database's own change mark; see Known issues for what that refuses.
+- Data tab: **Duplicate** lets the database copy the row, so long values
+  and XML come along whole, and it posts what is in edit first, as Add
+  does. Delete and Duplicate act on marked rows only. Dragging over cells
+  marks them and writes nothing. A new row nobody typed into is never sent.
+- Data tab: the single record view is the grid's own row, shown sideways.
+  It has no copy of the row that could go to another one.
+- A statement runs in the schema its tab shows. On MySQL, MariaDB and
+  PostgreSQL the tab's schema follows the session's (`USE`, `SET
+  search_path`). The left column lists the tab's schema in every look and
+  opens an object in the schema its row was listed for.
+- TOra asks before a SQL Editor or a Schema Browser with work that waits is
+  given another connection, and before Commit or Rollback of the main
+  window end the work of another tab. A Describe window (F4) stays with the
+  connection it was opened on.
+- Schema Browser: Refresh reads all pages again, not only the one in front.
+- PL/SQL Editor: **Compile** asks before it replaces a version of the
+  object that the editor has not seen, when somebody else compiled or
+  dropped it since it was read. The assistant's **Undo last compile** says
+  when the unit was changed since.
+- Oracle: a changed date format applies when TOra is started again, and
+  Preferences says so next to the setting. Sessions opened before and after
+  the change no longer differ.
+- Questions: a key meant for the text you were typing, or a click that came
+  as the question appeared, no longer answers it.
+- The assistant does nothing of its own under your typing and does not
+  move your cursor. A setting in Preferences, and a file that is there
+  already, change only after your yes. A value it gives for a Data tab cell
+  must be a text; a row is named by what it holds and by the table's key.
+- Names on the screen: View > Reset Layout has **Classic**; the formatter
+  style is **Aligned**; the key scheme is **Standard**; the editor's button
+  in the status bar says **Highlighting: SQL**.
+- Oracle 12.1: the Sessions window opens there. 12.1 works, but it is not
+  tested with each release.
+- Help, administrators: the page on `DisableAssistantRowData` lists what
+  the policy covers and what it does not.
 
-Fixed:
+### Fixed: your data
 
-- A GraphViz Path in Preferences that no longer holds Graphviz does not turn
-  the drawings off; TOra takes the one it finds itself.
+Data tab:
 
-- Oracle 19.3 without patches: a query with an inline function and bind
-  variables failed with ORA-00600 [15216] (the assistant's `get_ddl`, and any
-  such query of your own). TOra now asks for a query's columns after its
-  binds are supplied.
-- Storage Manager: while a server takes long over the list of tablespaces,
-  the empty list says that it is being read.
-- The assistant's view of the Files panel names the files the panel lists and
-  says how many its filter hides, not every file of the folder.
+- The single record view could write one row's values into another row,
+  and its NULL box did not always store NULL or bring the value back.
+- A long text was cut: one longer than a line editor holds, and one put
+  over a short value. Bytes could be edited as a text.
+- A row could be changed or deleted by a key the driver gave rounded: a
+  FLOAT, a TIME(6) or a zoned TIMESTAMP key on MySQL and MariaDB, and keys
+  whose type is not read exactly elsewhere. Such a key is no longer taken
+  for the row's.
+- **Add a new record** posted the new row empty; a new row sent every
+  cell, also those nobody gave a value.
+- Oracle: a duplicated row lost its XMLTYPE columns.
+- MySQL, MariaDB: a number typed or imported into a BIT column is the
+  number stored; a year of one or two digits is read as the server reads
+  it; a text is written for the session that reads it, also with
+  `NO_BACKSLASH_ESCAPES`.
+- PostgreSQL: a session keeps its own time zone.
+- Rollback in the closing question puts the grid back, as the tab's own
+  Rollback does.
+- A column's name is written between quote characters in every statement,
+  so a table is changed whatever its columns are called.
+
+Import Table Data:
+
+- A file changed after it was read is not loaded, and the table's columns
+  are read again at every check and before a load.
+- Numbers and dates: a thousands sign counts only where one stands, `0,125`
+  is not loaded as 125, a number with a fraction behind more than 15 digits
+  is refused, and a format that two readings fit holds Load until you
+  choose. A time with a zone offset or a `Z` is refused, not shifted.
+- Workbooks: a formula without its result is not read as empty, a formula's
+  result is taken only from a workbook whose writer calculates, and no day
+  number is read as a date past the year 9999.
+- Text files: one stray byte no longer turns a UTF-8 file into
+  Windows-1252, a UTF-16 file without a byte order mark is read, the
+  delimiter is found under a title line, and TOra says when another
+  delimiter would fit as well.
+- MySQL, MariaDB: Merge finds its row by the ticked key, not by any unique
+  key of the table; a deadlock ends the load, and no file with a hole is
+  committed; a table without transactions keeps what was stored, and the
+  window says so.
+- Update, Delete and Merge report the rows of the table they changed.
+
+Other:
+
+- Copy As SQL, Export as SQL and the schema extract, Oracle: a
+  BINARY_DOUBLE or BINARY_FLOAT is written as one, an XMLTYPE document
+  longer than a literal as `XMLTYPE(...)`, and the extract writes XMLTYPE
+  columns and names each column as the table holds it.
+- Storage Manager: a new data file is not written over one that is there,
+  and **Modify file** sends only what was changed. Security Manager: a look
+  at a tablespace leaves the user's quota as it is.
+- MySQL, MariaDB: whether changes wait is taken from what the server
+  sends with its answers. A change is no longer forgotten after `DROP
+  PREPARE`, `ANALYZE` of a statement or `XA RECOVER`, and nothing is said
+  to wait after a failed DDL statement or a deadlock.
+- MySQL, MariaDB: a result lost on the way is an error, not an empty table.
+- A session with autocommit switched on, or holding a lock of its own, is
+  closed and not lent to another tab.
+- SQL Editor: a statement with a password comes back from Messages as one
+  that cannot be run again, and a statement with `&name` is remembered as
+  it was written.
+
+### Fixed: the assistant
+
 - The assistant no longer compiles over an object without a word when the
   object's source could not be read or saved first. TOra says why and asks on
   Development and Test, and refuses on Production and when the type is not
   set. On Oracle, code goes through that check only, not through
-  `execute_statement`.
+  `execute_statement`. A view compiled keeps its INSTEAD OF triggers, and
+  Undo last compile puts a trigger back so that it works.
 - The assistant's queries could change data through a function that commits
   by itself. On Oracle such a function, and one that runs DDL, is now
-  stopped and nothing of it stays. On PostgreSQL a query that ends another
+  stopped and nothing of it stays; its `explain_plan` can change nothing
+  through a function either. On PostgreSQL a query that ends another
   session or reloads the server's settings is not run. Not stopped on
   Oracle: a function whose own code first switches commits back on.
 - The assistant's queries on PostgreSQL, MySQL and MariaDB could change data
   through a second statement hidden in the text of the first, on Production
   too. The server is now asked whether the text is one statement; if it is
-  not, nothing of it is run.
-- The assistant's `explain_plan` on PostgreSQL, MySQL and MariaDB ran what
-  followed the first statement when several were selected in the editor, and a
-  statement that began with `ANALYZE`. Such a selection is now refused, and
-  nothing of it is run.
-- Explain Plan on PostgreSQL, MySQL and MariaDB ran a second statement where
-  the server saw one in the text and TOra did not. The server is asked here
-  too, and nothing is run.
-- A statement the assistant runs with `execute_statement`, in a script, or by
-  choosing Execute, Execute All or Re-execute in the SQL Editor, is refused
-  as well on PostgreSQL, MySQL and MariaDB where the server sees more
-  statements in it. TOra's question names only what TOra sees. What you
-  execute yourself runs as before.
+  not, nothing of it is run. The same holds for its `explain_plan`, for
+  `execute_statement`, for a script, and where it chooses Execute, Execute
+  All or Re-execute in the SQL Editor. TOra's own Explain Plan asks the
+  server too. What you execute yourself runs as before.
+- `run_query` refuses SQL hidden in `ts_rewrite`, session locks and a
+  commented `INTO OUTFILE`; a `SET` that sets autocommit is refused in
+  every spelling; data lost for good in another spelling is asked about.
+- Its tools write no file an agent takes settings or commands from.
+- Its view of the Files panel names the files the panel lists and says how
+  many its filter hides, not every file of the folder.
+- With `DisableAssistantRowData`, what an import step measured comes as
+  shapes and counts too.
 - TOra no longer crashes when the agent is stopped, or ends, while TOra asks
   you something for it. The question goes away and nothing is run. Stop in
-  the chat window takes the question back as well; it stayed open before.
+  the chat window takes the question back as well. New chat and a stop no
+  longer destroy the terminal while its program runs.
+
+### Fixed: other
+
+- A GraphViz Path in Preferences that no longer holds Graphviz does not turn
+  the drawings off; TOra takes the one it finds itself.
+- Oracle 19.3 without patches: a query with an inline function and bind
+  variables failed with ORA-00600 [15216] (the assistant's `get_ddl`, and any
+  such query of your own). TOra now asks for a query's columns after its
+  binds are supplied.
 - Oracle: after a login that asked for a new password because the old one had
   expired, most tools failed with "Tried to get unknown SQL" until you
   connected again *(long-standing)*.
@@ -188,9 +325,186 @@ Fixed:
   lost the carriage returns in its text without a word *(long-standing)*.
   Text typed inside quotes in the SQL Editor still loses them on Oracle;
   write `CHR(13)` there.
+- Oracle: a query with XML beside a CLOB or BLOB could end TOra. So could
+  a key pressed while the Data tab read its rows again, and an error thrown
+  while an event was handled.
+- Describe (F4): the name under the cursor is read as the database reads
+  it, with quotes, inside code, and with a database link written apart
+  from its name.
+- Schema Browser: a page shows the object the title names, and the table
+  chosen is the table shown and changed, whatever its name looks like.
+- PostgreSQL: after Commit or Rollback nothing says that changes still wait.
+  After Stop on MySQL, MariaDB and PostgreSQL the line no longer says that
+  the stopped statement was undone when it was not.
+- Storage Manager: while a server takes long over the list of tablespaces,
+  the empty list says that it is being read.
 - A failing query's own error is shown, not ORA-24338 in its place.
 - Memory no longer lost for each Query Model drawing with subgraphs and for
   each connection's list of databases.
+- The README names the check for a newer version in its privacy statement,
+  says which agents TOra is tested with, and describes how changes are
+  tested. No other product is named in the documents and on the screen.
+
+### Known issues
+
+Each is planned for the next alpha unless it says otherwise. The first
+list is what is new, or worse, since alpha.15; the second was in alpha.15
+as well.
+
+**New or worse since alpha.15**
+
+Can end TOra:
+
+- Oracle: with XML rows still loading and the assistant asking, TOra may
+  freeze, crash, or close without a message, nearly every time. In alpha.15
+  it did so in about four runs of ten.
+
+Data tab:
+
+- MySQL, MariaDB, Oracle: after a Commit, or after a second Post before it,
+  the grid reads no further rows of a table that has more than were read so
+  far. The grid ends there and nothing says that rows are missing; Copy and
+  Export refuse ("Not all rows could be read"). In alpha.15 only the second
+  Post before a Commit did this.
+- A Post that waits for a row another session holds is given up after a
+  few seconds. A stop that the server does not confirm within 15 seconds
+  costs the tab its earlier posts that were not committed, and TOra says
+  so. Over a very slow line the same can happen when a row takes more than
+  about a minute to read back, or a typed value more than 5 seconds to
+  send.
+- MySQL, MariaDB with `innodb_rollback_on_timeout` set: a row somebody else
+  holds for 5 seconds can cost what the tab posted before.
+- Oracle, a table with CLOB, NCLOB, BLOB or object columns, Check Changes
+  on: after the tab's own Commit, a change typed into such a cell, or a
+  Delete of a row, is refused until the rows are read again (Refresh). The
+  same happens to a row stored next to one that somebody else changed.
+  Nothing is lost: the line says to Refresh and do it again. On a table
+  kept in its index a second such write before a Commit is refused too.
+- After a refused Post the line at the bottom can be imprecise in two
+  cases: an empty bracket on Oracle, and "another session holds this row"
+  for a new row on a locked table.
+- PostgreSQL: a table with a rule that writes several rows for one change
+  takes no change or delete in the Data tab. The line at the bottom says
+  so; use a statement in the SQL Editor. A login that may delete rows but
+  not update them cannot delete in the Data tab.
+
+The assistant:
+
+- It cannot change a row of a Data tab whose key is bytes; it is refused
+  and says why. It gives every value as a text; a number, a list or an
+  object is refused.
+- It is shown the first 2,000 characters of a longer value and is told so.
+  It cannot change a cell of a Data tab that holds more than that, or name
+  a row by a text of exactly that length. It can write an `UPDATE` for you
+  to run instead.
+- Oracle: when it reads the rows of a result that holds CLOBs or BLOBs over
+  a slow line, the window stands still until they are read.
+
+Other:
+
+- Oracle, F4: with the cursor in the domain of a database link that has
+  one (`T@far_away.example.com`), the parts of the domain are read as owner
+  and table.
+- MySQL: after a statement that ends with a warning the line says "SHOW
+  WARNINGS lists it", and `SHOW WARNINGS` then lists nothing. Nothing is
+  written wrongly.
+- MySQL, MariaDB: the year 0000 in a file TOra exported is read as the
+  year 2000 when TOra imports it; an import that updates by key then writes
+  over the row of the year 2000. Rare: a YEAR or date column that holds the
+  year 0000.
+- Oracle, schema extract with "Include content of tables": a TIMESTAMP WITH
+  LOCAL TIME ZONE is written without its zone, so the script stores another
+  moment when it is run in another time zone (alpha.15 refused such a
+  row); an empty BLOB is written as NULL; a RAW of more than 2,000 bytes is
+  NULL with a comment that says so.
+
+**Also in alpha.15**
+
+Can store or change something you did not mean:
+
+- Sessions are shared between tabs. What a statement sets in its session
+  (a role, a package variable, an `ALTER SESSION`, an application context)
+  stays behind when the tab gives the session back, and a later tab can
+  work with it: its statements can read or change other rows than they
+  would in a fresh session. Oracle, PostgreSQL, MariaDB. **Lock
+  connection** on a tab keeps its session to itself.
+- The assistant acts on the table or tab that is in front when its change
+  arrives, which may no longer be the one it read. It reads a table in the
+  login's own schema and writes in the tab's schema: with two tables of the
+  same name, another table is changed.
+- You are asked about one statement and another one runs: Re-execute, and
+  a change of tab while the question is open.
+- After a Refresh the assistant can replace a text that someone else has
+  rewritten meanwhile with its copy of the old one. Without a Refresh it is
+  refused. Look at what it posted before you commit.
+- MySQL, MariaDB, PostgreSQL: Check Changes does not compare long values
+  and bytes (JSON, BLOB and bytes on MySQL and MariaDB; bytea on
+  PostgreSQL): what somebody else stored there since the row was read is
+  written over without a word.
+- Oracle, the large editor: **Next column** into a CLOB stores "Datatype:
+  ..." in front of the text.
+- Oracle, Test tab: after the script was changed by hand and the
+  parameters were reordered, values go to the wrong parameters.
+- Oracle, Security Manager: a refresh can change the default tablespace
+  shown for a user, and Save would write it; after the tool is given
+  another connection, Save would send the first connection's user to the
+  second.
+- Oracle, schema extract: "Generated schema" has no effect, the INSERTs
+  name the original table.
+- Copy As and Export lose fractions of a second (MySQL, MariaDB), and the
+  year before Christ and a time zone's name (Oracle).
+- Oracle, rare: a carriage return that stands alone inside a text is taken
+  out of every statement before it is sent, so a text is stored without it,
+  and a `WHERE` on such a text can name another row.
+- Oracle, rare: a name with an accent written as a character of its own is
+  cut at the accent; the assistant's compile then saves and undoes another
+  object.
+- Data tab: Tab out of the last cell of a row whose Post the database
+  refuses (or Shift+Tab out of the first one) leaves cursor and mark on
+  that row, but opens the cell editor in the next row. What is typed there
+  and confirmed is a change of that other row.
+- "Delete rows" is asked about one row; if the assistant's edit moves the
+  mark while the question is open, Yes deletes the other row.
+- The assistant names a row of a Data tab by what the row holds. A row
+  that was deleted and replaced by another with the same values could be
+  changed in its place.
+
+Can freeze TOra:
+
+- Oracle: closing a tab, Stop, or running the next statement while rows
+  with long XML documents are still being read can freeze the window for
+  good, mostly over a slow line. Rarer than in alpha.15.
+
+Other:
+
+- SQL Editor: after Execute All in a new tab, Commit and Rollback stay
+  gray although changes wait, unless the script ends with a query; the
+  next statement lights them.
+- MariaDB: after the assistant runs `ANALYZE DELETE` or `ANALYZE UPDATE` it
+  is told that the change was committed. It is not: it waits for Commit or
+  Rollback as usual, and TOra's buttons show that correctly.
+- Oracle: a Describe window opened with F4 before any Schema Browser has
+  been open on the connection cannot post a changed cell ("This table has
+  no key"). Cancel the edit, open a Schema Browser once, and it works.
+- Names that need quote characters: the Data tab, the Schema Browser's
+  choice of a table, Describe and the Oracle extract's rows write a stored
+  name exactly. Other places still decide by the look of a name whether it
+  needs quotes, the object menu's Drop and Truncate and Import Table Data
+  among them. A table whose name holds the quote character, or differs from
+  another only by case or quotes, can be refused or mistaken there.
+- MySQL, MariaDB: on a MyISAM table (no transactions) a Post that is
+  stopped or refused midway cannot be undone by TOra, and the line at the
+  bottom says what was stored. MariaDB: a table `WITH SYSTEM VERSIONING`
+  takes no change in the Data tab.
+- Bytes (PostgreSQL bytea, MySQL and MariaDB BINARY, VARBINARY, BLOB) are
+  shown as hexadecimal digits, but the same digits typed into an empty cell
+  of such a column are stored as characters.
+- The assistant is given the first 4,000 characters of a longer selection
+  in the editor and is not told so. It explains some database errors by
+  words found in their text, so an error whose text happens to hold such a
+  word can be explained wrongly.
+- The join graph of the Query Model can cut a long table name in the
+  middle.
 
 ## 4.0.0-alpha.15 (2026-12-26)
 
