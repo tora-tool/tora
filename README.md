@@ -360,7 +360,11 @@ Team roles:
 - Committers and reviewers: [Mark Williams](https://github.com/mark97753)
 - Approvers, who approve each signing request: [Mark Williams](https://github.com/mark97753)
 
-Changes proposed by anyone else are reviewed by a committer before they go in.
+Changes proposed by anyone else are reviewed by a committer before they go
+in. Every change, a committer's own included, is tested before a release:
+each fix has a test that fails without it, an independent session rechecks
+each commit, and the full suites run on four databases.
+[docs/HOW-CHANGES-ARE-TESTED.md](docs/HOW-CHANGES-ARE-TESTED.md) describes it.
 
 Privacy: this program will not transfer any information to other networked
 systems unless specifically requested by the user or the person installing
@@ -452,4 +456,6 @@ More detail:
 - [docs/PARITY.md](docs/PARITY.md): what TOra covers and what comes next.
 - [LICENSING-NOTES.md](LICENSING-NOTES.md): licenses of TOra and its parts.
 - [TESTING.md](TESTING.md): how to run a test build.
+- [docs/HOW-CHANGES-ARE-TESTED.md](docs/HOW-CHANGES-ARE-TESTED.md): how
+  changes are tested before they are released.
 - The manual, under Help in TOra.
