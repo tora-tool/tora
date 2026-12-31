@@ -157,21 +157,30 @@ bool toPLSQLEditor::compile(CompilationType t)
         owner = toConnection::currentConnection(this).user().toUpper();
     // Oracle keeps no earlier source: one that somebody compiled since this
     // tab looked, or a unit dropped since, is the user's to give up
-    if (QString now; StoredKnown && owner.toUpper() == StoredOwner && unit.name == StoredName && unit.type == StoredType
-            && storedNow(StoredOwner, StoredType, StoredName, now) && now != StoredSource)
+    if (StoredKnown && owner.toUpper() == StoredOwner && unit.name == StoredName && unit.type == StoredType)
     {
-        const QString what = QString("%1 %2.%3").arg(StoredType, StoredOwner, StoredName);
-        const int answer = Utils::toAskUser(this, QMessageBox::Warning, tr("PL/SQL Editor"),
-                                            now.isEmpty() ? tr("%1 was dropped in the database since this tab read it.\n\n"
-                                                               "Compile this tab's text and create it again?").arg(what)
-                                            : tr("%1 was changed in the database since this tab read it.\n\n"
-                                                 "Compile this tab's text over it? The version the database holds now cannot be brought back.").arg(what),
-                                            QStringList() << (now.isEmpty() ? tr("Create it again") : tr("Compile over it")) << tr("Cancel"), 1, 1);
-        if (answer != 0)
+        QString now;
+        // (what could not be read, now or behind the last compile, is not known to be the same)
+        const bool unread = !storedNow(StoredOwner, StoredType, StoredName, now) || StoredUnread;
+        if (unread || now != StoredSource)
         {
-            // (the user's own answer: a line in the status bar, no window of warnings)
-            Utils::toStatusMessage(tr("Not compiled: %1 is left as the database holds it.").arg(what), false, false);
-            return false;
+            const QString what = QString("%1 %2.%3").arg(StoredType, StoredOwner, StoredName);
+            const int answer = Utils::toAskUser(this, QMessageBox::Warning, tr("PL/SQL Editor"),
+                                                unread ? tr("TOra could not read whether %1 is still as this tab last saw it.\n\n"
+                                                            "Compile this tab's text over whatever the database holds now? "
+                                                            "A version somebody else stored there cannot be brought back.").arg(what)
+                                                : now.isEmpty() ? tr("%1 was dropped in the database since this tab read it.\n\n"
+                                                                     "Compile this tab's text and create it again?").arg(what)
+                                                : tr("%1 was changed in the database since this tab read it.\n\n"
+                                                     "Compile this tab's text over it? The version the database holds now cannot be brought back.").arg(what),
+                                                QStringList() << (unread ? tr("Compile anyway") : now.isEmpty() ? tr("Create it again") : tr("Compile over it"))
+                                                              << tr("Cancel"), 1, 1);
+            if (answer != 0)
+            {
+                // (the user's own answer: a line in the status bar, no window of warnings)
+                Utils::toStatusMessage(tr("Not compiled: %1 is left as the database holds it.").arg(what), false, false);
+                return false;
+            }
         }
     }
     const QString heldSchema = Schema, heldType = Type, heldObject = Object;
@@ -207,7 +216,8 @@ bool toPLSQLEditor::compile(CompilationType t)
         StoredOwner = Schema;
         StoredType = Type;
         StoredName = Object;
-        StoredKnown = storedNow(StoredOwner, StoredType, StoredName, StoredSource) && !StoredSource.isEmpty();
+        StoredUnread = !storedNow(StoredOwner, StoredType, StoredName, StoredSource, true);
+        StoredKnown = StoredUnread || !StoredSource.isEmpty();
     }
     // Oracle counts the lines of its errors from the line of the keyword
     ErrorLineOffset = keywordLine;
@@ -281,11 +291,12 @@ toPLSQLEditor::toPLSQLEditor(QWidget *parent)
     parent_widget = (toPLSQLWidget*)parent;
 }
 
-bool toPLSQLEditor::storedNow(const QString &owner, const QString &type, const QString &name, QString &source)
+bool toPLSQLEditor::storedNow(const QString &owner, const QString &type, const QString &name, QString &source, bool behind)
 {
     source.clear();
     try
     {
+        toTestBarrier::failAt(behind ? "plsql.stored.behind" : "plsql.stored");
         toConnectionSubLoan conn(toConnection::currentConnection(this));
         toQuery lines(conn, SQLReadSource, toQueryParams() << owner << name << type);
         while (!lines.eof())
@@ -300,7 +311,7 @@ bool toPLSQLEditor::storedNow(const QString &owner, const QString &type, const Q
 
 void toPLSQLEditor::clear(void)
 {
-    StoredKnown = false;
+    StoredKnown = StoredUnread = false;
     setData(QString(), QString(), QString());
     super::clear();
 }
@@ -429,6 +440,7 @@ bool toPLSQLEditor::readData(toConnection &conn/*, toTreeWidget *Stack*/)
         StoredName = Object;
         StoredSource = stored;
         StoredKnown = !firstLine;
+        StoredUnread = false;
         // no line: there is no such source, and what would stand here is
         // no statement
         SourceRead = !firstLine;

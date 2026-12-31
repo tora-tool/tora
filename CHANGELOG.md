@@ -492,6 +492,8 @@ Other:
   needs quotes, the object menu's Drop and Truncate and Import Table Data
   among them. A table whose name holds the quote character, or differs from
   another only by case or quotes, can be refused or mistaken there.
+  The PL/SQL Editor's question before Compile is not asked for a unit in a
+  schema whose name has small letters.
 - MySQL, MariaDB: on a MyISAM table (no transactions) a Post that is
   stopped or refused midway cannot be undone by TOra, and the line at the
   bottom says what was stored. MariaDB: a table `WITH SYSTEM VERSIONING`

@@ -131,9 +131,12 @@ protected:
     // that was: a Compile over a source that is another one by then asks.
     QString StoredOwner, StoredType, StoredName, StoredSource;
     bool StoredKnown = false;
+    // the tab compiled the unit and could not read what the database then held
+    bool StoredUnread = false;
     /** The source the database holds for a unit now; empty for one that is
-     *  not there. False when it could not be read. */
-    bool storedNow(const QString &owner, const QString &type, const QString &name, QString &source);
+     *  not there. False when it could not be read. @param behind read
+     *  behind this tab's own compile */
+    bool storedNow(const QString &owner, const QString &type, const QString &name, QString &source, bool behind = false);
     bool Discarded = false;
 
     static int ID;

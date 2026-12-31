@@ -3463,6 +3463,18 @@ void toSmokeTest::plsqlSheetSchemaTest()
         otherSession("drop procedure " + unit);
         expect("somebody dropped it, Cancel", compiled("made again", "Cancel"), "was dropped in the database since this tab read it", QString());
         expect("somebody dropped it, Create it again", compiled("made again", "Create it again"), "was dropped in the database since this tab read it", "made again");
+        // what the database holds cannot be read: asked, never taken for unchanged
+        const QString unread = "could not read whether";
+        toTestBarrier::failNext("plsql.stored");
+        expect("the read before fails, Cancel", compiled("unread", "Cancel"), unread, "made again");
+        toTestBarrier::failNext("plsql.stored");
+        expect("the read before fails, Compile anyway", compiled("unread", "Compile anyway"), unread, "unread");
+        expect("compiled after that read", compiled("after unread", "Cancel"), QString(), "after unread");
+        toTestBarrier::failNext("plsql.stored.behind");
+        expect("the read behind the compile fails", compiled("unseen", "Cancel"), QString(), "unseen");
+        expect("the next compile, Cancel", compiled("next", "Cancel"), unread, "unseen");
+        expect("the next compile, Compile anyway", compiled("next", "Compile anyway"), unread, "next");
+        expect("compiled after that", compiled("last", "Cancel"), QString(), "last");
         // Cancel is the user's answer: it opens no window of warnings
         for (QWidget *top : QApplication::topLevelWidgets())
             if (toMessage *message = qobject_cast<toMessage*>(top); message && message->isVisible())
