@@ -2627,6 +2627,13 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         dataFailuresTest(browser);
         return;
     }
+    // TORA_SMOKE_ONLY=rulerows: a table whose rule writes several rows, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("rulerows"))
+    {
+        keyMeetsTwoRowsTest(browser);
+        ruleWritesRowsTest(browser);
+        return;
+    }
     // TORA_SMOKE_ONLY=copynull: a copy whose key part is given NULL, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("copynull"))
     {
@@ -2665,6 +2672,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         duplicateSourceTest(browser);
     duplicateAsShownTest(browser);
     keyMeetsTwoRowsTest(browser);
+    ruleWritesRowsTest(browser);
     copyNullKeyTest(browser);
     duplicateKeyPartsTest(browser);
     deleteUnchosenTest(browser);
@@ -6262,7 +6270,8 @@ void toSmokeTest::keyMeetsTwoRowsTest(toBrowser *browser)
     const QString table = "tora_two_rows", child = "tora_two_rows_c";
     m_doing = "a write by the key meets two rows " + table;
     const QString name = "Data tab, PostgreSQL: a change or a delete whose key two rows have by the time the database writes is not made, "
-                         "the window says so, neither row is touched and what was posted before it is committed";
+                         "the window says so, neither row is touched and what was posted before it is committed; so with a change of the "
+                         "key on a table with a rule";
     otherSession("drop table " + child);
     otherSession("drop table " + table);
     const QString made = otherSession("create table " + table + " (id int primary key, name varchar(20), note varchar(20))");
@@ -6291,8 +6300,17 @@ void toSmokeTest::keyMeetsTwoRowsTest(toBrowser *browser)
     // One case: row 3 is changed and posted first. Then row 1 is changed or
     // deleted, and when its statement is reached somebody else commits a row
     // of the child table under the key 1. Then Commit.
-    const auto meets = [&](const QString &what, bool remove, const char *point, const QString &says)
+    const auto meets = [&](const QString &what, bool remove, const char *point, const QString &says, const QString &column = "NAME",
+                           const QString &value = "mine", bool rule = false)
     {
+        // (a rule with a condition, never met here: the table takes no RETURNING then and is sent the plain statement)
+        otherSession("drop rule if exists tora_two_rows_r on " + table);
+        if (rule && otherSession("create rule tora_two_rows_r as on update to " + table + " where new.id < 0 do instead nothing").startsWith("error"))
+        {
+            wrong << what + ": the rule was not made";
+            return;
+        }
+        const auto unruled = qScopeGuard([&] { otherSession("drop rule if exists tora_two_rows_r on " + table); });
         otherChange("delete from " + table);
         for (const char *row : { "1, 'one', 'n'", "2, 'two', 'n'", "3, 'three', 'n'" })
             otherChange("insert into " + table + " (id, name, note) values (" + row + ")");
@@ -6343,7 +6361,7 @@ void toSmokeTest::keyMeetsTwoRowsTest(toBrowser *browser)
         }
         else
         {
-            grid->editModel()->setData(grid->editModel()->index(row, form.column("NAME")), "mine", Qt::EditRole);
+            grid->editModel()->setData(grid->editModel()->index(row, form.column(column)), value, Qt::EditRole);
             data->save();
         }
         wait(800);
@@ -6374,6 +6392,8 @@ void toSmokeTest::keyMeetsTwoRowsTest(toBrowser *browser)
     {
         meets("a change", false, "post.change", "2 rows had the row's key");
         meets("a delete", true, "post.delete", "2 rows had its key");
+        // (after its write the old key has no row and the new one two: only the count of the write itself tells)
+        meets("a change of the key, on a table with a rule", false, "post.change", "reports 2 rows", "ID", "7", true);
     }
     step(name, wrong.isEmpty(), wrong.join(" | "));
     if (data && data->hasUncommitted())
@@ -8989,6 +9009,100 @@ void toSmokeTest::exactNamesTest(toBrowser *browser)
              wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     }
     otherSession(m_oracle ? "drop table " + table : "drop table if exists " + table);
+}
+
+// PostgreSQL: a table with a rule in place of its UPDATE that writes several
+// rows of another table. The server counts the rule's rows for the change,
+// which cannot be told from several rows under the changed row's key: the
+// change is not made, and the line names both causes.
+void toSmokeTest::ruleWritesRowsTest(toBrowser *browser)
+{
+    if (!m_pg)
+        return;
+    m_doing = "a rule that writes several rows";
+    const QString table = "tora_rule_main", texts = "tora_rule_texts";
+    const QString name = "Data tab, PostgreSQL: a change or a delete the database counts two rows for, on a table whose rule writes two rows "
+                         "of another table, is not made, and the line names the rule beside the two rows under one key";
+    toResultTableData *data = nullptr;
+    // (the tab's transaction is ended first: the tables cannot be dropped under it)
+    const auto gone = qScopeGuard([&]
+    {
+        if (data && data->hasUncommitted())
+        {
+            data->rollbackPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        }
+        if (data)
+            data->cancelEdit();
+        wait(500);
+        waitQuiet(15);
+        otherSession("drop table if exists " + table);
+        otherSession("drop table if exists " + texts);
+    });
+    otherSession("drop table if exists " + table);
+    otherSession("drop table if exists " + texts);
+    QString made = otherSession("create table " + table + " (id int primary key, name varchar(20))");
+    made += otherSession("create table " + texts + " (id int, lang varchar(2), name varchar(20))");
+    made += otherSession("create rule tora_rule_upd as on update to " + table + " do instead update " + texts
+                         + " set name = new.name where id = old.id");
+    made += otherSession("create rule tora_rule_del as on delete to " + table + " do instead delete from " + texts + " where id = old.id");
+    made += otherChange("insert into " + table + " values (1, 'one')");
+    made += otherChange("insert into " + texts + " values (1, 'en', 'one'), (1, 'de', 'one')");
+    const QString holds = "select (select string_agg(id || '=' || name, ' ' order by id) from " + table + ") || ' | ' || "
+                          "(select coalesce(string_agg(id || '/' || lang || '=' || name, ' ' order by lang), 'none') from " + texts + ")";
+    toResultTableViewEdit *grid = nullptr;
+    browser->refresh();
+    waitQuiet(15);
+    if (made.contains("error") || !openData(browser, table, data, grid))
+    {
+        step(name, false, "the case was not set up, or the Data tab did not show the table; made: " + made.simplified().left(200));
+        return;
+    }
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    const auto posted = [&]()
+    {
+        data->save();
+        wait(1500);
+        waitQuiet(15);
+        const QString heard = said();
+        if (data->hasUncommitted())
+            data->commitPosted();
+        waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        waitQuiet(15);
+        return heard;
+    };
+    RecordForm form(data, grid);
+    said();
+    const bool typed = grid->editModel()->setData(grid->editModel()->index(0, form.column("name")), "two", Qt::EditRole);
+    const QString first = posted();
+    const QString changed = otherSession(holds);
+    if (grid->editModel()->changed())
+        data->cancelEdit();
+    waitQuiet(15);
+    grid->setCurrentIndex(grid->editModel()->index(0, form.column("name")));
+    grid->selectionModel()->select(grid->currentIndex(), QItemSelectionModel::ClearAndSelect);
+    grid->deleteRecord();
+    wait(300);
+    const QString second = posted();
+    const QString after = otherSession(holds);
+    step(name, typed && changed == "1=one | 1/de=one 1/en=one" && first.contains("a rule of the table") && !first.contains("updated")
+         && after == changed && second.contains("a rule of the table") && !second.contains("deleted,"),
+         QString("typed %1; after the change the tables hold [%2] (said: %3); after the delete [%4] (said: %5)")
+         .arg(typed).arg(changed, first.left(140), after, second.left(200)));
 }
 
 // MySQL, MariaDB: the copy of a row whose key part is given NULL, where the

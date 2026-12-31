@@ -2593,6 +2593,7 @@ void toSmokeTest::runPart2()
     if (alive && browser && !editTable.isEmpty())
     {
         keyMeetsTwoRowsTest(browser);
+        ruleWritesRowsTest(browser);
         copyNullKeyTest(browser);
     }
     if (alive && browser && !editTable.isEmpty())

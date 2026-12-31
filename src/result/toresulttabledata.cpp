@@ -2368,7 +2368,14 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
             postBounded(QStringLiteral("ROLLBACK TO SAVEPOINT tora_change"));
             const unsigned rows = postBounded(sql, nullptr, "post.change");
             postBounded(QStringLiteral("RELEASE SAVEPOINT tora_change"));
-            return one(rows);
+            // The server counts what the rule wrote in the statement's place,
+            // in whichever table, with the rows of this one: several are not
+            // told apart, and the change is not made.
+            if (rows > 1)
+                throw tr("The change was not made: the database reports %1 rows for it. Either %1 rows had the row's key by then, or a "
+                         "rule of the table writes several. Nothing was posted, the change is still there. Refresh to see the table "
+                         "as it is.").arg(rows);
+            return rows;
         }
         postBounded(QStringLiteral("RELEASE SAVEPOINT tora_change"));
         const unsigned rows = one(answer.size() / keys.size());
@@ -2776,6 +2783,10 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, const toQuer
     Logging->appendPlainText(sql);
     // Thrown, so that the post goes back to its savepoint.
     const unsigned deleted = postBounded(sql, nullptr, "post.delete");
+    // (PostgreSQL counts what a rule in place of the DELETE wrote, in whichever table)
+    if (deleted > 1 && conn.ParentConnection.providerIs("QPSQL"))
+        throw tr("The row was not deleted: the database reports %1 rows for it. Either %1 rows had its key by then, or a rule "
+                 "of the table writes several. Nothing was posted. Refresh to see the table as it is.").arg(deleted);
     if (deleted > 1)
         throw tr("The row was not deleted: by the time the database deleted it, %1 rows had its key, and each would have "
                  "been deleted. Nothing was posted. Refresh to see the table as it is.").arg(deleted);
