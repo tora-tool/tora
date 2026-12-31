@@ -1403,11 +1403,11 @@ void toSmokeTest::assistantLossTest()
             const QString two = text.first() + "\n" + (m_oracle ? "begin\n  execute immediate 'drop" + filler + " table " + spare + "';\nend;\n/"
                                                        : "prepare tora_loss from 'drop" + filler + " table " + spare + "';\nexecute tora_loss;\ndeallocate prepare tora_loss;");
             told = script(two, "Don't run");
-            const Asked small = asked.value(0);
+            const Asked brief = asked.value(0);
             const bool cut = !filler.isEmpty();
-            expect(cut ? "a line cut short" : "a short script", asked.size() == 1 && declined(told) && there(spare) && small.inform.contains(heading) && small.inform.contains("...") == cut
-                   && small.details.startsWith(cut ? heading : QString("-- statement 1\n")) && small.details.contains(heading) == cut
-                   && small.details.section("-- statement 1\n", 0, 0).contains("table " + spare) == cut, small.inform.left(700) + " / " + small.details.left(500));
+            expect(cut ? "a line cut short" : "a short script", asked.size() == 1 && declined(told) && there(spare) && brief.inform.contains(heading) && brief.inform.contains("...") == cut
+                   && brief.details.startsWith(cut ? heading : QString("-- statement 1\n")) && brief.details.contains(heading) == cut
+                   && brief.details.section("-- statement 1\n", 0, 0).contains("table " + spare) == cut, brief.inform.left(700) + " / " + brief.details.left(500));
         }
         told = script(all, "Run it");
         expect("a long script, yes", asked.size() == 1 && !told.contains("error") && told.value("user_was_asked").toBool() && !there(spare)

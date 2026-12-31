@@ -10069,11 +10069,11 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
     // the word as typed, and the table it means
     QList<QPair<QString, QString> > cases = { { mixed, "folded" }, { mixedSql, "mixed" }, { mixed.toLower(), "folded" }, { mixed.toUpper(), "folded" } };
     // PostgreSQL: a capital letter beyond A to Z stays as it is in a word without quotes
-    const QString capital = QString::fromUtf8("tora_typed_\xC3\x84pfel"), small = QString::fromUtf8("tora_typed_\xC3\xA4pfel");
-    const auto goneThree = qScopeGuard([&] { if (m_pg) { otherSession(drop + '"' + capital + '"'); otherSession(drop + '"' + small + '"'); } });
+    const QString capital = QString::fromUtf8("tora_typed_\xC3\x84pfel"), lower = QString::fromUtf8("tora_typed_\xC3\xA4pfel");
+    const auto goneThree = qScopeGuard([&] { if (m_pg) { otherSession(drop + '"' + capital + '"'); otherSession(drop + '"' + lower + '"'); } });
     if (m_pg)
     {
-        for (const QString &table : { capital, small })
+        for (const QString &table : { capital, lower })
         {
             otherSession(drop + '"' + table + '"');
             otherSession("create table \"" + table + "\"" + columns);
@@ -10081,7 +10081,7 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
             if (!m_connection->getCache().findEntry(toCache::ObjectRef(schema, table, schema)))
                 m_connection->getCache().upsertEntry(new toCache::CacheEntry(schema, table, "TABLE", ""));
         }
-        cases << qMakePair(capital, QString("capital")) << qMakePair(small, QString("small"));
+        cases << qMakePair(capital, QString("capital")) << qMakePair(lower, QString("small"));
     }
     bool right = sheet != nullptr;
     for (const QPair<QString, QString> &one : cases)
