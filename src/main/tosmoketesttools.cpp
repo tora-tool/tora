@@ -24,6 +24,8 @@
 #include <QtWidgets/QVBoxLayout>
 #include "dotgraph.h"
 #include "core/tolook.h"
+#include "core/tolooktokens.h"
+#include "flow/toflowicons.h"
 #include "docklets/toviewconnections.h"
 #include "docklets/toviewdirectory.h"
 #include <QtWidgets/QListWidget>
@@ -2508,6 +2510,19 @@ void toSmokeTest::lookTest()
             toWorkSpaceSingle::Instance().setCurrentTool(front);
         step("Light after Dark in Preferences: an open window, the empty result panes and the menu bar turn light",
              darkFirst && followed && !covers.isEmpty() && (nativeBar || (barDark >= 0 && barDark < 128)), seen);
+    }
+
+    // ---- an icon of the Flow look is drawn once: the left column asks for the same one for every object it lists
+    {
+        const QColor blue = toLook::tokens().blue, soft = toLook::tokens().soft;
+        const QPixmap first = toFlowIcons::pixmap("tables", blue, 17);
+        const bool again = toFlowIcons::pixmap("tables", blue, 17).cacheKey() == first.cacheKey();
+        const bool other = toFlowIcons::pixmap("tables", soft, 17).cacheKey() != first.cacheKey()
+                           && toFlowIcons::pixmap("tables", blue, 15).cacheKey() != first.cacheKey()
+                           && toFlowIcons::pixmap("view", blue, 17).cacheKey() != first.cacheKey();
+        step("Flow icons: one is drawn once for a color and a size, and another color, size or icon is its own drawing",
+             !first.isNull() && again && (other || blue == soft),
+             QString("drawn %1, the same one again %2, the others their own %3").arg(!first.isNull()).arg(again).arg(other));
     }
 }
 

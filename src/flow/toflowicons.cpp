@@ -133,13 +133,19 @@ namespace
 
 QPixmap toFlowIcons::pixmap(const QString &name, const QColor &color, int extent)
 {
+    // Drawn once for a color and a size: a list asks for the same one for
+    // each of its rows, every time it is filled.
+    static QHash<QString, QPixmap> drawn;
+    const QString key = QStringLiteral("%1/%2/%3/%4").arg(name, color.name()).arg(extent).arg(qGuiApp ? qGuiApp->devicePixelRatio() : 1.0);
+    if (const auto kept = drawn.constFind(key); kept != drawn.constEnd())
+        return *kept;
     const bool filled = name == QLatin1String("spark") || name == QLatin1String("run") || name == QLatin1String("stop");
     const QString svg = QStringLiteral(
         "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' stroke='%1' "
         "stroke-linecap='round' stroke-linejoin='round' stroke-width='%2' fill='%3'><path d='%4'/></svg>")
         .arg(color.name(), name == QLatin1String("more") ? "3.5" : "1.7", filled ? color.name() : QStringLiteral("none"),
              paths().value(name));
-    return render(svg.toUtf8(), QSize(extent, extent));
+    return *drawn.insert(key, render(svg.toUtf8(), QSize(extent, extent)));
 }
 
 QIcon toFlowIcons::icon(const QString &name, const QColor &color, const QColor &disabled, int extent)
