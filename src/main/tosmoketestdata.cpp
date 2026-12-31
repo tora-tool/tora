@@ -7674,9 +7674,13 @@ void toSmokeTest::describeOwnConnectionTest()
     {
         for (toDescribe *left : windows())
         {
+            // (a cell that could not be posted would keep the window and its connection open)
             for (toResultTableData *each : left->findChildren<toResultTableData*>())
+            {
+                each->cancelEdit();
                 if (each->hasUncommitted())
                     each->rollbackPosted();
+            }
             wait(300);
             left->close();
         }
@@ -7693,9 +7697,10 @@ void toSmokeTest::describeOwnConnectionTest()
         step(name, false, !sheet ? QString("no SQL Editor") : !second ? "no second connection: " + why : QString("the SQL Editor is not on the first connection"));
         return;
     }
-    // (a table is changed where the connection's list of objects knows it as one: told as a Schema Browser's list tells it)
+    // (no Schema Browser was open on the second connection: its list of objects need not know the table. Oracle: the row
+    // address is the key only of what that list knows as a table, so there it is told, as a Schema Browser's list tells it)
     waitUntil([&] { return !second->getCache().cacheRefreshRunning(); }, 60);
-    if (!second->getCache().findEntry(toCache::ObjectRef(schema, table, schema)))
+    if (m_oracle && !second->getCache().findEntry(toCache::ObjectRef(schema, table, schema)))
         second->getCache().upsertEntry(new toCache::CacheEntry(schema, table, "TABLE", ""));
     const bool known = second->getCache().findEntry(toCache::ObjectRef(schema, table, schema)) != nullptr;
     // the editor goes to the second connection, and the window is opened there
@@ -7826,9 +7831,10 @@ void toSmokeTest::describeOwnConnectionTest()
     step(name, there && back && stays && named && typed && posted && stored == "typed" && outlives && kept && went && atEnd == "typed",
          QString("the editor went to the second connection %1 and back %2; the window stayed on the second: %3; title [%4]; typed %5, posted "
                  "%6 (said [%10]), the table holds [%7]; still there after its tab closed: %8; a second change waits: %11, asked [%12], after Cancel "
-                 "connection and window are there with it: %13; after Rollback the window is gone: %9 and the table holds [%14]")
+                 "connection and window are there with it: %13; after Rollback the window is gone: %9 and the table holds [%14]; the "
+                 "second connection's list of objects knew the table: %15")
              .arg(there).arg(back).arg(stays).arg(title.left(80)).arg(typed).arg(posted).arg(stored).arg(outlives).arg(went)
-             .arg(saidAtPost.simplified().left(80)).arg(waits).arg(asked.left(60)).arg(kept).arg(atEnd));
+             .arg(saidAtPost.simplified().left(80)).arg(waits).arg(asked.left(60)).arg(kept).arg(atEnd).arg(known));
 }
 
 void toSmokeTest::leaveConnectionDataTest()

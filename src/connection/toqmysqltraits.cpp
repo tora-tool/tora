@@ -96,10 +96,8 @@ QString toQMySqlTraits::schemaResetSQL(toConnection const &conn) const
 
 QList<QString> toQMySqlTraits::primaryKeys(toConnection &conn, toCache::ObjectRef const&obj) const
 {
-    toCache::CacheEntry const* e = conn.getCache().findEntry(obj);
-    if (!e || e->type != toCache::TABLE )
-        return QList<QString>();
-
+    // asked of the server: the list of objects is read when a Schema Browser
+    // opens, and a view or a table that is gone has no row here
     QList<QString> keys;
     toConnectionSubLoan loan(conn);
     toQuery QueryR(loan,
