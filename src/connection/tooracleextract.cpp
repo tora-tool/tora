@@ -3493,7 +3493,7 @@ void toOracleExtract::createTableContents(const QString &owner, const QString &n
         QStringList types, names;
         for (toQColumnDescriptionList::iterator i = desc.begin(); i != desc.end(); i++)
         {
-            names << ext.connection().getTraits().quote((*i).Name);
+            names << ext.connection().getTraits().quoteExact((*i).Name);
             types << (*i).Datatype;
         }
         beg += names.join(",") + ") VALUES (";
