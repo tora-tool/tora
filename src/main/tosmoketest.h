@@ -128,6 +128,7 @@ class toSmokeTest : public QObject
         void copyNullKeyTest(class toBrowser *browser);
         void ruleWritesRowsTest(class toBrowser *browser);
         void assistantKeyKindsTest(class toBrowser *browser);
+        void assistantLongValueTest(class toBrowser *browser);
         void postReadsCommittedTest(class toBrowser *browser);
         void errorAtEventTest();
         void lostSessionTest(toBrowser *browser);

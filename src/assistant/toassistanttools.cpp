@@ -2213,7 +2213,8 @@ QList<toAssistantTool> makeTools()
     add("read_results",
         "The rows that show in the grid of results of the tool in front: the names of the columns and the rows the grid has loaded, as text. "
         "It reads what is on the user's screen and runs nothing. A NULL of the database is given as null, an empty text as \"\". more_rows_exist: there are rows beyond those given here; "
-        "grid_has_read_every_row: false while the grid has rows of the database still to read (Read All reads them, in the background).",
+        "grid_has_read_every_row: false while the grid has rows of the database still to read (Read All reads them, in the background). "
+        "long_values_cut: a value longer than 2000 characters is given by its first 2000 only, so what you have of it is not the whole value.",
         inputSchema({ { "max_rows", "integer", "How many rows to return at most: 100 if left out, 1000 at most." },
                       { "grid", "string", "Which grid, where a tool shows several: by its first column, as other_grids names them. The largest if left out." } }),
         true, {},
@@ -2225,19 +2226,24 @@ QList<toAssistantTool> makeTools()
             done(error(grid.problem));
             return;
         }
-        const int Widest = 2000;
         QJsonArray rows;
+        bool cut = false;
         for (const QStringList &row : grid.rows)
         {
             QJsonArray values;
             for (const QString &value : row)
-                values << (value.isNull() ? QJsonValue(QJsonValue::Null) : QJsonValue(value.left(Widest)));
+            {
+                cut = cut || value.size() > toAssistantTools::WidestValue;
+                values << (value.isNull() ? QJsonValue(QJsonValue::Null) : QJsonValue(value.left(toAssistantTools::WidestValue)));
+            }
             rows << values;
         }
         QJsonObject result { { "columns", QJsonArray::fromStringList(grid.columns) }, { "rows", rows }, { "row_count", rows.size() },
                              { "rows_loaded_in_the_grid", grid.loaded } };
         if (grid.more)
             result.insert("more_rows_exist", true);
+        if (cut)
+            result.insert("long_values_cut", true);
         // apart from what is not given here: whether the grid holds the whole result
         result.insert("grid_has_read_every_row", !grid.unread);
         if (!grid.name.isEmpty())
@@ -2285,7 +2291,9 @@ QList<toAssistantTool> makeTools()
         "one you mean with key. On a connection marked Production TOra asks the user first, elsewhere before a row is changed in a table "
         "without transactions.",
         inputSchema({ { "values!", "object", "Column heading to value: text in quotes as typed into the cell, or null for NULL. A number, a list or an object is refused: "
-                        "give a number as a text too (\"1500\"), so that every digit arrives. Only the columns named are changed." },
+                        "give a number as a text too (\"1500\"), so that every digit arrives. Only the columns named are changed. "
+                        "A cell that holds more than 2000 characters is not changed here: you were given its start only, and your value "
+                        "would replace all of it." },
                       { "key", "object", "Which row to change: column heading to value, as read_results showed them. Name the columns of the table's "
                         "key: where the grid shows them, a key without them is refused, and other columns may stand beside them. Where it shows "
                         "none (Oracle, a table without a primary key), name columns that tell the row apart among the rows read. The row that "
@@ -2946,6 +2954,7 @@ QList<toAssistantTool> makeTools()
         "a function it calls: numbers taken from a sequence, a file written, something sent over the network. "
         "A statement that is not a query, or locks rows with FOR UPDATE, is refused. It is canceled if it runs too long. "
         "Returns the column names and the rows as arrays of text; a NULL is null, as in read_results. "
+        "long_values_cut: a value longer than 2000 characters is given by its first 2000 only. "
         "No bind variables: write the values into the statement. "
         "It runs in a session of your own, not the user's: rows the user has changed, added or deleted and not committed "
         "are not seen here, and the result says so (uncommitted_not_seen) when their tab holds such work. Then never "
@@ -2981,7 +2990,6 @@ QList<toAssistantTool> makeTools()
                        .arg(outside, outside.endsWith("_backend") ? QString("To end a session use end_session, which asks the user. ") : QString())));
         else
         {
-            const int Widest = 2000; // characters of one value
             const bool unseen = context.userHasUncommitted();
             context.runQuery(sql, qBound(1, input.value("max_rows").toInt(100), 1000), qBound(1, input.value("timeout_seconds").toInt(30), 120),
                              [done, unseen](const Rows &rows)
@@ -2998,8 +3006,8 @@ QList<toAssistantTool> makeTools()
                     QJsonArray values;
                     for (const QString &value : row)
                     {
-                        cut = cut || value.size() > Widest;
-                        values << (value.isNull() ? QJsonValue(QJsonValue::Null) : QJsonValue(value.left(Widest)));
+                        cut = cut || value.size() > toAssistantTools::WidestValue;
+                        values << (value.isNull() ? QJsonValue(QJsonValue::Null) : QJsonValue(value.left(toAssistantTools::WidestValue)));
                     }
                     array << values;
                 }

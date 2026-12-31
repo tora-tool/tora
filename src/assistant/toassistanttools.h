@@ -709,6 +709,10 @@ struct toAssistantTool
 
 namespace toAssistantTools
 {
+    /** The characters of one value that read_results and run_query give: of
+     * a longer one its start, and the answer says so (long_values_cut). */
+    const int WidestValue = 2000;
+
     /** Every tool there is */
     const QList<toAssistantTool> &all();
 

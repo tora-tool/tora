@@ -2692,10 +2692,11 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         ruleWritesRowsTest(browser);
         return;
     }
-    // TORA_SMOKE_ONLY=keykinds: the assistant's key beside bytes and beside NULL, alone
+    // TORA_SMOKE_ONLY=keykinds: the assistant's key beside bytes and beside NULL, and a value longer than it is shown, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("keykinds"))
     {
         assistantKeyKindsTest(browser);
+        assistantLongValueTest(browser);
         return;
     }
     // TORA_SMOKE_ONLY=copynull: a copy whose key part is given NULL, alone
@@ -2739,6 +2740,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     ruleWritesRowsTest(browser);
     copyNullKeyTest(browser);
     assistantKeyKindsTest(browser);
+    assistantLongValueTest(browser);
     duplicateKeyPartsTest(browser);
     deleteUnchosenTest(browser);
     dragOverCellsTest(browser);
@@ -9370,6 +9372,154 @@ void toSmokeTest::assistantKeyKindsTest(toBrowser *browser)
     step(whole, at >= 0 && numbered.contains("error") && told == QString(81, 'x'),
          QString("the row with the key of 81 characters stands at %1; told for that number: a key of %2 characters; the answer: %3")
          .arg(at + 1).arg(told.size()).arg(brief(numbered)));
+}
+
+void toSmokeTest::assistantLongValueTest(toBrowser *browser)
+{
+    // The reading tools give the start of a long value. What an agent has of
+    // it is not the value: the answer says so, and neither is the cell
+    // replaced by a changed copy of that start nor a row named by it.
+    m_doing = "the assistant and a value longer than it is shown";
+    const QString table = m_oracle ? "TORA_LONG_NOTE" : "tora_long_note", keyed = m_oracle ? "TORA_LONG_ID" : "tora_long_id";
+    const QString said = "Assistant, read_results: a value longer than 2000 characters is given by its start, and the answer says so";
+    const QString kept = "Assistant, edit_grid_row: a text that was shown in part is not replaced, by a changed copy of that part or by NULL; "
+                         "the other cells of its row and a short text are changed as before";
+    const QString named = "Assistant, edit_grid_row: a row is not named by a column that holds a text longer than was shown, whose start is "
+                          "another row's whole text here: refused, and nothing is changed";
+    const auto drop = [&](const QString &name)
+    {
+        otherSession(m_oracle ? "begin execute immediate 'drop table " + name + " purge'; exception when others then null; end;"
+                              : "drop table if exists " + name);
+    };
+    drop(table);
+    drop(keyed);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QPointer<toAssistantSession> session;
+    // (the tab's transaction is ended first: a table cannot be dropped under it)
+    const auto settle = [&]
+    {
+        if (data && data->hasUncommitted())
+        {
+            data->rollbackPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        }
+        if (data && grid && grid->editModel() && grid->editModel()->changed())
+            data->cancelEdit();
+        wait(500);
+        waitQuiet(15);
+    };
+    const auto gone = qScopeGuard([&]
+    {
+        delete session.data();
+        settle();
+        drop(table);
+        drop(keyed);
+    });
+    QString made = otherSession("create table " + table + " (id int primary key, name varchar(20), note varchar(4000))");
+    otherChange("insert into " + table + " values (1, 'one', rpad('word ', 3000, 'word '))");
+    otherChange("insert into " + table + " values (2, 'two', 'short')");
+    // (MySQL, MariaDB: a key this long in an index, with one byte to a character)
+    made += otherSession("create table " + keyed + " (id varchar(2100)" + (m_pg || m_oracle ? "" : " character set latin1") + " primary key, name varchar(20))");
+    otherChange("insert into " + keyed + " values (rpad('x', 2001, 'x'), 'long')");
+    otherChange("insert into " + keyed + " values (rpad('x', 2000, 'x'), 'short')");
+    const QString holds = m_pg ? "select string_agg(id || '=' || name || '=' || length(note), ' ' order by id) from " + table
+                          : m_oracle ? "select listagg(id || '=' || name || '=' || length(note), ' ') within group (order by id) from " + table
+                          : "select group_concat(concat(id, '=', name, '=', char_length(note)) order by id separator ' ') from " + table;
+    const QString holdsKeyed = m_pg ? "select string_agg(length(id) || '=' || name, ' ' order by length(id)) from " + keyed
+                               : m_oracle ? "select listagg(length(id) || '=' || name, ' ') within group (order by length(id)) from " + keyed
+                               : "select group_concat(concat(char_length(id), '=', name) order by char_length(id) separator ' ') from " + keyed;
+    session = new toAssistantSession(*m_connection, nullptr);
+    const auto ask = [&](const char *toolName, const QJsonObject &input)
+    {
+        QJsonObject given;
+        bool answered = false;
+        waitUntil([&] { return grid->editModel() && grid->editModel()->columnCount() > 1 && grid->editModel()->rowCount() == 2; }, 15);
+        if (const toAssistantTool *tool = toAssistantTools::find(toolName))
+            tool->run(input, *session, [&](const QJsonObject &answer) { given = answer; answered = true; });
+        waitUntil([&] { return answered; }, 20);
+        waitQuiet(15);
+        return given;
+    };
+    const auto brief = [](const QJsonObject &answer) { return QString::fromUtf8(QJsonDocument(answer).toJson(QJsonDocument::Compact)).left(170); };
+    // the cell of a column in the row whose first column named so holds a value, as read_results gave it
+    const auto cellOf = [](const QJsonObject &read, const QString &where, const QString &is, const QString &column)
+    {
+        int whereAt = -1, columnAt = -1;
+        const QJsonArray columns = read.value("columns").toArray();
+        for (int i = 0; i < columns.size(); ++i)
+        {
+            if (columns.at(i).toString().compare(where, Qt::CaseInsensitive) == 0)
+                whereAt = i;
+            if (columns.at(i).toString().compare(column, Qt::CaseInsensitive) == 0)
+                columnAt = i;
+        }
+        for (const QJsonValue &row : read.value("rows").toArray())
+            if (whereAt >= 0 && columnAt >= 0 && row.toArray().at(whereAt).toString() == is)
+                return row.toArray().at(columnAt).toString();
+        return QString();
+    };
+    browser->refresh();
+    waitQuiet(15);
+
+    // 1. the long text as the agent gets it
+    if (!openData(browser, table, data, grid))
+    {
+        step(said, false, "the Data tab did not show the table; made: " + made.simplified().left(160));
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 2; }, 15);
+    const QJsonObject read = ask("read_results", QJsonObject { { "max_rows", 10 } });
+    const QString given = cellOf(read, "id", "1", "note");
+    step(said, !made.contains("error") && given.size() == 2000 && read.value("long_values_cut").toBool(),
+         QString("characters given of 3000: %1; long_values_cut: %2; made: %3")
+         .arg(given.size()).arg(read.value("long_values_cut").toBool()).arg(made.simplified().left(120)));
+
+    // 2. that start with a word corrected, as an agent would give it back
+    QString corrected = given;
+    corrected.replace(0, 4, "WORD");
+    const QJsonObject byCopy = ask("edit_grid_row", QJsonObject { { "key", QJsonObject { { "id", "1" } } }, { "values", QJsonObject { { "note", corrected } } } });
+    const bool cleanCopy = !grid->editModel()->changed() && !data->hasUncommitted();
+    settle();
+    const QJsonObject byNull = ask("edit_grid_row", QJsonObject { { "key", QJsonObject { { "id", "1" } } }, { "values", QJsonObject { { "note", QJsonValue() } } } });
+    const bool cleanNull = !grid->editModel()->changed() && !data->hasUncommitted();
+    settle();
+    const QJsonObject beside = ask("edit_grid_row", QJsonObject { { "key", QJsonObject { { "id", "1" } } }, { "values", QJsonObject { { "name", "renamed" } } } });
+    const QJsonObject shortOne = ask("edit_grid_row", QJsonObject { { "key", QJsonObject { { "id", "2" } } }, { "values", QJsonObject { { "note", "changed" } } } });
+    if (data->hasUncommitted())
+        data->commitPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    settle();
+    const QString after = otherSession(holds);
+    step(kept, byCopy.value("error").toString().contains("3000 characters") && cleanCopy && byNull.value("error").toString().contains("3000 characters")
+         && cleanNull && beside.value("posted").toBool() && shortOne.value("posted").toBool() && after == "1=renamed=3000 2=two=7",
+         QString("the table holds (id=name=length of the text) [%1]; the changed copy: %2 (nothing typed or posted: %3); NULL: %4 (%5); "
+                 "the name beside it posted: %6; the short text posted: %7")
+         .arg(after, brief(byCopy)).arg(cleanCopy).arg(brief(byNull).left(60)).arg(cleanNull)
+         .arg(beside.value("posted").toBool()).arg(shortOne.value("posted").toBool()));
+
+    // 3. a key of 2001 characters shows as 2000, which is the other row's key
+    if (!openData(browser, keyed, data, grid))
+    {
+        step(named, false, "the Data tab did not show the second table; made: " + made.simplified().left(160));
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 2; }, 15);
+    const QJsonObject readKeyed = ask("read_results", QJsonObject { { "max_rows", 10 } });
+    const QString shown = cellOf(readKeyed, "name", "long", "id");
+    const QJsonObject byStart = ask("edit_grid_row", QJsonObject { { "key", QJsonObject { { "id", shown } } }, { "values", QJsonObject { { "name", "by the tool" } } } });
+    const bool cleanKey = !grid->editModel()->changed() && !data->hasUncommitted();
+    if (data->hasUncommitted())
+        data->commitPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    settle();
+    const QString afterKeyed = otherSession(holdsKeyed);
+    step(named, shown.size() == 2000 && byStart.value("error").toString().contains("longer than 2000") && cleanKey && afterKeyed == "2000=short 2001=long",
+         QString("the table holds (length of the key=name) [%1]; the long row's key was shown with %2 characters; named by them: %3; "
+                 "nothing typed or posted: %4; made: %5")
+         .arg(afterKeyed).arg(shown.size()).arg(brief(byStart)).arg(cleanKey).arg(made.simplified().left(100)));
 }
 
 // MySQL, MariaDB: the copy of a row whose key part is given NULL, where the
