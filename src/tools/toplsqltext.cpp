@@ -38,6 +38,7 @@
 #include "core/utils.h"
 #include "core/tologger.h"
 #include "core/toconnection.h"
+#include "core/toconnectiontraits.h"
 #include "core/toquery.h"
 #include "widgets/totreewidget.h"
 #include "core/tosql.h"
@@ -783,6 +784,9 @@ void toPLSQL::describe()
     table.context = schema();
     toPLSQLEditor *marked = currentEditor()->editor();
     marked->tableAtCursor(table);
+    // the words as typed become names as the database stores them
+    table.first = connection().getTraits().unQuote(table.first);
+    table.second = connection().getTraits().unQuote(table.second);
     if (table.first.isEmpty())
         table.first = Schema->selected();
     toDescribe::open(connection(), this, table);

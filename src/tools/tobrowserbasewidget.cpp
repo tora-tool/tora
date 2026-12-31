@@ -159,8 +159,10 @@ void toBrowserBaseWidget::tabWidget_currentChanged(int ix)
 QStringList toBrowserBaseWidget::asked(const QString & ix)
 {
     toConnection &conn = toConnection::currentConnection(this);
-    const QString Schema = conn.getTraits().unQuote(schema());
-    const QString Object = conn.getTraits().unQuote(object());
+    // stored names, as the list, the cache or the server gave them: a name
+    // typed in an editor is made one where it is taken from the text
+    const QString Schema = schema();
+    const QString Object = object();
 
     // Some result types need a type specified in order to get information on correct
     // object (when the same object name is used for objects of different types).

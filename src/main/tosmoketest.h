@@ -124,6 +124,7 @@ class toSmokeTest : public QObject
         void recordKeyBackTest(class toBrowser *browser);
         void changeCheckTest(class toBrowser *browser);
         void exactNamesTest(class toBrowser *browser);
+        void exactTablesTest(class toBrowser *browser);
         void postReadsCommittedTest(class toBrowser *browser);
         void errorAtEventTest();
         void lostSessionTest(toBrowser *browser);

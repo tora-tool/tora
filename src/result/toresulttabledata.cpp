@@ -640,7 +640,7 @@ void toResultTableData::query(const QString &, toQueryParams const& params)
         SQL += conn.getTraits().quoteExact(c) + ",";
     }
     SQL = SQL + " t.* FROM %1.%2 t ";
-    SQL = SQL.arg(conn.getTraits().quote(Owner), conn.getTraits().quote(Table));
+    SQL = SQL.arg(conn.getTraits().quoteExact(Owner), conn.getTraits().quoteExact(Table));
 
     bool where = false;
     if (filter && !Criteria[FilterName].isEmpty())
@@ -2166,7 +2166,7 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
     // own, not this call's.)
     const toConnectionTraits::LockWait wait = lock.isEmpty() ? toConnectionTraits::LockWait()
                                               : connTraits.lockWait(conn.ParentConnection, postWait(Step::Write));
-    const QString from = QStringLiteral(" FROM %1.%2 WHERE 1=1 %3 %4").arg(connTraits.quote(Owner), connTraits.quote(Table), condition, lock);
+    const QString from = QStringLiteral(" FROM %1.%2 WHERE 1=1 %3 %4").arg(connTraits.quoteExact(Owner), connTraits.quoteExact(Table), condition, lock);
     const QString take = QStringLiteral("SELECT 1") + from + QLatin1Char(' ') + wait.clause;
     struct Found { unsigned rows = 0; QStringList differ; };
     auto found = std::make_shared<Found>();
@@ -2275,7 +2275,7 @@ std::shared_ptr<toQueryAbstr::Row> toResultTableData::readByKey(toConnectionSubL
     for (int i = 1 + Model->getPriKeys().size(); i < cells; ++i)
         names << QStringLiteral("t.") + connTraits.quoteExact(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString());
     const QString sql = QStringLiteral("SELECT %1 FROM %2.%3 t WHERE 1=1 %4")
-                        .arg(names.join(QStringLiteral(", ")), connTraits.quote(Owner), connTraits.quote(Table), byKey);
+                        .arg(names.join(QStringLiteral(", ")), connTraits.quoteExact(Owner), connTraits.quoteExact(Table), byKey);
     // (the step may be given up while it still runs: what it reads is its own)
     const auto row = std::make_shared<toQueryAbstr::Row>();
     const auto found = std::make_shared<int>(0);
@@ -2330,7 +2330,7 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
 
     // every place filled in one step: filled one after the other, a "%4" in
     // the new value took the key's condition into the text
-    QString sql = UPDATE.arg(connTraits.quote(Owner), connTraits.quote(Table), sqlValuePlaceHolders.join(QStringLiteral(", ")), sqlCondPlaceHolders);
+    QString sql = UPDATE.arg(connTraits.quoteExact(Owner), connTraits.quoteExact(Table), sqlValuePlaceHolders.join(QStringLiteral(", ")), sqlCondPlaceHolders);
     Logging->appendPlainText(sql);
     after.clear();
     // One change is one row. The row was locked and counted, but a second
@@ -2539,7 +2539,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
     QStringList quoted;
     for (const QString &name : std::as_const(names))
         quoted << connTraits.quoteExact(name);
-    QString sql = INSERT.arg(connTraits.quote(Owner), connTraits.quote(Table), quoted.join(QStringLiteral(", ")), values.join(QLatin1Char(',')));
+    QString sql = INSERT.arg(connTraits.quoteExact(Owner), connTraits.quoteExact(Table), quoted.join(QStringLiteral(", ")), values.join(QLatin1Char(',')));
     // The copy: every column the table has, also one the grid does not show,
     // from the row as it is stored now; not what the database computes or
     // numbers itself, unless a number was typed. (Oracle's INSERT ... SELECT
@@ -2573,7 +2573,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
                      "Refresh to see the table as it is.").arg(Owner, Table, gone.join(QStringLiteral(", ")));
         const QString where = byKey(conn, source);
         sql = QStringLiteral("INSERT INTO %1.%2 ( %3 ) SELECT %4 FROM %1.%2 WHERE 1=1 %5")
-              .arg(connTraits.quote(Owner), connTraits.quote(Table), into.join(QStringLiteral(", ")), from.join(QStringLiteral(", ")), where);
+              .arg(connTraits.quoteExact(Owner), connTraits.quoteExact(Table), into.join(QStringLiteral(", ")), from.join(QStringLiteral(", ")), where);
         if (oracle)
             copyBlock = QStringLiteral("DECLARE CURSOR tora_c IS SELECT %3 FROM %1.%2 WHERE 1=1 %4; tora_r tora_c%ROWTYPE; "
                                        "tora_a VARCHAR2(4000); tora_n PLS_INTEGER := 0; "
@@ -2581,7 +2581,7 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
                                        "IF tora_c%FOUND THEN INSERT INTO %1.%2 ( %5 ) VALUES ( %6 ) RETURNING ROWID INTO tora_a; "
                                        "tora_n := SQL%ROWCOUNT; END IF; CLOSE tora_c; "
                                        ":tora_address<char[4000],out> := tora_a; :tora_rows<int,out> := tora_n; END;")
-                        .arg(connTraits.quote(Owner), connTraits.quote(Table),
+                        .arg(connTraits.quoteExact(Owner), connTraits.quoteExact(Table),
                              fetched.isEmpty() ? QStringLiteral("1 tora_one") : fetched.join(QStringLiteral(", ")), where,
                              into.join(QStringLiteral(", ")), given.join(QStringLiteral(", ")));
     }
@@ -2750,7 +2750,7 @@ bool toResultTableData::keyHeld(toConnectionSubLoan &conn, const QList<toQValue>
 {
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     QList<toQValue> answer;
-    postBounded(QStringLiteral("SELECT COUNT(*) FROM %1.%2 WHERE 1=1 %3%4").arg(connTraits.quote(Owner), connTraits.quote(Table), byKey(conn, key),
+    postBounded(QStringLiteral("SELECT COUNT(*) FROM %1.%2 WHERE 1=1 %3%4").arg(connTraits.quoteExact(Owner), connTraits.quoteExact(Table), byKey(conn, key),
                 self.isEmpty() ? QString() : QStringLiteral(" AND NOT (1=1 %1)").arg(byKey(conn, self))), &answer, nullptr, Step::Look);
     return answer.size() != 1 || answer.at(0).editData() != QLatin1String("0");
 }
@@ -2769,7 +2769,7 @@ unsigned toResultTableData::commitDelete(toConnectionSubLoan &conn, const toQuer
 
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     // the one row under the key, locked and as it was read
-    QString sql = DELETESTAT.arg(connTraits.quote(Owner), connTraits.quote(Table), lockedAsRead(conn, asRead, opaque, Touch::Delete));
+    QString sql = DELETESTAT.arg(connTraits.quoteExact(Owner), connTraits.quoteExact(Table), lockedAsRead(conn, asRead, opaque, Touch::Delete));
     Logging->appendPlainText(sql);
     // Thrown, so that the post goes back to its savepoint.
     const unsigned deleted = postBounded(sql, nullptr, "post.delete");

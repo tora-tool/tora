@@ -2631,7 +2631,10 @@ void toSmokeTest::runPart2()
     if (alive && browser && !editTable.isEmpty())
         changeCheckTest(browser);
     if (alive && browser && !editTable.isEmpty())
+    {
         exactNamesTest(browser);
+        exactTablesTest(browser);
+    }
     if (alive && browser && !editTable.isEmpty())
         postReadsCommittedTest(browser);
     if (alive && browser)

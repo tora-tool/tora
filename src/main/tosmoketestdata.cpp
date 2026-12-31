@@ -2591,6 +2591,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("exactnames"))
     {
         exactNamesTest(browser);
+        exactTablesTest(browser);
         return;
     }
     // TORA_SMOKE_ONLY=postfail: a Post that the database refuses, holds up or does not answer, alone
@@ -2652,6 +2653,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     recordKeyBackTest(browser);
     changeCheckTest(browser);
     exactNamesTest(browser);
+    exactTablesTest(browser);
     postReadsCommittedTest(browser);
     // (Oracle: the steps below are written in the SQL of the other two)
     if (m_oracle)
@@ -8949,6 +8951,216 @@ void toSmokeTest::exactNamesTest(toBrowser *browser)
              wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     }
     otherSession(m_oracle ? "drop table " + table : "drop table if exists " + table);
+}
+
+// Two tables whose stored names differ only in what a name written into a
+// statement may add or drop: the quote characters around it (PostgreSQL,
+// MySQL, MariaDB), the case (Oracle). The one chosen is the one shown and
+// changed, from the Schema Browser's list, from a list that opens a
+// Describe window, and from the name typed in an editor.
+void toSmokeTest::exactTablesTest(toBrowser *browser)
+{
+    m_doing = "exact table names";
+    const QString plain = m_oracle ? "TORA_EXACT_TB" : "tora_exact_tb";
+    // the second table's name as it is stored, and as it is written in SQL
+    const QString twin = m_oracle ? "tora_exact_tb" : m_pg ? "\"tora_exact_tb\"" : "`tora_exact_tb`";
+    const QString twinSql = m_oracle ? "\"tora_exact_tb\"" : m_pg ? "\"\"\"tora_exact_tb\"\"\"" : "```tora_exact_tb```";
+    // (MySQL, MariaDB: the editor takes the word between the backticks for the name under the cursor, which is another matter)
+    const bool typedToo = !m_mysql;
+    const QString name = QString("Tables %1 and %2 in one schema: the one chosen is the one shown and changed, in the Schema Browser's Data tab "
+                                 "and in a Describe window opened for the stored name%3")
+                         .arg(plain, twin, typedToo ? QString(", and in one opened with F4 on the name typed in an editor") : QString());
+    const QString drop = m_oracle ? "drop table " : "drop table if exists ";
+    otherSession(drop + plain);
+    otherSession(drop + twinSql);
+    const auto gone = qScopeGuard([&] { otherSession(drop + plain); otherSession(drop + twinSql); });
+    const QString columns = m_oracle ? " (ID number primary key, NOTE varchar2(20))" : " (id int primary key, note varchar(20))";
+    const QString made = otherSession("create table " + plain + columns) + otherSession("create table " + twinSql + columns);
+    otherChange("insert into " + plain + " values (1, 'plain')");
+    otherChange("insert into " + twinSql + " values (1, 'twin')");
+    const auto holds = [&] { return otherSession("select note from " + plain) + "/" + otherSession("select note from " + twinSql); };
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    // the row of the list whose name is exactly this one, and its Data tab
+    const auto chosen = [&](const QString &table)
+    {
+        toWorkSpaceSingle::Instance().setCurrentTool(browser);
+        toAssistantGui::setControl(browser, "browserObjectType", "TABLE");
+        waitQuiet(15);
+        if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+            filter->setText(QString("*%1*").arg(QString(table).remove('"').remove('`')));
+        wait(400);
+        waitQuiet(15);
+        QTableView *list = nullptr;
+        waitUntil([&]
+        {
+            for (QTableView *view : browser->findChildren<QTableView*>())
+                if (view->isVisible() && view->model() && !qobject_cast<toResultTableViewEdit*>(view))
+                    for (int row = 0; row < view->model()->rowCount(); ++row)
+                        if (!view->isRowHidden(row) && view->model()->index(row, 1).data().toString() == table)
+                        {
+                            view->setCurrentIndex(view->model()->index(row, 1));
+                            view->selectRow(row);
+                            list = view;
+                            return true;
+                        }
+            return false;
+        }, 20);
+        if (!list)
+            return QString("not in the list");
+        waitQuiet(15);
+        for (QTabWidget *tabs : browser->findChildren<QTabWidget*>())
+            for (int i = 0; i < tabs->count() && tabs->isVisible(); ++i)
+                if (tabs->tabText(i).remove('&') == "Data" && tabs->currentIndex() != i)
+                {
+                    tabs->setCurrentIndex(i);
+                    waitQuiet(15);
+                }
+        data = nullptr;
+        for (toResultTableData *each : browser->findChildren<toResultTableData*>())
+            if (each->isVisible())
+                data = each;
+        grid = data ? data->findChild<toResultTableViewEdit*>() : nullptr;
+        if (!grid)
+            return QString("no Data tab");
+        wait(1200);
+        waitQuiet(15);
+        waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 1; }, 10);
+        if (!grid->editModel() || grid->editModel()->rowCount() != 1)
+            return QString("no row");
+        return grid->editModel()->index(0, RecordForm(data, grid).column("note")).data(Qt::EditRole).toString();
+    };
+    const auto windows = []()
+    {
+        QList<toDescribe*> all;
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toDescribe *window = qobject_cast<toDescribe*>(top))
+                if (window->isVisible())
+                    all << window;
+        return all;
+    };
+    // what the Data page of the Describe window that is open shows, and the window is closed
+    const auto described = [&]()
+    {
+        QPointer<toDescribe> window;
+        waitUntil([&]
+        {
+            const QList<toDescribe*> all = windows();
+            window = all.isEmpty() ? nullptr : all.first();
+            return !window.isNull();
+        }, 15);
+        waitQuiet(15);
+        if (!window)
+            return QString("no window");
+        for (QTabWidget *tabs : window->findChildren<QTabWidget*>())
+            for (int i = 0; i < tabs->count(); ++i)
+                if (tabs->tabText(i).remove('&') == "Data" && tabs->currentIndex() != i)
+                    tabs->setCurrentIndex(i);
+        toResultTableData *page = window->findChild<toResultTableData*>();
+        toResultTableViewEdit *rows = page ? page->findChild<toResultTableViewEdit*>() : nullptr;
+        QString shows = "no Data page";
+        if (rows)
+        {
+            waitUntil([&] { return rows->editModel() && rows->editModel()->rowCount() == 1; }, 15);
+            waitQuiet(15);
+            shows = rows->editModel() && rows->editModel()->rowCount() == 1
+                    ? rows->editModel()->index(0, RecordForm(page, rows).column("note")).data(Qt::EditRole).toString() : QString("no row");
+        }
+        window->close();
+        wait(300);
+        return shows;
+    };
+    QStringList wrong, did;
+    if (made.contains("error", Qt::CaseInsensitive))
+        wrong << "the two tables could not be made: " + made.simplified().left(160);
+    browser->refresh();
+    waitQuiet(15);
+    // 1. the Schema Browser: the second table is shown, a cell typed there is its cell; then the first
+    if (wrong.isEmpty())
+    {
+        const QString second = chosen(twin);
+        QString heard;
+        if (second == "twin")
+        {
+            const int note = RecordForm(data, grid).column("note");
+            grid->setCurrentIndex(grid->editModel()->index(0, note));
+            grid->editModel()->setData(grid->editModel()->index(0, note), "edited", Qt::EditRole);
+            data->save();
+            wait(1500);
+            waitQuiet(15);
+            heard = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+            if (data->hasUncommitted())
+                data->commitPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+            waitQuiet(15);
+        }
+        else if (data && data->hasUncommitted())
+            data->rollbackPosted();
+        const QString stored = holds();
+        const QString first = chosen(plain);
+        if (second != "twin" || stored != "plain/edited" || first != "plain")
+            wrong << QString("Schema Browser: %1 chosen shows [%2] (wanted twin); after a cell typed there the tables hold [%3] (wanted plain/edited); "
+                             "%4 chosen then shows [%5] (wanted plain); said: %6").arg(twin, second, stored, plain, first, heard.left(100));
+        else
+            did << "Schema Browser";
+    }
+    // 2. Describe for the stored name, as a list of objects opens it
+    const QString schema = browser->schema();
+    toConfiguration &configuration = toConfigurationNewSingle::Instance();
+    const QVariant own = configuration.option(ToConfiguration::Worksheet::ToplevelDescribeBool);
+    configuration.setOption(ToConfiguration::Worksheet::ToplevelDescribeBool, true);
+    const auto asBefore = qScopeGuard([&] { configuration.setOption(ToConfiguration::Worksheet::ToplevelDescribeBool, own); });
+    if (wrong.isEmpty())
+    {
+        for (toDescribe *left : windows())
+            left->close();
+        // (a table is described as one where the connection's list of objects knows it: told as a Schema Browser's list tells it)
+        waitUntil([&] { return !m_connection->getCache().cacheRefreshRunning(); }, 60);
+        for (const QString &table : { plain, twin })
+            if (!m_connection->getCache().findEntry(toCache::ObjectRef(schema, table, schema)))
+                m_connection->getCache().upsertEntry(new toCache::CacheEntry(schema, table, "TABLE", ""));
+        const QString expected = holds().section('/', 1);
+        toDescribe::open(*m_connection, m_window, toCache::ObjectRef(schema, twin, schema));
+        const QString shows = described();
+        if (shows != expected)
+            wrong << QString("Describe for the stored name %1 shows [%2], the table holds [%3]").arg(twin, shows, expected);
+        else
+            did << "Describe for the stored name";
+    }
+    // 3. F4 on the name as it is typed
+    if (wrong.isEmpty() && typedToo)
+    {
+        toWorksheet *sheet = nullptr;
+        for (toTool *tool : ToolsRegistrySing::Instance())
+            if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+                sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+        waitQuiet(15);
+        QString shows = "no SQL Editor";
+        if (sheet)
+        {
+            const QString text = "select * from " + twinSql;
+            sheet->editor()->setText(text);
+            sheet->editor()->setCursorPosition(0, text.size() - 6);
+            sheet->editor()->setFocus();
+            QCoreApplication::processEvents();
+            wait(300);
+            shows = trigger(sheet, "Describe under cursor") ? described() : QString("Describe was not run");
+            sheet->editor()->setModified(false);
+            toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+            wait(300);
+        }
+        const QString expected = holds().section('/', 1);
+        if (shows != expected)
+            wrong << QString("F4 on %1 shows [%2], the table holds [%3]").arg(twinSql, shows, expected);
+        else
+            did << "F4 on the typed name";
+    }
+    for (toDescribe *left : windows())
+        left->close();
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
+        filter->clear();
+    step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
 }
 
 // "Check Changes": before a row is changed or deleted it is locked, counted
