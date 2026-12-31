@@ -38,6 +38,7 @@
 #include <QFontDatabase>
 #include <QHeaderView>
 #include <QLabel>
+#include <QProgressDialog>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -210,7 +211,7 @@ struct TraceRun
         ended = QDateTime::currentDateTime().toString(Qt::ISODate);
     }
 
-    void readServer(std::stop_token token)
+    void readServer(toSqlTrace::StopToken token)
     {
         toTestBarrier::at("trace.reading");
         preserve = (*loan)->hasTransaction();

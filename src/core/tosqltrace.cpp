@@ -531,7 +531,7 @@ namespace
 constexpr qint64 maxLine = 1024 * 1024;
 }
 
-toSqlTrace::Report toSqlTrace::read(QIODevice &source, std::stop_token stop)
+toSqlTrace::Report toSqlTrace::read(QIODevice &source, StopToken stop)
 {
     Reader reader;
     auto &result = reader.report;
@@ -691,7 +691,7 @@ void Capture::append(qint64 number, bool ownSession, const QString &payload, boo
     }
 }
 
-Report Capture::report(std::stop_token stop) const
+Report Capture::report(StopToken stop) const
 {
     // A limit of the reader ends the reading before the end is found: what
     // was read is the capture's own, and the report says which limit.

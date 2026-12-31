@@ -97,7 +97,7 @@ Report sample(const QString &path)
     return read(file);
 }
 
-Report parse(QByteArray text, std::stop_token stop = {})
+Report parse(QByteArray text, StopToken stop = {})
 {
     QBuffer buffer(&text);
     buffer.open(QIODevice::ReadOnly);
@@ -290,7 +290,7 @@ int test(const QString &dir)
     CHECK(parse(head + "*** TRACE FILE TRUNCATED ***\n").truncated);
     CHECK(!parse(QByteArray(1024 * 1024 + 2, 'x')).error.isEmpty());
     CHECK(!sample(dir + "/does-not-exist").error.isEmpty());
-    std::stop_source cancel;
+    StopSource cancel;
     cancel.request_stop();
     CHECK(parse(head, cancel.get_token()).canceled);
     Capture capture;

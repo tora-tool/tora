@@ -1716,7 +1716,7 @@ void toImportSteps::perform(Run &run)
             const toImportValue read = toXlsxReader::fromSerial(text, toXlsxReader::HasDate | (withTime ? toXlsxReader::HasTime : 0), date1904);
             if (read.kind != toImportValue::Date && (read.kind != toImportValue::DateTime || !withTime))
                 return made;    // no day, or a time of day the target has no place for
-            QDateTime moment(read.date, read.kind == toImportValue::DateTime ? read.time : QTime(0, 0), QTimeZone::UTC);
+            QDateTime moment(read.date, read.kind == toImportValue::DateTime ? read.time : QTime(0, 0), QTimeZone::utc());
             if (moment.time().msec() >= 500)
                 moment = moment.addSecs(1);    // the target has whole seconds; the day follows
             const QDate date = moment.date();

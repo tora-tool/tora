@@ -14,11 +14,41 @@
 #include <QList>
 #include <QString>
 #include <array>
+#include <atomic>
 #include <memory>
-#include <stop_token>
 
 namespace toSqlTrace
 {
+    // A request to stop, shared by the one who asks and the reader that
+    // looks: std::stop_source and std::stop_token, with their names, for
+    // the C++ libraries TOra is built with that do not have them.
+    class StopToken
+    {
+    public:
+        // (one made by itself is never asked to stop)
+        bool stop_requested() const { return flag && flag->load(); }
+
+    private:
+        friend class StopSource;
+        std::shared_ptr<std::atomic<bool>> flag;
+    };
+
+    class StopSource
+    {
+    public:
+        StopSource() : flag(std::make_shared<std::atomic<bool>>(false)) {}
+        void request_stop() { flag->store(true); }
+        StopToken get_token() const
+        {
+            StopToken token;
+            token.flag = flag;
+            return token;
+        }
+
+    private:
+        std::shared_ptr<std::atomic<bool>> flag;
+    };
+
     // Keep Oracle's microseconds until display. A missing row-source time
     // differs from an observed zero.
     struct Call
@@ -72,7 +102,7 @@ namespace toSqlTrace
     // with its calls added up. It is an entry of its own for each plan it ran
     // with and for each depth, so that different plans and recursive
     // executions are not merged. A cursor without an SQL ID stays by itself.
-    Report read(QIODevice &source, std::stop_token stop = {});
+    Report read(QIODevice &source, StopToken stop = {});
 }
 
 namespace toSqlTrace
@@ -96,7 +126,7 @@ namespace toSqlTrace
         // Nothing more is taken: the end was found, the order broke, or
         // the reader met one of its limits.
         bool finished() const;
-        Report report(std::stop_token stop = {}) const;
+        Report report(StopToken stop = {}) const;
 
     private:
         void take(const QString &text);

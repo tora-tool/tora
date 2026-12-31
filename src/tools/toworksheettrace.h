@@ -75,7 +75,7 @@ private:
     QTreeWidget *calls, *events, *other;
     QPlainTextEdit *sql;
     toSqlTrace::Report report;
-    std::stop_source cancel;
+    toSqlTrace::StopSource cancel;
 
     void showEvent(QShowEvent *) override;
     void hideEvent(QHideEvent *) override;
