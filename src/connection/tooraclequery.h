@@ -124,9 +124,12 @@ class oracleQuery : public queryImpl
             if (col.empty()) return ret;
             std::vector<trotl::DescribeColumn*>::const_iterator it = col.begin();
             ++it; // starts with 1st column
-            for (; it != col.end(); ++it)
+            for (unsigned position = 1; it != col.end(); ++it, ++position)
             {
                 toCache::ColumnDescription desc;
+                // a column left out of the fetch, or fetched and given back unread
+                if (const trotl::BindPar *define = Query->_all_defines && position <= Query->get_column_count() ? Query->_all_defines[position].get() : nullptr)
+                    desc.Unread = dynamic_cast<const trotl::BindParSkipped*>(define) || dynamic_cast<const trotl::BindParObjectHeld*>(define);
                 desc.Name = QString::fromUtf8( (*it)->_name.c_str() );
                 desc.Datatype = QString::fromUtf8( (*it)->typeName().c_str() );
 

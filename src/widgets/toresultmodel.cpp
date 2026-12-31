@@ -803,6 +803,7 @@ void toResultModel::receiveHeaders(toEventQuery*)
 
         d.nullAllowed = (*i).Null;
         d.rounded = (*i).Rounded;
+        d.unread = (*i).Unread;
 
         // AlignTop is used here to prevent Vert. centering of
         // data if there are more rows in the cell (CLOB etc.).

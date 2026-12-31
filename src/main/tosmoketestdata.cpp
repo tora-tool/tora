@@ -2003,6 +2003,64 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
     }
     if (m_oracle)
     {
+        // ---- a value TOra does not read (an object, a VARRAY) goes by the database's mark as well
+        const QString held = "TORA_KEY_HELD";
+        runAll({ dropOf(held) });
+        otherSession("create or replace type TORA_KEY_OT as object (n number)");
+        const QString made = runAll({ "create table " + held + " (id integer primary key, name varchar2(20), list sys.odcinumberlist, thing TORA_KEY_OT, "
+                                      "pad varchar2(3000))",
+                                      "insert into " + held + " select level, 'n' || level, sys.odcinumberlist(level), TORA_KEY_OT(level), rpad('x', 3000, 'x') "
+                                      "from dual connect by level <= 9" });
+        QStringList wrong;
+        const auto expect = [&](const char *what, const QString &id, bool posted, bool wanted)
+        {
+            const QString heard = said(), has = otherSession("select count(*) from " + held + " where id = " + id);
+            if (posted != wanted || has != "1" || (!wanted && !heard.contains("which TOra cannot compare")))
+                wrong << QString("%1: posted %2, rows of that key in the table %3, said [%4]").arg(what).arg(posted).arg(has, heard.left(170));
+            if (data && data->hasUncommitted())
+                data->rollbackPosted();
+            if (grid)
+                grid->revertChanges();
+            wait(300);
+            said();
+        };
+        const auto erase = [&](const QString &id)
+        {
+            grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", id), column("NAME")));
+            grid->selectionModel()->select(grid->currentIndex(), QItemSelectionModel::ClearAndSelect);
+            grid->deleteRecord();
+            wait(300);
+            return post();
+        };
+        if (!made.isEmpty() || !shows(held, 9))
+            wrong << "the table could not be made or shown: " + made.simplified().left(200);
+        else
+        {
+            said();
+            // (rows 1 and 2 are stored together, row 9 far from them; a delete that is posted is rolled back)
+            expect("nobody changed anything, the row deleted", "9", erase("9"), true);
+            otherChange("update " + held + " set list = sys.odcinumberlist(7, 8) where id = 1");
+            expect("somebody stored another VARRAY, the row deleted", "1", erase("1"), false);
+            shows(held, 9);
+            said();
+            otherChange("update " + held + " set thing = TORA_KEY_OT(77) where id = 5");
+            expect("somebody stored another object, the row deleted", "5", erase("5"), false);
+            const bool sent = set(rowOf("ID", "5"), "NAME", "mine") && post();
+            expect("somebody stored another object, another cell changed", "5", sent, true);
+        }
+        step("Data tab, Oracle: a row whose object or VARRAY value somebody else replaced since the rows were read is not deleted; "
+             "an untouched row is, and another cell of the row is written", wrong.isEmpty(), wrong.join(" | "));
+        if (data && data->hasUncommitted())
+            data->rollbackPosted();
+        if (grid)
+            grid->revertChanges();
+        wait(300);
+        said();
+        runAll({ dropOf(held) });
+        otherSession("drop type TORA_KEY_OT");
+    }
+    if (m_oracle)
+    {
         // ---- a date format changed in Preferences while TOra runs
         auto &settings = toConfigurationNewSingle::Instance();
         const QVariant dateWas = settings.option(ToConfiguration::Oracle::ConfDateFormat);

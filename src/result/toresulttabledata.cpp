@@ -2164,7 +2164,8 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
         for (int i = 1 + Model->getPriKeys().size(); i < row.size() && i < Model->headers().size(); ++i)
         {
             const toQValue &was = row.at(i);
-            if (opaque.contains(i) || was.isComplexType() || was.isBinary() || Model->headers().value(i).datatype.toUpper().contains("LOB"))
+            if (opaque.contains(i) || was.isComplexType() || was.isBinary() || Model->headers().value(i).unread
+                    || Model->headers().value(i).datatype.toUpper().contains("LOB"))
             {
                 if (!mark.isEmpty() && (touch == Touch::Delete || (touch == Touch::Change && written.contains(i))))
                     unseen << Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
@@ -2231,7 +2232,7 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
     {
         // (a view gives its rows' address and not their mark)
         if (marked && refused.contains(mark))
-            throw tr("This row holds long values or bytes (%1), which TOra cannot compare with what it read, and the database gives "
+            throw tr("This row holds long values, bytes or objects (%1), which TOra cannot compare with what it read, and the database gives "
                      "no mark of the last change for %2.%3. Nothing was posted, the change is still there. With \"Check Changes\" "
                      "off the row is written without this check.").arg(names, Owner, Table);
         // Only here: this read asks for the locks of this row and nothing
@@ -2277,12 +2278,12 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
         bool had = false, has = false;
         const qulonglong then = Edit->readMark().toULongLong(&had);
         if (!had)
-            throw tr("This row holds long values or bytes (%1), which TOra cannot compare with what it read, and the database gave "
+            throw tr("This row holds long values, bytes or objects (%1), which TOra cannot compare with what it read, and the database gave "
                      "no mark of the moment the rows were read. Nothing was posted, the change is still there. Refresh and post "
                      "again; with \"Check Changes\" off the row is written without this check.").arg(names);
         const qulonglong now = rowMarked.toULongLong(&has);
         if (!has || now > then)
-            throw tr("This row holds long values or bytes (%1), which TOra cannot compare with what it read, and the database says "
+            throw tr("This row holds long values, bytes or objects (%1), which TOra cannot compare with what it read, and the database says "
                      "that the row, or one stored close to it, was changed since this tab read its rows; a Commit of this tab "
                      "counts as such a change too. Nothing was posted, the change is still there. Refresh, look at the row, and "
                      "do it again.").arg(names);
