@@ -111,11 +111,8 @@ namespace
             if (token.kind == toSqlTokens::Executable || token.kind == toSqlTokens::OpenExecutable)
             {
                 // /*!80000 DROP ... */: the server may carry it out
-                qsizetype from = token.start + 2, to = token.kind == toSqlTokens::Executable ? token.end - 2 : token.end;
-                while (from < to && (sql.at(from) == QLatin1Char('M') || sql.at(from) == QLatin1Char('m') || sql.at(from) == QLatin1Char('!')))
-                    ++from;
-                while (from < to && sql.at(from).isDigit())
-                    ++from;
+                qsizetype from = token.start, to = token.start;
+                toSqlTokens::inside(sql, token, from, to);
                 for (Token inner : cut(sql.mid(from, to - from), dialect, modes).all)
                 {
                     inner.line = line;

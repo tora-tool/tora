@@ -728,12 +728,18 @@ void toSqlText::setFont (const QFont & font)
 
 void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table)
 {
-    // The words are the tokens the lexer of the tab's database gives: it
-    // knows a comment, a text and a name between quote characters, also one
-    // begun on an earlier line. A comment is no word and parts nothing, so
-    // owner, dot and name may stand on either side of one, or on two lines.
+    // Two sources answer two questions. The lexer of the tab's database says
+    // what is code, a comment, a text and a name between quote characters,
+    // also one begun on an earlier line. Inside code the words are those of
+    // the editor's character classes, a quoted name counting as word
+    // characters: what stands together without a blank is one word, so
+    // name@link names nothing here.
+    // A comment is no word and parts nothing, so owner, dot and name may
+    // stand on either side of one, or on two lines. A text parts what stands
+    // on its two sides. With the cursor in one of them there is no name,
+    // unless it holds code of its own, which is then read alone.
     // The word under the cursor is the first that ends at or behind it on
-    // the cursor's line; with the cursor in a comment or a text there is none.
+    // the cursor's line.
     try
     {
         int curline, curcol;
@@ -752,44 +758,114 @@ void toSqlText::tableAtCursor(toSqlText::Word &schema, toSqlText::Word &table)
             return int(isUtf8() ? before.toUtf8().size() : before.toLatin1().size());
         };
 
-        QList<toSqlTokens::Token> words;
+        // a run of word characters, a run of signs, or a text (empty)
+        struct Piece
+        {
+            qsizetype start, end;
+        };
+        QList<Piece> pieces;
         int idx = -1;
         // the cursor stands right behind a comment or a text
         bool behind = false;
-        toSqlTokens::Reader reader(all, toScriptSplit::Dialect(qBound(0, statementDialect(), 2)), tabTextModes());
-        for (toSqlTokens::Token token = reader.next(); token.kind != toSqlTokens::End; token = reader.next())
+        bool enough = false;
+        const auto add = [&](qsizetype start, qsizetype end, bool named)
         {
-            if (token.kind == toSqlTokens::Blank)
-                continue;
-            const bool named = token.kind == toSqlTokens::Code || token.kind == toSqlTokens::Name;
-            const bool open = token.kind == toSqlTokens::OpenText || token.kind == toSqlTokens::OpenComment
-                              || token.kind == toSqlTokens::OpenExecutable;
-            if (idx == -1 && !named && token.start < at && (at < token.end || open))
+            if (enough)
                 return;
-            // (it ends at the cursor: the word, if any, is the one that begins there)
-            const bool ends = idx == -1 && !named && token.start < at && token.end == at;
-            if (ends)
-                behind = true;
-            if (token.kind == toSqlTokens::Comment || token.kind == toSqlTokens::OpenComment)
-                continue;
-            if (idx == -1 && token.end >= at && !ends)
+            if (idx == -1 && end >= at && (named || start >= at))
             {
-                if (token.start >= to || (behind && token.start != at))
+                if (start >= to || (behind && start != at))
+                {
+                    enough = true;
                     return;
-                idx = words.size();
+                }
+                idx = pieces.size();
             }
-            words << token;
-            // two words before the one under the cursor, and two behind it
-            if (idx == -1 && words.size() > 2)
-                words.removeFirst();
-            if (idx != -1 && words.size() >= idx + 3)
-                break;
+            pieces << (named ? Piece { start, end } : Piece { start, start });
+            // two before the one under the cursor, and two behind it
+            if (idx == -1 && pieces.size() > 2)
+                pieces.removeFirst();
+            enough = idx != -1 && pieces.size() >= idx + 3;
+        };
+        const toScriptSplit::Dialect dialect = toScriptSplit::Dialect(qBound(0, statementDialect(), 2));
+        // the whole text, then the inside of what holds code around the cursor
+        qsizetype first = 0, last = all.size();
+        for (bool again = true; again; )
+        {
+            again = false;
+            qsizetype runStart = -1, runEnd = -1;
+            bool runWord = false;
+            const auto close = [&]()
+            {
+                if (runStart != -1)
+                    add(runStart, runEnd, true);
+                runStart = -1;
+            };
+            const auto run = [&](qsizetype start, qsizetype end, bool word)
+            {
+                if (runStart != -1 && runEnd == start && runWord == word)
+                {
+                    runEnd = end;
+                    return;
+                }
+                close();
+                runStart = start;
+                runEnd = end;
+                runWord = word;
+            };
+            const QString code = all.mid(first, last - first);
+            toSqlTokens::Reader reader(code, dialect, tabTextModes());
+            for (toSqlTokens::Token token = reader.next(); token.kind != toSqlTokens::End && !enough; token = reader.next())
+            {
+                token.start += first;
+                token.end += first;
+                if (token.kind == toSqlTokens::Code)
+                {
+                    for (qsizetype i = token.start; i < token.end; ++i)
+                    {
+                        const ushort unit = all.at(i).unicode();
+                        const CharClassify::cc is = unit < 0x80 ? m_charClasifier.GetClass(static_cast<unsigned char>(unit)) : CharClassify::ccWord;
+                        if (is == CharClassify::ccWord || is == CharClassify::ccPunctuation)
+                            run(i, i + 1, is == CharClassify::ccWord);
+                        else
+                            close();
+                    }
+                    continue;
+                }
+                if (token.kind == toSqlTokens::Name)
+                {
+                    run(token.start, token.end, true);
+                    continue;
+                }
+                close();
+                if (token.kind == toSqlTokens::Blank)
+                    continue;
+                const bool open = token.kind == toSqlTokens::OpenText || token.kind == toSqlTokens::OpenComment
+                                  || token.kind == toSqlTokens::OpenExecutable;
+                if (token.start < at && (at < token.end || open))
+                {
+                    if (!toSqlTokens::inside(all, token, first, last) || at < first || at > last)
+                        return;
+                    pieces.clear();
+                    behind = false;
+                    again = true;
+                    break;
+                }
+                if (token.start < at && token.end == at)
+                    behind = true;
+                if (token.kind == toSqlTokens::Text || token.kind == toSqlTokens::OpenText)
+                    add(token.start, token.end, false);
+            }
+            if (!again)
+                close();
         }
+        if (idx == -1)
+            return;
         const auto word = [&](int i)
         {
-            if (i < 0 || i >= words.size() || (words.at(i).kind != toSqlTokens::Code && words.at(i).kind != toSqlTokens::Name))
+            if (i < 0 || i >= pieces.size() || pieces.at(i).start == pieces.at(i).end)
                 return Word();
-            const toSqlTokens::Token &one = words.at(i);
+            const Piece &one = pieces.at(i);
             return Word(all.mid(one.start, one.end - one.start), bytes(one.start), bytes(one.end));
         };
         const Word sa = word(idx - 2), sb = word(idx - 1), sc = word(idx), sd = word(idx + 1), se = word(idx + 2);

@@ -9473,7 +9473,8 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
             if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
                 sheet = qobject_cast<toWorksheet*>(tool->createWindow());
         waitQuiet(15);
-        QStringList shown;
+        // (what the function got wrong comes first: a step's line is cut short)
+        QStringList shown, wrong;
         bool right = sheet != nullptr;
         const int before = sheet ? sheet->editor()->highlighter() : 0;
         // (before the name: two dashes in a block comment, a quote character in one, a comment and a text begun
@@ -9506,11 +9507,19 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
             right = right && shows == "long";
         }
         // The function itself, for what needs no table: the owner before the dot is kept across a comment and a
-        // line break, and with the cursor in a comment or a text there is no name.
+        // line break, and with the cursor in a comment or a text there is no name. What stands together without a
+        // blank is one word, so a name with a database link is not the local name; and what holds code of its
+        // own (a hint, a comment the server runs, a dollar-quoted body) is read as code.
         if (sheet)
         {
             struct Case { QString text; int line, column; QString expected; };
-            const QList<Case> cases
+            // (the cursor one character into the word)
+            const auto in = [](const QString &text, const QString &word, const QString &expected)
+            {
+                const int at = text.indexOf(word) + 1;
+                return Case { text, int(text.left(at).count('\n')), int(at - (text.lastIndexOf('\n', at - 1) + 1)), expected };
+            };
+            QList<Case> cases
             {
                 { "select * from other.example", 0, 23, "other|example" },
                 { "select * from other /* reason */ . example", 0, 38, "other|example" },
@@ -9526,7 +9535,26 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
                 { "select 1 /* c */ example", 0, 16, "|" },
                 { "select 'x'example", 0, 10, "|example" },
                 { "select 'x' example", 0, 10, "|" },
+                in("select * from T@far_away", "T@", "|T@far_away"),
+                in("select * from T@far_away", "far", "|T@far_away"),
+                in("select * from other.T@far_away", "T@", "other|T@far_away"),
+                in("select * from " + q + "T" + q + "@far_away", "T", "|" + q + "T" + q + "@far_away"),
+                in("select * from db.2024_orders", "2024", "db|2024_orders"),
+                in("select * from db.2024_orders", "orders", "db|2024_orders"),
+                in("select * from db.1tab", "tab", "db|1tab"),
+                in("select /*+ index(example ix) */ 1 from other.t", "example", "|example"),
+                in("select --+ index(example ix)\n 1 from other.t", "example", "|example"),
+                in("select /*+ index(example ix) */ 1 from other.t", "/*+", "|"),
             };
+            if (m_mysql)
+                cases << in("/*!40101 select * from other.example */", "example", "other|example")
+                      << in("select 1 /*!40101 , n from other.example", "example", "other|example")
+                      << in("/*!40101 select * from other.example */", "40101", "|");
+            else if (!m_oracle)
+                cases << in("do $$ begin perform 1 from other.example; end $$", "example", "other|example")
+                      << in("create function f() returns int as $body$\nselect 1 from other.example", "example", "other|example")
+                      << in("do $body$ begin perform 1 from other.example; end $body$", "body", "|")
+                      << in("select $$other.example$$.t", ".t", "|t");
             for (int turn = 0; turn < 2 * cases.size(); ++turn)
             {
                 const Case &one = cases.at(turn % cases.size());
@@ -9539,9 +9567,8 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
                 if (got != one.expected)
                 {
                     right = false;
-                    shown << QString("%1, in [%2] at %3:%4: [%5], expected [%6]").arg(turn < cases.size() ? QString("with the highlighter")
-                                                                                       : QString("with no highlighter"),
-                                                                                       QString(one.text).replace('\n', "\\n"))
+                    wrong << QString("%1 [%2] at %3:%4: [%5] for [%6]").arg(turn < cases.size() ? QString("colors") : QString("none"),
+                                                                           QString(one.text).replace('\n', "\\n"))
                              .arg(one.line).arg(one.column).arg(got, one.expected);
                 }
             }
@@ -9559,8 +9586,9 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
         toWorkSpaceSingle::Instance().setCurrentTool(browser);
         step(QString("Describe (F4) with the cursor inside a name between quote characters that has blanks in it shows that table (%1), "
                      "not the table named as the word under the cursor (%2); the owner before a dot is kept across a comment and a line break; "
-                     "a word in a comment or a text is no name").arg(longerSql, word),
-             right, sheet ? shown.join("; ") : QString("no SQL Editor"));
+                     "a word in a comment or a text is no name; a name with a database link behind it is one word; a hint, a comment "
+                     "the server runs and a dollar-quoted body are read as code").arg(longerSql, word),
+             right, sheet ? (wrong + shown).join("; ") : QString("no SQL Editor"));
     }
 
     // 4. a word typed without quotes is the name the database folds it to, beside a table of the word's own spelling

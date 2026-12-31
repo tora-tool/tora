@@ -50,6 +50,53 @@ namespace toSqlTokens
         return kind != Code && kind != Blank && kind != End;
     }
 
+    /** The inside of a token that holds code of its own: a comment the
+     *  server may run, a hint, a PostgreSQL dollar-quoted body.
+     *  @return false for any other token, and from and to are left */
+    inline bool inside(const QString &text, const Token &token, qsizetype &from, qsizetype &to)
+    {
+        const QStringView all(text);
+        const QStringView piece = all.mid(token.start, token.end - token.start);
+        const bool open = token.kind == OpenText || token.kind == OpenComment || token.kind == OpenExecutable;
+        qsizetype first = token.start, last = token.end;
+        if (token.kind == Executable || token.kind == OpenExecutable)
+        {
+            // /*!80000 ... */, /*M!100100 ... */
+            first += 2;
+            if (!open)
+                last -= 2;
+            while (first < last && (all.at(first) == QLatin1Char('M') || all.at(first) == QLatin1Char('m') || all.at(first) == QLatin1Char('!')))
+                ++first;
+            while (first < last && all.at(first).isDigit())
+                ++first;
+        }
+        else if (token.kind == Text || token.kind == OpenText)
+        {
+            // $tag$ ... $tag$
+            const qsizetype tag = piece.startsWith(QLatin1Char('$')) ? piece.indexOf(QLatin1Char('$'), 1) + 1 : 0;
+            if (tag == 0)
+                return false;
+            first += tag;
+            if (!open)
+                last -= tag;
+        }
+        else if (token.kind == Comment || token.kind == OpenComment)
+        {
+            if (piece.startsWith(QLatin1String("/*+")))
+                last -= open ? 0 : 2;
+            else if (!piece.startsWith(QLatin1String("--+")))
+                return false;
+            first += 3;
+        }
+        else
+            return false;
+        if (first > last)
+            return false;
+        from = first;
+        to = last;
+        return true;
+    }
+
     class Reader
     {
     public:
