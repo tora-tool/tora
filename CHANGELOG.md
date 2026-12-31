@@ -200,8 +200,8 @@ alpha on data that matters.
 - Names on the screen: View > Reset Layout has **Classic**; the formatter
   style is **Aligned**; the key scheme is **Standard**; the editor's button
   in the status bar says **Highlighting: SQL**.
-- Oracle 12.1: the Sessions window opens there. 12.1 works, but it is not
-  tested with each release.
+- Oracle 12.1: the Sessions window opens there, and 12.1 is among the
+  versions tested with.
 - Help, administrators: the page on `DisableAssistantRowData` lists what
   the policy covers and what it does not.
 

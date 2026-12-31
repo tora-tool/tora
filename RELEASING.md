@@ -163,6 +163,9 @@ tora --smoke-test mysql
 tora --smoke-test postgres
 ```
 
+The Oracle suite runs on the current release and on 19c. On Oracle 12.1
+run the parts made for it, one at a time (`TORA_SMOKE_ONLY=sessionpages`).
+
 Also check an upgrade from the previous release's installer or package
 (on Windows: the program starts from Program Files afterwards, with every
 file of the zip in place; a library that went back a version was once
