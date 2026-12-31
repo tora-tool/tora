@@ -2261,12 +2261,18 @@ QString toResultTableData::byKey(toConnectionSubLoan &conn, const QList<toQValue
 std::shared_ptr<toQueryAbstr::Row> toResultTableData::readByKey(toConnectionSubLoan &conn, const QString &byKey)
 {
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
-    // the columns as the grid's own reading names them: the copy of the key, then the table's
-    QString sql = QStringLiteral("SELECT ");
-    for (const QString &key : Model->getPriKeys())
-        sql += connTraits.quote(key) + QLatin1Char(',');
-    sql += QStringLiteral(" t.* FROM %1.%2 t WHERE 1=1 %3").arg(connTraits.quote(Owner), connTraits.quote(Table), byKey);
+    // The copy of the key, then each column by the name of its heading: a
+    // value is put under the heading it was read for, also when the table's
+    // columns are in another order or under other names than when the grid
+    // read them. A column that is gone is the server's to refuse.
     const int cells = Model->headers().size();
+    QStringList names;
+    for (const QString &key : Model->getPriKeys())
+        names << connTraits.quote(key);
+    for (int i = 1 + Model->getPriKeys().size(); i < cells; ++i)
+        names << connTraits.quote(Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString());
+    const QString sql = QStringLiteral("SELECT %1 FROM %2.%3 WHERE 1=1 %4")
+                        .arg(names.join(QStringLiteral(", ")), connTraits.quote(Owner), connTraits.quote(Table), byKey);
     // (the step may be given up while it still runs: what it reads is its own)
     const auto row = std::make_shared<toQueryAbstr::Row>();
     const auto found = std::make_shared<int>(0);

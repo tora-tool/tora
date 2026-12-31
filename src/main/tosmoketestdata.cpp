@@ -8880,6 +8880,64 @@ void toSmokeTest::changeCheckTest(toBrowser *browser)
           rename, "1=Rob/Paris/" + qty("1") + " " + eve + " " + ann, QString(), false);
     tried("Check Changes off, the row was deleted", { "delete from " + table + " where ID = 1" },
           rename, eve + " " + ann, "somebody deleted it", false);
+    // Somebody gave two columns each other's names since the grid read the
+    // table. The row read back after a Post stands under the grid's headings:
+    // each value under the name of its column, as the table holds it.
+    {
+        const QStringList crosswise { "alter table " + table + " rename column NAME to TORA_SWAP",
+                                      "alter table " + table + " rename column CITY to NAME",
+                                      "alter table " + table + " rename column TORA_SWAP to CITY" };
+        QString under = "not read";
+        tried("two columns were given each other's names", {}, [&](RecordForm &form)
+        {
+            for (const QString &each : crosswise)
+                otherSession(each);
+            rename(form);
+            data->save();
+            wait(1500);
+            waitQuiet(15);
+            const int row = form.rowOf("NAME", "Rob");
+            under = row < 0 ? QString("no row with Rob under NAME")
+                    : "NAME=Rob, CITY=" + grid->editModel()->data(grid->editModel()->index(row, form.column("CITY")), Qt::EditRole).toString();
+        }, "1=Rob/Bob/" + qty("1") + " 2=Oslo/Eve/" + qty("2") + " 3=Bonn/Ann/" + qty("3"), QString(), false);
+        if (under != "NAME=Rob, CITY=Bob")
+            wrong << "two columns were given each other's names: the grid shows [" + under + "] where the table holds NAME=Rob, CITY=Bob";
+        // (the names as the other cases have them)
+        for (const QString &each : crosswise)
+            otherSession(each);
+    }
+    // A column of the grid is gone from the table (it has another name now):
+    // the row cannot be read back under the grid's headings. The database
+    // says so, nothing is posted and the change stays; with the column back
+    // it is posted.
+    {
+        QString gone = "not tried";
+        tried("a column was given another name", {}, [&](RecordForm &form)
+        {
+            otherSession("alter table " + table + " rename column CITY to TORA_TOWN");
+            rename(form);
+            data->save();
+            wait(1500);
+            waitQuiet(15);
+            const QString heard = said();
+            gone = QString("the database named the column %1, the change is still there %2, nothing waits for Commit %3")
+                   .arg(heard.contains("CITY", Qt::CaseInsensitive)).arg(grid->editModel()->changed()).arg(!data->hasUncommitted());
+            if (!gone.startsWith("the database named the column 1"))
+                gone += " [" + heard.left(120) + "]";
+            // (a post that went through holds the table: it lets go before the name is put back)
+            if (data->hasUncommitted())
+            {
+                data->rollbackPosted();
+                waitUntil([&] { return !data->hasUncommitted(); }, 15);
+                // (and has read its rows again: a read in flight holds the table too)
+                wait(500);
+                waitQuiet(15);
+            }
+            otherSession("alter table " + table + " rename column TORA_TOWN to CITY");
+        }, "1=Rob/Rome/" + qty("1") + " " + eve + " " + ann, QString(), false);
+        if (gone != "the database named the column 1, the change is still there 1, nothing waits for Commit 1")
+            wrong << "a column was given another name: " + gone;
+    }
     // somebody holds the row and commits while the Post waits for it: the row is compared as it is then
     {
         std::unique_ptr<toConnectionSubLoan> holder;
