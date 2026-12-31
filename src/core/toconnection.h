@@ -269,7 +269,7 @@ class toConnection : public QObject
          * thread: new sessions log in with it, those of other open
          * connections of the same login too, and where the keychain holds
          * the old one it gets the new one. */
-        void passwordChanged(const QString &fresh);
+        TORA_EXPORT void passwordChanged(const QString &fresh);
 
         /** Set connection's current (default) schema. */
         void setDefaultSchema(QString const & schema);
