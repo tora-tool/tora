@@ -2441,7 +2441,7 @@ void toSmokeTest::extractRowsTest()
         return;
     m_doing = "the rows of an extracted script";
     const QString whole = "Schema extract, Oracle: the rows come back whole from the script: a CLOB, an NCLOB, a BLOB, dates, an INVISIBLE column, "
-                          "an XMLTYPE column with a document longer than a literal, and a text with a statement on a line of its own";
+                          "an XMLTYPE column with a document longer than a literal, a column named CURRENT_DATE, and a text with a statement on a line of its own";
     const QString plus = "Schema extract, Oracle: run by SQL*Plus the script stores the same rows and carries out nothing that is only text in a row";
     const QString notes = "TORA_X_NOTES", victim = "TORA_X_VICTIM";
     const auto dropOf = [&](const QString &name) { return "begin execute immediate 'drop table " + name + " purge'; exception when others then null; end;"; };
@@ -2449,17 +2449,17 @@ void toSmokeTest::extractRowsTest()
     otherSession(dropOf(victim));
     const auto gone = qScopeGuard([&] { otherSession(dropOf(notes)); otherSession(dropOf(victim)); });
     const QString made = otherSession("create table " + notes + " (ID number primary key, NOTE varchar2(400), BIG clob, NBIG nclob, BYTES blob, "
-                                      "DAY date, STAMP timestamp, HID number invisible, DOC xmltype)")
+                                      "DAY date, STAMP timestamp, HID number invisible, DOC xmltype, CURRENT_DATE date)")
                          + otherSession("create table " + victim + " (ID number primary key)");
     otherChange("insert into " + victim + " values (1)");
     // a note that reads like a script, a CLOB of 105,000 characters, three bytes
     otherSession("declare big clob; doc clob; piece varchar2(200); begin "
                  "dbms_lob.createtemporary(big, true); "
                  "for i in 1 .. 105 loop dbms_lob.writeappend(big, 1000, rpad('row ' || i || ' & more;', 1000, 'x')); end loop; "
-                 "insert into " + notes + " (ID, NOTE, BIG, NBIG, BYTES, DAY, STAMP, HID, DOC) values (1, "
+                 "insert into " + notes + " (ID, NOTE, BIG, NBIG, BYTES, DAY, STAMP, HID, DOC, CURRENT_DATE) values (1, "
                  "'What I ran yesterday;' || chr(10) || 'delete from " + victim + " where id = 1;' || chr(10) || 'it worked & was done', "
                  "big, to_nclob('an nclob, ' || unistr('\\00FC')), hextoraw('00FF10'), date '2024-02-29', timestamp '2024-02-29 13:05:09.25', 7, "
-                 "xmltype('<note id=\"1\">a &amp; b; c</note>')); "
+                 "xmltype('<note id=\"1\">a &amp; b; c</note>'), date '2001-02-03'); "
                  // more bytes than a literal holds: said, not left out in silence
                  "insert into " + notes + " (ID, NOTE, BYTES, HID) values (2, 'plain', utl_raw.copies(hextoraw('AB'), 3000), 8); "
                  // a document longer than a literal
@@ -2472,7 +2472,7 @@ void toSmokeTest::extractRowsTest()
     const QString print = "select listagg(id || ':' || standard_hash(note, 'MD5') || ':' || dbms_lob.getlength(big) || ':' || "
                           "standard_hash(dbms_lob.substr(big, 2000, 103001), 'MD5') || ':' || to_char(nbig) || ':' || rawtohex(dbms_lob.substr(bytes, 8, 1)) || ':' || "
                           "to_char(day, 'YYYY-MM-DD') || ':' || to_char(stamp, 'YYYY-MM-DD HH24:MI:SS.FF2') || ':' || hid || ':' || "
-                          "dbms_lob.getlength(xmlserialize(content doc as clob)) || ':' || "
+                          "dbms_lob.getlength(xmlserialize(content doc as clob)) || ':' || to_char(\"CURRENT_DATE\", 'YYYY-MM-DD') || ':' || "
                           "standard_hash(dbms_lob.substr(xmlserialize(content doc as clob), 2000, 1), 'MD5'), ' | ') within group (order by id) from " + notes;
     const QString before = otherSession(print);
     // (the two documents as made: one that reads as XML, one of more characters than a literal holds)

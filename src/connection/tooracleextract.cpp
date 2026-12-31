@@ -3480,7 +3480,7 @@ void toOracleExtract::createTableContents(const QString &owner, const QString &n
                                         "ORDER BY column_id NULLS LAST, internal_column_id"),
                           toQueryParams() << owner << name);
             while (!named.eof())
-                columns << ext.connection().getTraits().quote((QString)named.readValue());
+                columns << ext.connection().getTraits().quoteExact((QString)named.readValue());
         }
         toQuery query(conn, QString("SELECT %1 FROM %2.%3").arg(columns.isEmpty() ? QString("*") : columns.join(","), quote(owner), quote(name)),
                       toQueryParams());
