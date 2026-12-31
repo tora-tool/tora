@@ -128,17 +128,47 @@ With the policy set:
 ## Keeping row data from the assistant {#rowdata}
 <!-- index: DisableAssistantRowData; policy; assistant, row data -->
 
-In an [assisted import](importdata.html#assisted) TOra's tools show the
-assistant values of the user's files: examples, the most frequent values
-of a column, rows it asks for. An administrator can switch that off for
-everyone on a computer with the policy `DisableAssistantRowData`, set in
-the same place and the same way as `DisablePasswordSaving` above.
+The policy `DisableAssistantRowData`, set in the same place and the same
+way as `DisablePasswordSaving` above, switches off some of the ways the
+assistant comes to see the values in rows, for everyone on a computer. It
+does not switch off all of them. Read both lists before you rely on it.
 
-With the policy set, TOra's import tools give the assistant shapes and
-counts only (`AAA-9999`, 412 rows) and refuse its queries on the work
-copy. That holds for what a step measured as well: its examples, the
-values it could not match and the pairs it changed come as shapes. The
-user still sees everything in the window.
+**What the policy covers today**
+
+- The tool that reads example rows of a table (`sample_rows`) is refused.
+- In an [assisted import](importdata.html#assisted) TOra's tools show the
+  assistant values of the user's files: examples, the most frequent values
+  of a column, rows it asks for. With the policy set they give shapes and
+  counts only (`AAA-9999`, 412 rows). That holds for what a step measured
+  as well: its examples, the values it could not match and the pairs it
+  changed come as shapes.
+- The assistant's queries on the import's work copy (`import_query`) and
+  its look at the rows a load put into the table (`import_loaded_rows`)
+  are refused. The report of a load names the rows left out and the
+  reason, without the value.
+
+The user still sees everything in the window.
+
+**What the policy does not cover**
+
+These tools give the assistant values of rows whether the policy is set or
+not:
+
+- a query the assistant runs (`run_query`), and what a statement or a
+  script it runs returns or writes with DBMS_OUTPUT (`execute_statement`,
+  `run_script`);
+- the grid on the screen (`read_results`), a file exported from it
+  (`export_results`), and the Data tab row it types into
+  (`edit_grid_row`);
+- pictures and texts of TOra's windows (`screenshot`, `read_panel`,
+  `read_dialog`), which show whatever the user has on the screen;
+- the values of variables in the PL/SQL Debugger (`debugger_state`);
+- the text of the editors (`read_editor`), and the texts of statements
+  the database has run (`top_sql`, `running_statement`,
+  `sessions_and_locks`), which can hold values written into them.
+
+To keep row data from an assistant altogether, do not start the assistant
+on that connection: the policy alone does not do it.
 
 > Note: the policy governs TOra's tools. An agent that can read files itself can still open a file in its own project folder; that is the agent's setting, not TOra's.
 
