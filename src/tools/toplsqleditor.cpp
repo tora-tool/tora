@@ -155,6 +155,25 @@ bool toPLSQLEditor::compile(CompilationType t)
     QString owner = !unit.owner.isEmpty() ? unit.owner : !Schema.isEmpty() ? Schema : Editor ? Editor->schema() : QString();
     if (owner.isEmpty())
         owner = toConnection::currentConnection(this).user().toUpper();
+    // Oracle keeps no earlier source: one that somebody compiled since this
+    // tab looked, or a unit dropped since, is the user's to give up
+    if (QString now; StoredKnown && owner.toUpper() == StoredOwner && unit.name == StoredName && unit.type == StoredType
+            && storedNow(StoredOwner, StoredType, StoredName, now) && now != StoredSource)
+    {
+        const QString what = QString("%1 %2.%3").arg(StoredType, StoredOwner, StoredName);
+        const int answer = Utils::toAskUser(this, QMessageBox::Warning, tr("PL/SQL Editor"),
+                                            now.isEmpty() ? tr("%1 was dropped in the database since this tab read it.\n\n"
+                                                               "Compile this tab's text and create it again?").arg(what)
+                                            : tr("%1 was changed in the database since this tab read it.\n\n"
+                                                 "Compile this tab's text over it? The version the database holds now cannot be brought back.").arg(what),
+                                            QStringList() << (now.isEmpty() ? tr("Create it again") : tr("Compile over it")) << tr("Cancel"), 1, 1);
+        if (answer != 0)
+        {
+            // (the user's own answer: a line in the status bar, no window of warnings)
+            Utils::toStatusMessage(tr("Not compiled: %1 is left as the database holds it.").arg(what), false, false);
+            return false;
+        }
+    }
     const QString heldSchema = Schema, heldType = Type, heldObject = Object;
     bool made = true;
     compilation_error = "";
@@ -182,6 +201,14 @@ bool toPLSQLEditor::compile(CompilationType t)
     Schema = owner.toUpper();
     Object = unit.name;
     Type = unit.type;
+    // what is stored now is what this tab knows of the unit from here on
+    if (made)
+    {
+        StoredOwner = Schema;
+        StoredType = Type;
+        StoredName = Object;
+        StoredKnown = storedNow(StoredOwner, StoredType, StoredName, StoredSource) && !StoredSource.isEmpty();
+    }
     // Oracle counts the lines of its errors from the line of the keyword
     ErrorLineOffset = keywordLine;
 
@@ -254,8 +281,26 @@ toPLSQLEditor::toPLSQLEditor(QWidget *parent)
     parent_widget = (toPLSQLWidget*)parent;
 }
 
+bool toPLSQLEditor::storedNow(const QString &owner, const QString &type, const QString &name, QString &source)
+{
+    source.clear();
+    try
+    {
+        toConnectionSubLoan conn(toConnection::currentConnection(this));
+        toQuery lines(conn, SQLReadSource, toQueryParams() << owner << name << type);
+        while (!lines.eof())
+            source += (QString)lines.readValue();
+        return true;
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
 void toPLSQLEditor::clear(void)
 {
+    StoredKnown = false;
     setData(QString(), QString(), QString());
     super::clear();
 }
@@ -322,7 +367,7 @@ bool toPLSQLEditor::readData(toConnection &conn/*, toTreeWidget *Stack*/)
         toQuery lines(c, SQLReadSource, toQueryParams() << Schema << Object << Type);
 
         SourceRead = false;
-        QString str = "CREATE OR REPLACE ";
+        QString str = "CREATE OR REPLACE ", stored;
         bool firstLine = true; // first line of code returned, this line contains program unit type, name etc.
         while (!lines.eof())
         {
@@ -332,6 +377,7 @@ bool toPLSQLEditor::readData(toConnection &conn/*, toTreeWidget *Stack*/)
                 * unit type and actual name which causes irritations when saving code to code versioning systems
                  */
                 QString s = (QString)lines.readValue();
+                stored += s;
                 int pos = -1; // of the name; none for a line that begins with something else
                 if (s.startsWith("PACKAGE BODY", Qt::CaseInsensitive))
                 {
@@ -373,9 +419,16 @@ bool toPLSQLEditor::readData(toConnection &conn/*, toTreeWidget *Stack*/)
             }
             else
             {
-                str += (QString)lines.readValue();
+                const QString line = (QString)lines.readValue();
+                stored += line;
+                str += line;
             }
         }
+        StoredOwner = Schema;
+        StoredType = Type;
+        StoredName = Object;
+        StoredSource = stored;
+        StoredKnown = !firstLine;
         // no line: there is no such source, and what would stand here is
         // no statement
         SourceRead = !firstLine;

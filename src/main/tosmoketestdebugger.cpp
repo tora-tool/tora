@@ -3409,6 +3409,73 @@ void toSmokeTest::plsqlSheetSchemaTest()
                && again.contains("'2'") && titleAgain == titleMade,
          QString("the box on SYS: the own schema holds [%1], the tab is \"%2\"; on the own: [%3], \"%4\"; on SYS once more: [%5], \"%6\"")
          .arg(refused, titleRefused, made, titleMade, again, titleAgain));
+    // ---- Compile over a version that is not the one this tab saw
+    {
+        const QString unit = "TORA_GUARD_P";
+        const auto source = [&](const QString &word)
+        {
+            return "create or replace procedure " + unit + " as\nbegin\n  dbms_output.put_line('" + word + "');\nend;";
+        };
+        otherSession(source("first"));
+        editor->openObject(own, unit, "PROCEDURE", false);
+        waitQuiet(15);
+        // the tab's text compiled, a question answered with `button`: what was asked, and the button Enter presses
+        const auto compiled = [&](const QString &word, const QString &button)
+        {
+            QString asked;
+            const QScopedValueRollback<bool> answers(m_answersOwn, true);
+            QTimer watch;
+            connect(&watch, &QTimer::timeout, this, [&]
+            {
+                QMessageBox *box = qobject_cast<QMessageBox*>(toQuestion::open());
+                if (!box || !asked.isEmpty())
+                    return;
+                asked = box->text().simplified() + " (Enter: " + (box->defaultButton() ? box->defaultButton()->text().remove('&') : QString("none")) + ")";
+                for (QAbstractButton *each : box->buttons())
+                    if (each->text().remove('&') == button)
+                        return each->click();
+                box->reject();
+            });
+            watch.start(100);
+            editor->currentEditor()->editor()->setText(source(word));
+            QMetaObject::invokeMethod(editor, "compile");
+            waitQuiet(15);
+            return asked;
+        };
+        const auto stored = [&]
+        {
+            return otherSession("select nvl(max(text), '-') from user_source where name = '" + unit + "' and line = 3").simplified().section('\'', 1, 1);
+        };
+        QStringList wrong;
+        const auto expect = [&](const QString &what, const QString &asked, const QString &question, const QString &holds)
+        {
+            const QString has = stored();
+            const bool right = (question.isEmpty() ? asked.isEmpty() : asked.contains(question) && asked.endsWith("(Enter: Cancel)")) && has == holds;
+            if (!right)
+                wrong << QString("%1: asked [%2], the database holds [%3]").arg(what, asked.left(160), has);
+        };
+        expect("read, then compiled", compiled("mine", "Cancel"), QString(), "mine");
+        expect("compiled once more", compiled("mine again", "Cancel"), QString(), "mine again");
+        otherSession(source("theirs"));
+        expect("somebody compiled, Cancel", compiled("over theirs", "Cancel"), "was changed in the database since this tab read it", "theirs");
+        expect("somebody compiled, Compile over it", compiled("over theirs", "Compile over it"), "was changed in the database since this tab read it", "over theirs");
+        expect("compiled after that", compiled("after", "Cancel"), QString(), "after");
+        otherSession("drop procedure " + unit);
+        expect("somebody dropped it, Cancel", compiled("made again", "Cancel"), "was dropped in the database since this tab read it", QString());
+        expect("somebody dropped it, Create it again", compiled("made again", "Create it again"), "was dropped in the database since this tab read it", "made again");
+        // Cancel is the user's answer: it opens no window of warnings
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top); message && message->isVisible())
+            {
+                wrong << "a window of warnings: " + message->Message->text().simplified().left(160);
+                message->Message->clear();
+                message->hide();
+            }
+        step("PL/SQL Editor: Compile asks before it replaces a version somebody compiled since the tab looked, or makes a dropped unit again; Cancel leaves "
+             "the database as it is and opens no window of warnings, and the tab's own compiles are not asked about", wrong.isEmpty(), wrong.join(" | "));
+        otherSession("drop procedure " + unit);
+        editor->currentEditor()->editor()->setModified(false);
+    }
     otherSession("drop procedure TORA_SHEET_P");
     editor->currentEditor()->editor()->setModified(false);
     toWorkSpaceSingle::Instance().closeToolWidget(editor);

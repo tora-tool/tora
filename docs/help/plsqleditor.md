@@ -28,7 +28,7 @@ is on.
 |---|---|---|
 | **Refresh** | F5 | Reads the list of code again. |
 | **New Sheet** | | An empty editor tab. |
-| **Compile** | F9 | Compiles the code in the editor into the database. |
+| **Compile** | F9 | Compiles the code in the editor into the database. When the unit was read from the database and somebody has compiled or dropped it since the tab last looked, TOra asks before it replaces that version: Oracle keeps no earlier source. |
 | **Compile with Warnings** | | Compiles it with all PL/SQL warnings switched on. |
 | **Next Error**, **Previous Error** | Ctrl+N, Ctrl+P | Go to the next or previous error. |
 | **Describe under cursor** | F4 | Describes the object under the cursor; see [Object description](objectdescription.html). |

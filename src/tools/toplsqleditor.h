@@ -126,6 +126,14 @@ protected:
 
     QString Filename;
     bool SourceRead = false;
+    // The unit's source as the database held it when this tab last looked
+    // (when it read the unit, or after its own Compile), and which unit
+    // that was: a Compile over a source that is another one by then asks.
+    QString StoredOwner, StoredType, StoredName, StoredSource;
+    bool StoredKnown = false;
+    /** The source the database holds for a unit now; empty for one that is
+     *  not there. False when it could not be read. */
+    bool storedNow(const QString &owner, const QString &type, const QString &name, QString &source);
     bool Discarded = false;
 
     static int ID;
