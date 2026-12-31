@@ -70,5 +70,12 @@ namespace ToConfiguration
             Q_ENUM(OptionTypeEnum)
             virtual QVariant defaultValue(int option) const;
             static QString planTable(QString const& schema);
+            /** The date and the timestamp format this run of TOra works
+             *  with: the ones set when Oracle was first used. The grid shows
+             *  a DATE in it, every session is opened with it and a written
+             *  date names it, so a format changed in Preferences is taken up
+             *  by all of them together, at the next start. */
+            static TORA_EXPORT QString dateFormatInForce();
+            static TORA_EXPORT QString timestampFormatInForce();
     };
 };

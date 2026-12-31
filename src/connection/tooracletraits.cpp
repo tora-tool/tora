@@ -138,7 +138,7 @@ QString toOracleTraits::quoteVarchar(const QString &name) const
 
 QString toOracleTraits::formatDate(const QVariant &value) const
 {
-    QString dateFormat = toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfDateFormat).toString();
+    QString dateFormat = ToConfiguration::Oracle::dateFormatInForce();
     return QString("TO_DATE('%1', '%2')").arg(value.toString()).arg(dateFormat);
 }
 
@@ -149,11 +149,11 @@ QString toOracleTraits::sessionFormat(SessionFormat which) const
     switch (which)
     {
         case DateFormat:
-            return toConfigurationNewSingle::Instance().option(Oracle::ConfDateFormat).toString();
+            return Oracle::dateFormatInForce();
         case TimestampFormat:
-            return toConfigurationNewSingle::Instance().option(Oracle::ConfTimestampFormat).toString();
+            return Oracle::timestampFormatInForce();
         case TimestampTzFormat:
-            return toConfigurationNewSingle::Instance().option(Oracle::ConfTimestampFormat).toString() + QLatin1String(" TZH:TZM");
+            return Oracle::timestampFormatInForce() + QLatin1String(" TZH:TZM");
     }
     return QString();
 }

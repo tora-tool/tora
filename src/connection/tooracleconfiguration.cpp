@@ -92,3 +92,15 @@ QString ToConfiguration::Oracle::planTable(QString const& schema)
     Q_UNUSED(schema);
     return planTable;
 }
+
+QString ToConfiguration::Oracle::dateFormatInForce()
+{
+    static const QString format = toConfigurationNewSingle::Instance().option(ConfDateFormat).toString();
+    return format;
+}
+
+QString ToConfiguration::Oracle::timestampFormatInForce()
+{
+    static const QString format = toConfigurationNewSingle::Instance().option(ConfTimestampFormat).toString();
+    return format;
+}

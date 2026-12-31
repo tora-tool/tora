@@ -43,6 +43,7 @@
 #include "result/toresultrecord.h"
 #include "main/toapplication.h"
 #include "connection/toqmysqltraits.h"
+#include "connection/tooracleconfiguration.h"
 #include "main/tomessage.h"
 #include <QtCore/QThread>
 #include <QtWidgets/QDialog>
@@ -1897,6 +1898,50 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         wait(300);
         said();
         runAll({ dropOf(lobs) });
+    }
+    if (m_oracle)
+    {
+        // ---- a date format changed in Preferences while TOra runs
+        auto &settings = toConfigurationNewSingle::Instance();
+        const QVariant dateWas = settings.option(ToConfiguration::Oracle::ConfDateFormat);
+        const QVariant stampWas = settings.option(ToConfiguration::Oracle::ConfTimestampFormat);
+        const QString started = m_connection->getTraits().sessionFormat(toConnectionTraits::DateFormat);
+        const QString other = started.startsWith("MM") ? "DD/MM/YYYY HH24:MI:SS" : "MM/DD/YYYY HH24:MI:SS";
+        settings.setOption(ToConfiguration::Oracle::ConfDateFormat, other);
+        settings.setOption(ToConfiguration::Oracle::ConfTimestampFormat, other);
+        QStringList seen;
+        bool same = false;
+        toConnection *later = nullptr;
+        try
+        {
+            later = new toConnection(m_connection->connectionOptions());
+            const auto one = [&](const QString &sql)
+            {
+                toConnectionSubLoan session(*later);
+                toQuery query(session, sql, toQueryParams());
+                return query.eof() ? QString() : query.readValue().displayData();
+            };
+            const QString session = one("select value from nls_session_parameters where parameter = 'NLS_DATE_FORMAT'");
+            const QString stamp = one("select value from nls_session_parameters where parameter = 'NLS_TIMESTAMP_FORMAT'");
+            const QString traits = later->getTraits().sessionFormat(toConnectionTraits::DateFormat);
+            const QString read = one("select date '2026-03-04' from dual");
+            const QString meant = one("select to_char(date '2026-03-04', '" + started + "') from dual");
+            const QString stampRead = one("select timestamp '2026-03-04 00:00:00' from dual");
+            const QString stampMeant = one("select to_char(timestamp '2026-03-04 00:00:00', '"
+                                           + m_connection->getTraits().sessionFormat(toConnectionTraits::TimestampFormat) + "') from dual");
+            same = session == started && traits == started && read == meant && stampRead == stampMeant;
+            seen << "started with " + started << "the session has " + session << "written with " + traits << "March 4 reads " + read
+                 << "meant " + meant << "the timestamp reads " + stampRead << "meant " + stampMeant << "its session format " + stamp;
+        }
+        catch (const QString &error)
+        {
+            seen << error.left(200);
+        }
+        delete later;
+        settings.setOption(ToConfiguration::Oracle::ConfDateFormat, dateWas);
+        settings.setOption(ToConfiguration::Oracle::ConfTimestampFormat, stampWas);
+        step("Oracle: a date format changed in Preferences while TOra runs changes nothing before the next start: a connection opened afterwards "
+             "reads, shows and writes dates in the one format TOra started with", same, seen.join("; "));
     }
     tidy();
 }

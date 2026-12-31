@@ -80,7 +80,7 @@ The other **Extractor options** choose what the DDL includes: segment
 attributes, storage, tablespace, constraints and foreign keys (or
 constraints as separate `ALTER` statements), partitions.
 
-Changed date formats apply to connections opened afterwards.
+Changed date formats apply when TOra is started again.
 
 ## MySQL {#qsql}
 

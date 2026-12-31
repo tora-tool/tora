@@ -55,7 +55,7 @@ code, pre { font-family: monospace; }
 <tr><td><b>Use DBMS_METADATA</b></td><td>on</td><td>Writes DDL with Oracle&#x27;s <code>DBMS_METADATA</code> instead of TOra&#x27;s own code.</td></tr>
 </table>
 <p>The other <b>Extractor options</b> choose what the DDL includes: segment attributes, storage, tablespace, constraints and foreign keys (or constraints as separate <code>ALTER</code> statements), partitions.</p>
-<p>Changed date formats apply to connections opened afterwards.</p>
+<p>Changed date formats apply when TOra is started again.</p>
 <h2><a name="qsql"></a>MySQL</h2>
 <ul><li><b>When calling create routine statement in worksheet</b>: what to do when you run <code>CREATE PROCEDURE</code> for a routine that exists: nothing, drop it first, or ask.</li><li><b>Use bind variables</b>: send bind variables to MySQL as such.</li></ul>
 <h2><a name="QPSQL"></a>PostgreSQL</h2>

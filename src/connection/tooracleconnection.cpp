@@ -334,7 +334,7 @@ toConnectionSub* toOracleConnectionImpl::createConnection(void)
     try
     {
         QString alterSessionSQL = QString::fromLatin1("ALTER SESSION SET NLS_DATE_FORMAT = '");
-        alterSessionSQL += toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfDateFormat).toString();
+        alterSessionSQL += ToConfiguration::Oracle::dateFormatInForce();
         alterSessionSQL += QString::fromLatin1("'");
         oracleQuery::trotlQuery date(*conn, qPrintable(alterSessionSQL));
     }
@@ -342,41 +342,41 @@ toConnectionSub* toOracleConnectionImpl::createConnection(void)
     {
         TLOG(5, toDecorator, __HERE__)
                 << "Failed to set new default date format for session: "
-                << toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfDateFormat).toString()
+                << ToConfiguration::Oracle::dateFormatInForce()
                 << std::endl;
         Utils::toStatusMessage(QObject::tr("Failed to set new default date format for session: %1")
-                               .arg(toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfDateFormat).toString()));
+                               .arg(ToConfiguration::Oracle::dateFormatInForce()));
     }
 
     try
     {
         QString alterSessionSQL = QString::fromLatin1("ALTER SESSION SET NLS_TIMESTAMP_FORMAT = '");
-        alterSessionSQL += toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfTimestampFormat).toString();
+        alterSessionSQL += ToConfiguration::Oracle::timestampFormatInForce();
         alterSessionSQL += QString::fromLatin1("'");
         oracleQuery::trotlQuery timestmp(*conn, qPrintable(alterSessionSQL));
         // a timestamp with a time zone: the same, and its offset, so that it is the instant it was
         const QString withZone = QString::fromLatin1("ALTER SESSION SET NLS_TIMESTAMP_TZ_FORMAT = '%1 TZH:TZM'")
-                                 .arg(toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfTimestampFormat).toString());
+                                 .arg(ToConfiguration::Oracle::timestampFormatInForce());
         oracleQuery::trotlQuery timestmpTz(*conn, qPrintable(withZone));
     }
     catch (::trotl::OciException const& e)
     {
         TLOG(5, toDecorator, __HERE__)
                 << "Failed to set new default timestmp format for session: "
-                << toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfTimestampFormat).toString()
+                << ToConfiguration::Oracle::timestampFormatInForce()
                 << std::endl
                 << e.what();
         Utils::toStatusMessage(QObject::tr("Failed to set new default timestamp format for session: %1")
-                               .arg(toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfTimestampFormat).toString()));
+                               .arg(ToConfiguration::Oracle::timestampFormatInForce()));
     }
     catch (...)
     {
         TLOG(5, toDecorator, __HERE__)
                 << "Failed to set new default timestmp format for session: "
-                << toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfTimestampFormat).toString()
+                << ToConfiguration::Oracle::timestampFormatInForce()
                 << std::endl;
         Utils::toStatusMessage(QObject::tr("Failed to set new default timestamp format for session: %1")
-                               .arg(toConfigurationNewSingle::Instance().option(ToConfiguration::Oracle::ConfTimestampFormat).toString()));
+                               .arg(ToConfiguration::Oracle::timestampFormatInForce()));
     }
 
     try
