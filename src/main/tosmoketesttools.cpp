@@ -4558,6 +4558,10 @@ void toSmokeTest::connectionTypeTest()
     }
 
     // ---- the assistant starts: asked once
+    // (the start is one in the panel's terminal: a build without it opens a window of the system)
+    if (!toTerminal::available())
+        step("Assistant's start on a connection without a type: skipped", true, "this build has no terminal widget");
+    else
     {
         const bool visible = dock->isVisible();
         dock->show();

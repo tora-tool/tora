@@ -21,6 +21,12 @@
 void toSmokeTest::assistantStopTest()
 {
     m_doing = "the agent stopped while TOra asks";
+    // (the agent of this test runs in the panel's terminal: a build without it opens a window of the system)
+    if (!toTerminal::available())
+    {
+        step("Assistant stopped while TOra asks: skipped", true, "this build has no terminal widget");
+        return;
+    }
     m_answersOwn = true;
     QDockWidget *dock = nullptr;
     for (QDockWidget *one : m_window->findChildren<QDockWidget*>())
