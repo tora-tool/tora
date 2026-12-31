@@ -3682,6 +3682,18 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
     for (auto each = values.constBegin(); each != values.constEnd(); ++each)
         if (columnOf(each.key()) < 0)
             return refuse(noColumn(each.key()));
+    // How a cell is named in key and told in an answer: a NULL as null, the
+    // rest as its text. Bytes have no name: what the grid shows for them
+    // reads like other bytes or like a text (34 31 like the hexadecimal of
+    // 41), so no row is looked for by a column that holds any.
+    const auto bytesAt = [&](int r, int c) { return model->data(model->index(r, c), Qt::UserRole).typeId() == QMetaType::QByteArray; };
+    const auto named = [&](int r, int c)
+    {
+        const QVariant raw = model->data(model->index(r, c), Qt::UserRole);
+        if (!raw.isValid() || raw.isNull())
+            return QJsonValue();
+        return QJsonValue(model->data(model->index(r, c), Qt::EditRole).toString());
+    };
     const bool add = input.value("add").toBool();
     int row = input.value("row").toInt() - 1;
     // The row by what it holds: a number in the grid is only a place, and a
@@ -3709,14 +3721,20 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
                                           "other columns may stand beside them. Nothing was changed.")
                                   .arg(QStringList(model->getPriKeys()).join(", ")));
             }
+        for (auto each = key.constBegin(); each != key.constEnd(); ++each)
+            for (int r = 0; r < model->rowCount(); ++r)
+                if (bytesAt(r, columnOf(each.key())))
+                    return refuse(QString("key cannot name a row by %1: the column holds bytes, and what a grid shows for bytes can stand for other "
+                                          "bytes or for a text, so the row could be another one. Nothing was changed. This row is not changed "
+                                          "through edit_grid_row.").arg(each.key()));
         QList<int> found;
         for (int r = 0; r < model->rowCount(); ++r)
         {
             bool same = true;
             for (auto each = key.constBegin(); same && each != key.constEnd(); ++each)
             {
-                const QVariant held = model->data(model->index(r, columnOf(each.key())), Qt::EditRole);
-                same = each.value().isNull() ? (held.isNull() || !held.isValid()) : held.toString() == each.value().toVariant().toString();
+                const QJsonValue held = named(r, columnOf(each.key()));
+                same = each.value().isNull() ? held.isNull() : !held.isNull() && held.toString() == each.value().toVariant().toString();
             }
             if (same)
                 found << r;
@@ -3750,21 +3768,26 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
                                         "it is a place in the grid, and another row may stand there since you read it. Nothing was changed." } };
         if (row >= 0 && row < model->rowCount())
         {
-            // (as the grid shows it for the first columns: what a cell is edited as may have to be read from the database)
-            const auto held = [&](const QString &heading, int role)
+            // (as the grid shows it for the first columns: what a cell is edited as may have to be read from the database.
+            // A value is told whole or not at all: a part of it could be all of another row's.)
+            const auto shown = [&](const QString &heading)
             {
-                const QVariant value = model->data(model->index(row, columnOf(heading)), role);
-                return value.isValid() && !value.isNull() ? QJsonValue(value.toString().left(80)) : QJsonValue();
+                const QModelIndex cell = model->index(row, columnOf(heading));
+                const QVariant raw = model->data(cell, Qt::UserRole);
+                if (!raw.isValid() || raw.isNull())
+                    return QJsonValue();
+                const QString text = model->data(cell, Qt::DisplayRole).toString();
+                return text.size() > 80 ? QJsonValue(QJsonValue::Undefined) : QJsonValue(text);
             };
             // its key where the key's columns show (Oracle's row address does not): else its first columns
             QJsonObject there;
             for (const QString &name : model->getPriKeys())
-                if (columnOf(name) >= 0)
-                    there.insert(name, held(name, Qt::EditRole));
+                if (columnOf(name) >= 0 && !bytesAt(row, columnOf(name)))
+                    there.insert(name, named(row, columnOf(name)));
             if (there.isEmpty())
                 for (int i = 0; i < headings.size() && i < 8; ++i)
-                    if (columnOf(headings.at(i)) >= 0)
-                        there.insert(headings.at(i), held(headings.at(i), Qt::DisplayRole));
+                    if (columnOf(headings.at(i)) >= 0 && !bytesAt(row, columnOf(headings.at(i))) && !shown(headings.at(i)).isUndefined())
+                        there.insert(headings.at(i), shown(headings.at(i)));
             answer.insert("row_at_that_number_now", there);
             answer.insert("note", "row_at_that_number_now is what stands there at this moment. If it is not the row you read, do not use it: "
                                   "read_results again.");
@@ -3860,11 +3883,8 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
     QJsonObject keyOf;
     if (!add)
         for (const QString &name : model->getPriKeys())
-            if (columnOf(name) >= 0)
-            {
-                const QVariant held = model->data(model->index(row, columnOf(name)), Qt::EditRole);
-                keyOf.insert(name, held.isValid() && !held.isNull() ? QJsonValue(held.toString()) : QJsonValue());
-            }
+            if (columnOf(name) >= 0 && !bytesAt(row, columnOf(name)))
+                keyOf.insert(name, named(row, columnOf(name)));
     QStringList set, notSet;
     for (auto each = values.constBegin(); each != values.constEnd(); ++each)
     {

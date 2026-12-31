@@ -2595,6 +2595,7 @@ void toSmokeTest::runPart2()
         keyMeetsTwoRowsTest(browser);
         ruleWritesRowsTest(browser);
         copyNullKeyTest(browser);
+        assistantKeyKindsTest(browser);
     }
     if (alive && browser && !editTable.isEmpty())
         duplicateKeyPartsTest(browser);

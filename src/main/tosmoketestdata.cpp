@@ -2634,6 +2634,12 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         ruleWritesRowsTest(browser);
         return;
     }
+    // TORA_SMOKE_ONLY=keykinds: the assistant's key beside bytes and beside NULL, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("keykinds"))
+    {
+        assistantKeyKindsTest(browser);
+        return;
+    }
     // TORA_SMOKE_ONLY=copynull: a copy whose key part is given NULL, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("copynull"))
     {
@@ -2674,6 +2680,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
     keyMeetsTwoRowsTest(browser);
     ruleWritesRowsTest(browser);
     copyNullKeyTest(browser);
+    assistantKeyKindsTest(browser);
     duplicateKeyPartsTest(browser);
     deleteUnchosenTest(browser);
     dragOverCellsTest(browser);
@@ -9103,6 +9110,166 @@ void toSmokeTest::ruleWritesRowsTest(toBrowser *browser)
          && after == changed && second.contains("a rule of the table") && !second.contains("deleted,"),
          QString("typed %1; after the change the tables hold [%2] (said: %3); after the delete [%4] (said: %5)")
          .arg(typed).arg(changed, first.left(140), after, second.left(200)));
+}
+
+// The assistant's key is compared by what a cell is. A NULL is named by
+// null and an empty text by an empty text, not one by the other. A row is
+// not named by a column of bytes: PostgreSQL shows the byte 41 as "41",
+// which is also the bytes 34 31 read as characters, and such a row was
+// taken for the other. (Oracle's key is the row's address, which the grid
+// does not show; MySQL and MariaDB give readable bytes as a text, so the
+// bytes there are ones that read as none.) And a key the assistant is told
+// is the whole key: the first 80 characters of one may be all of another.
+void toSmokeTest::assistantKeyKindsTest(toBrowser *browser)
+{
+    if (m_oracle)
+        return;
+    m_doing = "the assistant's key beside bytes and NULL";
+    const QString table = "tora_bytes_key", plain = "tora_null_note", longer = "tora_long_key";
+    const QString name = "Assistant, edit_grid_row: a row is not named by a column of bytes, whose shown form can stand for another row: "
+                         "refused, and nothing is changed";
+    const QString nulls = "Assistant, edit_grid_row: null in key names a NULL and an empty text names an empty text, not one the other";
+    const QString whole = "Assistant, edit_grid_row: the key told for the row at a number is the whole key, not its first 80 characters, "
+                          "which are another row's key here";
+    otherSession("drop table if exists " + table);
+    otherSession("drop table if exists " + plain);
+    otherSession("drop table if exists " + longer);
+    toResultTableData *data = nullptr;
+    toResultTableViewEdit *grid = nullptr;
+    QPointer<toAssistantSession> session;
+    // (the tab's transaction is ended first: a table cannot be dropped under it)
+    const auto settle = [&]
+    {
+        if (data && data->hasUncommitted())
+        {
+            data->rollbackPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        }
+        if (data && grid && grid->editModel() && grid->editModel()->changed())
+            data->cancelEdit();
+        wait(500);
+        waitQuiet(15);
+    };
+    const auto gone = qScopeGuard([&]
+    {
+        delete session.data();
+        settle();
+        otherSession("drop table if exists " + table);
+        otherSession("drop table if exists " + plain);
+        otherSession("drop table if exists " + longer);
+    });
+    const QString first = m_pg ? "41" : "ff41", second = m_pg ? "3431" : "ff3431";
+    const auto bytes = [&](const QString &hex) { return m_pg ? "decode('" + hex + "', 'hex')" : "x'" + hex + "'"; };
+    QString made = otherSession("create table " + table + (m_pg ? " (id bytea primary key, name varchar(20))"
+                                                              : " (id varbinary(16) primary key, name varchar(20))"));
+    made += otherSession("create table " + plain + " (id int primary key, name varchar(20), note varchar(20))");
+    otherChange("insert into " + table + " values (" + bytes(first) + ", 'one')");
+    otherChange("insert into " + table + " values (" + bytes(second) + ", 'two')");
+    otherChange("insert into " + plain + " values (1, 'one', null)");
+    otherChange("insert into " + plain + " values (2, 'two', '')");
+    made += otherSession("create table " + longer + " (id varchar(100) primary key, name varchar(20))");
+    otherChange("insert into " + longer + " values ('" + QString(81, 'x') + "', 'long')");
+    otherChange("insert into " + longer + " values ('" + QString(80, 'x') + "', 'short')");
+    const QString holds = m_pg ? "select string_agg(encode(id, 'hex') || '=' || name, ' ' order by length(id)) from " + table
+                               : "select group_concat(concat(lower(hex(id)), '=', name) order by length(id) separator ' ') from " + table;
+    const QString holdsPlain = m_pg ? "select string_agg(id || '=' || name, ' ' order by id) from " + plain
+                                    : "select group_concat(concat(id, '=', name) order by id separator ' ') from " + plain;
+    session = new toAssistantSession(*m_connection, nullptr);
+    const auto call = [&](const QJsonObject &input)
+    {
+        QJsonObject given;
+        bool answered = false;
+        waitUntil([&] { return grid->editModel() && grid->editModel()->columnCount() > 1 && grid->editModel()->rowCount() == 2; }, 15);
+        if (const toAssistantTool *tool = toAssistantTools::find("edit_grid_row"))
+            tool->run(input, *session, [&](const QJsonObject &answer) { given = answer; answered = true; });
+        waitUntil([&] { return answered; }, 20);
+        waitQuiet(15);
+        return given;
+    };
+    const auto brief = [](const QJsonObject &answer) { return QString::fromUtf8(QJsonDocument(answer).toJson(QJsonDocument::Compact)).left(150); };
+    browser->refresh();
+    waitQuiet(15);
+
+    // 1. a key of bytes, named as read_results shows it
+    if (!openData(browser, table, data, grid))
+    {
+        step(name, false, "the Data tab did not show the table; made: " + made.simplified().left(120));
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 2; }, 15);
+    const toAssistantContext::Grid read = toAssistantGui::readGrid(browser, 10);
+    int idAt = -1, nameAt = -1;
+    for (int i = 0; i < read.columns.size(); ++i)
+    {
+        if (read.columns.at(i).compare("id", Qt::CaseInsensitive) == 0)
+            idAt = i;
+        if (read.columns.at(i).compare("name", Qt::CaseInsensitive) == 0)
+            nameAt = i;
+    }
+    QString one;
+    for (const QStringList &row : read.rows)
+        if (idAt >= 0 && nameAt >= 0 && row.value(nameAt) == "one")
+            one = row.value(idAt);
+    const QJsonObject byBytes = call(QJsonObject { { "key", QJsonObject { { "id", one } } }, { "values", QJsonObject { { "name", "by the tool" } } } });
+    // (nor is such a key told for the row at a number: it would be refused when given back)
+    const QJsonObject byNumber = call(QJsonObject { { "row", 1 }, { "values", QJsonObject { { "name", "by the tool" } } } });
+    const QJsonObject thereBytes = byNumber.value("row_at_that_number_now").toObject();
+    const bool untold = byNumber.contains("error") && !thereBytes.contains("id") && !thereBytes.contains("ID") && thereBytes.contains(thereBytes.contains("NAME") ? "NAME" : "name");
+    const bool clean = !grid->editModel()->changed() && !data->hasUncommitted();
+    if (data->hasUncommitted())
+        data->commitPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    settle();
+    const QString after = otherSession(holds);
+    step(name, !made.contains("error") && one == first && byBytes.value("error").toString().contains("holds bytes") && untold && clean
+         && after == first + "=one " + second + "=two",
+         QString("the table holds [%1] (read_results shows the first key as [%2]); named by it: %3; nothing typed or posted: %4; "
+                 "the row at number 1 is told without its bytes: %5 (%6); made: %7")
+         .arg(after, one, brief(byBytes)).arg(clean).arg(untold).arg(brief(byNumber).right(110), made.simplified().left(60)));
+
+    // 2. NULL and the empty text, each named as itself
+    if (!openData(browser, plain, data, grid))
+    {
+        step(nulls, false, "the Data tab did not show the second table");
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 2; }, 15);
+    const QJsonObject emptyForNull = call(QJsonObject { { "key", QJsonObject { { "id", "1" }, { "note", "" } } }, { "values", QJsonObject { { "name", "x" } } } });
+    settle();
+    const QJsonObject nullForEmpty = call(QJsonObject { { "key", QJsonObject { { "id", "2" }, { "note", QJsonValue() } } }, { "values", QJsonObject { { "name", "x" } } } });
+    settle();
+    const QJsonObject nullForNull = call(QJsonObject { { "key", QJsonObject { { "id", "1" }, { "note", QJsonValue() } } }, { "values", QJsonObject { { "name", "x" } } },
+                                                        { "post", false } });
+    const bool typed = grid->editModel()->changed();
+    settle();
+    const QString untouched = otherSession(holdsPlain);
+    step(nulls, emptyForNull.value("error").toString().contains("no row") && nullForEmpty.value("error").toString().contains("no row")
+         && !nullForNull.contains("error") && typed && untouched == "1=one 2=two",
+         QString("an empty text for the NULL: %1; null for the empty text: %2; null for the NULL: %3 (typed into the row: %4); the table holds [%5]")
+         .arg(brief(emptyForNull), brief(nullForEmpty), brief(nullForNull)).arg(typed).arg(untouched));
+
+    // 3. a number alone is refused, and the key told for the row there is that row's whole key
+    if (!openData(browser, longer, data, grid))
+    {
+        step(whole, false, "the Data tab did not show the third table");
+        return;
+    }
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 2; }, 15);
+    RecordForm form(data, grid);
+    int at = -1;
+    for (int r = 0; r < grid->editModel()->rowCount(); ++r)
+        if (grid->editModel()->data(grid->editModel()->index(r, form.column("name")), Qt::EditRole).toString() == "long")
+            at = r;
+    const QJsonObject numbered = call(QJsonObject { { "row", at + 1 }, { "values", QJsonObject { { "name", "x" } } } });
+    const QJsonObject there = numbered.value("row_at_that_number_now").toObject();
+    const QString told = there.value(there.contains("ID") ? "ID" : "id").toString();
+    settle();
+    step(whole, at >= 0 && numbered.contains("error") && told == QString(81, 'x'),
+         QString("the row with the key of 81 characters stands at %1; told for that number: a key of %2 characters; the answer: %3")
+         .arg(at + 1).arg(told.size()).arg(brief(numbered)));
 }
 
 // MySQL, MariaDB: the copy of a row whose key part is given NULL, where the
