@@ -372,7 +372,7 @@ Team roles:
 Changes proposed by anyone else are reviewed by a committer before they go
 in. Every change, a committer's own included, is tested before a release:
 each fix has a test that fails without it, an independent session rechecks
-each commit, and the full suites run on four databases.
+the commits, and the full suites run on four databases.
 [docs/HOW-CHANGES-ARE-TESTED.md](docs/HOW-CHANGES-ARE-TESTED.md) describes it.
 
 Privacy: this program will not transfer any information to other networked

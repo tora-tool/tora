@@ -374,6 +374,10 @@ Data tab:
   send.
 - MySQL, MariaDB with `innodb_rollback_on_timeout` set: a row somebody else
   holds for 5 seconds can cost what the tab posted before.
+- Two corrections of this release were tested by the session that wrote
+  them and not by the independent one: the 15 seconds a statement that was
+  asked to stop is given, and the correction for MySQL and MariaDB where a
+  lock wait ends the transaction.
 - Oracle, a table with CLOB, NCLOB, BLOB or object columns, Check Changes
   on: after the tab's own Commit, a change typed into such a cell, or a
   Delete of a row, is refused until the rows are read again (Refresh). The
@@ -443,6 +447,9 @@ Can store or change something you did not mean:
   written over without a word.
 - Oracle, the large editor: **Next column** into a CLOB stores "Datatype:
   ..." in front of the text.
+- Oracle, PL/SQL Editor: Compile of a disabled trigger leaves it enabled,
+  without a word: Oracle enables a trigger it replaces. Disable it again
+  after the compile. The assistant's compile puts the state back.
 - Oracle, Test tab: after the script was changed by hand and the
   parameters were reordered, values go to the wrong parameters.
 - Oracle, Security Manager: a refresh can change the default tablespace
