@@ -38,6 +38,7 @@
 #include "connection/toqsqlquery.h"
 
 #include <QtSql/QSqlRecord>
+#include <QtSql/QSqlError>
 #include <QtCore/QList>
 #include <QtCore/QStringList>
 
@@ -87,6 +88,8 @@ class mysqlQuery : public qsqlQuery
         bool EOQ;
         // the error that ended the rows, said when the next row is asked for
         QString Failed;
+        // the error of a statement whose answer did not arrive whole
+        QSqlError Lost;
         QString said(const class QSqlError &error);
         // the server's number of the error said() put into words last
         QString Code;

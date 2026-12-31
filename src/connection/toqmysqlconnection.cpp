@@ -148,20 +148,23 @@ namespace
     const int ServerStatus = 30;    // MARIADB_CONNECTION_SERVER_STATUS: unsigned int
     const int ConnectionSchema = 15; // MARIADB_CONNECTION_SCHEMA: const char *
 
+    // a function of the client library the driver has loaded
+    QFunctionPointer clientCall(const char *symbol)
+    {
+        for (const char *name : { "mariadb", "libmariadb" })
+        {
+            QLibrary library(QString::fromLatin1(name), 3);
+            if (!library.load())
+                library.setFileName(QString::fromLatin1(name));
+            if (QFunctionPointer call = library.resolve(symbol))
+                return call;
+        }
+        return nullptr;
+    }
+
     ClientInfo clientInfo()
     {
-        static const ClientInfo found = []() -> ClientInfo
-        {
-            for (const char *name : { "mariadb", "libmariadb" })
-            {
-                QLibrary library(QString::fromLatin1(name), 3);
-                if (!library.load())
-                    library.setFileName(QString::fromLatin1(name));
-                if (QFunctionPointer call = library.resolve("mariadb_get_infov"))
-                    return reinterpret_cast<ClientInfo>(call);
-            }
-            return nullptr;
-        }();
+        static const ClientInfo found = reinterpret_cast<ClientInfo>(clientCall("mariadb_get_infov"));
         return found;
     }
 }
@@ -190,20 +193,26 @@ int toQMySqlConnectionSub::warningsNow()
 {
     // unsigned int mysql_warning_count(MYSQL *), in the library the driver has loaded
     typedef unsigned int (*Count)(void *);
-    static const Count count = []() -> Count
-    {
-        for (const char *name : { "mariadb", "libmariadb" })
-        {
-            QLibrary library(QString::fromLatin1(name), 3);
-            if (!library.load())
-                library.setFileName(QString::fromLatin1(name));
-            if (QFunctionPointer call = library.resolve("mysql_warning_count"))
-                return reinterpret_cast<Count>(call);
-        }
-        return nullptr;
-    }();
+    static const Count count = reinterpret_cast<Count>(clientCall("mysql_warning_count"));
     void *mysql = count ? client() : nullptr;
     return mysql ? int(count(mysql)) : -1;
+}
+
+QSqlError toQMySqlConnectionSub::lostAnswer()
+{
+    // unsigned int mysql_errno(MYSQL *) and const char *mysql_error(MYSQL *)
+    typedef unsigned int (*Number)(void *);
+    typedef const char *(*Text)(void *);
+    static const Number number = reinterpret_cast<Number>(clientCall("mysql_errno"));
+    static const Text text = reinterpret_cast<Text>(clientCall("mysql_error"));
+    if (void *mysql = number && text ? client() : nullptr)
+        if (const unsigned int code = number(mysql))
+            return QSqlError(QString(), QString::fromUtf8(text(mysql)), QSqlError::ConnectionError, QString::number(code));
+    // the library names no error: the session answers for itself
+    QSqlQuery asked(Connection);
+    if (!asked.exec(QString::fromLatin1("DO 0")))
+        return asked.lastError();
+    return QSqlError();
 }
 
 QString toQMySqlConnectionSub::schemaNow(bool)

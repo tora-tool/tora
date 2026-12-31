@@ -2264,6 +2264,38 @@ void toSmokeTest::mysqlOpenWorkTest()
         step("MySQL: a lock taken with GET_LOCK through the assistant's run_query is free again when the assistant has ended", answer->came && free,
              QString("%1; the lock is %2").arg(QString::fromUtf8(QJsonDocument(answer->told).toJson(QJsonDocument::Compact)).left(200), free ? "free" : "still held"));
     }
+
+    // ---- the session ends while a result comes in: that is said, and no empty result is shown
+    {
+        // rows too long for the server to hold back, one every 300 ms: the
+        // first are here while the others are still to come
+        const QString sql = "with recursive tora_lost_answer (i) as (select 1 union all select i + 1 from tora_lost_answer where i < 40) "
+                            "select i, repeat('x', 200000) as filler, sleep(0.3) as waited from tora_lost_answer";
+        struct Answer { QJsonObject told; bool came = false; };
+        const auto answer = std::make_shared<Answer>();
+        QString id;
+        {
+            toAssistantSession session(*m_connection, nullptr);
+            toAssistantTools::find("run_query")->run(QJsonObject { { "sql", sql } }, session,
+                                                     [answer](const QJsonObject &given) { answer->told = given; answer->came = true; });
+            waitUntil([&]
+            {
+                id = otherSession("select id from information_schema.processlist where info like 'with recursive tora_lost_answer%' and id <> connection_id()");
+                return id.toLongLong() > 0 || answer->came;
+            }, 15);
+            // some rows have come by now
+            wait(1500);
+            if (id.toLongLong() > 0 && !answer->came)
+                otherSession("kill " + id);
+            waitUntil([&] { return answer->came; }, 40);
+        }
+        const QString told = QString::fromUtf8(QJsonDocument(answer->told).toJson(QJsonDocument::Compact));
+        const bool said = told.contains("closed this session") || told.contains("ERROR 20");
+        step("MySQL: a session that ends while a result comes in is said to be lost, and no empty result is shown in its place",
+             id.toLongLong() > 0 && answer->came && said,
+             QString("%1; the statement's session was %2; the answer: %3").arg(said ? "the loss is said" : "nothing says that the session was lost",
+                                                                              id.toLongLong() > 0 ? "found and ended" : "not found: " + id, told.left(300)));
+    }
 }
 
 // While the list of schemas is read, and whatever it turns out to hold, the

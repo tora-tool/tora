@@ -90,6 +90,7 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
     const toQMySqlConnectionSub::Noted before = Connection->noted();
     const int openBefore = Connection->transactionBefore();
     Connection->noteStatement(sql);
+    Lost = QSqlError();
     bool executed;
     if (bound && !query()->params().empty())
     {
@@ -103,11 +104,20 @@ QSqlQuery* mysqlQuery::createQuery(const QString &sql, bool bound)
         executed = ret->exec(sql);
     }
     // before anything of TOra's own is sent
-    AtStart = executed ? qMax(0, Connection->warningsNow()) : 0;
+    const int warnings = executed ? qMax(0, Connection->warningsNow()) : 0;
+    // The driver reads the whole result at once, and takes a result that
+    // was lost on the way for a statement without one. No result and no
+    // count is the library's sign for an error.
+    if (executed && !ret->isSelect() && ret->numRowsAffected() == -1)
+    {
+        Lost = Connection->lostAnswer();
+        executed = !Lost.isValid();
+    }
+    AtStart = executed ? warnings : 0;
     Remarked.warnings += AtStart;
     Connection->statementDone(executed);
     if (!executed)
-        Ended = Connection->statementFailed(before, openBefore, ret->lastError());
+        Ended = Connection->statementFailed(before, openBefore, Lost.isValid() ? Lost : ret->lastError());
     else if (!ret->isSelect())
         Connection->sessionAfter(sql);
     return ret;
@@ -381,10 +391,10 @@ QString mysqlQuery::said(const QSqlError &error)
 
 void mysqlQuery::checkQuery(void) // Must *not* call while locked
 {
-    if (!Query->isActive())
+    if (!Query->isActive() || Lost.isValid())
     {
         // as the mysql client says it: ERROR 1064: You have an error ...
-        throw refusal(said(Query->lastError())).ended(Ended);
+        throw refusal(said(Lost.isValid() ? Lost : Query->lastError())).ended(Ended);
     }
     // NOTE: mysql_stmt_result_metadata() sometimes returns null for statements like "show create.."
     // See QTBUG-4008.

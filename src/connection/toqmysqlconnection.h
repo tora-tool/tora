@@ -43,6 +43,7 @@
 
 #include <QtCore/QString>
 #include <QtSql/QSqlDatabase>
+#include <QtSql/QSqlError>
 
 #include <atomic>
 #include <memory>
@@ -147,6 +148,11 @@ class toQMySqlConnectionSub : public toQSqlConnectionSub
          *  which comes with the answer: no statement is sent. -1: this
          *  driver's library does not say. */
         int warningsNow();
+        /** Why a statement the driver calls done has no result and no
+         *  count: the client library's error, or the session's own answer
+         *  to a statement that reads nothing. Not valid when the library
+         *  has none and the session answers. */
+        QSqlError lostAnswer();
         void keepAlive() override;
 
         /** With autocommit off a SELECT opens a transaction too: it holds
