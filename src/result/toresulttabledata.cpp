@@ -2531,7 +2531,10 @@ unsigned toResultTableData::commitAdd(toConnectionSubLoan &conn, toResultModelEd
                 continue;
         }
         names << name;
-        if (!change.row[i].isNull() && !change.row[i].isBinary() && !change.row[i].isComplexType())
+        // (a NULL the statement names is a value sent, not a column left out)
+        if (change.row[i].isNull())
+            sent.insert(name, toQValue());
+        else if (!change.row[i].isBinary() && !change.row[i].isComplexType())
             sent.insert(name, toQValue(change.row[i].editData()));
         values << written(i);
     }

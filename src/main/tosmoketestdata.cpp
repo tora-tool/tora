@@ -2602,6 +2602,12 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         dataFailuresTest(browser);
         return;
     }
+    // TORA_SMOKE_ONLY=copynull: a copy whose key part is given NULL, alone
+    if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("copynull"))
+    {
+        copyNullKeyTest(browser);
+        return;
+    }
     // TORA_SMOKE_ONLY=slashmode: a session that reads a backslash as itself, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("slashmode"))
     {
@@ -2634,6 +2640,7 @@ void toSmokeTest::recordFormAlone(bool chosenOnly)
         duplicateSourceTest(browser);
     duplicateAsShownTest(browser);
     keyMeetsTwoRowsTest(browser);
+    copyNullKeyTest(browser);
     duplicateKeyPartsTest(browser);
     deleteUnchosenTest(browser);
     dragOverCellsTest(browser);
@@ -8957,6 +8964,146 @@ void toSmokeTest::exactNamesTest(toBrowser *browser)
              wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     }
     otherSession(m_oracle ? "drop table " + table : "drop table if exists " + table);
+}
+
+// MySQL, MariaDB: the copy of a row whose key part is given NULL, where the
+// server takes that (a trigger gives the part its value). MySQL tells
+// nothing of the row it stored, so the copy is a row without a known key:
+// it is not taken for a row with the source's value in that part, which
+// another session may store before the copy is read back.
+void toSmokeTest::copyNullKeyTest(toBrowser *browser)
+{
+    if (!m_mysql)
+        return;
+    m_doing = "a copy whose key part is given NULL";
+    const QString table = "TORA_COPY_NULL_KEY";
+    const QString name = "Data tab, a copy whose key part is given NULL and gets its value from a trigger: a row another session stores with "
+                         "the source's value in that part, before the copy is read back, is not taken for the copy, and a change typed into "
+                         "the copy afterward does not reach it";
+    otherSession("drop table if exists " + table);
+    toResultTableData *data = nullptr;
+    // (the tab's transaction is ended first: the table cannot be dropped under it)
+    const auto gone = qScopeGuard([&]
+    {
+        if (data && data->hasUncommitted())
+        {
+            data->rollbackPosted();
+            waitUntil([&] { return !data->hasUncommitted(); }, 15);
+        }
+        if (data)
+            data->cancelEdit();
+        // (a read in flight holds the table too)
+        wait(500);
+        waitQuiet(15);
+        otherSession("drop table if exists " + table);
+    });
+    QString made = otherSession("create table " + table + " (a int not null, b int not null, note varchar(20), primary key (a, b))");
+    made += otherSession("create trigger " + table + "_BI before insert on " + table + " for each row set new.b = ifnull(new.b, 9)");
+    otherChange("insert into " + table + " values (1, 5, 'src')");
+    const auto back = qScopeGuard([&] { toTestBarrier::open("post.readback"); });
+    const QString holds = "select group_concat(concat(a, '/', b, '=', note) order by a, b separator ' ') from " + table;
+    toResultTableViewEdit *grid = nullptr;
+    browser->refresh();
+    waitQuiet(15);
+    if (!openData(browser, table, data, grid))
+    {
+        step(name, false, "the Data tab did not show the table; made: " + made.simplified().left(120));
+        return;
+    }
+    QCheckBox *mark = data->findChild<QCheckBox*>("dataChangeMark");
+    const auto said = [&]()
+    {
+        QString text = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        for (QWidget *top : QApplication::topLevelWidgets())
+            if (toMessage *message = qobject_cast<toMessage*>(top))
+                if (message->isVisible())
+                {
+                    text += " " + message->Message->text();
+                    message->Message->clear();
+                    message->hide();
+                }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        return text.simplified();
+    };
+    const auto posted = [&]()
+    {
+        data->save();
+        wait(1500);
+        waitQuiet(15);
+        return said();
+    };
+    RecordForm form(data, grid);
+    if (mark)
+        mark->setChecked(false);
+    said();
+    grid->setCurrentIndex(grid->editModel()->index(0, form.column("a")));
+    grid->duplicateRecord();
+    wait(500);
+    const int copy = grid->currentIndex().row();
+    const bool typed = grid->editModel()->setData(grid->editModel()->index(copy, form.column("a")), "2", Qt::EditRole)
+                       && grid->editModel()->setData(grid->editModel()->index(copy, form.column("b")), QVariant(), Qt::EditRole);
+    // The Post is held before it reads the copy back, and another session stores the row the copy would be with the
+    // source's value in the part that was given NULL. A timer does it: the Post waits in a loop of its own, in which
+    // the timer runs. (A Post reads what others have committed. Where the key is not known nothing is read back by
+    // it, and the row is stored after the Post.)
+    QString other = "not stored";
+    bool held = false;
+    QTimer watcher;
+    watcher.setInterval(100);
+    connect(&watcher, &QTimer::timeout, &watcher, [&]
+    {
+        if (held || !toTestBarrier::reached("post.readback"))
+            return;
+        held = true;
+        other = otherChange("insert into " + table + " values (2, 5, 'other')");
+        toTestBarrier::open("post.readback");
+    });
+    toTestBarrier::arm("post.readback");
+    watcher.start();
+    data->save();
+    watcher.stop();
+    toTestBarrier::open("post.readback");
+    if (!held)
+        other = otherChange("insert into " + table + " values (2, 5, 'other')");
+    wait(1500);
+    waitQuiet(15);
+    const QString first = said();
+    if (data->hasUncommitted())
+        data->commitPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
+    const QString stored = otherSession(holds);
+    // (the table and its trigger are there, the sessions read committed rows, both cells were taken, and the copy is
+    // stored with the trigger's value beside the other session's row)
+    if (made.contains("error") || !typed || other.contains("error") || stored != "1/5=src 2/5=other 2/9=src")
+    {
+        step(name, false, QString("the case was not set up: made [%1], typed %2, the Post was held before its read-back %3, the other "
+                                  "session's row [%4], the table holds [%5]; said: %6")
+             .arg(made.simplified().left(200)).arg(typed).arg(held).arg(other.left(80), stored, first.left(160)));
+        if (grid->editModel()->changed())
+            data->cancelEdit();
+        if (mark)
+            mark->setChecked(true);
+        return;
+    }
+    const bool again = grid->editModel()->setData(grid->editModel()->index(copy, form.column("note")), "mine", Qt::EditRole);
+    const QString second = posted();
+    if (data->hasUncommitted())
+        data->commitPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    waitQuiet(15);
+    const QString after = otherSession(holds);
+    if (grid->editModel()->changed())
+        data->cancelEdit();
+    waitQuiet(15);
+    if (mark)
+        mark->setChecked(true);
+    // (the source and the other session's row as they were; the copy with the note or, where its key is not known, without)
+    step(name, after == "1/5=src 2/5=other 2/9=mine" || after == "1/5=src 2/5=other 2/9=src",
+         QString("after a note typed into the copy (taken %1) the table holds [%2] (said: %3); the Post was held before a read-back "
+                 "by the key: %4 (0: the key is not known, the other row was stored after the Post); the copy was stored: [%5] (said: %6)")
+         .arg(again).arg(after, second.left(100)).arg(held).arg(stored, first.left(90)));
 }
 
 // Two tables whose stored names differ only in what a name written into a
