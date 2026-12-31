@@ -42,6 +42,9 @@ set. [RELEASING.md](../RELEASING.md) shows how to run it.
   fix's tests or its commit message, and runs them on the build before the
   commit and after it, on all four databases.
 - A separate reviewer session reads the diff of each commit.
+- The session that writes a fix, the one that tests it and the one that
+  reviews it are three different AI models, one of them from another
+  vendor, so that one model's blind spot is not shared by all three.
 - Each finding says whether it was run, read in the code or inferred, and
   whether it is new since the last release or was in it already. The
   author checks every finding in the code. A confirmed one is fixed, with
