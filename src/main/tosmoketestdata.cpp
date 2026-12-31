@@ -574,6 +574,31 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         // apart by a key it is refused, the answer shows the row that stands
         // there now, and nothing is typed or posted.
         ready();
+        // Nor is a row named by other columns than its key, where the grid shows the key: another row may hold those values by now.
+        // (Oracle's key is the row's address, which the grid does not show: there the row is told apart by what it holds.)
+        if (!m_oracle)
+        {
+            const QString holds = grid->editModel()->data(grid->editModel()->index(rowOf("ID", "2"), column("NAME")), Qt::EditRole).toString();
+            // (what the steps before have posted and not committed stays as it is)
+            const QString before = print(table, "id", "name");
+            const bool edited = grid->editModel()->changed(), waiting = data->hasUncommitted();
+            const QJsonObject byName = call(QJsonObject { { "key", QJsonObject { { "NAME", holds } } }, { "values", QJsonObject { { "NAME", "by its name" } } } });
+            const bool untouched = grid->editModel()->changed() == edited && data->hasUncommitted() == waiting && print(table, "id", "name") == before
+                                   && grid->editModel()->data(grid->editModel()->index(rowOf("ID", "2"), column("NAME")), Qt::EditRole).toString() == holds;
+            if (!untouched)
+            {
+                if (data->hasUncommitted())
+                    data->rollbackPosted();
+                if (grid->editModel()->changed())
+                    data->cancelEdit();
+                waitQuiet(15);
+                ready();
+            }
+            step("Assistant, edit_grid_row: a row named by a column that is not of the table's key is refused where the grid shows the key, "
+                 "and nothing is changed",
+                 byName.value("error").toString().contains("columns of the table's key") && !byName.contains("posted") && untouched,
+                 QString("named by NAME = [%1]: %2; grid and table untouched: %3").arg(holds, QString::fromUtf8(QJsonDocument(byName).toJson(QJsonDocument::Compact)).left(220)).arg(untouched));
+        }
         const QJsonObject numbered = call(QJsonObject { { "row", rowOf("ID", "2") + 1 }, { "values", QJsonObject { { "NAME", "by number" } } } });
         {
             const QJsonObject there = numbered.value("row_at_that_number_now").toObject();

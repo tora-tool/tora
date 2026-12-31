@@ -3692,6 +3692,23 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
         for (auto each = key.constBegin(); each != key.constEnd(); ++each)
             if (columnOf(each.key()) < 0)
                 return refuse(QString("key names a column the Data tab does not have, %1; its columns: %2").arg(each.key(), headings.join(", ")));
+        // Where the columns of the table's key show in the grid, key names
+        // them: a row found by other columns alone may be another row, one
+        // that holds those values since the grid was read.
+        bool shows = !model->getPriKeys().isEmpty();
+        for (const QString &part : model->getPriKeys())
+            shows = shows && columnOf(part) >= 0;
+        if (shows)
+            for (const QString &part : model->getPriKeys())
+            {
+                bool named = false;
+                for (auto each = key.constBegin(); !named && each != key.constEnd(); ++each)
+                    named = columnOf(each.key()) == columnOf(part);
+                if (!named)
+                    return refuse(QString("key must name the columns of the table's key (%1), with the values read_results showed for the row; "
+                                          "other columns may stand beside them. Nothing was changed.")
+                                  .arg(QStringList(model->getPriKeys()).join(", ")));
+            }
         QList<int> found;
         for (int r = 0; r < model->rowCount(); ++r)
         {
@@ -3729,24 +3746,25 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
     if (!add && key.isEmpty() && !model->getPriKeys().isEmpty())
     {
         QJsonObject answer { { "error", "say which row you mean with key: column headings and the values of that row as read_results showed them "
-                                        "(the columns of the table's key, or others that tell the row apart). A number alone is not taken here: "
+                                        "(the columns of the table's key; where the grid shows none, others that tell the row apart). A number alone is not taken here: "
                                         "it is a place in the grid, and another row may stand there since you read it. Nothing was changed." } };
         if (row >= 0 && row < model->rowCount())
         {
-            const auto held = [&](const QString &heading)
+            // (as the grid shows it for the first columns: what a cell is edited as may have to be read from the database)
+            const auto held = [&](const QString &heading, int role)
             {
-                const QVariant value = model->data(model->index(row, columnOf(heading)), Qt::EditRole);
+                const QVariant value = model->data(model->index(row, columnOf(heading)), role);
                 return value.isValid() && !value.isNull() ? QJsonValue(value.toString().left(80)) : QJsonValue();
             };
             // its key where the key's columns show (Oracle's row address does not): else its first columns
             QJsonObject there;
             for (const QString &name : model->getPriKeys())
                 if (columnOf(name) >= 0)
-                    there.insert(name, held(name));
+                    there.insert(name, held(name, Qt::EditRole));
             if (there.isEmpty())
                 for (int i = 0; i < headings.size() && i < 8; ++i)
                     if (columnOf(headings.at(i)) >= 0)
-                        there.insert(headings.at(i), held(headings.at(i)));
+                        there.insert(headings.at(i), held(headings.at(i), Qt::DisplayRole));
             answer.insert("row_at_that_number_now", there);
             answer.insert("note", "row_at_that_number_now is what stands there at this moment. If it is not the row you read, do not use it: "
                                   "read_results again.");
