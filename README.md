@@ -123,6 +123,12 @@ TOra gives the agent its tools over MCP (Model Context Protocol), so any
 agent that supports MCP can use them: schema lookups, queries, compiling,
 the editor. The tools are there while an Assistant session runs in TOra.
 
+**Which agents are tested.** TOra is tested with Claude Code, and each
+release is checked with it. Codex, GitHub Copilot CLI, Gemini CLI and the
+other agents the Assistant panel offers are started the way their makers
+document and are expected to work, but they are not tested with each
+release. If one of them does not work for you, please report it.
+
 Use it, ignore it, or try it later. TOra is yours either way.
 
 ### Assisted import (first stage)
