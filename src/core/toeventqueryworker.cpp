@@ -199,6 +199,7 @@ toEventQueryWorker::toEventQueryWorker(toEventQuery *c
     connect(this, &toEventQueryWorker::readRequested, this, &toEventQueryWorker::slotRead);
     Query.setKept(c->Kept);
     Query.setOneStatement(c->OneStatement);
+    First = c->First;
     Query.moveToThread(c->Thread);
 }
 
@@ -212,6 +213,20 @@ void toEventQueryWorker::init()
     TLOG(7, toDecorator, __HERE__) << "toEventQueryWorker init a" << std::endl;
     try
     {
+        if (!First.isEmpty())
+        {
+            QString value;
+            try
+            {
+                toQuery ask(*Connection, First, toQueryParams());
+                if (!ask.eof())
+                    value = ask.readValue().displayData();
+            }
+            catch (...)
+            {
+            }
+            emit first(value);
+        }
         Query.init();
         emit started();
         toQColumnDescriptionList desc = Query.describe();

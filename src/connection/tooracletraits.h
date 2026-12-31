@@ -68,6 +68,24 @@ class toOracleTraits: public toConnectionTraits
         QString schemaSwitchSQL(QString const&) const override;
         QString schemaResetSQL(toConnection const&) const override;
 
+        QString rowMark() const override
+        {
+            return QStringLiteral("ORA_ROWSCN");
+        }
+        /** The change number of now, the most exact the login may read:
+         * some logins may ask for it, every login may ask for the one of
+         * the time, which is up to three seconds behind. */
+        QString markNow() const override
+        {
+            return QStringLiteral("DECLARE n NUMBER; BEGIN "
+                                  "BEGIN EXECUTE IMMEDIATE 'SELECT DBMS_FLASHBACK.GET_SYSTEM_CHANGE_NUMBER FROM DUAL' INTO n; "
+                                  "EXCEPTION WHEN OTHERS THEN "
+                                  "BEGIN EXECUTE IMMEDIATE 'SELECT CURRENT_SCN FROM V$DATABASE' INTO n; "
+                                  "EXCEPTION WHEN OTHERS THEN n := TIMESTAMP_TO_SCN(SYSTIMESTAMP); END; "
+                                  "END; "
+                                  ":tora_mark<char[40],out> := TO_CHAR(n); END;");
+        }
+
         LockWait lockWait(toConnection const&, int seconds) const override
         {
             return LockWait { QString(), QStringLiteral("WAIT %1").arg(seconds), QString() };

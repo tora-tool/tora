@@ -119,6 +119,23 @@ class toConnectionTraits
          */
         virtual QString schemaSwitchSQL(QString const&) const = 0;
 
+        /** A row's mark of its last committed change, as an expression of
+         * the table: a number that is not below the moment of that change
+         * (Oracle: ORA_ROWSCN, one for the rows of a block). Empty: there
+         * is none here. */
+        virtual QString rowMark() const
+        {
+            return QString();
+        }
+
+        /** A statement that gives such a mark of a moment that is over: of
+         * what is read after it, nothing is older than this. Empty with
+         * rowMark(). */
+        virtual QString markNow() const
+        {
+            return QString();
+        }
+
         /** The statement that puts a session back on the schema it had
          * after its login, whatever schemaSwitchSQL() has set since. A
          * session lent with a schema keeps that schema when it is given

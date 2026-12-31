@@ -890,6 +890,15 @@ void toResultTableData::keysBack()
                 break;
             }
     KeysPosted.clear();
+    AddedOpen.clear();
+}
+
+QString toResultTableData::addedName(const QList<toQValue> &key) const
+{
+    QString name = Owner + QChar(0x1f) + Table;
+    for (const toQValue &part : key)
+        name += QChar(0x1f) + part.displayData();
+    return name;
 }
 
 QString toResultTableData::postedTo() const
@@ -903,6 +912,7 @@ void toResultTableData::endSession()
         return;
     // (no transaction of the tab is open behind this: the keys are the committed ones)
     KeysPosted.clear();
+    AddedOpen.clear();
     PostedTo.clear();
     // a query of the grid that still reads in the session is ended first
     Edit->slotStop();
@@ -1628,6 +1638,8 @@ bool toResultTableData::postChanges()
         for (const auto &was : std::as_const(were))
         {
             const QList<toQValue> now = Model->rowKey(Model->rowOfNumber(was.first));
+            if (was.second.isEmpty() && !now.isEmpty())
+                AddedOpen << addedName(now);
             if (was.second.isEmpty() || now.isEmpty() || now == was.second)
                 continue;
             int held = -1;
@@ -2134,7 +2146,8 @@ unsigned toResultTableData::postBounded(const QString &sql, QList<toQValue> *ans
 // it is not written.
 // Returns the condition by the key. Thrown: the row is gone, the key has
 // more than one row, or the row differs.
-QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, const QSet<int> &opaque, Touch touch)
+QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQueryAbstr::Row &row, const QSet<int> &opaque, Touch touch,
+                                        const QSet<int> &written)
 {
     toConnectionTraits const& connTraits = conn.ParentConnection.getTraits();
     const QString condition = byKey(conn, row);
@@ -2142,12 +2155,21 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
     struct Read { QString name; bool null; QString shown; };
     QList<Read> read;
     QStringList columns;
+    // Columns that cannot be compared and whose value this write takes away:
+    // all of them with the row, or the ones a change writes. Where the
+    // database marks a row's last change, that mark stands in for them.
+    QStringList unseen;
+    const QString mark = connTraits.rowMark();
     if (changeMark->isChecked())
         for (int i = 1 + Model->getPriKeys().size(); i < row.size() && i < Model->headers().size(); ++i)
         {
             const toQValue &was = row.at(i);
             if (opaque.contains(i) || was.isComplexType() || was.isBinary() || Model->headers().value(i).datatype.toUpper().contains("LOB"))
+            {
+                if (!mark.isEmpty() && (touch == Touch::Delete || (touch == Touch::Change && written.contains(i))))
+                    unseen << Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
                 continue;
+            }
             const QString name = Model->headerData(i, Qt::Horizontal, Qt::DisplayRole).toString();
             read << Read { name, was.isNull(), was.displayData() };
             columns << connTraits.quoteExact(name);
@@ -2166,9 +2188,15 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
     // own, not this call's.)
     const toConnectionTraits::LockWait wait = lock.isEmpty() ? toConnectionTraits::LockWait()
                                               : connTraits.lockWait(conn.ParentConnection, postWait(Step::Write));
-    const QString from = QStringLiteral(" FROM %1.%2 WHERE 1=1 %3 %4").arg(connTraits.quoteExact(Owner), connTraits.quoteExact(Table), condition, lock);
-    const QString take = QStringLiteral("SELECT 1") + from + QLatin1Char(' ') + wait.clause;
-    struct Found { unsigned rows = 0; QStringList differ; };
+    const QString from = QStringLiteral(" FROM %1.%2 WHERE 1=1 %3 ").arg(connTraits.quoteExact(Owner), connTraits.quoteExact(Table), condition) + lock;
+    // (a row this tab added and has not committed is seen by nobody else)
+    const bool marked = !unseen.isEmpty() && !lock.isEmpty() && !AddedOpen.contains(addedName(row.mid(1, Model->getPriKeys().size())));
+    const QString names = unseen.join(QStringLiteral(", "));
+    // The mark is read by the statement that takes the lock: that is the
+    // row's last change as the lock found it. Read afterwards, the lock
+    // itself can show as a change.
+    const QString take = QStringLiteral("SELECT ") + (marked ? mark : QStringLiteral("1")) + from + QLatin1Char(' ') + wait.clause;
+    struct Found { unsigned rows = 0; QStringList differ; QString mark; };
     auto found = std::make_shared<Found>();
     try
     {
@@ -2194,13 +2222,18 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
             while (!query.eof())
             {
                 ++found->rows;
-                query.readValue();
+                found->mark = query.readValue().displayData();
             }
             return 0u;
         }, Step::Look);
     }
     catch (const toConnection::exception &refused)
     {
+        // (a view gives its rows' address and not their mark)
+        if (marked && refused.contains(mark))
+            throw tr("This row holds long values or bytes (%1), which TOra cannot compare with what it read, and the database gives "
+                     "no mark of the last change for %2.%3. Nothing was posted, the change is still there. With \"Check Changes\" "
+                     "off the row is written without this check.").arg(names, Owner, Table);
         // Only here: this read asks for the locks of this row and nothing
         // else. The same code from a write may be a trigger's own refusal.
         if (!refused.lockWaitEnded())
@@ -2210,6 +2243,7 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
                  "posted, the change is still there. Check for other open transactions before posting again.")
               .arg(refused.section(QLatin1Char('\n'), 0, 0).simplified());
     }
+    const QString rowMarked = found->mark;
     if (found->rows == 1 && !read.isEmpty())
     {
         // (with the lock's words again: that reads the row as it is stored
@@ -2238,6 +2272,21 @@ QString toResultTableData::lockedAsRead(toConnectionSubLoan &conn, const toQuery
         throw tr("The row is no longer in the table: somebody deleted it or gave it another key. Nothing was posted. Refresh to see the table as it is.");
     if (found->rows > 1)
         throw tr("The row is not told apart by its key: %1 rows have it. Nothing was posted.").arg(found->rows);
+    if (found->differ.isEmpty() && marked)
+    {
+        bool had = false, has = false;
+        const qulonglong then = Edit->readMark().toULongLong(&had);
+        if (!had)
+            throw tr("This row holds long values or bytes (%1), which TOra cannot compare with what it read, and the database gave "
+                     "no mark of the moment the rows were read. Nothing was posted, the change is still there. Refresh and post "
+                     "again; with \"Check Changes\" off the row is written without this check.").arg(names);
+        const qulonglong now = rowMarked.toULongLong(&has);
+        if (!has || now > then)
+            throw tr("This row holds long values or bytes (%1), which TOra cannot compare with what it read, and the database says "
+                     "that the row, or one stored close to it, was changed since this tab read its rows; a Commit of this tab "
+                     "counts as such a change too. Nothing was posted, the change is still there. Refresh, look at the row, and "
+                     "do it again.").arg(names);
+    }
     if (!found->differ.isEmpty() && touch == Touch::Copy)
         throw tr("The row is not as the copy shows it: it was changed since it was duplicated (%1). Nothing was posted. "
                  "Refresh, and duplicate the row again.").arg(found->differ.join(QStringLiteral(", ")));
@@ -2326,7 +2375,10 @@ unsigned toResultTableData::commitUpdate(toConnectionSubLoan &conn, const toQuer
                                                    typedLiteral(conn, cell.column, toQValue(cell.newValue.editData()), toSqlLiteral::Store));
     }
     // the one row under the key, locked and as it was read
-    const QString sqlCondPlaceHolders = lockedAsRead(conn, asRead, opaque, Touch::Change);
+    QSet<int> written;
+    for (const toResultModelEdit::ChangeSet &cell : cells)
+        written << cell.column;
+    const QString sqlCondPlaceHolders = lockedAsRead(conn, asRead, opaque, Touch::Change, written);
 
     // every place filled in one step: filled one after the other, a "%4" in
     // the new value took the key's condition into the text

@@ -196,6 +196,14 @@ class toEventQuery : public QObject
         {
             Kept = true;
         }
+        /** A statement run on the query's session just before the query
+         * itself: firstRead() gives its first value, ahead of the
+         * description. A statement that fails gives an empty value and is
+         * said to nobody. Set before start(). */
+        void setFirst(const QString &sql)
+        {
+            First = sql;
+        }
         /** The text is one statement: where a server takes several in one
          * text (PostgreSQL, MySQL, MariaDB) and finds more in it, it refuses
          * the text and runs none of them. Set before start(). */
@@ -342,6 +350,8 @@ class toEventQuery : public QObject
          * Emitted when header descriptions are available
          */
         void descriptionAvailable(toEventQuery*);
+        /** setFirst(): what its statement gave */
+        void firstRead(const QString &value);
 
         /**
          * Emitted when data has been read.
@@ -430,6 +440,7 @@ class toEventQuery : public QObject
         bool CommitWhenDone = false;
         bool Kept = false;
         bool OneStatement = false;
+        QString First;
         // a kept result: rows read from the store, the next one by number
         toResultStorePtr Store;
         std::unique_ptr<toResultStore::Reader> Reader;

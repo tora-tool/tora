@@ -262,10 +262,15 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             shows(lines, 3);
             expect("another cell of the row", set(rowOf("ID", "1"), "NOTE", "m") && post(), "1", "a<CR><LF>1/one<CR><LF>two/one<CR><LF>two/m");
             expect("a cell", set(rowOf("ID", "1"), "NAME", "x\r\ny") && post(), "1", "a<CR><LF>1/x<CR><LF>y/one<CR><LF>two/m");
+            // (Oracle: after the tab's own Commit a long value is written, and a row that has one deleted, only once the rows are read again)
+            if (m_oracle)
+                shows(lines, 3);
             expect("a long text", set(rowOf("ID", "1"), "DOC", "x\r\ny") && post(), "1", "a<CR><LF>1/x<CR><LF>y/x<CR><LF>y/m");
             expect("the key", set(rowOf("ID", "1"), "CODE", "c\r\n1") && post(), "1", "c<CR><LF>1/x<CR><LF>y/x<CR><LF>y/m");
             shows(lines, 3);
             expect("a cell under the new key", set(rowOf("ID", "1"), "NOTE", "o") && post(), "1", "c<CR><LF>1/x<CR><LF>y/x<CR><LF>y/o");
+            if (m_oracle)
+                shows(lines, 3);
             grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "3"), column("CODE")));
             grid->selectionModel()->select(grid->currentIndex(), QItemSelectionModel::ClearAndSelect);
             grid->deleteRecord();
@@ -1898,6 +1903,103 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         wait(300);
         said();
         runAll({ dropOf(lobs) });
+    }
+    if (m_oracle)
+    {
+        // ---- long values cannot be compared: the database's mark of a row's last change stands in for them
+        const QString marks = "TORA_KEY_MARK";
+        runAll({ dropOf(marks) });
+        // (two rows fill a block: rows 1 and 2 are stored together, row 9 far from them)
+        const QString made = runAll({ "create table " + marks + " (id integer primary key, doc clob, name varchar2(20), pad varchar2(3000))",
+                                      "insert into " + marks + " select level, 'as read ' || level, 'n' || level, rpad('x', 3000, 'x') from dual connect by level <= 9" });
+        QStringList wrong;
+        const auto docs = [&](const QString &ids)
+        {
+            return otherSession("select listagg(id || '=' || dbms_lob.substr(doc, 40, 1), ', ') within group (order by id) from " + marks
+                                + " where id in (" + ids + ")");
+        };
+        // one case: what the tab does after somebody did `theirs`, whether it was posted, what was said and what the table holds
+        const auto expect = [&](const char *what, bool posted, bool wanted, const QString &refusal, const QString &ids, const QString &holds)
+        {
+            const QString heard = said(), has = docs(ids);
+            if (posted != wanted || has != holds || (!wanted && !heard.contains(refusal)))
+                wrong << QString("%1: posted %2, the table holds [%3], said [%4]").arg(what).arg(posted).arg(has, heard.left(170));
+            if (data && data->hasUncommitted())
+                data->rollbackPosted();
+            if (grid)
+                grid->revertChanges();
+            wait(300);
+            said();
+        };
+        const auto erase = [&](const QString &id)
+        {
+            grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", id), column("NAME")));
+            grid->selectionModel()->select(grid->currentIndex(), QItemSelectionModel::ClearAndSelect);
+            grid->deleteRecord();
+            wait(300);
+        };
+        const QString refused = "which TOra cannot compare";
+        if (!made.isEmpty() || !shows(marks, 9))
+            wrong << "the table could not be made or shown: " + made.simplified().left(200);
+        else
+        {
+            said();
+            // nobody was there
+            bool sent = set(rowOf("ID", "9"), "DOC", "mine 9") && post();
+            commit();
+            expect("nobody changed anything, the long value typed over", sent, true, QString(), "9", "9=mine 9");
+            // the tab's own Commit moved the mark: read again, as a user is told to
+            shows(marks, 9);
+            said();
+            // somebody stores another long value in the row
+            otherChange("update " + marks + " set doc = 'SOMEBODY ELSE' where id = 1");
+            sent = set(rowOf("ID", "1"), "DOC", "mine 1") && post();
+            expect("somebody replaced the long value, typed over", sent, false, refused, "1", "1=SOMEBODY ELSE");
+            sent = set(rowOf("ID", "1"), "DOC", QString()) && post();
+            expect("somebody replaced the long value, emptied", sent, false, refused, "1", "1=SOMEBODY ELSE");
+            erase("1");
+            sent = post();
+            expect("somebody replaced the long value, the row deleted", sent, false, refused, "1", "1=SOMEBODY ELSE");
+            // another cell of that row writes nothing over the long value
+            sent = set(rowOf("ID", "1"), "NAME", "mine") && post();
+            const QString name = otherSession("select name from " + marks + " where id = 1");
+            expect("somebody replaced the long value, another cell changed", sent && name == "n1", true, QString(), "1", "1=SOMEBODY ELSE");
+            // a row stored far from the changed one
+            sent = set(rowOf("ID", "8"), "DOC", "mine 8") && post();
+            expect("a row far from the changed one, typed over", sent, true, QString(), "8", "8=as read 8");
+            // twice before one Commit: the tab's own change moves no mark
+            sent = set(rowOf("ID", "7"), "DOC", "first") && post() && set(rowOf("ID", "7"), "DOC", "second") && post();
+            commit();
+            expect("typed over twice before one Commit", sent, true, QString(), "7", "7=second");
+            // a row the tab adds and changes before it commits
+            shows(marks, 9);
+            said();
+            grid->setCurrentIndex(grid->editModel()->index(rowOf("ID", "5"), column("ID")));
+            grid->duplicateRecord();
+            wait(500);
+            const int copy = grid->currentIndex().row();
+            sent = grid->editModel()->setData(grid->editModel()->index(copy, column("ID")), "50", Qt::EditRole) && post()
+                   && set(rowOf("ID", "50"), "DOC", "the copy's own") && post();
+            commit();
+            expect("a row added by the tab, its long value typed before Commit", sent, true, QString(), "50", "50=the copy's own");
+            // after the tab's own Commit, without reading again: refused, and Refresh is the way on
+            sent = set(rowOf("ID", "50"), "DOC", "again") && post();
+            expect("after the tab's own Commit, not read again", sent, false, refused, "50", "50=the copy's own");
+            shows(marks, 10);
+            said();
+            sent = set(rowOf("ID", "50"), "DOC", "again") && post();
+            commit();
+            expect("after the tab's own Commit and a Refresh", sent, true, QString(), "50", "50=again");
+        }
+        step("Data tab, Oracle: a long value somebody else stored since the rows were read is not typed over and does not go with its row; "
+             "untouched rows, the tab's own rows and other cells are written", wrong.isEmpty(), wrong.join(" | "));
+        if (data && data->hasUncommitted())
+            data->rollbackPosted();
+        if (grid)
+            grid->revertChanges();
+        wait(300);
+        said();
+        runAll({ dropOf(marks) });
     }
     if (m_oracle)
     {

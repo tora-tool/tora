@@ -46,6 +46,7 @@
 #include <QTableView>
 #include <QtCore/QModelIndex>
 #include <QtCore/QList>
+#include <QtCore/QPointer>
 #include <QHeaderView>
 #include <QMenu>
 #include "tools/toresulttableview.h"
@@ -90,6 +91,14 @@ class toResultTableViewEdit : public toResultTableView
         }
 
         toResultModelEdit* editModel();
+
+        /** The database's mark of a moment just before the rows in the grid
+         *  were read (toConnectionTraits::markNow). Empty: the database has
+         *  none, or gave none. */
+        QString readMark() const
+        {
+            return ReadMark;
+        }
 
         /** What is being typed into a cell goes into the row, and the cell's
          * editor closes. The single record view asks the same of itself. */
@@ -196,6 +205,9 @@ class toResultTableViewEdit : public toResultTableView
 
         QString Owner, Table;
         QList<QString> PriKeys;
+        // the database's mark of a moment just before the rows in the grid were read; empty: none was given
+        QString ReadMark;
+        QPointer<toEventQuery> MarkOf;
         // the cursor was sent back while the view handled a key or the mouse; the rest of that press is not handled
         bool SentBack = false, PressSentBack = false;
         /** Calls the view's own handling; where the cursor was sent back

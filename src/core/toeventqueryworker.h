@@ -122,6 +122,9 @@ class toEventQueryWorker : public QObject
         */
         void headers(toQColumnDescriptionList &desc, int columns);
 
+        /** toEventQuery::setFirst(): what its statement gave, before headers() */
+        void first(const QString &value);
+
         // must be careful when defining signals. passing by reference
         // will share memory between threads.
         // also QObject's will have it's affinity set to background thread
@@ -194,6 +197,8 @@ class toEventQueryWorker : public QObject
         /** Tells what the server remarked on the statement, once. */
         void tellRemarks();
         bool RemarksTold = false;
+        /** toEventQuery::setFirst() */
+        QString First;
         /** The end of a kept result: the driver's statement first, then the
          * store sealed, then the commit asked for. `why` says why the rows
          * end before the last one; `own` is said in its place. */

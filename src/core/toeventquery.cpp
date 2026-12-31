@@ -178,6 +178,7 @@ void toEventQuery::start()
     connect(Worker, &toEventQueryWorker::rowsProcessed,                  //  BG -> main
             this, &toEventQuery::slotRowsProcessed);
     connect(Worker, &toEventQueryWorker::remarked, this, &toEventQuery::slotRemarked);   // BG -> main
+    connect(Worker, &toEventQueryWorker::first, this, &toEventQuery::firstRead);         // BG -> main
     connect(Worker, &toEventQueryWorker::keeping, this, &toEventQuery::slotKeeping);  // BG -> main
     connect(Worker, &toEventQueryWorker::stored, this, &toEventQuery::slotStored);    // BG -> main
     connect(Worker, &toEventQueryWorker::fetchEnded, this, &toEventQuery::slotFetchEnded); // BG -> main

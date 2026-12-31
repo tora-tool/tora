@@ -132,6 +132,19 @@ void toResultTableViewEdit::queryIn(QSharedPointer<toConnectionSubLoan> &session
 
 toResultModel* toResultTableViewEdit::allocModel(toEventQuery *query)
 {
+    // what the rows are compared with when a long value of theirs is written
+    ReadMark.clear();
+    MarkOf = query;
+    if (const QString now = connection().getTraits().markNow(); !now.isEmpty())
+    {
+        query->setFirst(now);
+        // (a query that was replaced may still answer: its moment is not that of these rows)
+        connect(query, &toEventQuery::firstRead, this, [this, query](const QString &mark)
+        {
+            if (MarkOf == query)
+                ReadMark = mark;
+        });
+    }
     toResultModelEdit *retval = new toResultModelEdit(query, PriKeys, this, ReadableColumns);
     retval->setInitialRows(visibleRows());
     return retval;
