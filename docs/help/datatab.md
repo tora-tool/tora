@@ -105,7 +105,7 @@ says so, and nothing is posted. A statement that writes is asked to stop
 after five seconds. Reading a posted row back takes as long as its
 values take to arrive (the status line says "reading the row back") and
 is stopped only after 60 seconds. If a statement or the cancel request
-is still running two seconds after TOra asked for the stop, TOra sets that
+is still running 15 seconds after TOra asked for the stop, TOra sets that
 session aside for rollback and closure. You can no longer commit earlier
 changes in that session. The database may still hold locks until it
 responds. Check the table before you retry.

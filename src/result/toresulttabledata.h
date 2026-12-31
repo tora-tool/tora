@@ -244,7 +244,11 @@ class toResultTableData
          *  where it has a limit for it, and the statement is canceled a little
          *  after that, for the locks no server limits (a locked table). A read
          *  brings a row and waits for no lock: it takes as long as its data
-         *  and is given up only after PostReadSeconds. */
+         *  and is given up only after PostReadSeconds.
+         *  A statement that was asked to stop has PostStopSeconds to do so:
+         *  a server may look for the request only every few seconds, and
+         *  over a slow line the request itself takes time. After that the
+         *  session is given up, and what it had posted goes with it. */
         enum class Step { Write, Look, Read };
         /** Runs a statement of a Post; one that passes the time of its kind is canceled and thrown
          *  @param doing the words of the status line while it runs, where they are not the usual ones */
@@ -257,6 +261,7 @@ class toResultTableData
         unsigned postBounded(const QString &sql, QList<toQValue> *answer = nullptr, const char *point = nullptr, Step kind = Step::Write);
         static const int PostWaitSeconds = 5;
         static const int PostReadSeconds = 60;
+        static const int PostStopSeconds = 15;
         /** @param key the hidden key of the new row as the database gave it (from place 1); empty where it is not known
          *  @param source a row copied from one the table holds: that row's key (from place 1), and the database copies it */
         unsigned commitAdd(toConnectionSubLoan &conn, toResultModelEdit::ChangeSet &change, QList<toQValue> &key,

@@ -1206,6 +1206,69 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             shows(table, 2);
             ready();
         }
+        // The stop of a statement may take its time to be confirmed (a server
+        // that looks for the request every few seconds, a slow line). The
+        // session is kept meanwhile: the statement is refused, and what was
+        // posted before it stays and is committed.
+        QString lateStop = "not tried";
+        {
+            shows(table, 2);
+            ready();
+            const QJsonObject first = call(QJsonObject { { "key", QJsonObject { { "ID", "1" } } }, { "values", QJsonObject { { "NAME", "kept" } } } });
+            const bool waited = first.value("posted").toBool() && data->hasUncommitted();
+            ready();
+            try
+            {
+                toConnectionSubLoan holder(*m_connection);
+                toQuery lock(holder, QString("insert into %1 (id, name) values (99, 'theirs')").arg(table), toQueryParams());
+                lock.eof();
+                // (the request is held back for 6 s after it was to go out)
+                QTimer watch, sender;
+                sender.setSingleShot(true);
+                connect(&sender, &QTimer::timeout, &sender, [] { toTestBarrier::open("post.cancel"); });
+                connect(&watch, &QTimer::timeout, &watch, [&]
+                {
+                    if (!sender.isActive() && toTestBarrier::armed("post.cancel") && toTestBarrier::reached("post.cancel"))
+                        sender.start(6000);
+                });
+                toTestBarrier::arm("post.cancel");
+                watch.start(50);
+                QElapsedTimer took;
+                took.start();
+                const QJsonObject late = call(QJsonObject { { "add", true }, { "values", QJsonObject { { "ID", "99" }, { "NAME", "late" } } } });
+                const qint64 ms = took.elapsed();
+                watch.stop();
+                sender.stop();
+                toTestBarrier::open("post.cancel");
+                const bool still = data->hasUncommitted();
+                holder->rollback();
+                const QString error = late.value("error").toString();
+                if (grid->editModel())
+                    grid->revertChanges();
+                commit();
+                wait(600);
+                const QString stored = print(table, "id", "name");
+                lateStop = QString("the earlier post waited %1; the statement was refused %2, the session given up %3, after 10 to 20 s: %4; the earlier post "
+                                   "still waits %5; Commit stored it %6, and no new row %7")
+                           .arg(waited).arg(error.contains("was canceled")).arg(error.contains("isolated for rollback"))
+                           .arg(ms >= 10000 && ms < 20000).arg(still).arg(stored.contains("kept")).arg(!stored.contains("late"));
+                if (!lateStop.contains("after 10 to 20 s: 1"))
+                    lateStop += QString(" (%1 ms)").arg(ms);
+            }
+            catch (const QString &said)
+            {
+                lateStop = "error: " + said.left(200);
+            }
+            if (data->hasUncommitted())
+                data->rollbackPosted();
+            wait(600);
+            shows(table, 2);
+            ready();
+        }
+        step("Data tab: a stop that the database confirms late, within the time TOra gives it, refuses the statement and keeps the session: what was "
+             "posted before stays and is committed",
+             lateStop == "the earlier post waited 1; the statement was refused 1, the session given up 0, after 10 to 20 s: 1; the earlier post "
+                         "still waits 1; Commit stored it 1, and no new row 1", lateStop);
         // Both calls stay outstanding through the deadline. A different
         // window can take input, while this grid refuses a close or repost.
         // (The write is the one that waits: a new row under a key another
@@ -1251,7 +1314,7 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             toTestBarrier::open("post.discarded");
             const bool clean = !print(table, "id", "name").contains("abandoned");
             step("Data tab: input continues through a stuck cancel, and its session is discarded after both calls finish",
-                 guarded && other.text() == "x" && detached && ms < 15000 && discarded && clean
+                 guarded && other.text() == "x" && detached && ms < 25000 && discarded && clean
                  && answer.value("error").toString().contains("isolated for rollback"),
                  QString("input %1, guarded %2, detached %3 after %4 ms, discarded %5, clean %6: %7")
                  .arg(other.text()).arg(guarded).arg(detached).arg(ms).arg(discarded).arg(clean).arg(answer.value("error").toString().right(240)));

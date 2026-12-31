@@ -2026,7 +2026,7 @@ unsigned toResultTableData::postStep(std::function<unsigned(toConnectionSubLoan 
             --job->running;
         }
     });
-    QTimer::singleShot(seconds * 1000 + 2000, Qt::PreciseTimer, &loop, &QEventLoop::quit);
+    QTimer::singleShot((seconds + PostStopSeconds) * 1000, Qt::PreciseTimer, &loop, &QEventLoop::quit);
 
     auto &parent = connection();
     try
