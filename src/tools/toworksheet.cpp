@@ -4194,7 +4194,7 @@ void toWorksheet::stoppedWaiting(void)
         m_assistantDone = nullptr;
         tell(true, said);
     }
-    // the status line has the session's own words already (what was undone)
+    // the status line has the session's own words already (what still waits)
     addLog(said, m_lastQuery.sql);
     slotQueryDone();
 }

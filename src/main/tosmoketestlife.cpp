@@ -1757,6 +1757,58 @@ void toSmokeTest::stopAtEndTest()
     waitQuiet();
 }
 
+// Stop of a statement in a session that holds a change: the line says that
+// what the session changed still waits, and claims nothing about the stopped
+// statement itself (it may have ended already, or have written where
+// nothing is undone).
+void toSmokeTest::stopWordsTest()
+{
+    // (Oracle's session has words of its own)
+    if (m_oracle)
+        return;
+    m_doing = "Stop with a change waiting";
+    const QString table = "tora_stop_words";
+    waitQuiet();
+    otherSession("drop table if exists " + table);
+    otherSession("create table " + table + " (id int primary key)");
+    QString said, problem;
+    bool waits = false;
+    try
+    {
+        QSharedPointer<toConnectionSubLoan> lent(new toConnectionSubLoan(*m_connection));
+        {
+            toQuery change(*lent, "insert into " + table + " values (1)", toQueryParams());
+            change.eof();
+        }
+        if (m_window && m_window->statusBar())
+            m_window->statusBar()->clearMessage();
+        toEventQuery *query = new toEventQuery(this, lent, m_pg ? "select pg_sleep(30)" : "select sleep(30)", toQueryParams(), toEventQuery::READ_ALL);
+        query->start();
+        wait(1500);
+        QElapsedTimer timer;
+        timer.start();
+        query->stop();
+        wait(500);
+        said = m_window && m_window->statusBar() ? m_window->statusBar()->currentMessage() : QString();
+        waits = (*lent)->hasTransaction();
+        disconnect(query, nullptr, this, nullptr);
+        delete query;
+        wait(300);
+        (*lent)->rollback();
+    }
+    catch (const QString &error)
+    {
+        problem = error;
+    }
+    otherSession("drop table if exists " + table);
+    step("Stop of a statement in a session that holds a change: the line says that what the session changed still waits for Commit or Rollback, "
+         "and nothing of the stopped statement being undone",
+         problem.isEmpty() && said.startsWith("Cancelled. What this session changed") && !said.contains("undone") && waits,
+         QString("status line \"%1\"; the session still holds its change: %2%3").arg(said.left(120)).arg(waits)
+         .arg(problem.isEmpty() ? QString() : "; error: " + problem.simplified().left(120)));
+    waitQuiet();
+}
+
 // PostgreSQL: a session keeps the time zone the server gives its login, or
 // the PGTZ of the computer, as a session of psql does
 void toSmokeTest::pgZoneTest()

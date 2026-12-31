@@ -354,9 +354,12 @@ void toQMySqlConnectionSub::cancel()
     if (!problem.isEmpty())
         throw problem;
 
-    // KILL QUERY undoes the statement it stops and nothing else
+    // Nothing is said of the stopped statement itself: what became of it is
+    // its own answer's to tell. It may have ended before the request came,
+    // and what it wrote to a table without transactions, or in the earlier
+    // steps of a procedure, stays.
     Utils::toStatusMessage(Changed
-                           ? QObject::tr("Cancelled. Only the stopped statement was undone: the earlier changes of this session still wait for Commit or Rollback.")
+                           ? QObject::tr("Cancelled. What this session changed and has not committed still waits for Commit or Rollback.")
                            : QObject::tr("Cancelled."),
                            false, false);
 }

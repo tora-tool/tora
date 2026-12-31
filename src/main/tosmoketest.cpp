@@ -1607,10 +1607,11 @@ void toSmokeTest::run()
         leave(m_failed ? 1 : 0);
         return;
     }
-    // TORA_SMOKE_ONLY=stopatend: Stop of a statement that has just ended by itself, alone
+    // TORA_SMOKE_ONLY=stopatend: Stop of a statement that has just ended by itself, and what Stop says, alone
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("stopatend"))
     {
         stopAtEndTest();
+        stopWordsTest();
         printf("%d of %d steps failed\n", m_failed, m_steps);
         fflush(stdout);
         leave(m_failed ? 1 : 0);
@@ -2553,6 +2554,7 @@ void toSmokeTest::run()
     if (alive)
     {
         stopAtEndTest();
+        stopWordsTest();
         ownershipTest();
     }
     if (qEnvironmentVariable("TORA_SMOKE_ONLY") == QLatin1String("ownership"))

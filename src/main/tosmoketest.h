@@ -212,6 +212,7 @@ class toSmokeTest : public QObject
         void storeExportTest();
         void ownershipTest();
         void stopAtEndTest();
+        void stopWordsTest();
         void sessionPagesTest();
         void lobLifeTest();
         void exitTest();

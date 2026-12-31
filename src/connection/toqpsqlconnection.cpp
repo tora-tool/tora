@@ -926,9 +926,10 @@ void toQPSqlConnectionSub::cancel()
         if (!problem.isEmpty())
             throw problem;
     }
-    // the stopped statement is undone, by its savepoint where it had one
+    // Nothing is said of the stopped statement itself: it may have ended
+    // before the request came, and what became of it is its own answer's to tell
     Utils::toStatusMessage(Earlier
-                           ? QObject::tr("Cancelled. Only the stopped statement was undone: the earlier changes of this session still wait for Commit or Rollback.")
+                           ? QObject::tr("Cancelled. What this session changed and has not committed still waits for Commit or Rollback.")
                            : QObject::tr("Cancelled."),
                            false, false);
 }
