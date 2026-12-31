@@ -431,8 +431,8 @@ class toResultTableView : public QTableView, public toResult, public toEditWidge
         void selectRowByNumber(const QModelIndex &index, Qt::KeyboardModifiers keys);
     private:
         int RowAnchor = -1;
-        bool NumberPress = false;
     protected:
+        bool NumberPress = false;
 
         /*! \brief Common setup function called from constructors
         */

@@ -48,6 +48,7 @@
 #include <QApplication>
 #include <QtGui/QClipboard>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QMouseEvent>
 #include <QScrollBar>
 
 #include <algorithm>
@@ -220,6 +221,44 @@ void toResultTableViewEdit::keyPressEvent(QKeyEvent * event)
         return;
     }
     toResultTableView::keyPressEvent(event);
+}
+
+// The view moves the cursor to the cell that is pressed first and marks it
+// afterwards. Where the cursor did not stay in that row, the mark goes with
+// the cursor, and a drag or the release of this press does nothing more.
+void toResultTableViewEdit::mousePressEvent(QMouseEvent *event)
+{
+    const QModelIndex hit = indexAt(event->position().toPoint());
+    const int row = hit.isValid() && (hit.flags() & Qt::ItemIsEnabled) ? hit.row() : -1;
+    toResultTableView::mousePressEvent(event);
+    // (a press on a row's number marks before it moves the cursor)
+    const QModelIndex now = currentIndex();
+    PressSentBack = !NumberPress && row >= 0 && now.isValid() && now.row() != row && selectionModel();
+    if (PressSentBack)
+        selectionModel()->select(now, QItemSelectionModel::ClearAndSelect);
+}
+
+void toResultTableViewEdit::mouseMoveEvent(QMouseEvent *event)
+{
+    // (no button: the release went by while the grid was disabled)
+    if (PressSentBack && event->buttons() != Qt::NoButton)
+    {
+        event->accept();
+        return;
+    }
+    PressSentBack = false;
+    toResultTableView::mouseMoveEvent(event);
+}
+
+void toResultTableViewEdit::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (PressSentBack)
+    {
+        PressSentBack = false;
+        event->accept();
+        return;
+    }
+    toResultTableView::mouseReleaseEvent(event);
 }
 
 // The rows the user marked, the last one first. A cell that is only the

@@ -441,6 +441,64 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
     }
     else
         step("Data tab: a refused value corrected in its cell is posted as corrected, and the Post before it stays", false, "the rows could not be put back");
+    // 4a. the refused row is left by a click on another row: cursor and mark
+    // are back in it, and the hand that moves before it lets go asks nothing
+    {
+        const QString stepName = "Data tab: a click on another row whose Post the database refuses leaves cursor and mark in the row that was edited, "
+                                 "and the rest of that click does nothing";
+        if (fresh())
+        {
+            const auto marks = [&]()
+            {
+                QSet<int> rows;
+                for (const QModelIndex &each : grid->selectionModel()->selectedIndexes())
+                    rows << each.row();
+                QStringList shown;
+                for (const int row : rows)
+                    shown << QString::number(row);
+                shown.sort();
+                return shown.join(',');
+            };
+            const auto mouse = [&](QEvent::Type type, const QPoint &at, Qt::MouseButton button, Qt::MouseButtons held)
+            {
+                QMouseEvent event(type, at, grid->viewport()->mapToGlobal(at), button, held, Qt::NoModifier);
+                QApplication::sendEvent(grid->viewport(), &event);
+            };
+            const bool typed = set(rowOf("ID", "1"), "NAME", QString(200, QChar('x')));
+            said();
+            const int other = rowOf("ID", "2");
+            const QPoint at = grid->visualRect(grid->editModel()->index(other, column("NAME"))).center();
+            mouse(QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton);
+            const QString first = said();
+            const QString pressed = QString("cursor in row %1, marked [%2]").arg(grid->currentIndex().row()).arg(marks());
+            const bool backAtOnce = grid->currentIndex().row() == rowOf("ID", "1") && marks() == QString::number(rowOf("ID", "1"));
+            mouse(QEvent::MouseMove, at + QPoint(2, 1), Qt::NoButton, Qt::LeftButton);
+            const QString again = said();
+            mouse(QEvent::MouseButtonRelease, at + QPoint(2, 1), Qt::LeftButton, Qt::NoButton);
+            wait(300);
+            const int edited = rowOf("ID", "1");
+            const QString after = QString("cursor in row %1, marked [%2], edited row %3, Duplicate has its row: %4")
+                                  .arg(grid->currentIndex().row()).arg(marks()).arg(edited).arg(grid->rowToCopy());
+            const bool back = edited >= 0 && grid->currentIndex().row() == edited && marks() == QString::number(edited) && grid->rowToCopy();
+            const bool still = grid->editModel()->changed();
+            // with nothing to post, the next click is an ordinary one
+            grid->revertChanges();
+            wait(300);
+            const int next = rowOf("ID", "2");
+            const QPoint there = grid->visualRect(grid->editModel()->index(next, column("NAME"))).center();
+            mouse(QEvent::MouseButtonPress, there, Qt::LeftButton, Qt::LeftButton);
+            mouse(QEvent::MouseButtonRelease, there, Qt::LeftButton, Qt::NoButton);
+            wait(300);
+            const bool ordinary = next >= 0 && grid->currentIndex().row() == next && marks() == QString::number(next);
+            const QString stored = print(table, "id", "name");
+            step(stepName, typed && !first.isEmpty() && backAtOnce && again.isEmpty() && back && still && ordinary && stored == "1=one,2=two",
+                 QString("after the press: %1; after the release: %2; said on the move: [%3]; row still in edit: %4; the next click is ordinary: %5; "
+                         "said on the press: [%6]; the table holds [%7]")
+                 .arg(pressed, after, again.left(60)).arg(still).arg(ordinary).arg(first.left(60), stored));
+        }
+        else
+            step(stepName, false, "the rows could not be put back");
+    }
     // 5. no session can be opened for the Post: the edit stays, the tab does
     // not close over it, and with a session it is posted
     if (fresh())

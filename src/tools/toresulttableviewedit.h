@@ -170,6 +170,12 @@ class toResultTableViewEdit : public toResultTableView
          */
         virtual void keyPressEvent(QKeyEvent * event);
 
+        /** A press that did not keep the cursor (the row it left was refused
+         *  and took it back) marks the cursor's cell and ends there. */
+        void mousePressEvent(QMouseEvent *event) override;
+        void mouseMoveEvent(QMouseEvent *event) override;
+        void mouseReleaseEvent(QMouseEvent *event) override;
+
         /** A double click on a long value opens it in a window of its own;
          *  a short one is typed in its cell. */
         bool edit(const QModelIndex &index, EditTrigger trigger, QEvent *event) override;
@@ -184,6 +190,7 @@ class toResultTableViewEdit : public toResultTableView
 
         QString Owner, Table;
         QList<QString> PriKeys;
+        bool PressSentBack = false;
 };
 
 
