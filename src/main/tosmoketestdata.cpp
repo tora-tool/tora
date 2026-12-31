@@ -9384,8 +9384,8 @@ void toSmokeTest::assistantLongValueTest(toBrowser *browser)
     const QString said = "Assistant, read_results: a value longer than 2000 characters is given by its start, and the answer says so";
     const QString kept = "Assistant, edit_grid_row: a text that was shown in part is not replaced, by a changed copy of that part or by NULL; "
                          "the other cells of its row and a short text are changed as before";
-    const QString named = "Assistant, edit_grid_row: a row is not named by a column that holds a text longer than was shown, whose start is "
-                          "another row's whole text here: refused, and nothing is changed";
+    const QString named = "Assistant, edit_grid_row: a row is not named by a text as long as a cut one, which is another row's whole text here: "
+                          "refused with both rows in the grid and with the long one out of it, and nothing is changed";
     const auto drop = [&](const QString &name)
     {
         otherSession(m_oracle ? "begin execute immediate 'drop table " + name + " purge'; exception when others then null; end;"
@@ -9516,10 +9516,30 @@ void toSmokeTest::assistantLongValueTest(toBrowser *browser)
     waitUntil([&] { return !data->hasUncommitted(); }, 15);
     settle();
     const QString afterKeyed = otherSession(holdsKeyed);
-    step(named, shown.size() == 2000 && byStart.value("error").toString().contains("longer than 2000") && cleanKey && afterKeyed == "2000=short 2001=long",
-         QString("the table holds (length of the key=name) [%1]; the long row's key was shown with %2 characters; named by them: %3; "
-                 "nothing typed or posted: %4; made: %5")
-         .arg(afterKeyed).arg(shown.size()).arg(brief(byStart)).arg(cleanKey).arg(made.simplified().left(100)));
+    // the long row is not among the grid's rows any more (as with a filter that keeps it out): what was shown for it still is no name
+    otherChange("delete from " + keyed + " where name = 'long'");
+    data->refreshWarn();
+    waitQuiet(15);
+    waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 1; }, 15);
+    QJsonObject alone;
+    bool answered = false;
+    if (const toAssistantTool *tool = toAssistantTools::find("edit_grid_row"))
+        tool->run(QJsonObject { { "key", QJsonObject { { "id", shown } } }, { "values", QJsonObject { { "name", "by the tool" } } } }, *session,
+                  [&](const QJsonObject &answer) { alone = answer; answered = true; });
+    waitUntil([&] { return answered; }, 20);
+    waitQuiet(15);
+    const bool cleanAlone = grid->editModel()->rowCount() == 1 && !grid->editModel()->changed() && !data->hasUncommitted();
+    if (data->hasUncommitted())
+        data->commitPosted();
+    waitUntil([&] { return !data->hasUncommitted(); }, 15);
+    settle();
+    const QString afterAlone = otherSession(holdsKeyed);
+    step(named, shown.size() == 2000 && byStart.value("error").toString().contains("exactly 2000") && cleanKey && afterKeyed == "2000=short 2001=long"
+         && alone.value("error").toString().contains("exactly 2000") && cleanAlone && afterAlone == "2000=short",
+         QString("the table holds (length of the key=name) [%1], then with the long row gone [%2]; the long row's key was shown with %3 characters; "
+                 "named by them, both loaded: %4 (nothing typed or posted: %5); the short row alone loaded: %6 (%7); made: %8")
+         .arg(afterKeyed, afterAlone).arg(shown.size()).arg(brief(byStart).left(70)).arg(cleanKey).arg(brief(alone).left(70)).arg(cleanAlone)
+         .arg(made.simplified().left(60)));
 }
 
 // MySQL, MariaDB: the copy of a row whose key part is given NULL, where the

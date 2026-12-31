@@ -2297,7 +2297,8 @@ QList<toAssistantTool> makeTools()
                       { "key", "object", "Which row to change: column heading to value, as read_results showed them. Name the columns of the table's "
                         "key: where the grid shows them, a key without them is refused, and other columns may stand beside them. Where it shows "
                         "none (Oracle, a table without a primary key), name columns that tell the row apart among the rows read. The row that "
-                        "holds the values is the one changed, wherever it stands. Leave out with add." },
+                        "holds the values is the one changed, wherever it stands. A text of exactly 2000 characters is refused in key: a longer "
+                        "value is shown cut to that length. Leave out with add." },
                       { "row", "integer", "The row's number in the grid's first column. A number is a place, not a row: after a post, a Refresh or "
                         "a row added it means another row, so a number alone is refused where the table's rows have a key. With key, both must "
                         "name the same row." },

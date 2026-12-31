@@ -3716,8 +3716,8 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
     // reads like other bytes or like a text (34 31 like the hexadecimal of
     // 41), so no row is looked for by a column that holds any.
     const auto bytesAt = [&](int r, int c) { return model->data(model->index(r, c), Qt::UserRole).typeId() == QMetaType::QByteArray; };
-    // A text longer than read_results gives was shown by its start, which
-    // can be all of another row's text: its length, else 0
+    // A text longer than read_results gives was shown by its start: its
+    // length, else 0
     const auto longAt = [&](int r, int c)
     {
         const qsizetype size = model->data(model->index(r, c), Qt::DisplayRole).toString().size();
@@ -3745,6 +3745,14 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
             QString text;
             if (!each.value().isNull() && !cellText(each.value(), text))
                 return refuse(noText("key", each.key(), each.value()));
+            // A longer text was shown by its first characters, just this
+            // many: such a text may be the start of the row's and the whole
+            // of another row's, loaded now or not
+            if (text.size() == toAssistantTools::WidestValue)
+                return refuse(QString("key gives %1 a text of exactly %2 characters, which is where read_results and run_query cut a longer "
+                                      "value: it may be the start of the row's text, and all of another row's. Nothing was changed. Name the "
+                                      "row by other columns; where %1 is of the table's key, the row is not changed through edit_grid_row.")
+                              .arg(each.key()).arg(toAssistantTools::WidestValue));
         }
         // Where the columns of the table's key show in the grid, key names
         // them: a row found by other columns alone may be another row, one
@@ -3765,17 +3773,10 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
             }
         for (auto each = key.constBegin(); each != key.constEnd(); ++each)
             for (int r = 0; r < model->rowCount(); ++r)
-            {
                 if (bytesAt(r, columnOf(each.key())))
                     return refuse(QString("key cannot name a row by %1: the column holds bytes, and what a grid shows for bytes can stand for other "
                                           "bytes or for a text, so the row could be another one. Nothing was changed. This row is not changed "
                                           "through edit_grid_row.").arg(each.key()));
-                if (longAt(r, columnOf(each.key())))
-                    return refuse(QString("key cannot name a row by %1: the column holds a text longer than %2 characters, of which read_results "
-                                          "gives the start only, and that start can be all of another row's text. Nothing was changed. Name the "
-                                          "row by other columns; where %1 is of the table's key, the row is not changed through edit_grid_row.")
-                                  .arg(each.key()).arg(toAssistantTools::WidestValue));
-            }
         QList<int> found;
         for (int r = 0; r < model->rowCount(); ++r)
         {
