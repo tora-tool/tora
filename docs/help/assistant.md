@@ -226,6 +226,11 @@ it: Oracle enables a trigger it replaces. **Undo last compile** puts a
 trigger back enabled or disabled as it was, and when the source it puts
 back does not compile, it says so.
 
+**Undo last compile** reads what the database holds before it asks. When
+somebody has compiled or dropped the unit after the assistant's compile,
+the question says so, and No is the default: putting the old source back
+would replace that newer version too.
+
 Oracle drops the INSTEAD OF triggers of a view that is replaced. TOra
 saves their source with the view's and creates them again after the
 compile, and after **Undo last compile**; a trigger that does not fit the

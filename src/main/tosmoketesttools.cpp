@@ -4706,7 +4706,8 @@ void toSmokeTest::assistantCopyTest()
                     once();
                     return;
                 }
-                asked << box->text() + " " + box->informativeText();
+                asked << box->text() + " " + box->informativeText()
+                         + (box->defaultButton() ? " (Enter: " + box->defaultButton()->text().remove('&') + ")" : QString());
                 for (QAbstractButton *button : box->buttons())
                     if (button->text().remove('&') == press)
                     {
@@ -4807,8 +4808,35 @@ void toSmokeTest::assistantCopyTest()
         undone = undo("Yes");
         expect("Production with a copy, yes, and undone", found == "1 asked, in the database 8, undo yes" && source() == "5" && undone.contains("is back"),
                found + "; after Undo " + source() + " " + undone + "; asked " + asked.join(" | "));
+
+        // Undo last compile, when the database no longer holds what the assistant's compile left
+        QStringList changed;
+        const auto undoing = [&](const char *what, const QString &button, const QString &question, const QString &enter, const QString &holds)
+        {
+            asked.clear();
+            const QString said = undo(button);
+            const QString was = asked.value(0), has = source();
+            // (which button Enter presses is checked where TOra sets it; elsewhere the desktop decides)
+            if (asked.size() != 1 || !was.contains(question) || (!enter.isEmpty() && !was.endsWith("(Enter: " + enter + ")")) || has != holds
+                    || (button == "Yes" && !said.contains("is back")))
+                changed << QString("%1: asked %2 [%3], the database holds [%4], said [%5]").arg(what).arg(asked.size()).arg(was.left(150), has, said.left(60));
+        };
+        setType(toAssistantContext::Development);
+        compile(11, QString());
+        otherSession(text(12));
+        undoing("somebody compiled since, No", "No", "was changed in the database after the assistant compiled it", "No", "12");
+        undoing("somebody compiled since, Yes", "Yes", "was changed in the database after the assistant compiled it", "No", "5");
+        compile(13, QString());
+        undoing("nothing in between", "Yes", "Put back the source FUNCTION", QString(), "5");
+        compile(14, QString());
+        otherSession(drop);
+        undoing("somebody dropped it, No", "No", "could not read whether", "No", QString());
+        undoing("somebody dropped it, Yes", "Yes", "could not read whether", "No", "5");
+        setType(toAssistantContext::Production);
+        expect("Undo last compile after somebody else's compile or drop", changed.isEmpty(), changed.join(" | "));
     }
-    step("Assistant, compile_object: without a copy of the old source TOra asks on Development and Test and refuses on Production and with no type set",
+    step("Assistant, compile_object: without a copy of the old source TOra asks on Development and Test and refuses on Production and with no type set; "
+         "Undo last compile says when somebody compiled or dropped the unit since, with No as the default",
          wrong.isEmpty(), wrong.isEmpty() ? QString("the source in the database and Undo as said each time") : wrong.join(" || "));
 
     // the question is open when the agent is stopped, and when the connection is closed

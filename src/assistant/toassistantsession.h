@@ -334,6 +334,15 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         QStringList m_lastTriggers;
         // why the last compile has no copy to put back; empty when it has one or replaced nothing
         QString m_lastNoCopy;
+        // the source the last compile left in the database, read back behind it; known: it could be read
+        QString m_lastAfter;
+        bool m_lastAfterKnown = false;
+        struct Held
+        {
+            bool known = true;
+            QString text;
+        };
+        QList<Job> heldNow(const Unit &unit, const std::shared_ptr<Held> &into, const std::shared_ptr<bool> &unless = {});
         // set while a script runs: true once a statement of it has failed
         std::shared_ptr<bool> m_stopScriptAt;
 };
