@@ -92,6 +92,12 @@ class toResultTableViewEdit : public toResultTableView
 
         toResultModelEdit* editModel();
 
+        /** Whether the grid's query was run in the session it was handed,
+         *  the one the tab posts in. */
+        bool readsInSession() const
+        {
+            return InSession;
+        }
         /** The database's mark of a moment just before the rows in the grid
          *  were read (toConnectionTraits::markNow). Empty: the database has
          *  none, or gave none. */
@@ -208,6 +214,8 @@ class toResultTableViewEdit : public toResultTableView
         // the database's mark of a moment just before the rows in the grid were read; empty: none was given
         QString ReadMark;
         QPointer<toEventQuery> MarkOf;
+        // the rows are read in the session the tab posts in, not in one of the grid's own
+        bool InSession = false;
         // the cursor was sent back while the view handled a key or the mouse; the rest of that press is not handled
         bool SentBack = false, PressSentBack = false;
         /** Calls the view's own handling; where the cursor was sent back

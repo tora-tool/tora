@@ -209,6 +209,9 @@ alpha on data that matters.
 
 Data tab:
 
+- MySQL, MariaDB, Oracle: after a second Post before a Commit the grid
+  goes on reading a table that has more rows than were read so far. It
+  ended there, and nothing said that rows were missing.
 - The single record view could write one row's values into another row,
   and its NULL box did not always store NULL or bring the value back.
 - A long text was cut: one longer than a line editor holds, and one put
@@ -361,11 +364,11 @@ Can end TOra:
 
 Data tab:
 
-- MySQL, MariaDB, Oracle: after a Commit, or after a second Post before it,
-  the grid reads no further rows of a table that has more than were read so
-  far. The grid ends there and nothing says that rows are missing; Copy and
-  Export refuse ("Not all rows could be read"). In alpha.15 only the second
-  Post before a Commit did this.
+- MySQL, MariaDB, Oracle: when the rows were read again (Refresh) while
+  posted changes waited, and the table has more rows than the grid has
+  read, the grid reads no further rows after the next Post or Commit. It
+  ends there and nothing says that rows are missing; Copy and Export refuse
+  ("Not all rows could be read"). Refresh reads the table again.
 - A Post that waits for a row another session holds is given up after a
   few seconds. A stop that the server does not confirm within 15 seconds
   costs the tab its earlier posts that were not committed, and TOra says

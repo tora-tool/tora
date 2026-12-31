@@ -914,8 +914,10 @@ void toResultTableData::endSession()
     KeysPosted.clear();
     AddedOpen.clear();
     PostedTo.clear();
-    // a query of the grid that still reads in the session is ended first
-    Edit->slotStop();
+    // a query of the grid that still reads in the session is ended first;
+    // one that reads in a session of its own goes on
+    if (Edit->readsInSession())
+        Edit->slotStop();
     Session.clear();
     showUncommitted();
 }
@@ -1400,8 +1402,8 @@ bool toResultTableData::postChanges()
     };
     try
     {
-        if (Session)
-            Edit->slotStop();   // the grid may still read in this session; one statement at a time
+        if (Session && Edit->readsInSession())
+            Edit->slotStop();   // the grid still reads in this session; one statement at a time
         postBounded(QStringLiteral("SAVEPOINT tora_post"));
     }
     catch (const QString &str)

@@ -107,6 +107,7 @@ void toResultTableViewEdit::queryIn(QSharedPointer<toConnectionSubLoan> &session
         Table = (QString)*par;
     }
 
+    InSession = !session.isNull();
     if (session)
         toResultTableView::querySub(session, SQL, toQueryParams());
     else

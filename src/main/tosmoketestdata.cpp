@@ -2001,6 +2001,62 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
         said();
         runAll({ dropOf(marks) });
     }
+    {
+        // ---- a grid that has more rows to read reads them after a Post and after a Commit
+        const QString many = m_pg ? "tora_key_many" : "TORA_KEY_MANY";
+        runAll({ dropOf(many) });
+        QStringList rows;
+        for (int i = 1; i <= 600; ++i)
+            rows << QString("(%1, 'n%1')").arg(i);
+        const QString made = runAll({ "create table " + many + " (id integer primary key, name varchar(20))",
+                                      m_oracle ? "insert into " + many + " select level, 'n' || level from dual connect by level <= 600"
+                                               : "insert into " + many + " values " + rows.join(", ") });
+        QStringList wrong;
+        // the table shown anew, some cells changed and posted, then all rows asked for: how many came
+        const auto readOn = [&](const char *what, const std::function<bool()> &work)
+        {
+            browser->refresh();
+            waitQuiet(15);
+            if (!openData(browser, many, data, grid))
+            {
+                wrong << QString("%1: the Data tab did not open").arg(what);
+                return;
+            }
+            data->refreshWarn();
+            waitQuiet(15);
+            waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() > 0; }, 10);
+            const int first = grid->editModel()->rowCount();
+            const bool worked = work();
+            waitQuiet(15);
+            grid->editModel()->readAll();
+            waitUntil([&] { return grid->editModel()->rowCount() >= 600; }, 15);
+            const int all = grid->editModel()->rowCount();
+            if (first >= 600 || !worked || all != 600)
+                wrong << QString("%1: %2 rows at first, the work done: %3, %4 rows after all were asked for, said [%5]")
+                         .arg(what).arg(first).arg(worked).arg(all).arg(said().left(120));
+            if (data && data->hasUncommitted())
+                data->rollbackPosted();
+            if (grid)
+                grid->revertChanges();
+            wait(300);
+            said();
+        };
+        if (!made.isEmpty())
+            wrong << "the table could not be made: " + made.simplified().left(200);
+        else
+        {
+            readOn("a Post, then Commit", [&] { const bool sent = set(0, "NAME", "mine") && post(); commit(); return sent; });
+            readOn("a Post, not committed", [&] { return set(0, "NAME", "mine too") && post(); });
+            readOn("two Posts before a Commit", [&] { return set(0, "NAME", "first") && post() && set(1, "NAME", "second") && post(); });
+        }
+        step("Data tab: a table with more rows than the grid has read is read on after a Post, after a second Post and after a Commit",
+             wrong.isEmpty(), wrong.join(" | "));
+        // (the grid read the table again at the rollback and has rows to come: MySQL holds a DROP until that reader ends)
+        if (grid)
+            grid->slotStop();
+        wait(300);
+        runAll({ dropOf(many) });
+    }
     if (m_oracle)
     {
         // ---- a value TOra does not read (an object, a VARRAY) goes by the database's mark as well
