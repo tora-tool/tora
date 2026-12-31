@@ -2192,13 +2192,21 @@ void toSmokeTest::lookTest()
             int laidOut = 0;
             if (DotGraph::hasValidPath())
             {
-                QTemporaryFile source;
-                if (source.open())
+                QString file;
                 {
-                    source.write("digraph g { a [label=\"Two words\"]; a -> b }\n");
-                    source.close();
+                    // (written and let go of: Windows gives no other program a temporary file that is still held)
+                    QTemporaryFile source;
+                    source.setAutoRemove(false);
+                    if (source.open())
+                    {
+                        source.write("digraph g { a [label=\"Two words\"]; a -> b }\n");
+                        file = source.fileName();
+                    }
+                }
+                if (!file.isEmpty())
+                {
                     DotGraph graph;
-                    graph.parseDot(source.fileName());
+                    graph.parseDot(file);
                     waitUntil([&]
                     {
                         laidOut = 0;
@@ -2206,6 +2214,7 @@ void toSmokeTest::lookTest()
                             laidOut += !node->renderOperations().isEmpty();
                         return laidOut == 2;
                     }, 20);
+                    QFile::remove(file);
                 }
             }
             step(package ? "Graphviz: the copy inside this package lays a drawing out" : "Graphviz: a drawing is laid out",
