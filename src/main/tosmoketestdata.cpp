@@ -9250,6 +9250,48 @@ void toSmokeTest::assistantKeyKindsTest(toBrowser *browser)
          QString("an empty text for the NULL: %1; null for the empty text: %2; null for the NULL: %3 (typed into the row: %4); the table holds [%5]")
          .arg(brief(emptyForNull), brief(nullForEmpty), brief(nullForNull)).arg(typed).arg(untouched));
 
+    // 2a. a value with no one text is refused, in values and in key: a list or an object would be typed as an
+    // empty text, a number as the nearest one a JSON number holds (a long one with a fraction arrives as a whole
+    // number). As an agent's call arrives, parsed.
+    {
+        const auto asked = [&](const char *json) { return call(QJsonDocument::fromJson(json).object()); };
+        QStringList heard;
+        bool refusedAll = true;
+        for (const char *json : { R"({"key":{"id":"1"},"values":{"name":{"a":1}}})", R"({"key":{"id":"1"},"values":{"name":["a","b"]}})",
+                                  R"({"key":{"id":"1"},"values":{"name":1.10}})", R"({"key":{"id":"1"},"values":{"name":12345678901234567890}})",
+                                  R"({"key":{"id":"1"},"values":{"name":12345678901234567.89}})", R"({"key":{"id":"1"},"values":{"name":7}})",
+                                  R"({"key":{"id":1.5},"values":{"name":"x"}})", R"({"key":{"id":1},"values":{"name":"x"}})",
+                                  R"({"key":{"id":9007199254740993.0},"values":{"name":"x"}})",
+                                  R"({"key":{"id":"1","name":["one"]},"values":{"name":"x"}})" })
+        {
+            const QJsonObject answer = asked(json);
+            const bool refused = answer.value("error").toString().contains("as a text") && !grid->editModel()->changed() && !data->hasUncommitted();
+            refusedAll = refusedAll && refused;
+            if (!refused)
+                heard << QString("%1: %2").arg(QString::fromLatin1(json), brief(answer));
+            settle();
+        }
+        // the same as texts, and true as that word
+        const QJsonObject texts = asked(R"({"key":{"id":"1"},"values":{"name":"7","note":true},"post":false})");
+        const auto typedAt = [&](const char *column)
+        {
+            RecordForm cells(data, grid);
+            for (int r = 0; r < grid->editModel()->rowCount(); ++r)
+                if (grid->editModel()->data(grid->editModel()->index(r, cells.column("id")), Qt::EditRole).toString() == "1")
+                    return grid->editModel()->data(grid->editModel()->index(r, cells.column(column)), Qt::EditRole).toString();
+            return QString("no row 1");
+        };
+        const QString typedName = typedAt("name"), typedNote = typedAt("note");
+        const bool seven = grid->editModel()->changed() && !texts.contains("error") && typedName == "7" && typedNote == "true";
+        settle();
+        const QString kept = otherSession(holdsPlain);
+        step("Assistant, edit_grid_row: a value that has no one text is refused in values and in key (a list, an object, a number, "
+             "which may arrive rounded); a text and true are typed as they are",
+             refusedAll && seven && kept == "1=one 2=two",
+             QString("%1; as texts: %2, the row then shows name [%3] and note [%4]; the table holds [%5]")
+             .arg(heard.isEmpty() ? QString("all ten refused") : heard.join("; "), brief(texts), typedName, typedNote, kept));
+    }
+
     // 3. a number alone is refused, and the key told for the row there is that row's whole key
     if (!openData(browser, longer, data, grid))
     {

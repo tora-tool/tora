@@ -3593,6 +3593,22 @@ void toAssistantSession::editGridRow(const QJsonObject &input, std::function<voi
     findEngine(data->shownOwner(), data->shownName(), [this, same, done](const QString &lost) { editGridRowJudged(same, lost, done); });
 }
 
+// The text of a value the agent gives for a cell or in key. A text is taken
+// as it is, true and false as those words. Anything else has no one text:
+// a list or an object, and a number, which has been read into the nearest
+// one a JSON number can hold before it arrives here (a long one with a
+// fraction arrives as a whole number, and is not told from one).
+static bool cellText(const QJsonValue &value, QString &text)
+{
+    if (value.isString())
+        text = value.toString();
+    else if (value.isBool())
+        text = value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+    else
+        return false;
+    return true;
+}
+
 void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QString &lost, std::function<void(const QJsonObject &)> done)
 {
     const auto refuse = [&done](const QString &why) { done(QJsonObject { { "error", why } }); };
@@ -3682,6 +3698,19 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
     for (auto each = values.constBegin(); each != values.constEnd(); ++each)
         if (columnOf(each.key()) < 0)
             return refuse(noColumn(each.key()));
+    const auto noText = [&](const QString &where, const QString &column, const QJsonValue &value)
+    {
+        return QString("the value for %1 in %2 is %3: give it as a text in quotes, exactly as it is to be typed into the cell, so that "
+                       "nothing of it is changed on the way%4. Nothing was changed.")
+               .arg(column, where, value.isArray() ? QString("a list") : value.isObject() ? QString("an object") : QString("a number"),
+                    value.isDouble() ? QString(" (a number may arrive rounded)") : QString());
+    };
+    for (auto each = values.constBegin(); each != values.constEnd(); ++each)
+    {
+        QString text;
+        if (!each.value().isNull() && !cellText(each.value(), text))
+            return refuse(noText("values", each.key(), each.value()));
+    }
     // How a cell is named in key and told in an answer: a NULL as null, the
     // rest as its text. Bytes have no name: what the grid shows for them
     // reads like other bytes or like a text (34 31 like the hexadecimal of
@@ -3704,6 +3733,12 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
         for (auto each = key.constBegin(); each != key.constEnd(); ++each)
             if (columnOf(each.key()) < 0)
                 return refuse(QString("key names a column the Data tab does not have, %1; its columns: %2").arg(each.key(), headings.join(", ")));
+        for (auto each = key.constBegin(); each != key.constEnd(); ++each)
+        {
+            QString text;
+            if (!each.value().isNull() && !cellText(each.value(), text))
+                return refuse(noText("key", each.key(), each.value()));
+        }
         // Where the columns of the table's key show in the grid, key names
         // them: a row found by other columns alone may be another row, one
         // that holds those values since the grid was read.
@@ -3734,7 +3769,9 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
             for (auto each = key.constBegin(); same && each != key.constEnd(); ++each)
             {
                 const QJsonValue held = named(r, columnOf(each.key()));
-                same = each.value().isNull() ? held.isNull() : !held.isNull() && held.toString() == each.value().toVariant().toString();
+                QString wanted;
+                cellText(each.value(), wanted);
+                same = each.value().isNull() ? held.isNull() : !held.isNull() && held.toString() == wanted;
             }
             if (same)
                 found << r;
@@ -3805,7 +3842,11 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
     {
         QStringList lines;
         for (auto each = values.constBegin(); each != values.constEnd(); ++each)
-            lines << QString("%1 = %2").arg(each.key(), each.value().isNull() ? QString("NULL") : each.value().toVariant().toString().left(200));
+        {
+            QString text;
+            cellText(each.value(), text);
+            lines << QString("%1 = %2").arg(each.key(), each.value().isNull() ? QString("NULL") : text.left(200));
+        }
         const QString which = add ? tr("add a row") : tr("change row %1").arg(row + 1);
         QMessageBox box(permissions.production() ? QMessageBox::Critical : QMessageBox::Warning, tr("The assistant asks to change a row"),
                         permissions.production() ? tr("The assistant wants to %1 in %2 on %3, %4:")
@@ -3890,7 +3931,9 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
     {
         const QModelIndex cell = model->index(row, columnOf(each.key()));
         // no value at all is the grid's NULL; an empty text is an empty text
-        const QVariant value = each.value().isNull() ? QVariant() : QVariant(each.value().toVariant().toString());
+        QString text;
+        cellText(each.value(), text);
+        const QVariant value = each.value().isNull() ? QVariant() : QVariant(text);
         ((model->flags(cell) & Qt::ItemIsEditable) && model->setData(cell, value, Qt::EditRole) ? set : notSet) << each.key();
     }
     bool posted = false;

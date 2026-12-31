@@ -2284,7 +2284,8 @@ QList<toAssistantTool> makeTools()
         "user's. Columns are named by their headings; a value is text as it would be typed, or null. read_results shows the rows: say which "
         "one you mean with key. On a connection marked Production TOra asks the user first, elsewhere before a row is changed in a table "
         "without transactions.",
-        inputSchema({ { "values!", "object", "Column heading to value: text as typed into the cell, or null for NULL. Only the columns named are changed." },
+        inputSchema({ { "values!", "object", "Column heading to value: text in quotes as typed into the cell, or null for NULL. A number, a list or an object is refused: "
+                        "give a number as a text too (\"1500\"), so that every digit arrives. Only the columns named are changed." },
                       { "key", "object", "Which row to change: column heading to value, as read_results showed them. Name the columns of the table's "
                         "key: where the grid shows them, a key without them is refused, and other columns may stand beside them. Where it shows "
                         "none (Oracle, a table without a primary key), name columns that tell the row apart among the rows read. The row that "
