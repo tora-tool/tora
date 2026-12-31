@@ -450,6 +450,10 @@ Can store or change something you did not mean:
   written over without a word.
 - Oracle, the large editor: **Next column** into a CLOB stores "Datatype:
   ..." in front of the text.
+- Oracle: a geometry (SDO_GEOMETRY) is shown as {null}, and an ANYDATA that
+  holds a RAW or a TIMESTAMP as an empty cell. The schema extract with
+  contents and Copy As SQL write NULL for them: the script runs without an
+  error, and the copied rows have no geometry.
 - Oracle, PL/SQL Editor: Compile of a disabled trigger leaves it enabled,
   without a word: Oracle enables a trigger it replaces. Disable it again
   after the compile. The assistant's compile puts the state back.
