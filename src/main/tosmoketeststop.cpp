@@ -224,7 +224,7 @@ void toSmokeTest::assistantStopTest()
         if (openData(browser, table, data, grid))
         {
             waitUntil([&] { return grid->editModel() && grid->editModel()->rowCount() == 1 && grid->editModel()->columnCount() > 1; }, 10);
-            stopped("a row of the grid", "edit_grid_row", { { "row", 1 }, { "values", QJsonObject { { "name", "changed" } } } }, newChat, true);
+            stopped("a row of the grid", "edit_grid_row", { { "key", QJsonObject { { "id", "1" } } }, { "values", QJsonObject { { "name", "changed" } } } }, newChat, true);
             if (data->hasPending() || data->hasUncommitted())
                 wrong << "the row was changed in the grid";
         }

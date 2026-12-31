@@ -2281,12 +2281,16 @@ QList<toAssistantTool> makeTools()
     add("edit_grid_row",
         "Type values into one row of the Data tab that shows in the tool in front (the Schema Browser's Data tab of a table), as the user does, and "
         "post the row. Posting sends it in the Data tab's own session; it is never committed by you: Commit and Rollback on that tab are the "
-        "user's. Columns are named by their headings; a value is text as it would be typed, or null. read_results shows the rows and their "
-        "numbers. On a connection marked Production TOra asks the user first, elsewhere before a row is changed in a table without transactions.",
+        "user's. Columns are named by their headings; a value is text as it would be typed, or null. read_results shows the rows: say which "
+        "one you mean with key. On a connection marked Production TOra asks the user first, elsewhere before a row is changed in a table "
+        "without transactions.",
         inputSchema({ { "values!", "object", "Column heading to value: text as typed into the cell, or null for NULL. Only the columns named are changed." },
-                      { "row", "integer", "The row's number in the grid's first column (1 is the first row read). Leave out with add." },
-                      { "key", "object", "Column heading to value, the columns of the table's key: the row that holds them is the one changed, wherever it "
-                        "stands. Safer than row: after a post the table may be read again in another order. With both, they must name the same row." },
+                      { "key", "object", "Which row to change: column heading to value, as read_results showed them. Name the columns of the table's "
+                        "key, or others that tell the row apart among the rows read. The row that holds the values is the one changed, wherever it "
+                        "stands. Leave out with add." },
+                      { "row", "integer", "The row's number in the grid's first column. A number is a place, not a row: after a post, a Refresh or "
+                        "a row added it means another row, so a number alone is refused where the table's rows have a key. With key, both must "
+                        "name the same row." },
                       { "add", "boolean", "true: a new row is added and filled with the values." },
                       { "post", "boolean", "false: the values are typed and not sent, for the user to look at and post. Default true." } }),
         true, {},

@@ -3722,6 +3722,37 @@ void toAssistantSession::editGridRowJudged(const QJsonObject &input, const QStri
                           .arg(row + 1).arg(found.first() + 1));
         row = found.first();
     }
+    // A number alone names a place: by the time the call arrives another row
+    // may stand there (a row added or taken out, the table read again). Where
+    // the grid tells its rows apart by a key, the call says which row it
+    // means by what the row holds, and is told what stands at the number now.
+    if (!add && key.isEmpty() && !model->getPriKeys().isEmpty())
+    {
+        QJsonObject answer { { "error", "say which row you mean with key: column headings and the values of that row as read_results showed them "
+                                        "(the columns of the table's key, or others that tell the row apart). A number alone is not taken here: "
+                                        "it is a place in the grid, and another row may stand there since you read it. Nothing was changed." } };
+        if (row >= 0 && row < model->rowCount())
+        {
+            const auto held = [&](const QString &heading)
+            {
+                const QVariant value = model->data(model->index(row, columnOf(heading)), Qt::EditRole);
+                return value.isValid() && !value.isNull() ? QJsonValue(value.toString().left(80)) : QJsonValue();
+            };
+            // its key where the key's columns show (Oracle's row address does not): else its first columns
+            QJsonObject there;
+            for (const QString &name : model->getPriKeys())
+                if (columnOf(name) >= 0)
+                    there.insert(name, held(name));
+            if (there.isEmpty())
+                for (int i = 0; i < headings.size() && i < 8; ++i)
+                    if (columnOf(headings.at(i)) >= 0)
+                        there.insert(headings.at(i), held(headings.at(i)));
+            answer.insert("row_at_that_number_now", there);
+            answer.insert("note", "row_at_that_number_now is what stands there at this moment. If it is not the row you read, do not use it: "
+                                  "read_results again.");
+        }
+        return done(answer);
+    }
     if (!add && (row < 0 || row >= model->rowCount()))
         return refuse(QString("row is the number in the grid's first column, 1 to %1 of the rows read so far; or give add: true for a new row")
                       .arg(model->rowCount()));

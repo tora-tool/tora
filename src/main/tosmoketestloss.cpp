@@ -1145,7 +1145,7 @@ void toSmokeTest::assistantLossTest()
                 expect("the Data tab of " + which, false, "its rows did not come");
                 continue;
             }
-            const QJsonObject row { { "row", 1 }, { "values", QJsonObject { { "name", "changed" } } } };
+            const QJsonObject row { { "key", QJsonObject { { "id", "1" } } }, { "values", QJsonObject { { "name", "changed" } } } };
             if (which == old)
             {
                 told = call("edit_grid_row", row, "Don't");
@@ -1211,7 +1211,7 @@ void toSmokeTest::assistantLossTest()
                 off << "the Data tab of " + noted + ": its rows did not come";
             else
             {
-                has("edit_grid_row", call("edit_grid_row", { { "row", 1 }, { "values", QJsonObject { { "amount", "7.777" } } } }), "database_warned", "amount");
+                has("edit_grid_row", call("edit_grid_row", { { "key", QJsonObject { { "id", "1" } } }, { "values", QJsonObject { { "amount", "7.777" } } } }), "database_warned", "amount");
                 waitQuiet(15);
                 has("edit_grid_row, nothing to remark", call("edit_grid_row", { { "key", QJsonObject { { "id", "1" } } }, { "values", QJsonObject { { "name", "uno" } } } }),
                     QString(), QString(), true);

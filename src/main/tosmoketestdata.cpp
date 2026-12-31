@@ -552,12 +552,12 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
             const QJsonObject key = answer.value("key_of_the_row").toObject();
             return key.value(key.contains("ID") ? "ID" : "id").toString();
         };
-        const QJsonObject changed = call(QJsonObject { { "row", rowOf("ID", "2") + 1 }, { "values", QJsonObject { { "name", "by the tool" } } } });
+        const QJsonObject changed = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "name", "by the tool" } } } });
         const bool waits = data->hasUncommitted();
         const QString outside = print(table, "id", "name");
         // a key that is taken: the database refuses, and nothing is left waiting in the grid
         ready();
-        const QJsonObject refused = call(QJsonObject { { "row", rowOf("ID", "2") + 1 }, { "values", QJsonObject { { "ID", "1" } } } });
+        const QJsonObject refused = call(QJsonObject { { "key", QJsonObject { { "ID", "2" } } }, { "values", QJsonObject { { "ID", "1" } } } });
         const bool clean = !grid->editModel()->changed();
         // the row by its key, wherever it stands; a number that names another row is refused
         ready();
@@ -570,6 +570,20 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                                                        { "values", QJsonObject { { "NAME", "x" } } } });
         const QJsonObject unknown = call(QJsonObject { { "row", 1 }, { "values", QJsonObject { { "NO_SUCH", "x" } } } });
         const QJsonObject beyond = call(QJsonObject { { "row", 999 }, { "values", QJsonObject { { "NAME", "x" } } } });
+        // A number alone is a place, not a row: where the grid tells its rows
+        // apart by a key it is refused, the answer shows the row that stands
+        // there now, and nothing is typed or posted.
+        ready();
+        const QJsonObject numbered = call(QJsonObject { { "row", rowOf("ID", "2") + 1 }, { "values", QJsonObject { { "NAME", "by number" } } } });
+        {
+            const QJsonObject there = numbered.value("row_at_that_number_now").toObject();
+            step("Assistant, edit_grid_row: a row's number alone is refused where the grid tells its rows apart by a key; the answer shows the "
+                 "row that stands at the number, and nothing is changed",
+                 numbered.value("error").toString().contains("with key") && !numbered.contains("posted")
+                 && there.value(there.contains("ID") ? "ID" : "id").toString() == "2"
+                 && !grid->editModel()->changed() && rowOf("NAME", "by number") < 0 && !print(table, "id", "name").contains("by number"),
+                 QString::fromUtf8(QJsonDocument(numbered).toJson(QJsonDocument::Compact)).left(400));
+        }
         // the posted row is the connection's to commit or roll back, whichever of its tabs is in front
         bool elsewhere = true;
         QString hint;
@@ -839,10 +853,10 @@ void toSmokeTest::dataFailuresTest(toBrowser *browser)
                                           "insert into tora_case_cols values (1, 'lower', 'Mixed')" });
             if (made.isEmpty() && shows("tora_case_cols", 1))
             {
-                const QJsonObject exact = call(QJsonObject { { "row", 1 }, { "values", QJsonObject { { "Name", "to Mixed" } } } });
+                const QJsonObject exact = call(QJsonObject { { "key", QJsonObject { { "id", "1" } } }, { "values", QJsonObject { { "Name", "to Mixed" } } } });
                 commit();
                 waitUntil([&] { return grid->editModel() && grid->editModel()->columnCount() > 1 && grid->editModel()->rowCount() == 1; }, 10);
-                const QJsonObject unclear = call(QJsonObject { { "row", 1 }, { "values", QJsonObject { { "NAME", "which" } } } });
+                const QJsonObject unclear = call(QJsonObject { { "key", QJsonObject { { "id", "1" } } }, { "values", QJsonObject { { "NAME", "which" } } } });
                 cased = otherSession("select name || '/' || \"Name\" from tora_case_cols")
                         + QString("; posted %1; NAME: %2").arg(exact.value("posted").toBool()).arg(unclear.value("error").toString().left(60));
             }
