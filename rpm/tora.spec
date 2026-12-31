@@ -6,9 +6,9 @@
 # later (Instant Client or a full client): it is not part of the package.
 
 %global tora_version 4.0.0
-%global tora_suffix  alpha.15
-# the pre-release in Release, as 0.alpha15, so that it sorts before 4.0.0-1
-%global tora_prerelease alpha15
+%global tora_suffix  alpha.16
+# the pre-release in Release, as 0.alpha16, so that it sorts before 4.0.0-1
+%global tora_prerelease alpha16
 %{!?oracle_home: %global oracle_home %{getenv:ORACLE_HOME}}
 
 # the Oracle client's libraries are the user's: not something a Fedora
@@ -92,6 +92,12 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
+* Thu Dec 31 2026 Mark Williams - 4.0.0-0.alpha16
+- Data tab, Import Table Data and the assistant: corrections against storing or changing what was not meant
+- Data tab: a row is locked and compared with what the tab read before it is changed or deleted, on every database
+- New: SQL Trace on Oracle, in the SQL Editor
+- Known issues are listed in CHANGELOG.md
+
 * Sat Dec 26 2026 Mark Williams - 4.0.0-0.alpha15
 - Classic and Modern looks: the left column of the Flow workspace, and Dark that works
 - Storage Manager and the Extents tab show sums; they no longer read every extent

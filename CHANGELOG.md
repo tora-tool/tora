@@ -112,7 +112,7 @@ Behavior TOra had before 4.0, corrected in 4.0:
 
 Fixes marked *(long-standing)* correct behavior older than 4.0.
 
-## Not released yet
+## 4.0.0-alpha.16 (2026-12-31)
 
 Mostly corrections: the Data tab, Import Table Data and the assistant were
 gone through for anything that could store or change what you did not

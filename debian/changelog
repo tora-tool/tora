@@ -1,3 +1,14 @@
+tora (4.0.0~alpha.16-1) unstable; urgency=medium
+
+  * TOra 4.0.0-alpha.16: mostly corrections. The Data tab, Import Table
+    Data and the assistant were gone through for anything that could
+    store or change what was not meant: a row is locked and compared with
+    what the tab read before it is changed or deleted, on every database.
+    New: SQL Trace on Oracle, in the SQL Editor. Known issues are listed
+    in CHANGELOG.md.
+
+ -- Mark <166924096+mark97753@users.noreply.github.com>  Thu, 31 Dec 2026 09:00:00 -0800
+
 tora (4.0.0~alpha.15-1) unstable; urgency=medium
 
   * TOra 4.0.0-alpha.15: the Classic and Modern looks get the left column

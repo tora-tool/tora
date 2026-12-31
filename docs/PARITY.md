@@ -7,7 +7,7 @@ user needs and a general-purpose client covers thinly or not
 at all (the first table), then parity with the commercial Oracle tools (the
 second).
 
-Status as of 2026-12-26: version 4.0.0-alpha.15. This file is updated in
+Status as of 2026-12-31: version 4.0.0-alpha.16. This file is updated in
 the same commit as any change it describes.
 
 What the status words mean:
