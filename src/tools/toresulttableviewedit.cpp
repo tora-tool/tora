@@ -69,6 +69,17 @@ toResultTableViewEdit::toResultTableViewEdit(QWidget *parent, const char *name)
     // out of the grid and nothing can be dropped into it.
     setDragDropMode(QAbstractItemView::NoDragDrop);
     toEditWidget::FlagSet.ReadAll = true;
+    // a press on a row's number, or the pointer drawn over the numbers: the
+    // view has moved the cursor and marked that row by now
+    // (once: the header stays when a query brings another model)
+    const auto numberTaken = [this](int row)
+    {
+        if (SentBack && selectionModel() && currentIndex().isValid() && currentIndex().row() != row)
+            selectionModel()->select(currentIndex(), QItemSelectionModel::ClearAndSelect);
+        SentBack = false;
+    };
+    connect(verticalHeader(), &QHeaderView::sectionPressed, this, numberTaken);
+    connect(verticalHeader(), &QHeaderView::sectionEntered, this, numberTaken);
 }
 
 
@@ -117,16 +128,6 @@ void toResultTableViewEdit::queryIn(QSharedPointer<toConnectionSubLoan> &session
             &toResultTableViewEdit::revertChanges);
 
     verticalHeader()->setVisible(true);
-    // a press on a row's number, or the pointer drawn over the numbers: the
-    // view has moved the cursor and marked that row by now
-    const auto numberTaken = [this](int row)
-    {
-        if (SentBack && selectionModel() && currentIndex().isValid() && currentIndex().row() != row)
-            selectionModel()->select(currentIndex(), QItemSelectionModel::ClearAndSelect);
-        SentBack = false;
-    };
-    connect(verticalHeader(), &QHeaderView::sectionPressed, this, numberTaken);
-    connect(verticalHeader(), &QHeaderView::sectionEntered, this, numberTaken);
 }
 
 toResultModel* toResultTableViewEdit::allocModel(toEventQuery *query)
