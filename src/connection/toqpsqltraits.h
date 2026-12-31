@@ -64,6 +64,9 @@ class toQPSqlTraits: public toQSqlTraits
 
         QString quoteExact(const QString &name) const override;
 
+        /** A word without quotes is the name with A to Z in lower case. */
+        QString storedName(const QString &typed) const override;
+
         /** The columns of the table's primary key, as the catalog names
          *  them; none for a view or a table without one. What the Data
          *  tab finds rows by. */

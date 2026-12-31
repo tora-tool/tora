@@ -122,6 +122,13 @@ QString toOracleTraits::unQuote(QString const &name) const
     return name.toUpper();
 }
 
+QString toOracleTraits::storedName(QString const &typed) const
+{
+    if (typed.size() > 1 && typed.startsWith(QLatin1Char('"')) && typed.endsWith(QLatin1Char('"')))
+        return typed.mid(1, typed.size() - 2);
+    return typed.toUpper();
+}
+
 QString toOracleTraits::quoteVarchar(const QString &name) const
 {
     QString retval(name);

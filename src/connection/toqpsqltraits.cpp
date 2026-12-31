@@ -86,6 +86,18 @@ QString toQPSqlTraits::unQuote(const QString &name) const
     return name;
 }
 
+QString toQPSqlTraits::storedName(const QString &typed) const
+{
+    if (typed.size() > 1 && typed.startsWith('"') && typed.endsWith('"'))
+        return unQuote(typed);
+    // as the server does in a database of a multi-byte encoding: A to Z only
+    QString folded = typed;
+    for (QChar &c : folded)
+        if (c >= QLatin1Char('A') && c <= QLatin1Char('Z'))
+            c = c.toLower();
+    return folded;
+}
+
 QList<QString> toQPSqlTraits::primaryKeys(toConnection &conn, toCache::ObjectRef const &obj) const
 {
     QList<QString> keys;

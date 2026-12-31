@@ -3629,8 +3629,8 @@ void toWorksheet::slotDescribe(void)
     toCache::ObjectRef table;
     Editor->tableAtCursor(table);
     table.context = schema();
-    table.first = connection().getTraits().unQuote(table.first);
-    table.second = connection().getTraits().unQuote(table.second);
+    table.first = connection().getTraits().storedName(table.first);
+    table.second = connection().getTraits().storedName(table.second);
 
     if (toConfigurationNewSingle::Instance().option(ToConfiguration::Worksheet::ToplevelDescribeBool).toBool())
     {

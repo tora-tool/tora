@@ -75,6 +75,17 @@ class toConnectionTraits
         */
         virtual QString unQuote(const QString &name) const = 0;
 
+        /** The stored name a word typed in a statement stands for: the
+         * quote characters around it taken off, a word without them
+         * folded as the database folds it. The way in for a name from an
+         * editor, as quoteExact() is the way out for a stored one.
+         * The default serves a database that folds nothing.
+         */
+        virtual QString storedName(const QString &typed) const
+        {
+            return unQuote(typed);
+        }
+
         /** Perform the opposite of @ref quote.
         * @param name The name to be un-quoted.
         * @return String addressing table.

@@ -9167,6 +9167,77 @@ void toSmokeTest::exactTablesTest(toBrowser *browser)
     if (QLineEdit *filter = browser->findChild<QLineEdit*>("browserQuickFilter"))
         filter->clear();
     step(name, wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+
+    // 4. a word typed without quotes is the name the database folds it to, beside a table of the word's own spelling
+    if (m_mysql)
+        return;
+    m_doing = "typed table names";
+    const QString folded = m_oracle ? "TORA_TYPED_MIX" : "tora_typed_mix", mixed = "Tora_Typed_Mix", mixedSql = "\"Tora_Typed_Mix\"";
+    otherSession(drop + folded);
+    otherSession(drop + mixedSql);
+    const auto goneToo = qScopeGuard([&] { otherSession(drop + folded); otherSession(drop + mixedSql); });
+    otherSession("create table " + folded + columns);
+    otherSession("create table " + mixedSql + columns);
+    otherChange("insert into " + folded + " values (1, 'folded')");
+    otherChange("insert into " + mixedSql + " values (1, 'mixed')");
+    browser->refresh();
+    waitQuiet(15);
+    waitUntil([&] { return !m_connection->getCache().cacheRefreshRunning(); }, 60);
+    for (const QString &table : { folded, mixed })
+        if (!m_connection->getCache().findEntry(toCache::ObjectRef(schema, table, schema)))
+            m_connection->getCache().upsertEntry(new toCache::CacheEntry(schema, table, "TABLE", ""));
+    QStringList shown;
+    toWorksheet *sheet = nullptr;
+    for (toTool *tool : ToolsRegistrySing::Instance())
+        if (tool->menuItem() && QLatin1String(tool->menuItem()) == QLatin1String("SQL Editor") && tool->canHandle(*m_connection))
+            sheet = qobject_cast<toWorksheet*>(tool->createWindow());
+    waitQuiet(15);
+    // the word as typed, and the table it means
+    QList<QPair<QString, QString> > cases = { { mixed, "folded" }, { mixedSql, "mixed" }, { mixed.toLower(), "folded" }, { mixed.toUpper(), "folded" } };
+    // PostgreSQL: a capital letter beyond A to Z stays as it is in a word without quotes
+    const QString capital = QString::fromUtf8("tora_typed_\xC3\x84pfel"), small = QString::fromUtf8("tora_typed_\xC3\xA4pfel");
+    const auto goneThree = qScopeGuard([&] { if (m_pg) { otherSession(drop + '"' + capital + '"'); otherSession(drop + '"' + small + '"'); } });
+    if (m_pg)
+    {
+        for (const QString &table : { capital, small })
+        {
+            otherSession(drop + '"' + table + '"');
+            otherSession("create table \"" + table + "\"" + columns);
+            otherChange("insert into \"" + table + "\" values (1, '" + (table == capital ? "capital" : "small") + "')");
+            if (!m_connection->getCache().findEntry(toCache::ObjectRef(schema, table, schema)))
+                m_connection->getCache().upsertEntry(new toCache::CacheEntry(schema, table, "TABLE", ""));
+        }
+        cases << qMakePair(capital, QString("capital")) << qMakePair(small, QString("small"));
+    }
+    bool right = sheet != nullptr;
+    for (const QPair<QString, QString> &one : cases)
+    {
+        if (!sheet)
+            break;
+        for (toDescribe *left : windows())
+            left->close();
+        const QString text = "select * from " + one.first;
+        sheet->editor()->setText(text);
+        sheet->editor()->setCursorPosition(0, text.size() - 6);
+        sheet->editor()->setFocus();
+        QCoreApplication::processEvents();
+        wait(300);
+        const QString shows = trigger(sheet, "Describe under cursor") ? described() : QString("Describe was not run");
+        shown << QString("%1 shows [%2]").arg(one.first, shows);
+        right = right && shows == one.second;
+    }
+    if (sheet)
+    {
+        sheet->editor()->setModified(false);
+        toWorkSpaceSingle::Instance().closeToolWidget(sheet);
+        wait(300);
+    }
+    for (toDescribe *left : windows())
+        left->close();
+    toWorkSpaceSingle::Instance().setCurrentTool(browser);
+    step(QString("Describe (F4) on a table's name typed without quotes shows the table the database reads the word as (%1), beside a table "
+                 "named %2: only the name typed with its quotes is that one").arg(folded, mixedSql),
+         right, sheet ? shown.join("; ") : QString("no SQL Editor"));
 }
 
 // "Check Changes": before a row is changed or deleted it is locked, counted

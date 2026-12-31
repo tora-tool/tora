@@ -53,6 +53,9 @@ class toOracleTraits: public toConnectionTraits
         */
         QString unQuote(const QString &name) const override;
 
+        /** A word without quotes is the name in upper case. */
+        QString storedName(const QString &typed) const override;
+
         QString quoteVarchar(const QString &name) const override;
 
         QString formatDate(const QVariant &value) const override;
