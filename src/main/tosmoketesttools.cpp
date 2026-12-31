@@ -4832,6 +4832,36 @@ void toSmokeTest::assistantCopyTest()
         otherSession(drop);
         undoing("somebody dropped it, No", "No", "could not read whether", "No", QString());
         undoing("somebody dropped it, Yes", "Yes", "could not read whether", "No", "5");
+        // Undo asked for while the assistant compiles another unit: nothing of the two is mixed
+        {
+            const auto other = [this]()
+            {
+                const QString line = otherSession("select text from user_source where name = 'TORA_SMOKE_COPY2' and text like '%return%;%'");
+                return line.section("begin return ", 1).section(';', 0, 0);
+            };
+            const auto second = [](int version)
+            {
+                return QString("create or replace function tora_smoke_copy2 return number is begin return %1; end;").arg(version);
+            };
+            compile(21, QString());
+            otherSession(second(1));
+            bool compiled = false, answered = false;
+            QString said;
+            asked.clear();
+            press = "Yes";
+            toAssistantTools::find("compile_object")->run(QJsonObject { { "sql", second(2) } }, session, [&](const QJsonObject &) { compiled = true; });
+            session.undoLastCompile([&](const QString &result) { said = result; answered = true; });
+            waitUntil([&] { return compiled && answered; }, 30);
+            const QString first = QString("asked %1, the first holds %2, the second %3, undo %4, said [%5]")
+                                  .arg(asked.size()).arg(source(), other(), session.canUndoCompile() ? "yes" : "no", said.left(90));
+            const QString back = undo("Yes");
+            if (!first.startsWith("asked 0, the first holds 21, the second 2, undo yes, said [Nothing was put back") || other() != "1" || source() != "21"
+                    || !back.contains("is back"))
+                changed << QString("Undo behind another compile: %1; then Undo: the first holds %2, the second %3, said [%4]").arg(first, source(), other(), back.left(60));
+            otherSession("drop function tora_smoke_copy2");
+            // (as the steps below found the first one)
+            otherSession(text(5));
+        }
         setType(toAssistantContext::Production);
         expect("Undo last compile after somebody else's compile or drop", changed.isEmpty(), changed.join(" | "));
     }

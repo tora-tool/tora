@@ -337,6 +337,8 @@ class toAssistantSession : public QObject, public toAssistantContext, public toA
         // the source the last compile left in the database, read back behind it; known: it could be read
         QString m_lastAfter;
         bool m_lastAfterKnown = false;
+        // counts the compiles: an undo that waited behind one is not for its unit
+        quint64 m_lastCompile = 0;
         struct Held
         {
             bool known = true;

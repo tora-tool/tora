@@ -2420,6 +2420,7 @@ void toAssistantSession::compile(const QString &sql, const Unit &unit, std::func
         result->previousSavedAs = before->savedAs;
         m_lastUnit = target;
         m_lastUnitConnection = m_connection;
+        ++m_lastCompile;
         m_lastAfter.clear();
         m_lastAfterKnown = false;
         m_lastPrevious = before->savedAs;
@@ -2664,8 +2665,16 @@ void toAssistantSession::undoLastCompile(std::function<void(const QString &)> do
     auto now = std::make_shared<Held>();
     m_jobs << heldNow(m_lastUnit, now);
     Job ask;
-    ask.done = [this, what, done, saved, now](const Rows &)
+    ask.done = [this, what, done, saved, now, compiled = m_lastCompile](const Rows &)
     {
+        // A compile that was at work when Undo was asked for is the last one
+        // now: the record is that unit's, and the source read here is not
+        if (compiled != m_lastCompile)
+        {
+            done(tr("Nothing was put back: the assistant compiled %1 while Undo waited for it, and %2 is no longer its last compile. "
+                    "Undo last compile now puts %1 back.").arg(m_lastUnit.type + " " + m_lastUnit.owner + "." + m_lastUnit.name, what));
+            return;
+        }
         QString source = saved;
         const bool told = m_lastAfterKnown && now->known;
         const bool same = told && now->text == m_lastAfter;
