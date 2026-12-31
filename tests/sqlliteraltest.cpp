@@ -76,6 +76,10 @@ int main()
     same("Oracle number, small", value(Oracle, "NUMBER", QString(".5"), formats), ".5");
     same("Oracle number with a decimal comma", value(Oracle, "NUMBER", QString("12,5"), formats), "'12,5'");
     same("not a number in a number column", value(Oracle, "BINARY_DOUBLE", QString("Nan"), formats), "'Nan'");
+    // without the letter Oracle reads a NUMBER, where this one is 0
+    same("Oracle BINARY_DOUBLE", value(Oracle, "BINARY_DOUBLE", QString("1.0E-200"), formats), "1.0E-200d");
+    same("Oracle BINARY_FLOAT", value(Oracle, "BINARY_FLOAT", QString("3.4E+038"), formats), "3.4E+038f");
+    same("a double elsewhere has no letter", value(MySql, "DOUBLE", QString("1.5e-200"), none), "1.5e-200");
     same("a number that is a statement", value(Other, "INT", QString("1); drop table t; --"), none), "'1); drop table t; --'");
     same("Oracle date", value(Oracle, "DATE", QString("2026-01-02 03:04:05"), formats),
          "TO_DATE('2026-01-02 03:04:05', 'YYYY-MM-DD HH24:MI:SS')");

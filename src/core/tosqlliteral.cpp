@@ -375,7 +375,19 @@ QString toSqlLiteral::value(Dialect dialect, const QString &type, const QVariant
         case Number:
             // a number as the database wrote it; anything else (NaN, a
             // decimal comma of the session) in quotes, for the database to read
-            return isNumber(written) ? written : text(dialect, written);
+            if (!isNumber(written))
+                return text(dialect, written);
+            // Oracle reads a number without a letter as a NUMBER, which has
+            // a smaller range than these two types
+            if (dialect == Oracle)
+            {
+                const QString name = type.toUpper().trimmed();
+                if (name.startsWith(QLatin1String("BINARY_DOUBLE")))
+                    return written + QLatin1Char('d');
+                if (name.startsWith(QLatin1String("BINARY_FLOAT")))
+                    return written + QLatin1Char('f');
+            }
+            return written;
         case Boolean:
         {
             const QString word = written.toLower();

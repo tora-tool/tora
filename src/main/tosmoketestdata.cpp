@@ -2573,7 +2573,8 @@ void toSmokeTest::extractRowsTest()
         return;
     m_doing = "the rows of an extracted script";
     const QString whole = "Schema extract, Oracle: the rows come back whole from the script: a CLOB, an NCLOB, a BLOB, dates, an INVISIBLE column, "
-                          "an XMLTYPE column with a document longer than a literal, columns named CURRENT_DATE and COMMENT, and a text with a statement on a line of its own";
+                          "an XMLTYPE column with a document longer than a literal, columns named CURRENT_DATE and COMMENT, a BINARY_DOUBLE smaller and one larger than a NUMBER holds, "
+                          "and a text with a statement on a line of its own";
     const QString plus = "Schema extract, Oracle: run by SQL*Plus the script stores the same rows and carries out nothing that is only text in a row";
     const QString notes = "TORA_X_NOTES", victim = "TORA_X_VICTIM";
     const auto dropOf = [&](const QString &name) { return "begin execute immediate 'drop table " + name + " purge'; exception when others then null; end;"; };
@@ -2581,7 +2582,7 @@ void toSmokeTest::extractRowsTest()
     otherSession(dropOf(victim));
     const auto gone = qScopeGuard([&] { otherSession(dropOf(notes)); otherSession(dropOf(victim)); });
     const QString made = otherSession("create table " + notes + " (ID number primary key, NOTE varchar2(400), BIG clob, NBIG nclob, BYTES blob, "
-                                      "DAY date, STAMP timestamp, HID number invisible, DOC xmltype, CURRENT_DATE date, \"COMMENT\" varchar2(20))")
+                                      "DAY date, STAMP timestamp, HID number invisible, DOC xmltype, CURRENT_DATE date, \"COMMENT\" varchar2(20), DBL binary_double, FLT binary_float)")
                          + otherSession("create table " + victim + " (ID number primary key)");
     otherChange("insert into " + victim + " values (1)");
     // a note that reads like a script, a CLOB of 105,000 characters, three bytes
@@ -2600,12 +2601,16 @@ void toSmokeTest::extractRowsTest()
                  "dbms_lob.writeappend(doc, length(piece), piece); end loop; "
                  "dbms_lob.writeappend(doc, 6, '</doc>'); "
                  "insert into " + notes + " (ID, NOTE, HID, DOC) values (3, 'a long document', 9, xmltype(doc)); "
+                 // outside the range of a NUMBER on either side
+                 "update " + notes + " set DBL = 1E-200d, FLT = 3.4E+38f where ID = 1; "
+                 "update " + notes + " set DBL = 1E+130d, FLT = 1.5E-40f where ID = 3; "
                  "commit; end;");
     const QString print = "select listagg(id || ':' || standard_hash(note, 'MD5') || ':' || dbms_lob.getlength(big) || ':' || "
                           "standard_hash(dbms_lob.substr(big, 2000, 103001), 'MD5') || ':' || to_char(nbig) || ':' || rawtohex(dbms_lob.substr(bytes, 8, 1)) || ':' || "
                           "to_char(day, 'YYYY-MM-DD') || ':' || to_char(stamp, 'YYYY-MM-DD HH24:MI:SS.FF2') || ':' || hid || ':' || "
                           "dbms_lob.getlength(xmlserialize(content doc as clob)) || ':' || to_char(\"CURRENT_DATE\", 'YYYY-MM-DD') || ':' || \"COMMENT\" || ':' || "
-                          "standard_hash(dbms_lob.substr(xmlserialize(content doc as clob), 2000, 1), 'MD5'), ' | ') within group (order by id) from " + notes;
+                          "standard_hash(dbms_lob.substr(xmlserialize(content doc as clob), 2000, 1), 'MD5') || ':' || to_char(dbl) || ':' || to_char(flt), ' | ') "
+                          "within group (order by id) from " + notes;
     const QString before = otherSession(print);
     // (the two documents as made: one that reads as XML, one of more characters than a literal holds)
     const bool documents = otherSession("select xmlserialize(content doc as varchar2(400)) from " + notes + " where id = 1").contains("<note id=\"1\">")
@@ -2667,7 +2672,7 @@ void toSmokeTest::extractRowsTest()
             ++at;
         return got == wanted ? QString("the same") : QString("at %1: [%2] for [%3]").arg(at).arg(got.mid(qMax(0, at - 20), 70), wanted.mid(qMax(0, at - 20), 70));
     };
-    step(whole, why.isEmpty() && !made.contains("error") && problem.isEmpty() && before.contains(":105000:") && documents
+    step(whole, why.isEmpty() && !made.contains("error") && problem.isEmpty() && before.contains(":105000:") && before.contains("E-201:") && documents
          && after == expected && cut == 0 && said
          && script.contains("SET DEFINE OFF") && otherSession("select count(*) from " + victim) == "1",
          QString("extract: %1; made: %2; run: %3; lines that end a statement inside a text: %4; says what it left out: %5; the table afterward: %6")
