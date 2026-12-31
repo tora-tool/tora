@@ -3800,6 +3800,41 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
          "row, which it says",
          wrong.isEmpty(), wrong.join("; "));
 
+    // ---- closed on its last line and opened again while the grid holds the keys: the same row
+    wrong.clear();
+    again();
+    {
+        toResultModelEdit *model = grid->editModel();
+        int last = -1;
+        for (int c = 0; model && c < model->columnCount(); ++c)
+            if (!grid->isColumnHidden(c))
+                last = c;
+        const bool there = on("1");
+        form.clickLine("n");
+        wait(200);
+        form.single->setChecked(false);
+        wait(200);
+        form.awake();
+        grid->setFocus();
+        wait(100);
+        const int row = form.rowOf("id", "1"), at = grid->currentIndex().column();
+        const bool held = grid->hasFocus();
+        form.single->setChecked(true);
+        wait(300);
+        const int shown = view->row(), cursor = grid->currentIndex().row();
+        const bool keys = view->hasFocus();
+        form.single->setChecked(false);
+        wait(300);
+        const int back = grid->currentIndex().row();
+        if (!there || row < 0 || at != last || shown != row || cursor != row || back != row || (held && !keys))
+            wrong << QString("row %1 shown %2, the grid's cursor in column %3 of %4: the view opened again shows row %5, the grid's cursor is on row %6 "
+                             "then and on row %7 with the view closed; the view has the keys %8")
+                     .arg(row).arg(there).arg(at).arg(last).arg(shown).arg(cursor).arg(back).arg(keys);
+        step("Data tab, single record view: closed on the line of the table's last column and opened again while the grid holds the keys, it shows "
+             "the same row and takes the keys; closed again, the grid's cursor is on that row",
+             wrong.isEmpty(), wrong.isEmpty() ? QString("the grid held the keys: %1").arg(held ? "yes" : "no") : wrong.join("; "));
+    }
+
     // ---- the assistant at work while the user types into a row
     wrong.clear();
     again();

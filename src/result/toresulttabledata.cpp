@@ -1713,8 +1713,12 @@ void toResultTableData::singleRecordForm(bool display)
     }
 
     Form->setVisible(false);
-    RecordPane->setVisible(display);
-    Edit->setVisible(!display);
+    // The one that takes over is shown and gets the keys before the other is
+    // hidden: a table hidden while it holds the keys hands them on as a Tab
+    // key would, and that may move its cursor to the next cell first.
+    QWidget *shown = display ? static_cast<QWidget*>(RecordPane) : Edit;
+    QWidget *hidden = display ? static_cast<QWidget*>(Edit) : RecordPane;
+    shown->setVisible(true);
     // the keys go on where the mouse left them
     if (mine)
     {
@@ -1723,6 +1727,7 @@ void toResultTableData::singleRecordForm(bool display)
         else
             Edit->setFocus();
     }
+    hidden->setVisible(false);
 }
 
 // The single record view shows the row the grid's cursor is on. Rows read
