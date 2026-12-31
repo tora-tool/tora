@@ -44,6 +44,6 @@ How **Indent** lays out a statement (see [Formatting](worksheet.html#formatting)
 |---|---|---|
 | **Line width** | 100 | Where lines are broken. |
 | **Indent width** | 4 | Spaces per level. |
-| **Style** | Toad | **Toad** or **Modern** layout. |
+| **Style** | Aligned | **Aligned** or **Modern** layout. |
 | **Keywords** | UPPER | Keywords in capitals, small letters, or as written. |
 | **Names** | As written | Names in capitals, small letters, or as written. |

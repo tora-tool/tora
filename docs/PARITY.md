@@ -77,7 +77,7 @@ These come after the list above.
 |---|---|---|
 | Formatter for SQL, PL/SQL and DDL | Two styles, options in Preferences. MySQL and PostgreSQL have formatters of their own, chosen by the connection | works on a corpus of 72,610 Oracle statements, and on the corpora of the other two; not yet used daily |
 | Code completion | Columns, tables, package members, parameters with call tips, join conditions; types and keys in the popup | columns, members, parameters and joins work; the rest untested |
-| Keys as in Toad | F9, F5, Ctrl+E, F4; selectable. The debugger has Toad's keys too, listed in its Preferences page | works |
+| Standard keys | F9, F5, Ctrl+E, F4; selectable. The debugger's keys are listed in its Preferences page | works |
 | PL/SQL debugger | Built new for 4.x on two engines, JDWP and DBMS_DEBUG (`docs/DEBUGGER-PLAN.md`); on from the start, DBMS_DEBUG unless JDWP is chosen in Preferences: breakpoints, stepping, the call stack, variables with their parts, watches, changing a value, running to a line, breaking on exceptions, a test of the connection with the DBA's grants named; Debug (F11) in the SQL Editor runs the block or CALL at the cursor and halts on entry to the stored routines it calls. Over JDWP, DBMS_OUTPUT shows at the end of a run only and a CLOB shows its first 127 characters: the database gives no more | done; tested on Linux, Windows and macOS against 19c and 26ai |
 | Test window for one routine | Test on a procedure, function or package (the connections tree, the Schema Browser's code page, the PL/SQL Editor for the routine under the cursor) opens a Test tab: the routine's parameters in a grid (a value, NULL or the default for each), the generated call (editable), Run, Debug with the same values, Stop, the return value and OUT values, DBMS_OUTPUT. The tab has its own session with Commit and Rollback. Oracle only. No Test entry in the editor's outline or on a routine's name in the SQL Editor | done, bar those two entries |
 | Results of a test run | After a run, OUT values and the return value of every kind: rows of a REF CURSOR, records, collections, objects. Today such values can be declared and edited in the call block only, and BOOLEAN, RECORD, TABLE OF and SYS_REFCURSOR parameters need wrapper code written by hand | missing; planned with the Test window |
@@ -117,12 +117,12 @@ Status: tested, on all three platforms, from the installed packages.
 
 ### Menus
 
-The menu bar follows Toad's: File, Edit, the menu of the tool in front,
+The menu bar is: File, Edit, the menu of the tool in front,
 Session, Database, View, Utilities, Window, Help. A menu holds only what
-works; an entry of Toad's that TOra has no tool for is listed here instead
-of being shown disabled.
+works; what TOra has no tool for is listed here instead of being shown
+disabled.
 
-| Menu | TOra has | Toad has, TOra lacks |
+| Menu | TOra has | TOra lacks |
 |---|---|---|
 | Session | New Connection (with Test in its dialog), Close Connection, End All Connections, Commit, Rollback, a list to go to a connection, a list to disconnect one, the database sessions of the connection | Test All Connections, Reconnect, Change Password, Restrict session, Explain Plan and trace switches for the session |
 | Database | Schema Browser, SQL Editor, PL/SQL Editor, PL/SQL Debugger | |
@@ -135,5 +135,5 @@ of being shown disabled.
 | Database, Create | | A dialog for each object type (the Schema Browser creates tables and indexes) |
 | Database, Export | Result grids export to files, .xlsx among them | Data Pump export, export DDL, generate schema script, table data as a file or as inserts |
 | Database, Import | Import Table Data (CSV, Excel, the clipboard) | Data Pump import, SQL*Loader front end, source files |
-| Debug | The PL/SQL Debugger is a tool window of its own (Database menu) with its actions on its toolbar and Toad's keys; Debug in the SQL Editor hands the block at the cursor to it | A Debug menu in the menu bar; the debugger inside the editor |
+| Debug | The PL/SQL Debugger is a tool window of its own (Database menu) with its actions on its toolbar and its own keys; Debug in the SQL Editor hands the block at the cursor to it | A Debug menu in the menu bar; the debugger inside the editor |
 | Utilities | Project Manager, PL/SQL Unit Tester | Compare files, TNSNames editor, ER diagram, code snippets, script manager, task scheduler |

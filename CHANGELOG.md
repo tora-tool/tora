@@ -16,8 +16,8 @@ TOra 4.0 is an alpha. Use it against test and development databases.
   formatter, the outline, completion) is on a new parser.
 - Scalable icons, a compact toolbar layout and a Modern theme, light or
   dark with the system. The classic layout and icons remain a choice.
-- Keys as in Toad by default: F9 runs the statement, F5 the script, F4
-  describes, Ctrl+E explains.
+- New default keys: F9 runs the statement, F5 the script, F4 describes,
+  Ctrl+E explains. TOra's earlier keys remain a choice.
 - The license is GPL version 3.
 
 ## Where it runs
@@ -49,13 +49,13 @@ TOra 4.0 is an alpha. Use it against test and development databases.
   against the table before anything is loaded.
 - **Export to Excel** (.xlsx) beside text, CSV, HTML and SQL; Copy As and
   Export in one window.
-- **SQL formatter** for queries, DML, PL/SQL and DDL, in a Toad and a
+- **SQL formatter** for queries, DML, PL/SQL and DDL, in an aligned and a
   modern style.
 - **Code completion** for columns, aliases, package members and
   parameters, answered from a local index of the schema's structure.
 - **Run Script** with a Script Output tab, SQL*Plus substitution variables
   (`&name`) and `DEFINE`.
-- **Data tab** in Toad's manner: Post, Commit and Rollback, saved filters,
+- **Data tab** with Post, Commit and Rollback, saved filters,
   a check for rows changed by others.
 - **Saved passwords** in the system's keychain; connections can be
   exported and imported.

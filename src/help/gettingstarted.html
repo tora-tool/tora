@@ -28,7 +28,7 @@ code, pre { font-family: monospace; }
 <h2><a name="query"></a>Your first query</h2>
 <p>When the connection opens, TOra opens a <b>SQL Editor</b> for it. Type a statement, for example</p>
 <pre>select * from employees</pre>
-<p>and press <b>F9</b>. TOra runs the statement the cursor is in and shows its rows in the grid below the editor. <b>F5</b> runs the whole text as a script, and <b>Ctrl+E</b> shows the statement&#x27;s execution plan. These are the keys of Toad, which TOra uses unless you choose its own keys in the preferences of the SQL Editor.</p>
+<p>and press <b>F9</b>. TOra runs the statement the cursor is in and shows its rows in the grid below the editor. <b>F5</b> runs the whole text as a script, and <b>Ctrl+E</b> shows the statement&#x27;s execution plan. These are the default keys; TOra&#x27;s earlier keys can be chosen in the preferences of the SQL Editor.</p>
 <h2><a name="localindex"></a>The local index</h2>
 <p>The first time you connect to a schema, TOra asks whether to build a <b>local index</b>: a copy of the schema&#x27;s structure (tables, columns, code; never its data) kept on your computer. It makes completion in the editors faster and lets the AI Assistant look things up without querying the database each time.</p>
 <ul><li><b>Yes</b> builds it now, in the background; the status bar shows the progress.</li><li><b>Not now</b> asks again next time.</li><li><b>Never for this connection</b> does not ask again for this connection.</li></ul>

@@ -11,7 +11,7 @@ progress.
 
 Step through stored PL/SQL from TOra 4: breakpoints, step into / over / out,
 call stack, local and package variables, watches, changing a value, running
-to the cursor. It is the main feature a Toad user misses.
+to the cursor. It is the main feature TOra 4 lacked.
 
 ## What the old debugger was, and why it went
 
@@ -223,8 +223,7 @@ Units, lines, frames
 - A unit that is not yet loaded has no class. The debugger asks for
   `ClassPrepare` events (suspend "all"; a `ClassMatch` pattern such as
   `$Oracle.Trigger.<OWNER>.*` works) and sets its breakpoints, `Breakpoint`
-  with `LocationOnly`, when the unit's class arrives. SQL Developer does the
-  same.
+  with `LocationOnly`, when the unit's class arrives.
 - Step: `SingleStep` with size "line" and depth into / over, cleared after
   its event. Stepping follows a call into a private routine, a cursor (a
   method named `<ROUTINE>$<CURSOR>`), through an `UPDATE` into its trigger,
@@ -442,7 +441,7 @@ Browser (Debug on a procedure, function, package routine or trigger):
 - Step Into, Step Over, Step Out, Resume and Run to Cursor disabled from
   the click until the engine reports the result, Stop always enabled, and
   the busy state in the status line (see One request at a time);
-- toolbar and keys as Toad's, with every difference named when the keys
+- toolbar and keys as PL/SQL developers know them, each named when the keys
   are assigned; the debugger's keys apply only in its window (F9 is taken
   in the editor);
 - a status line that always says which engine is in use and why.
@@ -650,9 +649,7 @@ What follows for the engine:
      whether to commit, and the engine rolls back before it closes a
      session, so nothing is committed by a close.
    - Keys: F11 Run, F7 Step Into, F8 Step Over, Shift+F8 Step Out, F4 Run
-     to Cursor, F5 breakpoint, Ctrl+F5 watch, as Toad's debugger has them
-     to my knowledge (to be checked against Toad by Mark); Stop is
-     Shift+F5, which is TOra's own. They apply in the debugger's window
+     to Cursor, F5 breakpoint, Ctrl+F5 watch; Stop is Shift+F5. They apply in the debugger's window
      only.
    - Stop while the code waits in SQL (a row lock another session holds)
      ends the run as stopped in about 50 ms, and the next run in the same
@@ -756,12 +753,12 @@ What follows for the engine:
      (NOT_IMPLEMENTED). The lines stay at the end of the run; the Output
      tab says so at the first halt of a JDWP run and names the DBMS_DEBUG
      engine, which shows them at each halt.
-7. Help page, smoke-test steps for both engines, the Toad keys.
+7. Help page, smoke-test steps for both engines, the keys.
    Done: the keys, in one table (`toDebugger::keys()`), listed in
    Preferences, PL/SQL Debugger: F11 Run, F7 Step Into, F8 Step Over,
    Shift+F8 Step Out, F4 Run to Cursor, F5 Toggle Breakpoint, Ctrl+F5 Add
-   Watch (Toad's, as known to the maintainers); Shift+F5 Stop, Shift+F11
-   Pause and Ctrl+Alt+X Break on Exceptions are TOra's own. All of them act
+   Watch, Shift+F5 Stop, Shift+F11 Pause and Ctrl+Alt+X Break on Exceptions.
+   All of them act
    only while the keyboard is in the debugger window
    (`Qt::WidgetWithChildrenShortcut`): F4, F5 and F8 are Describe and
    Execute in the SQL editors. Resume, Commit, Rollback and Test Debugging
@@ -814,9 +811,9 @@ Nothing had to be built for these rules.
   arguments as they were appended with, and any host ACL left empty is
   dropped.
 - The JDWP spike observes what the database sends: the same scratch
-  procedure, package, anonymous block and trigger are debugged with Oracle
-  SQL Developer and the traffic captured, as the reference for unit names,
-  line numbers and variable types. SQL Developer's code is not inspected.
+  procedure, package, anonymous block and trigger are debugged with another
+  JDWP client and the traffic captured, as the reference for unit names,
+  line numbers and variable types. That client's code is not inspected.
 
 - Logging through a dedicated `TLOG` category, off by default, switchable
   in Preferences and the Logging docklet (Ivan Brezina).
@@ -827,7 +824,7 @@ Nothing had to be built for these rules.
   it with `OCIBreak` after saying so (Ivan Brezina).
 - Exceptions (Mark, 2026-12-08), the same on both engines:
   - The run halts on the line that raises an exception, handled or not,
-    while its values can be read (Toad's "break on exception"). This is the
+    while its values can be read. This is the
     default; Preferences, PL/SQL Debugger has "Break on exceptions" to turn
     it off.
   - Errors on an ignore list (ORA numbers; empty by default, NO_DATA_FOUND

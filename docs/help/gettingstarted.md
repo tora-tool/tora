@@ -56,9 +56,9 @@ select * from employees
 
 and press **F9**. TOra runs the statement the cursor is in and shows its
 rows in the grid below the editor. **F5** runs the whole text as a script,
-and **Ctrl+E** shows the statement's execution plan. These are the keys of
-Toad, which TOra uses unless you choose its own keys in the preferences of
-the SQL Editor.
+and **Ctrl+E** shows the statement's execution plan. These are the
+default keys; TOra's earlier keys can be chosen in the preferences of the
+SQL Editor.
 
 ## The local index {#localindex}
 <!-- index: local index; completion -->

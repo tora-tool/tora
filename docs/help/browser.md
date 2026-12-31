@@ -59,7 +59,7 @@ object list filter** (**Ctrl+Shift+H**) shows everything again.
 |---|---|
 | **Columns** | The table's comment, and each column's name, type, default, whether it may be NULL, histogram and comment. |
 | **DDL** | The statements that create the table. |
-| **Indexes** | One line per column of each index, as in Toad (name, uniqueness, column, order, position, type, status); below it, the details of the index under the cursor. |
+| **Indexes** | One line per column of each index (name, uniqueness, column, order, position, type, status); below it, the details of the index under the cursor. |
 | **Constraints** | Primary key, unique, foreign key and check constraints with their columns and conditions. |
 | **References** | The foreign keys of other tables that point at this one, and the objects that depend on it. |
 | **Grants** | Who may do what with the table. |

@@ -37,7 +37,7 @@ upgrade from an earlier TOra keeps the look you had.
   light and dark editor schemes.
 - **New PL/SQL parser and formatter.** SQL and PL/SQL are parsed by an
   ANTLR 4 grammar. The formatter (Ctrl+Alt+\\) lays out queries, DML,
-  PL/SQL and DDL in a Toad-like or a modern style, and changes nothing but
+  PL/SQL and DDL in an aligned or a modern style, and changes nothing but
   white space and case.
 - **Code completion from a local metadata index.** TOra can keep the
   structure of your schemas (objects, columns, keys, parameters; no data)

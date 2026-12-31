@@ -426,7 +426,7 @@ void toMain::createMenus()
         resetCompactAct->setObjectName("viewResetCompact");
         resetCompactAct->setToolTip(tr("The tools used most and a \"Tools\" button in the first row of toolbars; "
                                        "the connections at the left, the assistant at the right"));
-        resetClassicAct = reset->addAction(tr("C&lassic (Toad-like)"));
+        resetClassicAct = reset->addAction(tr("C&lassic"));
         resetClassicAct->setObjectName("viewResetClassic");
         resetClassicAct->setToolTip(tr("A button for every tool in a second row of toolbars; the left column, and no other panel but an open Assistant"));
         reset->setToolTipsVisible(true);

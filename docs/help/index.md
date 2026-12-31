@@ -24,12 +24,12 @@ the page about it.
 TOra 4.0 is a modernized TOra: built on Qt 6, with a new SQL parser, and
 with these changes you see when you use it.
 
-- **SQL Editor:** the keys of Toad (F9, F5, F4, Ctrl+E, Ctrl+Enter) are the
-  default, line numbers count from the start of each statement the way
+- **SQL Editor:** F9, F5, F4, Ctrl+E and Ctrl+Enter are the default keys,
+  line numbers count from the start of each statement the way
   Oracle's error messages do, and Run Script splits a script as SQL*Plus
   does.
 - **Schema Browser:** object kinds in a drop-down list, a toolbar to compile
-  code and load it in the PL/SQL Editor, and indexes shown as in Toad.
+  code and load it in the PL/SQL Editor, and indexes shown one line per column.
 - **Data tab:** edit table data and Post, Commit or Roll back the changes,
   in a session of its own; filters can be kept under a name.
 - **Export** of result grids to Excel workbooks (.xlsx).

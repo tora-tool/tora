@@ -791,11 +791,11 @@
             <item>
              <widget class="QComboBox" name="FormatStyleInt">
               <property name="toolTip">
-               <string>Toad: the keywords of the clauses end in one column. Modern: clauses start at the left, and what does not fit goes below the keyword.</string>
+               <string>Aligned: the keywords of the clauses end in one column. Modern: clauses start at the left, and what does not fit goes below the keyword.</string>
               </property>
               <item>
                <property name="text">
-                <string>Toad</string>
+                <string>Aligned</string>
                </property>
               </item>
               <item>

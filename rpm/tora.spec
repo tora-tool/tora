@@ -58,7 +58,7 @@ Recommends:     qt6-qtbase-postgresql
 
 %description
 TOra is a toolkit for Oracle databases: a SQL editor with code completion
-and a formatter, a schema browser with Toad's layout, a PL/SQL editor,
+and a formatter, a schema browser, a PL/SQL editor,
 DBA tools (sessions, storage, security, tuning) and an assistant that works
 with the user's own AI agent.
 

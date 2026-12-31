@@ -200,7 +200,7 @@ public:
         layout->addLayout(form);
         m_break = new QCheckBox(tr("Break on exceptions"), this);
         m_break->setObjectName(QStringLiteral("debuggerBreakOnExceptions"));
-        m_break->setToolTip(tr("Halt on the line that raises an exception, handled or not, while its values can still be read (as Toad)"));
+        m_break->setToolTip(tr("Halt on the line that raises an exception, handled or not, while its values can still be read"));
         m_break->setChecked(breakOnExceptionsSetting());
         layout->addWidget(m_break);
         layout->addWidget(new QLabel(tr("Errors that never halt (the run goes on without showing them):"), this));

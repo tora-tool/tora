@@ -1,7 +1,7 @@
 # Editing data
 
 The **Data** tab of a table in the [Schema Browser](browser.html) shows its
-rows and lets you change them, as in Toad: edit, **Post** the changes to
+rows and lets you change them: edit, **Post** the changes to
 the table, then **Commit** or **Roll back**.
 
 ![The Data tab of a table, here on PostgreSQL](images/schema-browser-data.png)

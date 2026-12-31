@@ -13,7 +13,7 @@ size you last gave it. **View > Results Pane** hides it and shows it again.
 ## Running statements {#running}
 <!-- index: run statement; execute; F9; Ctrl+Enter -->
 
-| To | Keys (as in Toad) | Keys (TOra) |
+| To | Keys (Standard) | Keys (TOra) |
 |---|---|---|
 | Run the statement under the cursor, or the selection | **F9** or **Ctrl+Enter** | **Ctrl+Enter** |
 | Run the whole text as a script | **F5** or **F8** | **F8** |
@@ -23,7 +23,7 @@ size you last gave it. **View > Results Pane** hides it and shows it again.
 | Run the statement under the cursor, then move to the next (step) | **Shift+F9** | **F9** |
 | Run the last statement again | **Shift+F5** | **F5** |
 
-The keys of Toad are the default; choose the others with **Keys** in the
+The standard keys are the default; choose the others with **Keys** in the
 [SQL Editor's preferences](#preferences). They apply to SQL Editors opened
 after the change. The same actions are on the toolbar, in the **Editor**
 menu and in the editor's right-click menu. **Stop execution** stops a
@@ -151,7 +151,7 @@ messages, so "line 3" of an error is the line marked 3. Turn it off with
 ## Run Script {#script}
 <!-- index: Run Script; script; SQL*Plus commands; execute all -->
 
-**Execute all statements** (F5 in Toad keys) runs the whole text as a
+**Execute all statements** (F5 in the standard keys) runs the whole text as a
 script, from the top, one statement after the other in the SQL Editor's own
 session. Session settings (`ALTER SESSION`), package state and temporary
 tables carry from one statement to the next, and changes wait for
@@ -185,15 +185,14 @@ stop. A script does not start while a query of the same SQL Editor is
 still being executed; one that only has rows left to read gives way to
 the script.
 
-Unlike Toad's Script Output, a row is written on one line however wide
-it is, and there is no grid for each query of the script, only for the
-last.
+A row is written on one line however wide it is, and there is no grid for
+each query of the script, only for the last.
 
 ## Substitution variables {#substitution}
 <!-- index: substitution variables; &name; DEFINE; SET DEFINE; ACCEPT; ampersand -->
 
 On an Oracle connection, a statement that holds `&name` asks for a value
-before it is sent, as in SQL*Plus and Toad. One window lists every name of
+before it is sent, as in SQL*Plus. One window lists every name of
 the statement; what you type replaces the variable in the text as it is,
 so a text value needs its quotes in the statement (`'&name'`) or in what
 you type. **Cancel** runs nothing, and ends a script. **Turn Off
@@ -510,7 +509,7 @@ case of keywords and names as set under Preferences, Editor Settings,
 Layout tab.
 
 ## Preferences {#preferences}
-<!-- index: SQL Editor preferences; keys, Toad -->
+<!-- index: SQL Editor preferences; keys, scheme -->
 
 Under **Preferences > SQL Editor**:
 
@@ -518,7 +517,7 @@ Under **Preferences > SQL Editor**:
 
 | Setting | At first | Does |
 |---|---|---|
-| **Keys** | As in Toad | The key scheme; see [Running statements](#running). |
+| **Keys** | Standard | The key scheme; see [Running statements](#running). |
 | **Auto save** | off | Saves the editor's file automatically. |
 | **Ask about saving changes** | on | Asks before closing an editor with unsaved text. |
 | **Add log entries at end** | on | New log entries go at the end, not the top. |

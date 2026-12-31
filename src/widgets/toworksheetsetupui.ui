@@ -177,7 +177,7 @@
         </property>
         <item>
          <property name="text">
-          <string>As in Toad: F9 statement, F5 script, Ctrl+E explain plan</string>
+          <string>Standard: F9 statement, F5 script, Ctrl+E explain plan</string>
          </property>
         </item>
         <item>
@@ -231,7 +231,7 @@
        <widget class="QCheckBox" name="SubstitutionBool">
         <property name="toolTip">
          <string>Oracle: a variable written &amp;name in a statement asks for a value before the
-statement is sent, as in SQL*Plus and Toad; &amp;&amp;name keeps its value for the tab.
+statement is sent, as in SQL*Plus; &amp;&amp;name keeps its value for the tab.
 SET DEFINE OFF switches it off for one tab.</string>
         </property>
         <property name="text">
