@@ -743,15 +743,25 @@ int main(int argc, char **argv)
         QFile::link(project + "/sub", project + "/same");
         QDir(project).mkpath(".hidden");
         QFile::link(project + "/.hidden", project + "/plain");
+        // (where the system makes no links for this user, the cases through a link are left out)
+        const bool links = QFileInfo(project + "/linked").isSymLink() && QFileInfo(project + "/same").isSymLink();
         QString target;
         QStringList wrong;
         for (const char *path : { ".claude/settings.json", ".claude/settings.local.json", "sub/.mcp.json", ".mcp.json", "sub/../.claude/x", ".git/hooks/pre-commit",
                                   "CLAUDE.md", "sub/claude.MD", "AGENTS.md", "GEMINI.md", ".Claude/commands/x.md", "linked/settings.json", "linked/new/a.sql",
                                   "dangling.json", "plain/settings.json", "../out.sql", "/tmp/out.sql", "~/out.sql", "" })
+        {
+            const QString name = QString::fromLatin1(path);
+            if (!links && (name.startsWith("linked/") || name.startsWith("plain/") || name == "dangling.json"))
+                continue;
+            target.clear();
             if (toAssistantTools::writeTarget(project, path, target).isEmpty() || !target.isEmpty())
                 wrong << QString("allowed: ") + path;
+        }
         for (const char *path : { "out.sql", "sub/a.sql", "new/deeper/a.csv", "same/b.sql", "claude.sql", "notes.md", "sub/settings.json" })
         {
+            if (!links && QString::fromLatin1(path).startsWith("same/"))
+                continue;
             target.clear();
             const QString refused = toAssistantTools::writeTarget(project, path, target);
             if (!refused.isEmpty() || target != project + "/" + path)
