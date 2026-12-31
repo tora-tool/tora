@@ -181,7 +181,7 @@ for Oracle, and they have had automated tests and test rounds, not long use.
 | | Oracle | MySQL | MariaDB | PostgreSQL |
 |---|---|---|---|---|
 | Versions | 12.1 or later; client 19c or later | 8.0.22 or later | 10.11 or later | 15 or later |
-| Tested with | 19c, 26ai | 8.4 | 10.11, 12.3 | 15, 16, 17, 18, 19 |
+| Tested with | 12.1, 19c, 26ai | 8.4 | 10.11, 12.3 | 15, 16, 17, 18, 19 |
 | SQL Editor: run, Run Script, Stop, commit and rollback | yes | yes | yes | yes |
 | Explain plan | yes | yes | yes | yes |
 | Code completion, formatter | yes | yes | yes | yes |
