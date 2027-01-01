@@ -418,6 +418,9 @@ The assistant:
 - It cannot read, picture or close a Describe window (F4). That window now
   stays open when its tab is closed, so one the assistant opened is left
   for you to close.
+- macOS: after it answers the question whether to save a tab, the keyboard
+  is in the tab that comes to the front, not in its panel. Look where you
+  type next.
 
 Other:
 
