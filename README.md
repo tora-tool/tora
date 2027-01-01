@@ -115,14 +115,15 @@ runs. On development and test connections it asks before something that
 could lose data or code for good; for the rest, your agent's own settings
 decide what it asks you.
 
-The assistant is a force multiplier, not a teacher. It is built for
-people who already know their database and can read what it proposes and
-tell when it is wrong. AI models make mistakes. TOra checks what the
-assistant does, but no set of checks will ever catch everything. An
-experienced person notices when it drifts. Someone still learning likely
-will not, and we do not recommend giving it to them unsupervised. If a
-less experienced person does use it, set the connection type to
-Production, even on a development database, or leave it not set.
+The assistant is a force multiplier with HIL (Human In the Loop), not a
+teacher. It is built for people who already know their database and can
+read what it proposes and tell when it is wrong. AI models make mistakes.
+TOra checks what the assistant does, but no set of checks will ever catch
+everything. An experienced person notices when it drifts. Someone still
+learning likely will not, and we do not recommend giving it to them
+unsupervised. If a less experienced person does use it, set the
+connection type to Production, even on a development database, or leave
+it not set.
 
 The assistant cannot run COMMIT or ROLLBACK. Rows it changes wait until
 you commit or roll back, with three exceptions: DDL, a stored routine
