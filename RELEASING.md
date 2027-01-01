@@ -191,6 +191,11 @@ lost there), the signatures of the Windows files (`Get-AuthenticodeSignature`) a
 the Mac, a copy unpacked from a downloaded zip, which carries the
 quarantine attribute.
 
+On the Mac the smoke test is started from the logged-in desktop session,
+with the screen unlocked and nobody at its keyboard or mouse until it
+ends: TOra has to stay the front program, and a key or a click from
+outside can fail a step or stop the run.
+
 What only a person can judge on the screen is listed in
 [docs/HAND-CHECKS.md](docs/HAND-CHECKS.md).
 
@@ -219,6 +224,7 @@ versions that decided it.
 | Release | Full suites | Packaging check | Deciding versions |
 |---|---|---|---|
 | alpha.13 | every file: six Linux packages (MySQL, MariaDB and PostgreSQL in full, Oracle with the debugger steps), both Windows installers and the zip, the Mac download | none (the rule came after) | |
+| alpha.16 | before the tag, on files built from the commit two changes earlier: every Linux package on the four databases, the all-users Windows installer on MySQL, MariaDB and PostgreSQL, the Mac application on MySQL, MariaDB and PostgreSQL. After the last change (one to Oracle LOB cells): Oracle from a Linux build, from the all-users Windows installer (19c) and from the Mac application, PostgreSQL from the Windows zip. From the release files: Oracle from the Mac download | every release file: six Linux packages on the four databases and as an upgrade; both Windows installers over the release before and the zip, one or two databases each, all four between them; the Mac download on Oracle and PostgreSQL, and the MySQL work part on MySQL and MariaDB | none: every kind of file had the full suites before the tag |
 
 ## 7. Release candidate (betas and 4.0.0)
 
