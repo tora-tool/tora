@@ -737,6 +737,9 @@ void toSmokeTest::runPart3()
         m_doing = "assistant: write_editor with no text";
         toWorkSpaceSingle::Instance().setCurrentTool(sheet);
         sheet->editor()->setText("select 1 from dual");
+        // (the keyboard is elsewhere: a text the user is typing in is not replaced)
+        m_window->setFocus();
+        QApplication::processEvents();
         QPointer<toAssistantSession> session = new toAssistantSession(*m_connection, nullptr);
         auto call = [&](const QString &mode) {
             QJsonObject result;
