@@ -382,10 +382,6 @@ Data tab:
   send.
 - MySQL, MariaDB with `innodb_rollback_on_timeout` set: a row somebody else
   holds for 5 seconds can cost what the tab posted before.
-- Two corrections of this release were tested by the session that wrote
-  them and not by the independent one: the 15 seconds a statement that was
-  asked to stop is given, and the correction for MySQL and MariaDB where a
-  lock wait ends the transaction.
 - Oracle, Check Changes on: a LONG, XMLTYPE, JSON or VECTOR value that is
   longer than the part TOra shows (the cell ends with a note that says so)
   is compared by that part only. When somebody else changed such a value
