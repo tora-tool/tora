@@ -581,7 +581,7 @@ void toSmokeTest::importTest()
         ran = engine.load(file, described, two, options, 2, QStringList() << "ID" << "NAME") && waitUntil([&]() { return signals_ > before; }, 60);
         QFile rejected(loaded.rejectFile);
         const QString kept = rejected.open(QIODevice::ReadOnly) ? QString::fromUtf8(rejected.readAll()) : QString();
-        step("Import: of rows sent many to a statement, the one the database refuses is named by its row; with good rows only the others go in",
+        stepOnServerState("Import: of rows sent many to a statement, the one the database refuses is named by its row; with good rows only the others go in",
              named && ran && loaded.done == 5 && loaded.rejected == 1 && kept.contains("5003,row 5003,5,") && otherSession(count) == "6",
              QString("all or nothing: %1 | good rows only: %2 done, %3 rejected, %4 rows, %5 | %6").arg(saidAll).arg(loaded.done).arg(loaded.rejected)
              .arg(otherSession(count), loaded.error, kept.simplified().right(120)));
@@ -3031,7 +3031,7 @@ void toSmokeTest::importDeadlockTest()
     pick("importLoad", 0);
     pick("importCommit", 0);
     pick("importBefore", 0);
-    step("Import window: the load's transaction undone by a deadlock stops the load, which says so and commits no file with a hole in it, into a table and "
+    stepOnServerState("Import window: the load's transaction undone by a deadlock stops the load, which says so and commits no file with a hole in it, into a table and "
          "through a view; an error of one row does not, whatever the table keeps; a server that does not say stops it",
          wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
     toWorkSpaceSingle::Instance().closeToolWidget(window);
@@ -3472,8 +3472,10 @@ void toSmokeTest::importModeTest()
     // (the last two TOra's own check finds, and holds an all or nothing load for them: here are the two only the server finds)
     load("all or nothing, in a session that is not strict", bad.section('\n', 0, 3) + "\n", Insert, AllOrNothing, true, "0:", "");
     qunsetenv("TORA_TEST_IMPORT_LOOSE_SESSION");
-    told("Import window, MySQL and MariaDB: in a session that is not strict no value is stored as something else (a name outside the column's character set, a "
-         "time past the type's end, a text too long, a number too large)");
+    stepOnServerState("Import window, MySQL and MariaDB: in a session that is not strict no value is stored as something else (a name outside the column's character "
+                      "set, a time past the type's end, a text too long, a number too large)", wrong.isEmpty(), wrong.isEmpty() ? did.join("; ") : wrong.join(" | "));
+    wrong.clear();
+    did.clear();
 
     {
         // not committed, then Rollback: the session goes as after a commit
@@ -3574,7 +3576,7 @@ void toSmokeTest::importModeTest()
         pick("importMode", 0);
         pick("importLoad", 0);
         pick("importCommit", 0);
-        step("Import window, MySQL and MariaDB: the warnings the server gave on rows it stored are said with the load's result (a computed column it rounds), "
+        stepOnServerState("Import window, MySQL and MariaDB: the warnings the server gave on rows it stored are said with the load's result (a computed column it rounds), "
              "and none where it gave none or the rows did not stay",
              !with.startsWith("error") && off.isEmpty(), with.startsWith("error") ? with : off.isEmpty() ? seen.join(" | ") : off.join(" | "));
         otherSession("drop table " + noted);

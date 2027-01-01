@@ -45,6 +45,10 @@ class toSmokeTest : public QObject
 
     private:
         void step(const QString &what, bool ok, const QString &detail = QString());
+        /** A step on what TOra does with the server's state as it comes with
+         * each answer (MySQL and MariaDB). Where the driver's client library
+         * has no call for that state and the step fails, it says "not tested". */
+        void stepOnServerState(const QString &what, bool ok, const QString &detail = QString());
         void wait(int milliseconds, const std::source_location &from = std::source_location::current());
         bool waitUntil(const std::function<bool()> &there, int seconds);
         bool waitIdle(toToolWidget *tool, int seconds);
@@ -260,6 +264,7 @@ class toSmokeTest : public QObject
         QString m_awaited;   // text of a warning the step in hand waits for
         int m_failed = 0, m_steps = 0;
         bool m_mysql = false;  // testing against MySQL, not Oracle
+        int m_stateTold = -1;  // MySQL: the client library tells the server's state (-1: not asked yet)
         bool m_pg = false;     // testing against PostgreSQL
         bool m_oracle = true;  // neither
 };

@@ -172,6 +172,10 @@ A package whose MySQL driver is linked with MySQL's own client library
 `TORA_SMOKE_ONLY=mysqlwork`. TOra uses the library the driver is linked
 with, whatever else is installed.
 
+A step whose detail begins with "not tested" names something the file was
+not checked for: read each one. Those that name the driver's client
+library belong to the Ubuntu packages only (see the known issues).
+
 Also check an upgrade from the previous release's installer or package
 (on Windows: the program starts from Program Files afterwards, with every
 file of the zip in place; a library that went back a version was once

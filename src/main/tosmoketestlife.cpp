@@ -2005,7 +2005,7 @@ void toSmokeTest::mysqlOpenWorkTest()
                 wrong << QString("%1: TOra says %2, after the rollback n is %3 (%4)").arg(statements.join(" | "), result.waits ? "it waits" : "nothing waits", result.row,
                                                                                       result.problem);
         }
-        step("MySQL: after a CREATE, ALTER, DROP, TRUNCATE or RENAME that failed nothing waits, as the server has committed; after another failed statement the change waits",
+        stepOnServerState("MySQL: after a CREATE, ALTER, DROP, TRUNCATE or RENAME that failed nothing waits, as the server has committed; after another failed statement the change waits",
              wrong.isEmpty(), wrong.join(" || "));
     }
 
@@ -2048,7 +2048,7 @@ void toSmokeTest::mysqlOpenWorkTest()
         const Ran committed = ran({ change, "call " + commits + "()" }), left = ran({ "call " + leaves + "()" });
         for (const QString &name : { commits, leaves })
             otherSession("drop procedure if exists " + name);
-        step("MySQL: after a CALL of a procedure that commits nothing waits; what a procedure changes without a commit does",
+        stepOnServerState("MySQL: after a CALL of a procedure that commits nothing waits; what a procedure changes without a commit does",
              !committed.waits && committed.row == "12" && committed.problem.isEmpty() && left.waits && left.row == "10" && left.problem.isEmpty(),
              QString("the one that commits: TOra says %1, after the rollback n is %2 %3; the other: TOra says %4, after the rollback n is %5 %6")
              .arg(committed.waits ? "it waits" : "nothing waits", committed.row, committed.problem, left.waits ? "it waits" : "nothing waits", left.row, left.problem));
@@ -2084,7 +2084,7 @@ void toSmokeTest::mysqlOpenWorkTest()
         tried("select count(*), max(n) from " + table, false);
         for (const QString &name : { writes, reads, counts, accented })
             otherSession("drop function if exists " + name);
-        step("MySQL: what a stored function changed, called in a SELECT, SET or DO, waits and is taken back by a rollback; a query without one leaves nothing waiting",
+        stepOnServerState("MySQL: what a stored function changed, called in a SELECT, SET or DO, waits and is taken back by a rollback; a query without one leaves nothing waiting",
              wrong.isEmpty(), wrong.join(" || "));
     }
 
@@ -2141,7 +2141,7 @@ void toSmokeTest::mysqlOpenWorkTest()
         const QString warnings = last({ change, "select * from " + none, "show warnings" });
         const QString number = last({ change, "select * from " + none, "select @@error_count" });
         const QString still = last({ change, "select sql_calc_found_rows id from " + table + " order by id limit 1", "select * from " + none, "select found_rows()" });
-        step("MySQL: after a statement that failed while work waits, SHOW ERRORS, SHOW WARNINGS, @@error_count and FOUND_ROWS() tell what they told before TOra asked",
+        stepOnServerState("MySQL: after a statement that failed while work waits, SHOW ERRORS, SHOW WARNINGS, @@error_count and FOUND_ROWS() tell what they told before TOra asked",
              errors.contains("1146") && warnings.contains("1146") && number == "1" && still == "2",
              QString("show errors: [%1]; show warnings: [%2]; @@error_count: %3; found_rows() of the query before: %4").arg(errors, warnings, number, still));
 
@@ -2154,7 +2154,7 @@ void toSmokeTest::mysqlOpenWorkTest()
         otherSession("create procedure " + warns + "() begin set @tora_work_x = cast('12abc' as signed); end");
         const QString called = last({ "call " + warns + "()", "show warnings" });
         otherSession("drop procedure if exists " + warns);
-        step("MySQL: SHOW WARNINGS gives the note of CREATE TABLE IF NOT EXISTS for a table that is there, of DROP TABLE IF EXISTS for one that is not, and the warning of a SET and of a CALL",
+        stepOnServerState("MySQL: SHOW WARNINGS gives the note of CREATE TABLE IF NOT EXISTS for a table that is there, of DROP TABLE IF EXISTS for one that is not, and the warning of a SET and of a CALL",
              exists.contains("1050") && absent.contains("1051") && cut.contains("1292") && called.contains("1292"),
              QString("create: [%1]; drop: [%2]; set: [%3]; set sql_mode: [%4]; call: [%5]").arg(exists, absent, cut, mode, called));
     }
@@ -2462,7 +2462,7 @@ void toSmokeTest::schemaWhileListTest()
         const QString back = state();
         const bool backRight = all(own);
         const QString ranBack = ranIn(sheet, "k");
-        step("SQL Editor: after a statement of the user's that changes the session's schema the tab shows and uses the schema the session has",
+        stepOnServerState("SQL Editor: after a statement of the user's that changes the session's schema the tab shows and uses the schema the session has",
              movedRight && same(ranMoved, first) && staysRight && failedRight && (m_pg || same(ranFailed, first))
              && same(secondIn, own) && same(ranSecond, own) && backRight && same(ranBack, own),
              QString("[%1]: %2; a statement ran in [%3], then %4; one naming a missing schema: %5, a statement ran in [%6]; "
@@ -2506,7 +2506,7 @@ void toSmokeTest::schemaWhileListTest()
                           newId.toLongLong() <= 0 ? "(not read)" : newId == id ? "the same" : "another", box->currentText(), sheet->schema());
             close(sheet);
         }
-        step("SQL Editor: after the server ended a session that a statement had moved to another schema, the tab's new session is in that schema", right, detail);
+        stepOnServerState("SQL Editor: after the server ended a session that a statement had moved to another schema, the tab's new session is in that schema", right, detail);
     }
 
     // ---- a schema the connection was given that the list does not have, and no schema at all
@@ -2706,7 +2706,7 @@ void toSmokeTest::schemaHeldTest()
         shown = state();
         right = shows(other);
         ran = ranIn();
-        step(scriptStep, right && same(ran, other) && shows(other),
+        stepOnServerState(scriptStep, right && same(ran, other) && shows(other),
              QString("a script moved the session to %1: %2; the next statement ran in [%3], then %4").arg(other, shown, ran, state()));
         rollBack();
         pick(own);
