@@ -40,11 +40,18 @@ that tag with these files:
     see it;
   - a defect made and fixed since the last release, refactoring and test
     corrections: no entry (git history holds them, with their tests);
-  - several corrections of one behavior: one entry; small ones together
-    in a line such as "various smaller corrections in ...";
-  - a known problem that is not fixed: under "Known limitations".
+  - corrections are reported by area, not one by one. A correction has
+    a line of its own only when the defect stored or lost data, gave a
+    wrong result, or ended or froze TOra in a published release. The
+    rest of an area is one line ("Data tab: minor bug fixes");
+  - a known problem that is not fixed: under "Known issues", in two
+    groups: new or worse since the last release, and also in it.
   Consolidate the "Unreleased" section before the tag.
-- The release notes are written, from the changelog.
+- The release notes are written, from the changelog, and are shorter
+  than it: what is new, what changed, the corrections by area, and at
+  most twelve known issues, those that can store or lose data in
+  ordinary use or end or freeze TOra, in one or two lines each. One line
+  links to the full list in `CHANGELOG.md` on the branch.
 
 ## 2. Tag
 
