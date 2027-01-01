@@ -415,6 +415,9 @@ The assistant:
   to run instead.
 - Oracle: when it reads the rows of a result that holds CLOBs or BLOBs over
   a slow line, the window stands still until they are read.
+- It cannot read, picture or close a Describe window (F4). That window now
+  stays open when its tab is closed, so one the assistant opened is left
+  for you to close.
 
 Other:
 
