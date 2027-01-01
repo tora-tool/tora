@@ -329,8 +329,8 @@ Other:
   Text typed inside quotes in the SQL Editor still loses them on Oracle;
   write `CHR(13)` there.
 - Oracle: a query with XML beside a CLOB or BLOB could end TOra. So could
-  a key pressed while the Data tab read its rows again, and an error thrown
-  while an event was handled.
+  a key pressed while the Data tab read its rows again, and, on Linux and
+  Windows, an error thrown while a click or a key was handled.
 - Describe (F4): the name under the cursor is read as the database reads
   it, with quotes, inside code, and with a database link written apart
   from its name.
@@ -514,6 +514,12 @@ Can store or change something you did not mean:
 - The assistant names a row of a Data tab by what the row holds. A row
   that was deleted and replaced by another with the same values could be
   changed in its place.
+
+Can end TOra:
+
+- macOS: an internal error thrown while a click or a key is handled still
+  ends TOra. On Linux and Windows it is said in the status line and TOra
+  goes on.
 
 Can freeze TOra:
 
