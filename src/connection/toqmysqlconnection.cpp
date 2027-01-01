@@ -43,10 +43,15 @@
 #include "core/tosql.h"
 #include "core/utils.h"
 
-#include <QtCore/QLibrary>
 #include <QtSql/QSqlDriver>
 #include <QtSql/QSqlError>
 #include <QtSql/QSqlQuery>
+
+#if defined(Q_OS_WIN32)
+#include <qt_windows.h>
+#else
+#include <dlfcn.h>
+#endif
 
 static toSQL SQLVersion("toQSqlConnection:Version",
                         "SHOW VARIABLES LIKE 'version'",
@@ -142,29 +147,58 @@ namespace
     // Qt's driver does not pass the status on. The client library it is
     // built on does, when that is MariaDB Connector/C:
     //   my_bool mariadb_get_infov(MYSQL *, enum mariadb_value, void *, ...)
-    // It is looked up in the library the driver has loaded; TOra is not
-    // linked with it. Null: this driver's library has no such call.
+    // TOra is not linked with the library. Null: the driver's library has
+    // no such call.
     typedef char (*ClientInfo)(void *, int, void *, ...);
     const int ServerStatus = 30;    // MARIADB_CONNECTION_SERVER_STATUS: unsigned int
     const int ConnectionSchema = 15; // MARIADB_CONNECTION_SCHEMA: const char *
 
-    // a function of the client library the driver has loaded
-    QFunctionPointer clientCall(const char *symbol)
+    // A function of the client library that Qt's driver is linked with. It
+    // is looked up through the driver's own module, never by a library's
+    // name: a library of that name on the system need not be the one whose
+    // handles the driver gives out, and a call into another one reads
+    // memory that is not laid out as it expects.
+    QFunctionPointer clientCall(const QSqlDriver *driver, const char *symbol)
     {
-        for (const char *name : { "mariadb", "libmariadb" })
-        {
-            QLibrary library(QString::fromLatin1(name), 3);
-            if (!library.load())
-                library.setFileName(QString::fromLatin1(name));
-            if (QFunctionPointer call = library.resolve(symbol))
-                return call;
-        }
+        if (!driver)
+            return nullptr;
+        // (the driver's class lives in the module that is linked with the library)
+        const void *inDriver = driver->metaObject();
+#if defined(Q_OS_WIN32)
+        HMODULE module = nullptr;
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                reinterpret_cast<LPCWSTR>(inDriver), &module) || !module)
+            return nullptr;
+        // the libraries the module names as its own, as Windows has loaded them for it
+        const char *base = reinterpret_cast<const char *>(module);
+        const IMAGE_DOS_HEADER *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(base);
+        const IMAGE_NT_HEADERS *nt = reinterpret_cast<const IMAGE_NT_HEADERS *>(base + dos->e_lfanew);
+        const IMAGE_DATA_DIRECTORY &imports = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+        if (!imports.VirtualAddress)
+            return nullptr;
+        for (const IMAGE_IMPORT_DESCRIPTOR *each = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR *>(base + imports.VirtualAddress);
+                each->Name; ++each)
+            if (HMODULE library = GetModuleHandleA(base + each->Name))
+                if (FARPROC call = GetProcAddress(library, symbol))
+                    return reinterpret_cast<QFunctionPointer>(call);
         return nullptr;
+#else
+        Dl_info module;
+        if (!dladdr(inDriver, &module) || !module.dli_fname)
+            return nullptr;
+        // (loaded already: nothing new is opened; the search goes through the module and what it is linked with)
+        void *handle = dlopen(module.dli_fname, RTLD_NOLOAD | RTLD_LAZY);
+        if (!handle)
+            return nullptr;
+        void *call = dlsym(handle, symbol);
+        dlclose(handle);
+        return reinterpret_cast<QFunctionPointer>(call);
+#endif
     }
 
-    ClientInfo clientInfo()
+    ClientInfo clientInfo(const QSqlDriver *driver)
     {
-        static const ClientInfo found = reinterpret_cast<ClientInfo>(clientCall("mariadb_get_infov"));
+        static const ClientInfo found = reinterpret_cast<ClientInfo>(clientCall(driver, "mariadb_get_infov"));
         return found;
     }
 }
@@ -179,7 +213,7 @@ void *toQMySqlConnectionSub::client()
 
 int toQMySqlConnectionSub::statusNow()
 {
-    const ClientInfo info = clientInfo();
+    const ClientInfo info = clientInfo(Connection.driver());
     if (!info)
         return -1;
     void *mysql = client();
@@ -191,9 +225,9 @@ int toQMySqlConnectionSub::statusNow()
 
 int toQMySqlConnectionSub::warningsNow()
 {
-    // unsigned int mysql_warning_count(MYSQL *), in the library the driver has loaded
+    // unsigned int mysql_warning_count(MYSQL *), of the library the driver is linked with
     typedef unsigned int (*Count)(void *);
-    static const Count count = reinterpret_cast<Count>(clientCall("mysql_warning_count"));
+    static const Count count = reinterpret_cast<Count>(clientCall(Connection.driver(), "mysql_warning_count"));
     void *mysql = count ? client() : nullptr;
     return mysql ? int(count(mysql)) : -1;
 }
@@ -203,8 +237,8 @@ QSqlError toQMySqlConnectionSub::lostAnswer()
     // unsigned int mysql_errno(MYSQL *) and const char *mysql_error(MYSQL *)
     typedef unsigned int (*Number)(void *);
     typedef const char *(*Text)(void *);
-    static const Number number = reinterpret_cast<Number>(clientCall("mysql_errno"));
-    static const Text text = reinterpret_cast<Text>(clientCall("mysql_error"));
+    static const Number number = reinterpret_cast<Number>(clientCall(Connection.driver(), "mysql_errno"));
+    static const Text text = reinterpret_cast<Text>(clientCall(Connection.driver(), "mysql_error"));
     if (void *mysql = number && text ? client() : nullptr)
         if (const unsigned int code = number(mysql))
             return QSqlError(QString(), QString::fromUtf8(text(mysql)), QSqlError::ConnectionError, QString::number(code));
@@ -217,7 +251,7 @@ QSqlError toQMySqlConnectionSub::lostAnswer()
 
 QString toQMySqlConnectionSub::schemaNow(bool)
 {
-    const ClientInfo info = clientInfo();
+    const ClientInfo info = clientInfo(Connection.driver());
     if (!info)
         return QString();
     void *mysql = client();

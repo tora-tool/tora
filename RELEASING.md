@@ -166,6 +166,12 @@ tora --smoke-test postgres
 The Oracle suite runs on the current release and on 19c. On Oracle 12.1
 run the parts made for it, one at a time (`TORA_SMOKE_ONLY=sessionpages`).
 
+A package whose MySQL driver is linked with MySQL's own client library
+(the Ubuntu ones) is also run with MariaDB's library installed beside it:
+`test-package.sh -x libmariadb3 PACKAGE mysql` with
+`TORA_SMOKE_ONLY=mysqlwork`. TOra uses the library the driver is linked
+with, whatever else is installed.
+
 Also check an upgrade from the previous release's installer or package
 (on Windows: the program starts from Program Files afterwards, with every
 file of the zip in place; a library that went back a version was once

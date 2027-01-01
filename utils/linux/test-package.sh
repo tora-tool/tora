@@ -2,13 +2,15 @@
 # Installs a TOra package in a clean podman container of the system it was
 # built for and runs the smoke test from the installed copy.
 #
-#   test-package.sh [-o ORACLE_HOME | -i INSTANTCLIENT_ZIP] PACKAGE [mysql|postgres]
+#   test-package.sh [-o ORACLE_HOME | -i INSTANTCLIENT_ZIP] [-x NAMES] PACKAGE [mysql|postgres]
 #
 #   PACKAGE  a file named as utils/linux/packages.sh names them: the system
 #            is read from the name (_ubuntu24.04_, _debian13_, .fc45. ...)
 #   -o       an Oracle client home, mounted read-only and set as ORACLE_HOME
 #   -i       an Instant Client zip, unpacked into ~/oracle in the container,
 #            as a user would: no ORACLE_HOME, no link in a system folder
+#   -x       packages of the system installed beside TOra's, by their names
+#            there (a second client library, say: -x libmariadb3)
 #
 # The logins come from the environment, as for utils/smoke-test.sh
 # (TORA_TEST_*); they are passed to the container by name and never
@@ -17,12 +19,13 @@
 # from the host. Its output is printed; the exit status is the smoke test's.
 set -uo pipefail
 
-usage() { sed -n '2,18p' "$0"; exit 2; }
-oci= zip=
-while getopts o:i: opt; do
+usage() { sed -n '2,20p' "$0"; exit 2; }
+oci= zip= beside=
+while getopts o:i:x: opt; do
   case $opt in
     o) oci=$(realpath "$OPTARG") ;;
     i) zip=$(realpath "$OPTARG") ;;
+    x) beside=$OPTARG ;;
     *) usage ;;
   esac
 done
@@ -39,8 +42,8 @@ case $file in
   *) echo "the system cannot be read from the name $file" >&2; exit 2 ;;
 esac
 case $file in
-  *.deb) install="apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /pkg/$file unzip" ;;
-  *.rpm) install="dnf -y -q install /pkg/$file unzip" ;;
+  *.deb) install="apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /pkg/$file unzip $beside" ;;
+  *.rpm) install="dnf -y -q install /pkg/$file unzip $beside" ;;
 esac
 
 here=$(cd "$(dirname "$0")/.." && pwd)
