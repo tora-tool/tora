@@ -86,18 +86,26 @@ is signed with an Apple Developer ID and notarized by hand, on the Mac
 whose login keychain holds the Developer ID key:
 
 - The key stays on that Mac. No Apple signing identity, certificate or
-  notary password is stored in GitHub secrets, and the workflow has no
-  signing step for macOS.
-- `codesign` and `notarytool` read the login keychain, so they run in the
-  maintainer's logged-in desktop session (Terminal), not over a plain
-  `ssh` login.
+  notary key is stored in GitHub secrets, and the workflow has no signing
+  step for macOS.
+- `codesign` reads the login keychain, so it runs in the maintainer's
+  logged-in desktop session (Terminal), not over a plain `ssh` login.
+- The notary service is asked with an App Store Connect API key, a `.p8`
+  file with a key id and an issuer id. `notarytool` reads no keychain for
+  it, so notarizing also runs over `ssh`.
 
-Once on that Mac, store the notary credentials under a profile name
-(it asks for an app-specific password of the Apple account):
+Once on that Mac, put the key file where only the maintainer can read it
+and name it in `~/.config/tora/notary.env` (mode 600, one `NAME=value` a
+line; [utils/mac/notarize.sh](utils/mac/notarize.sh) reads it, and the
+environment before it):
 
-```sh
-xcrun notarytool store-credentials <profile> --apple-id <account> --team-id <TEAMID>
 ```
+TORA_NOTARY_KEY=<full path of AuthKey_<id>.p8>
+TORA_NOTARY_KEY_ID=<key id>
+TORA_NOTARY_ISSUER=<issuer id>
+```
+
+Neither file, nor either id, goes into the repository or into GitHub.
 
 For each release:
 
@@ -111,7 +119,7 @@ security find-identity -v -p codesigning      # shows the identity's name
 utils/mac/sign-bundle.sh mac/TOra.app "Developer ID Application: <name> (<TEAMID>)"
 
 # 3. Notarize, staple, and make the release's zip
-utils/mac/notarize.sh mac/TOra.app <profile> TOra-<version>-macos-arm64.zip
+utils/mac/notarize.sh mac/TOra.app TOra-<version>-macos-arm64.zip
 
 # 4. Check what a user's Mac will say
 spctl --assess --type execute -vv mac/TOra.app  # accepted, source=Notarized Developer ID
