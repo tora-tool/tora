@@ -344,6 +344,11 @@ Other:
 - A failing query's own error is shown, not ORA-24338 in its place.
 - Memory no longer lost for each Query Model drawing with subgraphs and for
   each connection's list of databases.
+- Flow look: with many thousands of objects in a schema, the left column
+  held the window for seconds each time its list was filled, most of all on
+  Windows. Each icon is drawn once now.
+- MySQL, MariaDB on Ubuntu: TOra uses the client library that Qt's driver
+  is linked with, whatever other client library is installed.
 - The README names the check for a newer version in its privacy statement,
   says which agents TOra is tested with, and describes how changes are
   tested. No other product is named in the documents and on the screen.
@@ -428,6 +433,29 @@ Other:
   moment when it is run in another time zone (alpha.15 refused such a
   row); an empty BLOB is written as NULL; a RAW of more than 2,000 bytes is
   NULL with a comment that says so.
+
+MySQL and MariaDB from the Ubuntu packages:
+
+- On Ubuntu 24.04 and 26.04, Qt's MySQL driver is built on MySQL's own
+  client library. That library has no call for what the server tells with
+  each answer: whether a transaction is open, the autocommit mode, the
+  schema. TOra then goes the careful way, and what this release brings for
+  MySQL and MariaDB on top of that state is missing there:
+  - a tab's schema box does not follow a `USE`, in a statement or a script,
+    and after a lost session the tab's new session is in the schema the
+    box names;
+  - MySQL: after a statement the server has committed by itself (a failed
+    `ALTER`, a `CALL` of a procedure that commits) TOra still says that
+    changes wait, and `SHOW WARNINGS` after a `SET` or a `CALL` lists
+    nothing;
+  - MySQL, import with **good rows only**: the load stops at the first row
+    the server refuses and says so, where alpha.15 went on with the next
+    row. Nothing is stored wrongly;
+  - MariaDB: after a statement that failed, `FOUND_ROWS()` answers for a
+    question of TOra's.
+
+  The Fedora and Debian packages, Windows and the Mac are built on
+  MariaDB's library and are not affected.
 
 **Also in alpha.15**
 
