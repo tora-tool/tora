@@ -2195,7 +2195,9 @@ void toSmokeTest::assistantTypingTest()
         type("x");
         QString after = text(), wanted = before;
         wanted.insert(editor->positionFromLineIndex(lineBefore, indexBefore), 'x');
-        if (ran.value("ran").toBool() == fails || lineAfter != lineBefore || indexAfter != indexBefore || selection || after != wanted || (!expected.isEmpty() && before != expected))
+        // (the Return key ends a line as the system does: two characters on Windows)
+        const QString lines = QString(before).replace("\r\n", "\n");
+        if (ran.value("ran").toBool() == fails || lineAfter != lineBefore || indexAfter != indexBefore || selection || after != wanted || (!expected.isEmpty() && lines != expected))
             moved << QString("%1: told %2, the cursor at %3,%4 (was %5,%6), selected %7, the tab held [%8], and with a letter typed [%9]")
                      .arg(what, said(ran)).arg(lineAfter).arg(indexAfter).arg(lineBefore).arg(indexBefore).arg(selection).arg(before.simplified(), after.simplified());
         rollBack(sheet);
