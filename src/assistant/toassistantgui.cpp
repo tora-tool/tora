@@ -371,7 +371,14 @@ toAssistantContext::Grid toAssistantGui::readGrid(QWidget *tool, int maxRows, co
             for (int column : std::as_const(shown))
             {
                 const QModelIndex index = model->index(row, column, parent);
-                const QVariant toEdit = model->data(index, Qt::EditRole);
+                // A large object's edit value is the whole of it, read from
+                // the database by whoever asks: not here, in the interface
+                // thread, to learn that it is not empty. What it shows was
+                // read with its row.
+                const QVariant held = model->data(index, Qt::UserRole);
+                const toQValue::complexType *object = held.userType() == qMetaTypeId<toQValue::complexType*>()
+                                                      ? held.value<toQValue::complexType*>() : nullptr;
+                const QVariant toEdit = object && object->isLarge() ? QVariant() : model->data(index, Qt::EditRole);
                 QString value = toEdit.isValid() && toEdit.toString().isEmpty() ? QString("") : model->data(index, Qt::DisplayRole).toString();
                 // a NULL of the database is given apart from an empty text (a text without content: the null QString)
                 if (value.isEmpty() && toEdit.isValid() && (model->inherits("toResultModel") || model->inherits("toTableModelPriv")))
