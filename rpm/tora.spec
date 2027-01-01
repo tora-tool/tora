@@ -92,7 +92,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/tora.desktop
 %{_datadir}/icons/hicolor/scalable/apps/tora.svg
 
 %changelog
-* Thu Dec 31 2026 Mark Williams - 4.0.0-0.alpha16
+* Fri Jan 01 2027 Mark Williams - 4.0.0-0.alpha16
 - Data tab, Import Table Data and the assistant: corrections against storing or changing what was not meant
 - Data tab: a row is locked and compared with what the tab read before it is changed or deleted, on every database
 - New: SQL Trace on Oracle, in the SQL Editor
