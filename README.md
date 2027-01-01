@@ -85,13 +85,13 @@ upgrade from an earlier TOra keeps the look you had.
 
 ## The AI assistant
 
-**Not a chatbot. A closed-loop agentic workbench for Oracle.**
+**Not a chatbot. A closed-loop agentic workbench for Oracle, with a human
+in the loop.**
 
 Your own AI agent writes, compiles, reads the database's errors, fixes
-and retests, inside TOra. On a connection you mark as production, TOra
-shows you each change before it runs. Elsewhere, your agent's own
-permission mode decides what it asks you. Built for Oracle; works with
-MySQL, MariaDB and PostgreSQL.
+and retests, inside TOra. It is a full agent: it reads your database,
+writes code and runs statements under your login, and you are the human
+in the loop. Built for Oracle; works with MySQL, MariaDB and PostgreSQL.
 
 ### The AI assistant is optional
 
@@ -106,12 +106,28 @@ editor and schema browser to the PL/SQL debugger and the import tool, is
 built to be used on its own, the way TOra always has been. The assistant
 is a helper you can add, not something you need.
 
-If you do turn it on, you stay in control. The assistant works through
-the same screens and checks you do, and it shows every step it takes. The
-assistant cannot run COMMIT or ROLLBACK. Rows it changes wait until you
-commit or roll back, with three exceptions: DDL, a stored routine that
-commits in its own code, and TOra's auto commit setting if you turned it
-on.
+If you do turn it on, you stay in control, and what the assistant does
+under your login is your responsibility. It works through the same
+screens and checks you do, and it shows every step it takes. On a
+production connection, and on one whose type you have not set, TOra shows
+you every statement, script and compile and waits for a yes before it
+runs. On development and test connections it asks before something that
+could lose data or code for good; for the rest, your agent's own settings
+decide what it asks you.
+
+The assistant is a force multiplier, not a teacher. It is built for
+people who already know their database and can read what it proposes and
+tell when it is wrong. AI models make mistakes. TOra checks what the
+assistant does, but no set of checks will ever catch everything. An
+experienced person notices when it drifts. Someone still learning likely
+will not, and we do not recommend giving it to them unsupervised. If a
+less experienced person does use it, set the connection type to
+Production, even on a development database, or leave it not set.
+
+The assistant cannot run COMMIT or ROLLBACK. Rows it changes wait until
+you commit or roll back, with three exceptions: DDL, a stored routine
+that commits in its own code, and TOra's auto commit setting if you
+turned it on.
 
 **DDL commits by itself on Oracle, MySQL and MariaDB.** CREATE TABLE,
 ALTER TABLE, DROP and TRUNCATE take effect at once and cannot be rolled
