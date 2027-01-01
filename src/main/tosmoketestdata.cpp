@@ -2636,6 +2636,15 @@ namespace
                 return;
             const QPoint local = on->mapTo(window(), at);
             const QPoint global = on->mapToGlobal(at);
+            // A click goes to what lies at its place. Where that is not the
+            // widget meant (hidden, or under another), nothing is pressed:
+            // the keyboard goes there, as far as it can.
+            if (QWidget *met = window()->childAt(local); met != on && !(met && on->isAncestorOf(met)))
+            {
+                on->setFocus(Qt::MouseFocusReason);
+                QApplication::processEvents();
+                return;
+            }
             // (far enough apart in time to be two clicks and no double click)
             stamp += 1000;
             qt_handleMouseEvent(native, local, global, Qt::LeftButton, Qt::LeftButton, QEvent::MouseButtonPress, Qt::NoModifier, stamp);
@@ -6899,6 +6908,9 @@ void toSmokeTest::deleteUnchosenTest(toBrowser *browser)
             for (QObject *each : action->associatedObjects())
                 if (QToolButton *button = qobject_cast<QToolButton*>(each); button && button->isVisible() && !shown)
                     shown = button;
+            // (one that something else lies over is not the one the mouse would meet)
+            if (shown && shown->window()->childAt(shown->mapTo(shown->window(), shown->rect().center())) != shown)
+                shown = nullptr;
             pressed << (!action->isEnabled() ? "off" : shown ? "mouse" : "action");
             if (shown)
                 form.click(shown, shown->rect().center());
