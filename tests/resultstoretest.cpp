@@ -370,8 +370,9 @@ static void limits()
         for (int i = 0; i < 8; ++i)
             threads.emplace_back([&, i]
             {
-                // bounded: a store that never met the total stops at 15 MiB or so
-                for (qint64 n = 0; n < 100000; ++n)
+                // bounded, past the total: however the threads take turns, no
+                // store has room for all of these rows
+                for (qint64 n = 0; n < 1000000; ++n)
                 {
                     const Added added = stores[i]->append(rowOf(n));
                     if (added != Added::Stored)
