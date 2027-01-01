@@ -686,6 +686,16 @@ namespace toQuestion
             dialog->setProperty(Guarded, !own || hasDestroying(dialog) ? QVariant(true) : QVariant());
         dialog->setAttribute(Qt::WA_ShowWithoutActivating, asks(dialog) && !own);
         dialog->show();
+        // A dialog tells the field it opens on that the keyboard came as by
+        // Tab, which selects a value kept from last time: what is typed then
+        // replaces it. Qt does that only where the window is not active yet
+        // as it is shown. Where it is active at once (macOS) the field is
+        // told here, or what is typed would be put behind the old value.
+        if (QWidget *field = dialog->focusWidget(); field && field->hasFocus() && !dialog->testAttribute(Qt::WA_ShowWithoutActivating))
+        {
+            QFocusEvent told(QEvent::FocusIn, Qt::TabFocusReason);
+            QCoreApplication::sendEvent(field, &told);
+        }
         dialog->raise();
         // (a question nobody called for gets the keyboard when the user has
         // stopped typing: Guard::hand)
