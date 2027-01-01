@@ -51,6 +51,23 @@
 #include <atomic>
 #include <stdexcept>
 
+// The key that opens a cell for typing: F2, and Return on macOS
+static int editKey()
+{
+#ifdef Q_OS_MACOS
+    return Qt::Key_Return;
+#else
+    return Qt::Key_F2;
+#endif
+}
+
+// The system's first key for a move in a line (Home is none on macOS)
+static QKeyCombination lineKey(QKeySequence::StandardKey move)
+{
+    const QList<QKeySequence> keys = QKeySequence::keyBindings(move);
+    return keys.isEmpty() ? QKeyCombination(move == QKeySequence::MoveToEndOfLine ? Qt::Key_End : Qt::Key_Home) : keys.first()[0];
+}
+
 QString toSmokeTest::otherSession(const QString &sql)
 {
     // A session of the pool may have been closed by the server meanwhile (a
@@ -2412,9 +2429,9 @@ void toSmokeTest::editWholeTest(toBrowser *browser)
         QWidget *editor = delegate->createEditor(grid->viewport(), option, cell);
         delegate->setEditorData(editor, cell);
         if (QLineEdit *line = qobject_cast<QLineEdit*>(editor))
-            for (int key : { Qt::Key_Home, Qt::Key_Delete, Qt::Key_Z })
+            for (const QKeyCombination key : { lineKey(QKeySequence::MoveToStartOfLine), QKeyCombination(Qt::Key_Delete), QKeyCombination(Qt::Key_Z) })
             {
-                QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, key == Qt::Key_Z ? QString("z") : QString());
+                QKeyEvent press(QEvent::KeyPress, key.key(), key.keyboardModifiers(), key.key() == Qt::Key_Z ? QString("z") : QString());
                 QApplication::sendEvent(line, &press);
             }
         delegate->setModelData(editor, grid->editModel(), cell);
@@ -2443,7 +2460,7 @@ void toSmokeTest::editWholeTest(toBrowser *browser)
         });
         grid->setFocus();
         grid->setCurrentIndex(cell);
-        QKeyEvent press(QEvent::KeyPress, Qt::Key_F2, Qt::NoModifier);
+        QKeyEvent press(QEvent::KeyPress, editKey(), Qt::NoModifier);
         QApplication::sendEvent(grid, &press);
         wait(900);
         m_answersOwn = false;
@@ -2671,20 +2688,21 @@ namespace
             QApplication::processEvents();
             click(view->viewport(), view->visualRect(cell).center());
         }
-        void key(int code, const QString &text = QString()) const
+        void key(int code, const QString &text = QString(), Qt::KeyboardModifiers with = Qt::NoModifier) const
         {
             awake();
             QWindow *native = window()->windowHandle();
             if (!native)
                 return;
-            qt_handleKeyEvent(native, QEvent::KeyPress, code, Qt::NoModifier, text, false, 1);
-            qt_handleKeyEvent(native, QEvent::KeyRelease, code, Qt::NoModifier, text, false, 1);
+            qt_handleKeyEvent(native, QEvent::KeyPress, code, with, text, false, 1);
+            qt_handleKeyEvent(native, QEvent::KeyRelease, code, with, text, false, 1);
             QApplication::processEvents();
         }
         // letters, after what the field holds
         void keys(const QString &text) const
         {
-            key(Qt::Key_End);
+            const QKeyCombination end = lineKey(QKeySequence::MoveToEndOfLine);
+            key(end.key(), QString(), end.keyboardModifiers());
             for (const QChar c : text)
                 key(c.isDigit() ? Qt::Key_0 + c.digitValue() : Qt::Key_A + (c.toUpper().unicode() - 'A'), QString(c));
         }
@@ -2704,7 +2722,9 @@ namespace
             clickLine(heading);
             for (const QChar c : text)
                 key(c.isDigit() ? Qt::Key_0 + c.digitValue() : Qt::Key_A + (c.toUpper().unicode() - 'A'), QString(c));
-            if (leave)
+            // (Return on a line that did not open is the key that edits it, where the system has it so)
+            const toResultRecord *view = record();
+            if (leave && view && view->indexWidget(line(heading)))
                 key(Qt::Key_Return, "\r");
         }
     };
@@ -3346,13 +3366,13 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
     on("2");
     const qsizetype before = waiting();
     form.clickLine("a");
-    form.key(Qt::Key_F2);
+    form.key(editKey());
     form.key(Qt::Key_Return, "\r");
     wait(200);
     if (waiting() != before || holds("2") != "abd/old/8")
         wrong << QString("a field entered and left: %1 changes wait where %2 did, row 2 holds [%3]").arg(waiting()).arg(before).arg(holds("2"));
     form.clickLine("b");
-    form.key(Qt::Key_F2);
+    form.key(editKey());
     form.key(Qt::Key_Backspace);
     form.key(Qt::Key_Return, "\r");
     wait(200);
@@ -3985,7 +4005,7 @@ void toSmokeTest::recordViewTest(toBrowser *browser)
         on("1");
         form.typeLine("a", "zz");
         form.clickLine("b");
-        form.key(Qt::Key_F2);
+        form.key(editKey());
         form.key(Qt::Key_Z, "z");
         form.key(Qt::Key_Return, "\r");
         form.clickLine("a");
@@ -4084,7 +4104,7 @@ void toSmokeTest::recordFormRefreshTest(toBrowser *browser)
     data->refreshWarn();
     // (given to the view itself: the rows must not come before the keys)
     if (view)
-        for (const int code : { Qt::Key_F2, Qt::Key_A, Qt::Key_Return, Qt::Key_Tab, Qt::Key_Delete })
+        for (const int code : { editKey(), int(Qt::Key_A), int(Qt::Key_Return), int(Qt::Key_Tab), int(Qt::Key_Delete) })
         {
             QKeyEvent press(QEvent::KeyPress, code, Qt::NoModifier, code == Qt::Key_A ? QString("a") : QString());
             QApplication::sendEvent(view, &press);
